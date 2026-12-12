@@ -173,6 +173,9 @@ describe("compactConversation", () => {
     if (Array.isArray(first.content)) {
       expect(first.content[0].type).toBe("text");
       expect(first.content.slice(1)).toEqual(withImage.content);
+      // Providers join text parts with no separator: the summary part ends with a blank line.
+      const head = first.content[0];
+      expect(head.type === "text" && head.text.endsWith("</compacted-history>\n\n")).toBe(true);
     }
   });
 });

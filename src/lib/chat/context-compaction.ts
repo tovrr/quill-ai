@@ -55,6 +55,11 @@ export type CompactionStats = {
 
 export type CompactionResult = {
   messages: ModelMessage[];
+  /**
+   * The summary block put in the first kept user message, or null when nothing was
+   * compacted. It carries message text: never log it (log `stats`).
+   */
+  summary: string | null;
   stats: CompactionStats;
 };
 
@@ -212,7 +217,8 @@ function prependSummary(message: ModelMessage, summary: string): ModelMessage {
   if (typeof content === "string") {
     return { ...message, content: `${summary}\n\n${content}` };
   }
-  return { ...message, content: [{ type: "text", text: summary }, ...content] };
+  // Providers join text parts without a separator: the blank line belongs to the part.
+  return { ...message, content: [{ type: "text", text: `${summary}\n\n` }, ...content] };
 }
 
 /**
@@ -226,6 +232,7 @@ export function compactConversation(
   const before = estimateMessagesTokens(messages);
   const unchanged: CompactionResult = {
     messages,
+    summary: null,
     stats: {
       compacted: false,
       estimatedTokensBefore: before,
@@ -277,6 +284,7 @@ export function compactConversation(
 
   return {
     messages: result,
+    summary,
     stats: {
       compacted: true,
       estimatedTokensBefore: before,
@@ -285,4 +293,69 @@ export function compactConversation(
       summarizedTurns: firstKept,
     },
   };
+}
+
+const SUMMARY_LINE = /^(User|Assistant|Tool|System): (.*)$/;
+
+/**
+ * The summary with the text of each line passed through `sanitizeLine`, and its own
+ * structure kept: the tags, the header, one line per message and the role labels.
+ * Used where messages are sanitized before the model sees them (the two-pass builder):
+ * sanitizing the whole block would strip the tags, the labels and the line breaks.
+ */
+export function sanitizeCompactionSummary(summary: string, sanitizeLine: (text: string) => string): string {
+  return summary
+    .split("\n")
+    .map((line, index, lines) => {
+      // The two header lines and the closing tag are written by buildCompactionSummary.
+      if (index < 2 || index === lines.length - 1) return line;
+      if (/^\(\d+ earlier lines omitted\)$/.test(line)) return line;
+      const match = SUMMARY_LINE.exec(line);
+      if (!match) return sanitizeLine(line);
+      return `${match[1]}: ${sanitizeLine(match[2])}`;
+    })
+    .join("\n");
+}
+
+/**
+ * Sanitizes messages for a prompt while keeping the compaction summary readable.
+ * `summary` must be the one `compactConversation` returned for these messages: it is
+ * matched exactly, at the start of the first user message, so text a user wrote that
+ * looks like a summary is sanitized like any other text. String contents go through
+ * `sanitize`; the summary part of an array content keeps its structure, and the other
+ * parts are left as they are.
+ */
+export function sanitizeMessagesKeepingSummary(
+  messages: readonly ModelMessage[],
+  summary: string | null,
+  sanitize: (text: string) => string,
+): ModelMessage[] {
+  const firstUser = messages.findIndex((m) => m.role === "user");
+  return messages.map((message, index) => {
+    const content = message.content as unknown;
+    const carriesSummary = summary !== null && index === firstUser;
+
+    if (typeof content === "string") {
+      if (carriesSummary && content.startsWith(`${summary}\n\n`)) {
+        const rest = content.slice(summary.length + 2);
+        return {
+          ...message,
+          content: `${sanitizeCompactionSummary(summary, sanitize)}\n\n${sanitize(rest)}`,
+        } as ModelMessage;
+      }
+      return { ...message, content: sanitize(content) } as ModelMessage;
+    }
+
+    if (carriesSummary && Array.isArray(content)) {
+      const [first, ...others] = content as AnyPart[];
+      if (first && first.type === "text" && first.text === `${summary}\n\n`) {
+        return {
+          ...message,
+          content: [{ ...first, text: `${sanitizeCompactionSummary(summary, sanitize)}\n\n` }, ...others],
+        } as ModelMessage;
+      }
+    }
+
+    return message;
+  });
 }
