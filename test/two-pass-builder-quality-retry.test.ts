@@ -104,8 +104,37 @@ describe("shouldAcceptQualityRetry", () => {
     expect(shouldAcceptQualityRetry({ original: unstyled, originalScore: 40, retried: styled, retriedScore: 58, threshold: 70 })).toBe(true);
   });
 
-  it("accepts a page that gains its own CSS even without a better score", () => {
+  it("accepts a page that gains its own CSS with a score close to the original and no new issue", () => {
+    expect(
+      shouldAcceptQualityRetry({
+        original: unstyled,
+        originalScore: 40,
+        originalIssues: ["Too few sections"],
+        retried: styled,
+        retriedScore: 32,
+        retriedIssues: ["Too few sections"],
+        threshold: 70,
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a newly styled page that scores more than 10 below the original", () => {
+    expect(shouldAcceptQualityRetry({ original: unstyled, originalScore: 40, retried: styled, retriedScore: 29, threshold: 70 })).toBe(false);
     expect(shouldAcceptQualityRetry({ original: unstyled, originalScore: 40, retried: styled, retriedScore: 30, threshold: 70 })).toBe(true);
+  });
+
+  it("rejects a newly styled page that brings a new issue", () => {
+    expect(
+      shouldAcceptQualityRetry({
+        original: unstyled,
+        originalScore: 40,
+        originalIssues: ["No CSS of its own"],
+        retried: styled,
+        retriedScore: 35,
+        retriedIssues: ["Missing call to action"],
+        threshold: 70,
+      }),
+    ).toBe(false);
   });
 
   it("rejects a retry that is neither better nor newly styled", () => {
