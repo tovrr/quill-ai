@@ -32,7 +32,7 @@ export const dynamic = "force-dynamic";
 
 export default function SkillsPage() {
   return (
-    <Suspense fallback={<div className="flex h-screen bg-quill-bg text-quill-muted items-center justify-center text-sm">Loadingâ€¦</div>}>
+    <Suspense fallback={<div className="flex h-screen bg-quill-bg text-quill-muted items-center justify-center text-sm">Loading…</div>}>
       <SkillsContent />
     </Suspense>
   );
@@ -233,7 +233,7 @@ function SkillsContent() {
           <div className="flex-1 min-w-0">
             <h1 className="text-sm font-semibold truncate">Skills</h1>
             <p className="text-xs text-quill-muted truncate">
-              {loading ? "Loadingâ€¦" : `${installedCount} installed Â· ${skills.length} available`}
+              {loading ? "Loading…" : `${installedCount} installed · ${skills.length} available`}
             </p>
           </div>
           <AccountMenu />
@@ -242,7 +242,7 @@ function SkillsContent() {
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 max-w-2xl w-full mx-auto">
           {loading ? (
-            <p className="text-sm text-quill-muted py-8 text-center">Loading skillsâ€¦</p>
+            <p className="text-sm text-quill-muted py-8 text-center">Loading skills…</p>
           ) : (
             <div className="space-y-4">
               {grouped.map(({ cat, label, skills: catSkills }) => (
@@ -324,7 +324,7 @@ function SkillsContent() {
                 disabled={actionLoading === configDrawer.skill.id}
                 className="h-auto rounded-lg bg-quill-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
               >
-                {actionLoading === configDrawer.skill.id ? "Savingâ€¦" : configDrawer.skill.installed ? "Save Config" : "Install"}
+                {actionLoading === configDrawer.skill.id ? "Saving…" : configDrawer.skill.installed ? "Save Config" : "Install"}
               </Button>
             </div>
           </div>
@@ -372,7 +372,7 @@ function SkillCard({ skill, actionLoading, onInstall, onUninstall, onConfigure }
             href={skill.oauthHref}
             className="inline-block mt-1.5 text-xs text-quill-accent hover:underline"
           >
-            Manage connection â†’
+            Manage connection →
           </Link>
         )}
       </div>
@@ -388,7 +388,7 @@ function SkillCard({ skill, actionLoading, onInstall, onUninstall, onConfigure }
           </Button>
         ) : null}
         {isComingSoon ? (
-          <span className="text-xs text-quill-muted">â€”</span>
+          <span className="text-xs text-quill-muted">—</span>
         ) : skill.installed && !skill.builtIn ? (
           <Button
             onClick={onUninstall}
@@ -397,7 +397,7 @@ function SkillCard({ skill, actionLoading, onInstall, onUninstall, onConfigure }
             disabled={actionLoading}
             className="h-auto rounded-lg px-3 py-1.5 text-xs text-quill-muted hover:border-red-400 hover:text-red-400 disabled:opacity-50"
           >
-            {actionLoading ? "â€¦" : "Uninstall"}
+            {actionLoading ? "…" : "Uninstall"}
           </Button>
         ) : skill.installed && skill.builtIn ? (
           <span className="rounded-lg px-3 py-1.5 text-xs text-quill-green border border-quill-border cursor-default">
@@ -410,7 +410,7 @@ function SkillCard({ skill, actionLoading, onInstall, onUninstall, onConfigure }
             disabled={actionLoading}
             className="h-auto rounded-lg bg-quill-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
-            {actionLoading ? "â€¦" : "Install"}
+            {actionLoading ? "…" : "Install"}
           </Button>
         )}
       </div>

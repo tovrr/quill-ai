@@ -73,7 +73,7 @@ function formatRelativeTime(dateString: string | null): string {
 }
 
 function formatUpcomingTime(dateString: string | null): string {
-  if (!dateString) return "â€”";
+  if (!dateString) return "—";
   const diff = new Date(dateString).getTime() - Date.now();
   const minutes = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);
@@ -321,7 +321,7 @@ export default function AutopilotPage() {
   if (sessionStatus === "loading") {
     return (
       <div className="flex h-screen items-center justify-center bg-quill-bg">
-        <div className="text-sm text-quill-muted">Loadingâ€¦</div>
+        <div className="text-sm text-quill-muted">Loading…</div>
       </div>
     );
   }
@@ -335,7 +335,7 @@ export default function AutopilotPage() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
-      {/* Sidebar â€” mobile overlay */}
+      {/* Sidebar — mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex">
           <div
@@ -348,7 +348,7 @@ export default function AutopilotPage() {
         </div>
       )}
 
-      {/* Sidebar â€” desktop permanent */}
+      {/* Sidebar — desktop permanent */}
       <div className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:border-r md:border-quill-border md:bg-quill-surface">
         <Sidebar />
       </div>
@@ -480,7 +480,7 @@ export default function AutopilotPage() {
                     disabled={formSaving}
                     className="h-auto items-center gap-1.5 rounded-lg bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {formSaving ? "Savingâ€¦" : "Create workflow"}
+                    {formSaving ? "Saving…" : "Create workflow"}
                   </Button>
                   <Button
                     type="button"

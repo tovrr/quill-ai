@@ -189,7 +189,7 @@ export default function McpPage() {
           )
         );
         setExpanded((prev) => new Set([...prev, id]));
-        showToast(`Connected â€” ${json.tools?.length ?? 0} tools discovered`);
+        showToast(`Connected — ${json.tools?.length ?? 0} tools discovered`);
       } else {
         setServers((prev) =>
           prev.map((s) => (s.id === id ? { ...s, status: "error" } : s))
@@ -516,7 +516,7 @@ export default function McpPage() {
                     disabled={adding}
                     className="h-auto rounded-lg bg-quill-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {adding ? "Addingâ€¦" : "Add Server"}
+                    {adding ? "Adding…" : "Add Server"}
                   </Button>
                 </div>
               </form>
@@ -524,7 +524,7 @@ export default function McpPage() {
           )}
 
           {loading ? (
-            <div className="p-8 text-center text-quill-muted text-sm">Loadingâ€¦</div>
+            <div className="p-8 text-center text-quill-muted text-sm">Loading…</div>
           ) : servers.length === 0 && !showAdd ? (
             <div className="p-12 text-center">
               <WrenchScrewdriverIcon className="mx-auto h-10 w-10 text-quill-muted mb-4" />
@@ -595,7 +595,7 @@ export default function McpPage() {
                         disabled={connecting === server.id}
                         className="h-auto rounded-lg px-2.5 py-1.5 text-xs hover:bg-quill-surface-2 disabled:opacity-50"
                       >
-                        {connecting === server.id ? "Connectingâ€¦" : "Connect"}
+                        {connecting === server.id ? "Connecting…" : "Connect"}
                       </Button>
                       {server.toolCount > 0 && (
                         <Button
@@ -629,7 +629,7 @@ export default function McpPage() {
                   {expanded.has(server.id) && (
                     <div className="border-t border-quill-border bg-quill-bg">
                       {server.tools === undefined ? (
-                        <p className="px-4 py-3 text-xs text-quill-muted">Loading toolsâ€¦</p>
+                        <p className="px-4 py-3 text-xs text-quill-muted">Loading tools…</p>
                       ) : server.tools.length === 0 ? (
                         <p className="px-4 py-3 text-xs text-quill-muted">No tools discovered</p>
                       ) : (

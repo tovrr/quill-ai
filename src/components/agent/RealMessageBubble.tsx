@@ -31,7 +31,7 @@ import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 
 type ConversationLayoutMode = "workspace" | "chat";
 
-// â”€â”€ Tool label helpers (ported from open-cowork) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Tool label helpers (ported from open-cowork) ──────────────────────────────
 function shortenPath(p: string): string {
   if (typeof p !== "string") return String(p);
   const segments = p.replace(/\\/g, "/").split("/").filter(Boolean);
@@ -73,7 +73,7 @@ function getToolLabel(name: string, input: Record<string, unknown>): string {
   return name;
 }
 
-// â”€â”€ Reasoning preview helper (strips dangling ** from truncation boundary) â”€â”€â”€â”€
+// ── Reasoning preview helper (strips dangling ** from truncation boundary) ────
 function renderReasoningPreview(raw: string): React.ReactNode[] {
   const text = raw.replace(/\*{1,2}(?:\.{3})?$/, (m) => (m.endsWith("...") ? "..." : ""));
   const parts: React.ReactNode[] = [];
@@ -94,7 +94,7 @@ function renderReasoningPreview(raw: string): React.ReactNode[] {
   return parts;
 }
 
-// â”€â”€ Reasoning block â€” collapsible with 80-char preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Reasoning block — collapsible with 80-char preview ───────────────────────
 function ReasoningBlock({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
   const preview = text.length > 80 ? text.slice(0, 77) + "..." : text;
@@ -402,7 +402,7 @@ function MarkdownText({ text }: { text: string }) {
     } else if (line.startsWith("- ") || line.startsWith("* ")) {
       elements.push(
         <div key={i} className="flex gap-2 pl-2">
-          <span className="text-quill-accent mt-0.5 shrink-0">â€¢</span>
+          <span className="text-quill-accent mt-0.5 shrink-0">•</span>
           <span>{renderInline(line.slice(2))}</span>
         </div>,
       );
