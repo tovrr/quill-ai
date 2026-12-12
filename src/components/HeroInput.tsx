@@ -242,7 +242,7 @@ export function HeroInput() {
                 aria-hidden={!showTabChip}
                 tabIndex={showTabChip ? 0 : -1}
               >
-                <kbd className="rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-white">Tab</kbd>
+                <kbd className="rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-quill-text">Tab</kbd>
                 Accept
               </Button>
 

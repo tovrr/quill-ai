@@ -161,7 +161,7 @@ export default function ArtifactsPage() {
           {/* List panel */}
           <div className="w-full lg:w-80 shrink-0 overflow-y-auto border-r border-quill-border">
             {loading ? (
-              <div className="p-6 text-center text-quill-muted text-sm">Loadingâ€¦</div>
+              <div className="p-6 text-center text-quill-muted text-sm">Loading…</div>
             ) : versions.length === 0 ? (
               <div className="p-8 text-center">
                 <ClockIcon className="mx-auto h-8 w-8 text-quill-muted mb-3" />
@@ -224,7 +224,7 @@ export default function ArtifactsPage() {
                   <div>
                     <p className="text-sm font-semibold">{selected.title}</p>
                     <p className="text-xs text-quill-muted">
-                      {typeLabel(selected.artifactType)} Â· {formatDate(selected.createdAt)}
+                      {typeLabel(selected.artifactType)} · {formatDate(selected.createdAt)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
