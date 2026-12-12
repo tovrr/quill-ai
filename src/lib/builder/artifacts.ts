@@ -1,3 +1,4 @@
+import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 export type BuilderArtifactType = "page" | "react-app" | "nextjs-bundle" | "document";
 export type BuilderTarget = "auto" | "page" | "react-app" | "nextjs-bundle";
 
@@ -455,6 +456,9 @@ export function shouldAutoOpenCanvas(content: string): boolean {
   return artifact.type === "page";
 }
 
+/** Highest quality score for a page that has no CSS of its own; below any sane retry threshold. */
+export const UNSTYLED_PAGE_MAX_SCORE = 40;
+
 export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuality {
   if (artifact.type === "page") {
     const html = artifact.payload.html.toLowerCase();
@@ -467,20 +471,27 @@ export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuali
     const hasCta = /get started|start|book|contact|trial|signup|sign up/i.test(html);
     const hasViewport = /<meta[^>]*name=["']viewport["']/i.test(html);
     const hasMobileMediaQuery = /@media\s*\(max-width:\s*(768|767|640|600)px\)/i.test(html);
-    const hasInlineStyles = /<style[\s\S]*?>[\s\S]*?<\/style>/i.test(html);
+    const hasInlineStyles = pageHasOwnStyles(artifact.payload.html);
     const hasSectionMarkers = /data-quill-section=["'](hero|features|pricing|testimonials|cta)["']/i.test(html);
 
     if (!hasHero) issues.push("Missing clear hero section or H1 heading.");
     if (!hasCta) issues.push("Primary call-to-action is weak or missing.");
     if (!hasViewport) issues.push("Missing mobile viewport meta tag.");
-    if (!hasInlineStyles) issues.push("No inline CSS detected; style reliability may be poor.");
+    if (!hasInlineStyles) {
+      issues.push(
+        "No CSS of its own: add a complete inline <style> block. Utility classes (Tailwind) and external stylesheets or CDNs do not load in the preview.",
+      );
+    }
 
     if (!hasPricing) recommendations.push("Add a pricing section for better conversion structure.");
     if (!hasTestimonials) recommendations.push("Add testimonials or social proof.");
     if (!hasMobileMediaQuery) recommendations.push("Add mobile media queries for small screens.");
     if (!hasSectionMarkers) recommendations.push("Add data-quill-section markers for precise section-level regeneration.");
 
-    const score = Math.max(0, Math.min(100, 100 - issues.length * 18 - recommendations.length * 6));
+    const rawScore = Math.max(0, Math.min(100, 100 - issues.length * 18 - recommendations.length * 6));
+    // A page without its own CSS renders as a raw document in the preview: never good enough,
+    // whatever else it has, so the builder always retries it.
+    const score = hasInlineStyles ? rawScore : Math.min(rawScore, UNSTYLED_PAGE_MAX_SCORE);
     return { score, issues, recommendations };
   }
 

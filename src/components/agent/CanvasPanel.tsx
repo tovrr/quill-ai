@@ -18,6 +18,7 @@ import {
   type FileBundleArtifact,
 } from "@/lib/builder/artifacts";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
+import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
 import { Badge } from "@/components/ui/badge";
@@ -526,7 +527,9 @@ function applyMobilePreviewGuardrails(html: string): string {
     scroll-behavior: auto !important;
   }
   html, body { overflow-x: hidden !important; }
-  img, svg, canvas, video { max-width: 100% !important; height: auto !important; }
+  img, canvas, video { max-width: 100% !important; height: auto !important; }
+  /* No height:auto on svg: an inline SVG without width/height would grow to the full width. */
+  svg { max-width: 100% !important; }
 }
 </style>`;
 
@@ -731,7 +734,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
     : isHTML
       ? extractHTML(content)
       : "";
-  const htmlPreviewSrc = isHTML ? applyMobilePreviewGuardrails(htmlSrc) : "";
+  const htmlPreviewSrc = isHTML ? applyMobilePreviewGuardrails(withPreviewBaseline(htmlSrc)) : "";
 
   const markdownSrc = isArtifact
     ? artifact?.type === "document"
