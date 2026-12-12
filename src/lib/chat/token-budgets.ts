@@ -1,6 +1,7 @@
 import { db } from '@/db';
 import { modelUsageEvents } from '@/db/schema';
 import { sql } from 'drizzle-orm';
+import type { ChatMode } from '@/lib/chat/model-selection';
 
 /**
  * Token Budgets - Prevent abuse and control costs
@@ -17,6 +18,20 @@ export const TOKEN_BUDGETS = {
 };
 
 export type UserTier = 'free' | 'pro';
+
+/**
+ * Context budgets - the most input, in estimated tokens, sent to the model in one chat
+ * request. Over it, the oldest turns are summarised (src/lib/chat/context-compaction.ts).
+ */
+export const CONTEXT_TOKEN_BUDGETS: Record<UserTier, Record<ChatMode, number>> = {
+  free: { fast: 12_000, thinking: 24_000, advanced: 32_000 },
+  pro: { fast: 32_000, thinking: 64_000, advanced: 96_000 },
+};
+
+export function getContextTokenBudget(tier: UserTier, mode: ChatMode): number {
+  const budgets = CONTEXT_TOKEN_BUDGETS[tier] ?? CONTEXT_TOKEN_BUDGETS.free;
+  return budgets[mode] ?? budgets.advanced;
+}
 
 /**
  * Check if user has remaining token budget for this request
