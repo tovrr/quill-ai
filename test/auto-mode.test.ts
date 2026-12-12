@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/data/db-helpers", () => ({ countUserMessagesToday: mocks.countUserMessagesToday }));
 
-import { chooseAutoMode, preferredModeFor, resolveAutoMode, type AutoModeSignals } from "@/lib/chat/auto-mode";
+import { chooseAutoMode, fallbackOrderFor, preferredModeFor, resolveAutoMode, type AutoModeSignals } from "@/lib/chat/auto-mode";
 import type { ChatMode } from "@/lib/chat/model-selection";
 
 function signals(text: string, extra: Partial<AutoModeSignals> = {}): AutoModeSignals {
@@ -83,6 +83,21 @@ describe("chooseAutoMode", () => {
     // thinking is spent at 40, fast still has room until 80
     const decision = chooseAutoMode(signals("Why is this slow?"), { canUsePaidModes: true, usedToday: 45 }, limitFor);
     expect(decision).toEqual({ mode: "fast", preferred: "thinking", reason: "quota_fallback" });
+  });
+
+  it("moves up to a more capable mode when the cheaper ones are spent (between 80 and 119 messages)", () => {
+    // fast is spent at 80 and thinking at 40, but advanced still has room until 120
+    const simple = chooseAutoMode(signals("hi"), { canUsePaidModes: true, usedToday: 100 }, limitFor);
+    expect(simple).toEqual({ mode: "advanced", preferred: "fast", reason: "quota_fallback" });
+
+    const reasoning = chooseAutoMode(signals("Why is this slow?"), { canUsePaidModes: true, usedToday: 119 }, limitFor);
+    expect(reasoning).toEqual({ mode: "advanced", preferred: "thinking", reason: "quota_fallback" });
+  });
+
+  it("tries the less capable modes before the more capable ones", () => {
+    expect(fallbackOrderFor("advanced")).toEqual(["advanced", "thinking", "fast"]);
+    expect(fallbackOrderFor("thinking")).toEqual(["thinking", "fast", "advanced"]);
+    expect(fallbackOrderFor("fast")).toEqual(["fast", "thinking", "advanced"]);
   });
 
   it("keeps the preferred mode when every mode is spent, so the gate answers with its quota error", () => {

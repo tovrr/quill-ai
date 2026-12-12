@@ -62,18 +62,28 @@ export function preferredModeFor(signals: AutoModeSignals): Pick<AutoModeDecisio
   return { preferred: "fast", reason: "simple" };
 }
 
-const FALLBACK_ORDER: Record<ChatMode, ChatMode[]> = {
-  advanced: ["advanced", "thinking", "fast"],
-  thinking: ["thinking", "fast"],
-  fast: ["fast"],
-};
+// Modes from most to least capable. The daily limits are not in this order (by default fast=80,
+// thinking=40, advanced=120) and the counter is shared, so a fallback must try every mode the
+// plan allows, not only the cheaper ones.
+const MODES_BY_CAPABILITY: ChatMode[] = ["advanced", "thinking", "fast"];
+
+/**
+ * Order in which Auto tries the modes: the preferred one, then the less capable ones (closest
+ * first), then the more capable ones (closest first).
+ */
+export function fallbackOrderFor(preferred: ChatMode): ChatMode[] {
+  const index = MODES_BY_CAPABILITY.indexOf(preferred);
+  const lower = MODES_BY_CAPABILITY.slice(index + 1);
+  const higher = MODES_BY_CAPABILITY.slice(0, index).reverse();
+  return [preferred, ...lower, ...higher];
+}
 
 /**
  * Picks the mode for an "auto" request. Never returns a mode the account may not use: without
- * paid access it is always "fast", like the access gate. With paid access it steps down to a
- * cheaper mode whose daily limit is not reached yet, so Auto does not refuse a message that a
- * lower mode could still answer. When every mode is spent it keeps the preferred one and the
- * access gate answers with its usual quota error.
+ * paid access it is always "fast", like the access gate. With paid access, when the preferred
+ * mode has reached its daily limit, it tries every other mode the plan allows that still has
+ * room, so Auto does not refuse a message that another mode could still answer. When every
+ * mode is spent it keeps the preferred one and the access gate answers with its usual quota error.
  */
 export function chooseAutoMode(
   signals: AutoModeSignals,
@@ -88,7 +98,7 @@ export function chooseAutoMode(
 
   if (context.usedToday === undefined) return { mode: preferred, preferred, reason };
 
-  for (const candidate of FALLBACK_ORDER[preferred]) {
+  for (const candidate of fallbackOrderFor(preferred)) {
     if (context.usedToday < dailyLimitForMode(candidate)) {
       return { mode: candidate, preferred, reason: candidate === preferred ? reason : "quota_fallback" };
     }
