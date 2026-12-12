@@ -5,7 +5,6 @@ import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extens
 import { createChat, saveMessage, updateChatTitle, getChatById } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
-import { buildWebSearchContext, searchWeb } from "@/lib/integrations/web-search";
 import {
   buildRateLimitHeaders,
   createApiRequestContext,
@@ -40,6 +39,7 @@ import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { buildToolsForRequest, GUEST_USER_ID } from "@/lib/tools/registry";
+import { prefetchWebSearchContext, WEB_SEARCH_TOOL_GUIDANCE } from "@/lib/tools/web-search";
 import {
   appendNoticeBeforeFinish,
   createLoopGuard,
@@ -511,24 +511,13 @@ export async function POST(req: Request) {
       );
     }
 
-    if (effectiveWebSearchRequested) {
-      const searchQuery = summarizedUserInput ?? textMsgs.at(-1)?.content ?? "";
-      if (searchQuery.trim()) {
-        try {
-          const maxResults = Number(process.env.WEB_SEARCH_MAX_RESULTS ?? "5");
-          const searchResults = await searchWeb(searchQuery, maxResults);
-          systemPromptParts.push(buildWebSearchContext(searchQuery, searchResults));
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "Web search failed";
-          systemPromptParts.push(
-            [
-              "Web search was requested but the retrieval step failed.",
-              `Failure: ${message}`,
-              "Be explicit that live search results were unavailable and answer from model knowledge only.",
-            ].join("\n"),
-          );
-        }
-      }
+    // The two-pass builder streams without tools: it keeps the search done up front.
+    const webSearchAsTool = effectiveWebSearchRequested && !(canvasBuildIntent && TWO_PASS_BUILDER_ENABLED);
+    if (webSearchAsTool) {
+      systemPromptParts.push(WEB_SEARCH_TOOL_GUIDANCE);
+    } else if (effectiveWebSearchRequested) {
+      const prefetched = await prefetchWebSearchContext(summarizedUserInput ?? textMsgs.at(-1)?.content ?? "");
+      if (prefetched) systemPromptParts.push(prefetched);
     }
 
     if (canvasBuildIntent) {
@@ -608,7 +597,7 @@ export async function POST(req: Request) {
       model: resolvedModel.model,
       system: systemPrompt,
       messages: contextMessages,
-      tools: buildToolsForRequest({ userId, canRunCode, tier: userTier }),
+      tools: buildToolsForRequest({ userId, canRunCode, tier: userTier, webSearch: webSearchAsTool }),
       stopWhen: [stepCountIs(canRunCode ? 10 : 5), loopGuard.stopWhen],
       onStepFinish: loopGuard.onStepFinish,
     };

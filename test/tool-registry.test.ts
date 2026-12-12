@@ -61,9 +61,9 @@ describe("tool registry", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it("rates run_code as exec and the knowledge base as read", () => {
+  it("rates run_code as exec, the knowledge base as read and web search as network", () => {
     const risks = Object.fromEntries(TOOL_REGISTRY.map((spec) => [spec.name, spec.risk]));
-    expect(risks).toEqual({ run_code: "exec", search_knowledge_base: "read" });
+    expect(risks).toEqual({ run_code: "exec", search_knowledge_base: "read", web_search: "network" });
   });
 
   it("declares no tool that waits for an approval", () => {
@@ -102,7 +102,7 @@ describe("buildToolsForRequest", () => {
   });
 
   it("builds each tool from the description and schema its spec declares", () => {
-    const tools = buildToolsForRequest({ userId: "user-1", canRunCode: true, tier: "pro" });
+    const tools = buildToolsForRequest({ userId: "user-1", canRunCode: true, tier: "pro", webSearch: true });
     for (const spec of TOOL_REGISTRY) {
       expect(tools[spec.name].description, spec.name).toBe(spec.description);
       expect(tools[spec.name].inputSchema, spec.name).toBe(spec.inputSchema);
