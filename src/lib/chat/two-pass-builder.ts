@@ -7,6 +7,7 @@ import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderTarget } from
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule } from "@/lib/tools/validator";
 import { classifyRewrite } from "@/lib/agent/loop-guards";
+import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 
 type ChatMode = "fast" | "thinking" | "advanced";
 
@@ -27,6 +28,8 @@ type TwoPassBuilderParams = {
   modelId: string;
   provider: "google" | "openrouter" | "apex" | "hermes";
   modelMessages: ModelMessage[];
+  /** The compaction summary in `modelMessages`, if the history was compacted. */
+  compactionSummary?: string | null;
   systemPrompt: string;
   qualityRetryThreshold: number;
   shouldPersist: boolean;
@@ -155,6 +158,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     modelId,
     provider,
     modelMessages,
+    compactionSummary = null,
     systemPrompt,
     qualityRetryThreshold,
     shouldPersist,
@@ -164,10 +168,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
   } = params;
 
   const safeUserInput = userInput ? sanitizeForPrompt(userInput) : null;
-  const safeModelMessages: ModelMessage[] = (modelMessages || []).map((m) => {
-    const content = typeof m.content === "string" ? sanitizeForPrompt(m.content) : m.content;
-    return { ...m, content } as ModelMessage;
-  });
+  // The compaction summary keeps its tags, role labels and line breaks; its text is sanitized.
+  const safeModelMessages = sanitizeMessagesKeepingSummary(
+    modelMessages || [],
+    compactionSummary,
+    sanitizeForPrompt,
+  );
 
   return createUIMessageStream({
     originalMessages,

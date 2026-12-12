@@ -589,6 +589,7 @@ export async function POST(req: Request) {
         modelId: resolvedModel.modelId,
         provider: resolvedModel.provider,
         modelMessages: contextMessages,
+        compactionSummary: compaction.summary,
         systemPrompt,
         qualityRetryThreshold: BUILDER_QUALITY_RETRY_THRESHOLD,
         shouldPersist,
