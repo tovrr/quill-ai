@@ -3,7 +3,8 @@ import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
-import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule } from "@/lib/tools/validator";
 import { classifyRewrite } from "@/lib/agent/loop-guards";
@@ -149,6 +150,28 @@ function toArtifactEnvelopeText(artifact: {
   return `<quill-artifact>\n${JSON.stringify(envelope, null, 2)}\n</quill-artifact>`;
 }
 
+/**
+ * Whether the quality retry replaces the artifact. It does when it reaches the threshold, when
+ * it simply scores better than the original, or when a page that had no CSS of its own now has
+ * some: an unstyled page is capped low, and a styled retry is worth keeping even below target.
+ */
+export function shouldAcceptQualityRetry(input: {
+  original: BuilderArtifact;
+  originalScore: number;
+  retried: BuilderArtifact;
+  retriedScore: number;
+  threshold: number;
+}): boolean {
+  if (input.retriedScore >= input.threshold) return true;
+  if (input.retriedScore > input.originalScore) return true;
+  return (
+    input.original.type === "page" &&
+    input.retried.type === "page" &&
+    !pageHasOwnStyles(input.original.payload.html) &&
+    pageHasOwnStyles(input.retried.payload.html)
+  );
+}
+
 export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
   const {
     originalMessages,
@@ -281,7 +304,14 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const retriedArtifact = parseBuilderArtifact(retriedText);
           if (retriedArtifact) {
             const retriedQuality = analyzeArtifactQuality(retriedArtifact);
-            if (retriedQuality.score >= qualityRetryThreshold) {
+            const acceptRetry = shouldAcceptQualityRetry({
+              original: artifact,
+              originalScore: quality.score,
+              retried: retriedArtifact,
+              retriedScore: retriedQuality.score,
+              threshold: qualityRetryThreshold,
+            });
+            if (acceptRetry) {
               finalText = retriedText;
               artifact = retriedArtifact;
               finalMetadata = await retryResult.providerMetadata;
