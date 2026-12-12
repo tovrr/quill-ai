@@ -19,9 +19,21 @@ export const WEB_SEARCH_DESCRIPTION =
 
 /** Searches one request may make. */
 export const WEB_SEARCH_MAX_CALLS_PER_REQUEST = 3;
-const DEFAULT_RESULTS = 5;
-const MAX_RESULTS = 8;
+/** Results per search when WEB_SEARCH_MAX_RESULTS is not set or not a number. */
+export const DEFAULT_WEB_SEARCH_RESULTS = 5;
+/** Hard ceiling on results per search, whatever WEB_SEARCH_MAX_RESULTS says. */
+export const MAX_WEB_SEARCH_RESULTS = 8;
 const MAX_QUERY_CHARS = 300;
+
+/**
+ * Results per search allowed by WEB_SEARCH_MAX_RESULTS (.env.example), kept within
+ * 1..MAX_WEB_SEARCH_RESULTS. It is both the default and the most the model may ask for.
+ */
+export function webSearchResultsLimit(value: string | undefined = process.env.WEB_SEARCH_MAX_RESULTS): number {
+  const parsed = Math.floor(Number(value));
+  if (value === undefined || value.trim() === "" || !Number.isFinite(parsed)) return DEFAULT_WEB_SEARCH_RESULTS;
+  return Math.min(MAX_WEB_SEARCH_RESULTS, Math.max(1, parsed));
+}
 
 export const webSearchInputSchema = jsonSchema<{ query: string; maxResults?: number }>({
   type: "object",
@@ -32,7 +44,7 @@ export const webSearchInputSchema = jsonSchema<{ query: string; maxResults?: num
     },
     maxResults: {
       type: "number",
-      description: `Number of results (1-${MAX_RESULTS}, default ${DEFAULT_RESULTS}).`,
+      description: `Number of results (1-${MAX_WEB_SEARCH_RESULTS}; the server sets the default and may cap it lower).`,
     },
   },
   required: ["query"],
@@ -87,8 +99,9 @@ export function buildWebSearchTool(search: (query: string, max: number) => Promi
       }
       calls += 1;
 
-      const requested = Number.isFinite(Number(maxResults)) && maxResults !== undefined ? Math.floor(Number(maxResults)) : DEFAULT_RESULTS;
-      const max = Math.min(MAX_RESULTS, Math.max(1, requested));
+      const limit = webSearchResultsLimit();
+      const requested = Number.isFinite(Number(maxResults)) && maxResults !== undefined ? Math.floor(Number(maxResults)) : limit;
+      const max = Math.min(limit, Math.max(1, requested));
       try {
         const items = await search(q, max);
         const sources: WebSearchSource[] = [];
