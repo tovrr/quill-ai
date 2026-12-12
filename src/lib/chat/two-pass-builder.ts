@@ -3,7 +3,12 @@ import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
-import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import {
+  analyzeArtifactQuality,
+  parseBuilderArtifact,
+  shouldKeepQualityRetry,
+  type BuilderTarget,
+} from "@/lib/builder/artifacts";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule } from "@/lib/tools/validator";
 import { classifyRewrite } from "@/lib/agent/loop-guards";
@@ -281,7 +286,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const retriedArtifact = parseBuilderArtifact(retriedText);
           if (retriedArtifact) {
             const retriedQuality = analyzeArtifactQuality(retriedArtifact);
-            if (retriedQuality.score >= qualityRetryThreshold) {
+            if (shouldKeepQualityRetry(quality, retriedQuality, qualityRetryThreshold)) {
               finalText = retriedText;
               artifact = retriedArtifact;
               finalMetadata = await retryResult.providerMetadata;

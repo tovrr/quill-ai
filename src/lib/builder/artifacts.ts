@@ -459,6 +459,20 @@ export function shouldAutoOpenCanvas(content: string): boolean {
 /** Highest quality score for a page that has no CSS of its own; below any sane retry threshold. */
 export const UNSTYLED_PAGE_MAX_SCORE = 40;
 
+/**
+ * Whether the builder keeps the artifact from its quality retry. It does when the retry reaches
+ * the threshold, and also when it simply scores better than the original: an unstyled page is
+ * capped at UNSTYLED_PAGE_MAX_SCORE, so a retry that adds real CSS but stays under the threshold
+ * is still the better page.
+ */
+export function shouldKeepQualityRetry(
+  original: Pick<ArtifactQuality, "score">,
+  retried: Pick<ArtifactQuality, "score">,
+  threshold: number,
+): boolean {
+  return retried.score >= threshold || retried.score > original.score;
+}
+
 export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuality {
   if (artifact.type === "page") {
     const html = artifact.payload.html.toLowerCase();
