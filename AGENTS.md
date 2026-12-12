@@ -88,7 +88,8 @@ The logic lives in `src/lib/chat/`:
 | `access-gates.ts` | entitlement and quota enforcement, guest restrictions, paid-tier and web-search gates |
 | `policy-runtime.ts` | policy and permission decisions, sandbox status, `canRunCode`, warnings |
 | `two-pass-builder.ts` | two-pass builder orchestration and persistence |
-| `token-budgets.ts` | per-tier token budgets and usage stats (`checkTokenBudget`) |
+| `token-budgets.ts` | per-tier token budgets and usage stats (`checkTokenBudget`), context budgets (`getContextTokenBudget`) |
+| `context-compaction.ts` | deterministic summary of the oldest turns when the history is over the context budget |
 
 The model's tools live in `src/lib/tools/`: `registry.ts` lists them (`ToolSpec`) and
 `buildToolsForRequest` is the one place that decides which tools a request gets. A new tool is

@@ -37,7 +37,8 @@ import {
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
-import { checkTokenBudget } from "@/lib/chat/token-budgets";
+import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
+import { compactConversation } from "@/lib/chat/context-compaction";
 import { buildToolsForRequest, GUEST_USER_ID } from "@/lib/tools/registry";
 import {
   appendNoticeBeforeFinish,
@@ -447,9 +448,24 @@ export async function POST(req: Request) {
       });
     }
 
-    // Check token budget (cost control)
-    const estimatedTokens = estimateTokenBudgetForRequest(modelMessages, selectedMode);
     const userTier = access.userTier;
+
+    // Over the context budget, the oldest turns are replaced by a deterministic summary.
+    const compaction = compactConversation(modelMessages, {
+      maxInputTokens: getContextTokenBudget(userTier, selectedMode),
+    });
+    const contextMessages = compaction.messages;
+    if (compaction.stats.compacted) {
+      console.info("[chat] context compacted", {
+        requestId: requestContext.requestId,
+        mode: selectedMode,
+        tier: userTier,
+        ...compaction.stats,
+      });
+    }
+
+    // Check token budget (cost control)
+    const estimatedTokens = estimateTokenBudgetForRequest(contextMessages, selectedMode);
     const budgetCheck = await checkTokenBudget(userId, userTier, estimatedTokens);
 
     if (!budgetCheck.allowed) {
@@ -572,7 +588,7 @@ export async function POST(req: Request) {
         model: resolvedModel.model,
         modelId: resolvedModel.modelId,
         provider: resolvedModel.provider,
-        modelMessages,
+        modelMessages: contextMessages,
         systemPrompt,
         qualityRetryThreshold: BUILDER_QUALITY_RETRY_THRESHOLD,
         shouldPersist,
@@ -590,7 +606,7 @@ export async function POST(req: Request) {
     const streamParams = {
       model: resolvedModel.model,
       system: systemPrompt,
-      messages: modelMessages,
+      messages: contextMessages,
       tools: buildToolsForRequest({ userId, canRunCode, tier: userTier }),
       stopWhen: [stepCountIs(canRunCode ? 10 : 5), loopGuard.stopWhen],
       onStepFinish: loopGuard.onStepFinish,
