@@ -39,3 +39,27 @@ describe("RealMessageBubble while the page builder works", () => {
     expect(html).toContain(NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT);
   });
 });
+
+describe("canonicalizeAssistantForDisplay (the /agent page runs it on every message)", () => {
+  const building = { id: "a2", role: "assistant", parts: [{ type: "step-start" }] } as unknown as UIMessage;
+
+  it("leaves the streaming reply without text untouched, so the bubble shows the pending text", async () => {
+    const { canonicalizeAssistantForDisplay } = await import("@/lib/ai/assistant-message-utils");
+    const shown = canonicalizeAssistantForDisplay(building, { streaming: true });
+    expect(JSON.stringify(shown)).not.toContain(NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT);
+    const html = renderToStaticMarkup(createElement(RealMessageBubble, { message: shown, isStreaming: true }));
+    expect(html).toContain(ASSISTANT_PENDING_TEXT);
+    expect(html).not.toContain(NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT);
+  });
+
+  it("still gives a finished empty reply the failure text", async () => {
+    const { canonicalizeAssistantForDisplay } = await import("@/lib/ai/assistant-message-utils");
+    expect(JSON.stringify(canonicalizeAssistantForDisplay(building))).toContain(NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT);
+  });
+
+  it("keeps a streaming reply that already has text as it is", async () => {
+    const { canonicalizeAssistantForDisplay } = await import("@/lib/ai/assistant-message-utils");
+    const withText = { id: "a3", role: "assistant", parts: [{ type: "text", text: "Hello" }] } as unknown as UIMessage;
+    expect(canonicalizeAssistantForDisplay(withText, { streaming: true }).parts).toEqual(withText.parts);
+  });
+});

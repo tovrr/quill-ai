@@ -728,3 +728,33 @@ export function sanitizeStoredMessage(input: {
     originalPartTypes: getMessagePartTypes(baseParts),
   };
 }
+
+/**
+ * Shapes an assistant message for display. A finished message with nothing renderable gets the
+ * failure text. A message still streaming is left as it is, so the bubble can show a pending
+ * state instead of "could not render" while the reply (for example a page build) is on its way.
+ */
+export function canonicalizeAssistantForDisplay(
+  message: UIMessage,
+  options: { streaming?: boolean } = {},
+): UIMessage {
+  const parts = getMessageParts(message);
+  if (options.streaming && !parts.some((part) => isRenderableMessagePart(part))) {
+    return { ...message, parts };
+  }
+
+  const normalized = normalizeAssistantMessage({ ...message, parts });
+
+  if (hasRenderableAssistantContent(normalized)) {
+    return normalized;
+  }
+
+  const fallbackText = extractTextFromMessageParts(getMessageParts(normalized) as unknown[]);
+  if (fallbackText.length === 0) return normalized;
+
+  return {
+    ...normalized,
+    role: "assistant",
+    parts: [{ type: "text", text: fallbackText }] as UIMessage["parts"],
+  };
+}

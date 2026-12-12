@@ -32,6 +32,7 @@ import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import {
   buildAssistantFallbackMessage,
+  canonicalizeAssistantForDisplay,
   extractTextFromMessageParts,
   getMessageParts,
   hasRenderableAssistantContent,
@@ -300,26 +301,6 @@ function formatElapsed(ms: number): string {
   const minutes = Math.floor(ms / 60000);
   const seconds = Math.floor((ms % 60000) / 1000);
   return `${minutes}m ${seconds}s`;
-}
-
-function canonicalizeAssistantForDisplay(message: UIMessage): UIMessage {
-  const normalized = normalizeAssistantMessage({
-    ...message,
-    parts: getMessageParts(message),
-  });
-
-  if (hasRenderableAssistantContent(normalized)) {
-    return normalized;
-  }
-
-  const fallbackText = extractTextFromMessageParts(getMessageParts(normalized) as unknown[]);
-  if (fallbackText.length === 0) return normalized;
-
-  return {
-    ...normalized,
-    role: "assistant",
-    parts: [{ type: "text", text: fallbackText }] as UIMessage["parts"],
-  };
 }
 
 function replaceOrAppendAssistantFallback(prev: UIMessage[], text: string): UIMessage[] {
@@ -651,12 +632,16 @@ export default function AgentPage() {
     () =>
       messages
         .filter((message) => (message as { role?: string }).role !== "tool")
-        .map((message) =>
+        .map((message, index, all) =>
           message.role === "assistant"
-            ? canonicalizeAssistantForDisplay(message)
+            ? canonicalizeAssistantForDisplay(message, {
+                // The reply being streamed may have no text yet (the page builder sends its text
+                // only at the end): keep it as is, the bubble shows a pending state for it.
+                streaming: (status === "streaming" || status === "submitted") && index === all.length - 1,
+              })
             : { ...message, parts: getMessageParts(message) },
         ),
-    [messages],
+    [messages, status],
   );
   const expandedHistoryCount = historyWindowState.chatId === chatId ? historyWindowState.expandedCount : 0;
   const visibleMessageCount = Math.min(displayMessages.length, MESSAGE_WINDOW_SIZE + expandedHistoryCount);
