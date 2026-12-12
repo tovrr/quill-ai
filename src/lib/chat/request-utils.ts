@@ -272,3 +272,26 @@ export function getLastUserParts(body: ChatRequestBody): ChatRequestPart[] | und
 
   return undefined;
 }
+
+/**
+ * True when the last user message itself carries a file or an image. Unlike
+ * requestHasImageInput, an image in an older message does not count.
+ */
+export function lastUserMessageHasAttachment(body: ChatRequestBody): boolean {
+  if (!body.messages) return false;
+
+  const lastUserMessage = [...body.messages].reverse().find((message) => message.role === "user");
+  if (!lastUserMessage) return false;
+
+  if (Array.isArray(lastUserMessage.parts) && lastUserMessage.parts.some((part) => part.type === "file")) {
+    return true;
+  }
+
+  if (Array.isArray(lastUserMessage.content)) {
+    return lastUserMessage.content.some(
+      (block) => typeof block.type === "string" && (block.type.startsWith("image") || block.type === "file"),
+    );
+  }
+
+  return false;
+}

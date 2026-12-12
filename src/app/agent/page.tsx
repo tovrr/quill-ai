@@ -346,7 +346,7 @@ export default function AgentPage() {
   const [killer, setKiller] = useState<Killer | null>(null);
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
-  const [selectedMode, setSelectedMode] = useState<Mode>("fast");
+  const [selectedMode, setSelectedMode] = useState<Mode>("auto");
   // Always use 'auto' builder target for no/low-code users
   const builderTarget: BuilderTarget = "auto";
   const setBuilderTarget = () => {};
@@ -391,7 +391,7 @@ export default function AgentPage() {
   // builderTarget is always 'auto', so only check for HTML content
   const canUsePageRefineActions = isHTMLContent(canvasContent);
 
-  const allowedModes: Mode[] = canUsePaidModes ? ["fast", "thinking", "advanced"] : ["fast"];
+  const allowedModes: Mode[] = canUsePaidModes ? ["auto", "fast", "thinking", "advanced"] : ["auto", "fast"];
   const isTrialPlan = planLabel.toLowerCase().startsWith("trial") || trialDaysLeft !== null;
 
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -833,9 +833,9 @@ export default function AgentPage() {
     if (messages.length > 0) return;
 
     setMessages(stored.messages);
-    if (stored.selectedMode === "fast") {
+    if (stored.selectedMode === "fast" || stored.selectedMode === "auto") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore of the guest session saved in localStorage
-      setSelectedMode("fast");
+      setSelectedMode(stored.selectedMode);
     }
   }, [authResolved, isAuthenticated, messages.length, setMessages]);
 
@@ -949,7 +949,8 @@ export default function AgentPage() {
   }, [authResolved, isAuthenticated, chatId]);
 
   useEffect(() => {
-    if (!canUsePaidModes && selectedMode !== "fast") {
+    // Auto stays allowed: for an account without paid access the server always resolves it to fast.
+    if (!canUsePaidModes && selectedMode !== "fast" && selectedMode !== "auto") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps a non-paid account on the fast mode (paid-plan gate)
       setSelectedMode("fast");
     }
@@ -1467,7 +1468,7 @@ export default function AgentPage() {
     sendMessage({ text: userText.trim() });
   }, [messages, setMessages, sendMessage, isLoading]);
 
-  const modeLabels: Record<Mode, string> = { fast: "Flash", thinking: "Thinking", advanced: "Pro" };
+  const modeLabels: Record<Mode, string> = { auto: "Auto", fast: "Flash", thinking: "Thinking", advanced: "Pro" };
   // trustIndicators removed for minimal UI
   const hasCanvasContent = canvasContent.trim().length > 0;
   const mobileWorkspaceView: "menu" | "chat" | "canvas" = mobileSidebarOpen ? "menu" : canvasMode ? "canvas" : "chat";

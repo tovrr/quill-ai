@@ -27,7 +27,7 @@ export const chatRequestSchema = z.object({
   }).optional(),
   chatId: z.string().optional(),
   id: z.string().optional(),
-  mode: z.enum(["fast", "thinking", "advanced"]).optional(),
+  mode: z.enum(["auto", "fast", "thinking", "advanced"]).optional(),
   builderTarget: z.enum(["auto", "page", "react-app", "nextjs-bundle"]).optional(),
   builderLocks: looseRecordSchema.extend({
     layout: z.boolean().optional(),

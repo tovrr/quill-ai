@@ -43,7 +43,7 @@ const AGENT_SOURCES = [
   { id: "custom", label: "Custom Agent" },
 ];
 
-export type Mode = "fast" | "thinking" | "advanced";
+export type Mode = "auto" | "fast" | "thinking" | "advanced";
 
 interface TaskInputProps {
   onSend: (message: string, files?: FileList) => void;
@@ -91,12 +91,14 @@ const BUILDER_TARGETS: Array<{ id: BuilderTarget; label: string; desc: string }>
 ];
 
 const MODES: { id: Mode; label: string; desc: string }[] = [
+  { id: "auto", label: "Auto", desc: "Picks Flash, Think or Pro for each message" },
   { id: "fast", label: "Flash", desc: "Fastest responses, lighter reasoning" },
   { id: "thinking", label: "Think", desc: "Slower, deeper reasoning for tougher tasks" },
   { id: "advanced", label: "Pro", desc: "Highest quality, best for complex work" },
 ];
 
 const MODE_HELP: Record<Mode, string> = {
+  auto: "Quill picks the mode for each message, within your plan.",
   fast: "Great for quick drafts and short answers.",
   thinking: "Better for planning, debugging, and nuanced tradeoffs.",
   advanced: "Best for high-stakes output quality and difficult tasks.",
@@ -490,7 +492,7 @@ export function TaskInput({
                           aria-label="Configuration settings"
                           className={
                             "flex min-w-0 items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all disabled:opacity-30 " +
-                            (mode !== "fast" || agentSource !== "quill"
+                            (mode !== "auto" || agentSource !== "quill"
                               ? "bg-quill-border text-quill-text"
                               : "text-quill-muted hover:text-quill-text hover:bg-quill-border")
                           }
@@ -624,7 +626,7 @@ export function TaskInput({
                         onClick={() => setMobileSettingsOpen(true)}
                         className={
                           "flex min-w-0 items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all disabled:opacity-30 " +
-                          (mode !== "fast" || agentSource !== "quill"
+                          (mode !== "auto" || agentSource !== "quill"
                             ? "bg-quill-border text-quill-text"
                             : "text-quill-muted hover:text-quill-text hover:bg-quill-border")
                         }
