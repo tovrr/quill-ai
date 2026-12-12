@@ -30,6 +30,7 @@ import {
   extractTextMessages,
   extractModelMessages,
   getLastUserParts,
+  lastUserMessageHasAttachment,
   parseChatRequestBody,
   requestHasImageInput,
   summarizeLastUserInput,
@@ -445,7 +446,7 @@ export async function POST(req: Request) {
         shouldPersist,
         signals: {
           text: lastUserText,
-          hasAttachments: preferVision || Boolean(lastUserParts?.some((part) => part.type === "file")),
+          hasAttachments: lastUserMessageHasAttachment(body),
           buildIntent: canvasBuildIntent,
         },
       });

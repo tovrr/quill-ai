@@ -137,6 +137,55 @@ describe("chat route: auto mode", () => {
     expect(modeSentToAccess()).toBe("advanced");
   });
 
+  it("ignores an image in an older message: only the last user message counts as attachments", async () => {
+    mocks.session = { user: { id: "user-1", email: "user-1@example.test" } };
+    mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: true });
+    mocks.countUserMessagesToday.mockResolvedValue(1);
+    mocks.evaluateChatAccess.mockResolvedValue({ hasPaidAccess: true, userTier: "pro" });
+
+    const res = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "auto",
+          messages: [
+            {
+              id: "u1",
+              role: "user",
+              parts: [
+                { type: "file", mediaType: "image/png", url: "data:image/png;base64,iVBORw0KGgo=" },
+                { type: "text", text: "What is in this picture?" },
+              ],
+            },
+            { id: "a1", role: "assistant", parts: [{ type: "text", text: "A cat." }] },
+            { id: "u2", role: "user", parts: [{ type: "text", text: "thanks" }] },
+          ],
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(modeSentToAccess()).toBe("fast");
+    const logs = vi.mocked(console.info).mock.calls.filter((call) => call[0] === "[chat] auto mode");
+    expect(logs[0][1]).toMatchObject({ mode: "fast", preferred: "fast", reason: "simple" });
+  });
+
+  it("sends a paid account over the limit of the preferred mode to another allowed mode with room", async () => {
+    mocks.session = { user: { id: "user-1", email: "user-1@example.test" } };
+    mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: true });
+    // fast is spent at 80 and thinking at 40; advanced still has room until 120
+    mocks.countUserMessagesToday.mockResolvedValue(100);
+    mocks.evaluateChatAccess.mockResolvedValue({ hasPaidAccess: true, userTier: "pro" });
+
+    const res = await POST(chatRequest("hi", "auto"));
+    expect(res.status).toBe(200);
+    expect(modeSentToAccess()).toBe("advanced");
+    expect(mocks.resolveModelForMode).toHaveBeenCalledWith("advanced", false);
+    const logs = vi.mocked(console.info).mock.calls.filter((call) => call[0] === "[chat] auto mode");
+    expect(logs[0][1]).toMatchObject({ mode: "advanced", preferred: "fast", reason: "quota_fallback" });
+  });
+
   it("still rejects an unknown mode", async () => {
     const res = await POST(chatRequest("hi", "turbo"));
     expect(res.status).toBe(400);
