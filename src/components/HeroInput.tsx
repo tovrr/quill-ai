@@ -16,6 +16,15 @@ const PLACEHOLDERS = [
   "Explain quantum computing in simple terms with examples...",
 ];
 
+// One-click starters under the input. Each fills the box so the user can edit before sending;
+// Auto mode then picks the right model for it.
+export const STARTER_PROMPTS: { label: string; prompt: string }[] = [
+  { label: "Research", prompt: "Research the top 5 AI coding assistants in 2026 and compare them in a table." },
+  { label: "Build a page", prompt: "Build a landing page for a coffee subscription startup with Tailwind." },
+  { label: "Write", prompt: "Write 3 short cold email variants for a B2B SaaS targeting CTOs." },
+  { label: "Analyze", prompt: "Analyze the pros and cons of moving our app from REST to GraphQL." },
+];
+
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";
 const MAX_HOMEPAGE_FILE_BYTES = 1_500_000;
 
@@ -145,6 +154,11 @@ export function HeroInput() {
     setValue(suggestion);
   };
 
+  const applyStarter = (prompt: string) => {
+    setValue(prompt);
+    inputRef.current?.focus();
+  };
+
   const showTabChip = !value.trim();
 
   const triggerFilePicker = () => {
@@ -263,6 +277,21 @@ export function HeroInput() {
             </div>
           </div>
         )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap justify-center gap-2" aria-label="Starter prompts">
+        {STARTER_PROMPTS.map((starter) => (
+          <Button
+            key={starter.label}
+            type="button"
+            variant="ghost"
+            onClick={() => applyStarter(starter.prompt)}
+            title={starter.prompt}
+            className="h-11 rounded-xl border border-quill-border-2 bg-quill-surface px-3 text-xs text-quill-muted hover:border-[rgba(239,68,68,0.45)] hover:text-quill-text"
+          >
+            {starter.label}
+          </Button>
+        ))}
       </div>
 
       <div className="mt-2 min-h-9 text-center">

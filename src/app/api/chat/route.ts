@@ -39,6 +39,7 @@ import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
+import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID } from "@/lib/tools/registry";
 import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import {
@@ -409,7 +410,7 @@ export async function POST(req: Request) {
 
     const id: string = (body.chatId as string) || (body.id as string) || crypto.randomUUID();
     const shouldPersist = userId !== GUEST_USER_ID;
-    const selectedMode: ChatMode = (body.mode as ChatMode) || "advanced";
+    const requestedMode: RequestedChatMode = (body.mode as RequestedChatMode) || "advanced";
     const requestedBuilderTarget = normalizeBuilderTarget(body.builderTarget);
     const requestedBuilderLocks = normalizeBuilderLocks(body.builderLocks ?? DEFAULT_BUILDER_LOCKS);
     const builderSession = normalizeBuilderSession(body.builderSession);
@@ -433,6 +434,31 @@ export async function POST(req: Request) {
     const canvasBuildIntent = policyRuntime.canvasBuildIntent;
     const sandboxStatus = policyRuntime.sandboxStatus;
     const canRunCode = policyRuntime.canRunCode;
+
+    // "auto" becomes one real mode here, before the access checks, which then apply unchanged.
+    let selectedMode: ChatMode;
+    if (isAutoMode(requestedMode)) {
+      const lastUserText = summarizedUserInput ?? textMsgs.at(-1)?.content ?? "";
+      const autoDecision = await resolveAutoMode({
+        userId,
+        userEmail,
+        shouldPersist,
+        signals: {
+          text: lastUserText,
+          hasAttachments: preferVision || Boolean(lastUserParts?.some((part) => part.type === "file")),
+          buildIntent: canvasBuildIntent,
+        },
+      });
+      selectedMode = autoDecision.mode;
+      console.info("[chat] auto mode", {
+        requestId: requestContext.requestId,
+        mode: autoDecision.mode,
+        preferred: autoDecision.preferred,
+        reason: autoDecision.reason,
+      });
+    } else {
+      selectedMode = requestedMode;
+    }
 
     const access = await evaluateChatAccess({
       userId,

@@ -90,6 +90,7 @@ The logic lives in `src/lib/chat/`:
 | `two-pass-builder.ts` | two-pass builder orchestration and persistence |
 | `token-budgets.ts` | per-tier token budgets and usage stats (`checkTokenBudget`), context budgets (`getContextTokenBudget`) |
 | `context-compaction.ts` | deterministic summary of the oldest turns when the history is over the context budget |
+| `auto-mode.ts` | the `auto` mode: picks fast, thinking or advanced per message before the access checks, within the plan and the daily limits |
 
 The model's tools live in `src/lib/tools/`: `registry.ts` lists them (`ToolSpec`) and
 `buildToolsForRequest` is the one place that decides which tools a request gets. A new tool is
