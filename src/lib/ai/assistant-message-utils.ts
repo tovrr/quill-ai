@@ -534,6 +534,19 @@ export function normalizeVisibleText(value: unknown): string {
   return value.replace(INVISIBLE_TEXT_CHARS_REGEX, "").trim();
 }
 
+/** Shown in place of the fallback while an assistant message is still streaming with no text yet. */
+export const ASSISTANT_PENDING_TEXT = "Working on it…";
+
+/**
+ * Text for an assistant message that has nothing renderable of its own. While the response is
+ * still streaming (the page builder, for one, sends its text only at the end) this is the
+ * pending text, never the failure message: "could not render" is only for a finished response.
+ */
+export function resolveAssistantFallbackText(plainText: unknown, isStreaming: boolean): string {
+  if (hasRenderableTextValue(plainText)) return String(plainText);
+  return isStreaming ? ASSISTANT_PENDING_TEXT : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT;
+}
+
 export function hasRenderableTextValue(value: unknown): boolean {
   const normalized = normalizeVisibleText(value);
   if (!normalized) return false;

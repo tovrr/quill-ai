@@ -24,7 +24,7 @@ import {
   isRenderableMessagePart,
   getMessageParts,
   hasRenderableAssistantContent,
-  NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT,
+  resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
@@ -745,9 +745,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 
   if (renderedParts.length === 0) {
     if (isAssistant) {
-      const fallbackText = hasRenderableTextValue(assistantPlainText)
-        ? assistantPlainText
-        : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT;
+      const fallbackText = resolveAssistantFallbackText(assistantPlainText, isStreaming);
 
       return (
         <div className="group flex items-start gap-3 animate-fade-in">
@@ -776,9 +774,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   }
 
   if (isAssistant && !hasPrimaryAssistantContent) {
-    const fallbackText = hasRenderableTextValue(assistantPlainText)
-      ? assistantPlainText
-      : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT;
+    const fallbackText = resolveAssistantFallbackText(assistantPlainText, isStreaming);
 
     return (
       <div className="group flex items-start gap-3 animate-fade-in">
