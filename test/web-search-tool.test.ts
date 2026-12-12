@@ -1,14 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebSearchItem } from "@/lib/integrations/web-search";
 import {
+  DEFAULT_WEB_SEARCH_RESULTS,
+  MAX_WEB_SEARCH_RESULTS,
   WEB_SEARCH_MAX_CALLS_PER_REQUEST,
   buildWebSearchTool,
+  webSearchResultsLimit,
   type WebSearchToolOutput,
 } from "@/lib/tools/web-search";
 
 type Executable = { execute: (input: unknown, options: unknown) => Promise<WebSearchToolOutput> };
 const call = (tool: unknown, input: unknown) =>
   (tool as Executable).execute(input, { toolCallId: "t", messages: [] });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const item = (n: number): WebSearchItem => ({
   title: `Title ${n}`,
@@ -81,11 +88,45 @@ describe("web_search tool", () => {
   });
 
   it("refuses an empty query without searching, and bounds the number of results", async () => {
+    vi.stubEnv("WEB_SEARCH_MAX_RESULTS", undefined);
     const search = vi.fn(async () => [item(1)]);
     const tool = buildWebSearchTool(search);
     expect(await call(tool, { query: "   " })).toMatchObject({ ok: false });
     await call(tool, { query: "q", maxResults: 50 });
     await call(tool, { query: "q", maxResults: 0 });
-    expect(search.mock.calls.map((c) => c[1])).toEqual([8, 1]);
+    // WEB_SEARCH_MAX_RESULTS unset: the default, 5, is also the cap.
+    expect(search.mock.calls.map((c) => c[1])).toEqual([DEFAULT_WEB_SEARCH_RESULTS, 1]);
+  });
+});
+
+describe("WEB_SEARCH_MAX_RESULTS", () => {
+  it("is read, kept within 1..8, and falls back to 5 when unset or not a number", () => {
+    expect(webSearchResultsLimit(undefined)).toBe(DEFAULT_WEB_SEARCH_RESULTS);
+    expect(webSearchResultsLimit("")).toBe(DEFAULT_WEB_SEARCH_RESULTS);
+    expect(webSearchResultsLimit("abc")).toBe(DEFAULT_WEB_SEARCH_RESULTS);
+    expect(webSearchResultsLimit("3")).toBe(3);
+    expect(webSearchResultsLimit("6.9")).toBe(6);
+    expect(webSearchResultsLimit("50")).toBe(MAX_WEB_SEARCH_RESULTS);
+    expect(webSearchResultsLimit("0")).toBe(1);
+    expect(webSearchResultsLimit("-2")).toBe(1);
+  });
+
+  it("sets the default and the cap of the tool", async () => {
+    vi.stubEnv("WEB_SEARCH_MAX_RESULTS", "3");
+    const search = vi.fn(async () => [item(1)]);
+    const tool = buildWebSearchTool(search);
+    await call(tool, { query: "default" });
+    await call(tool, { query: "asks for more", maxResults: 8 });
+    await call(tool, { query: "asks for less", maxResults: 2 });
+    expect(search.mock.calls.map((c) => c[1])).toEqual([3, 3, 2]);
+  });
+
+  it("never goes above 8, whatever the variable says", async () => {
+    vi.stubEnv("WEB_SEARCH_MAX_RESULTS", "20");
+    const search = vi.fn(async () => [item(1)]);
+    const tool = buildWebSearchTool(search);
+    await call(tool, { query: "default" });
+    await call(tool, { query: "more", maxResults: 50 });
+    expect(search.mock.calls.map((c) => c[1])).toEqual([8, 8]);
   });
 });
