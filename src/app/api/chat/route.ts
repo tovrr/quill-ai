@@ -40,6 +40,7 @@ import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { buildToolsForRequest, GUEST_USER_ID } from "@/lib/tools/registry";
+import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import {
   appendNoticeBeforeFinish,
   createLoopGuard,
@@ -511,7 +512,15 @@ export async function POST(req: Request) {
       );
     }
 
-    if (effectiveWebSearchRequested) {
+    // The two-pass builder runs without tools: it keeps the search made up front. Every
+    // other path gets the web_search tool (registry.ts) and cites what it returns.
+    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
+    const webSearchAsTool = effectiveWebSearchRequested && !usesTwoPassBuilder;
+    if (webSearchAsTool) {
+      systemPromptParts.push(WEB_SEARCH_SYSTEM_NOTE);
+    }
+
+    if (effectiveWebSearchRequested && usesTwoPassBuilder) {
       const searchQuery = summarizedUserInput ?? textMsgs.at(-1)?.content ?? "";
       if (searchQuery.trim()) {
         try {
@@ -580,7 +589,7 @@ export async function POST(req: Request) {
 
     const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
 
-    if (canvasBuildIntent && TWO_PASS_BUILDER_ENABLED) {
+    if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
         originalMessages,
         userInput: summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
@@ -608,7 +617,7 @@ export async function POST(req: Request) {
       model: resolvedModel.model,
       system: systemPrompt,
       messages: contextMessages,
-      tools: buildToolsForRequest({ userId, canRunCode, tier: userTier }),
+      tools: buildToolsForRequest({ userId, canRunCode, tier: userTier, webSearch: webSearchAsTool }),
       stopWhen: [stepCountIs(canRunCode ? 10 : 5), loopGuard.stopWhen],
       onStepFinish: loopGuard.onStepFinish,
     };

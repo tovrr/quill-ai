@@ -2,6 +2,7 @@ import type { Schema, ToolSet } from "ai";
 import type { ChatAccessEvaluationResult } from "@/lib/chat/access-gates";
 import { buildSearchKnowledgeBaseTool, SEARCH_KNOWLEDGE_BASE_DESCRIPTION, searchKnowledgeBaseInputSchema } from "./knowledge-base";
 import { buildRunCodeTool, RUN_CODE_DESCRIPTION, runCodeInputSchema } from "./run-code";
+import { buildWebSearchTool, WEB_SEARCH_DESCRIPTION, webSearchInputSchema } from "./web-search";
 
 /**
  * What a tool can do to the world, from least to most consequential:
@@ -17,12 +18,19 @@ export type ToolRequirements = {
   paid: boolean;
   /** The request may execute code (policy-runtime's `canRunCode`). */
   codeExecution: boolean;
+  /**
+   * The user turned web search on for this request and every web-search gate passed
+   * (policy-runtime, access-gates). Optional, so the specs that predate it are unchanged.
+   */
+  webSearch?: boolean;
 };
 
 export type ToolContext = {
   userId: string;
   canRunCode: boolean;
   tier: ChatAccessEvaluationResult["userTier"];
+  /** Web search is on and allowed for this request. Absent means no. */
+  webSearch?: boolean;
 };
 
 export type ToolSpec = {
@@ -62,6 +70,15 @@ export const TOOL_REGISTRY: readonly ToolSpec[] = [
     approval: "none",
     build: ({ userId }) => buildSearchKnowledgeBaseTool(userId),
   },
+  {
+    name: "web_search",
+    description: WEB_SEARCH_DESCRIPTION,
+    inputSchema: webSearchInputSchema,
+    risk: "network",
+    requires: { auth: true, paid: false, codeExecution: false, webSearch: true },
+    approval: "none",
+    build: () => buildWebSearchTool(),
+  },
 ];
 
 /** The single place that decides whether a request gets a tool. */
@@ -69,6 +86,7 @@ function isToolAllowed(spec: ToolSpec, ctx: ToolContext): boolean {
   if (spec.requires.auth && ctx.userId === GUEST_USER_ID) return false;
   if (spec.requires.paid && ctx.tier !== "pro") return false;
   if (spec.requires.codeExecution && !ctx.canRunCode) return false;
+  if (spec.requires.webSearch && !ctx.webSearch) return false;
   return true;
 }
 
