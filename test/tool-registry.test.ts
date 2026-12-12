@@ -61,9 +61,9 @@ describe("tool registry", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it("rates run_code as exec and the knowledge base as read", () => {
+  it("rates run_code as exec, the knowledge base as read and web search as network", () => {
     const risks = Object.fromEntries(TOOL_REGISTRY.map((spec) => [spec.name, spec.risk]));
-    expect(risks).toEqual({ run_code: "exec", search_knowledge_base: "read" });
+    expect(risks).toEqual({ run_code: "exec", search_knowledge_base: "read", web_search: "network" });
   });
 
   it("declares no tool that waits for an approval", () => {
@@ -102,7 +102,7 @@ describe("buildToolsForRequest", () => {
   });
 
   it("builds each tool from the description and schema its spec declares", () => {
-    const tools = buildToolsForRequest({ userId: "user-1", canRunCode: true, tier: "pro" });
+    const tools = buildToolsForRequest({ userId: "user-1", canRunCode: true, tier: "pro", webSearch: true });
     for (const spec of TOOL_REGISTRY) {
       expect(tools[spec.name].description, spec.name).toBe(spec.description);
       expect(tools[spec.name].inputSchema, spec.name).toBe(spec.inputSchema);
@@ -131,6 +131,33 @@ describe("buildToolsForRequest", () => {
       },
       required: ["query"],
     });
+  });
+});
+
+describe("web_search in the registry", () => {
+  it("is offered only when web search is on for the request, to a signed-in user", () => {
+    for (const tier of TIERS) {
+      for (const canRunCode of [false, true]) {
+        expect(buildToolsForRequest({ userId: "user-1", canRunCode, tier, webSearch: true })).toHaveProperty("web_search");
+        expect(buildToolsForRequest({ userId: "user-1", canRunCode, tier, webSearch: false })).not.toHaveProperty("web_search");
+        expect(buildToolsForRequest({ userId: "user-1", canRunCode, tier })).not.toHaveProperty("web_search");
+        expect(buildToolsForRequest({ userId: GUEST_USER_ID, canRunCode, tier, webSearch: true })).not.toHaveProperty("web_search");
+      }
+    }
+  });
+
+  it("comes after the tools that existed before, which keep their order", () => {
+    expect(Object.keys(buildToolsForRequest({ userId: "user-1", canRunCode: true, tier: "free", webSearch: true }))).toEqual([
+      "run_code",
+      "search_knowledge_base",
+      "web_search",
+    ]);
+  });
+
+  it("leaves the requirements of the older tools as they were (Autopilot policy hash)", () => {
+    for (const spec of TOOL_REGISTRY.filter((s) => s.name !== "web_search")) {
+      expect(Object.keys(spec.requires).sort(), spec.name).toEqual(["auth", "codeExecution", "paid"]);
+    }
   });
 });
 
