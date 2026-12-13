@@ -112,7 +112,8 @@ const MAX_LISTED_ISSUES = 20;
 const MAX_NOTE_ISSUES = 5;
 
 function issueLine(issue: ValidationIssue): string {
-  return `${issue.file}${issue.line ? `:${issue.line}:${issue.column}` : ""} ${issue.message}`;
+  // File names and messages come from model-generated code: one line each, so a list stays a list.
+  return `${issue.file}${issue.line ? `:${issue.line}:${issue.column}` : ""} ${issue.message}`.replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -169,6 +170,16 @@ export function shouldAcceptValidationRepair(before: ValidationResult, after: Va
   if (!after) return false;
   if (after.success) return true;
   return isRepairableValidation(after) && issueCount(after) < issueCount(before);
+}
+
+/**
+ * Whether a repaired bundle still has every file of the original. The prompt asks the model to
+ * keep files, layout and copy; this makes sure a small valid stub never replaces a richer bundle.
+ */
+export function keepsAllFiles(original: BuilderArtifact, repaired: BuilderArtifact): boolean {
+  const filesOf = (a: BuilderArtifact) => Object.keys((a.payload as { files?: Record<string, string> }).files ?? {});
+  const kept = new Set(filesOf(repaired));
+  return filesOf(original).every((file) => kept.has(file));
 }
 
 /** The short note shown under an artifact whose code still has errors. */
@@ -444,8 +455,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
+        let repairResult: ReturnType<typeof streamText> | undefined;
         try {
-          const repairResult = streamText({
+          repairResult = streamText({
             model,
             system: systemPrompt,
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? [], issueCount(before)),
@@ -454,11 +466,10 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           for await (const chunk of repairResult.textStream) {
             repairedText += chunk;
           }
-          aggregatedUsage = mergeUsage(aggregatedUsage, await repairResult.usage);
           const repaired = parseBuilderArtifact(repairedText);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
-          if (repaired && shouldAcceptValidationRepair(before, after)) {
+          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;
@@ -467,6 +478,11 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           }
         } catch (err) {
           console.warn("[two-pass-builder] validation repair failed:", err instanceof Error ? err.message : err);
+        } finally {
+          // Counted even when the repair failed mid-stream: the tokens were spent.
+          if (repairResult) {
+            aggregatedUsage = mergeUsage(aggregatedUsage, await Promise.resolve(repairResult.usage).catch(() => undefined));
+          }
         }
       }
       const validationNote =

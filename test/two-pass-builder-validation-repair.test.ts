@@ -157,6 +157,16 @@ describe("validation helpers", () => {
     expect(prompt).toContain("<quill-artifact>{}</quill-artifact>");
   });
 
+  it("keeps each issue on one line in the note", () => {
+    const note = formatValidationNote({
+      success: false,
+      exitCode: 1,
+      issues: [{ file: "src/a.js", line: 1, column: 1, kind: "syntax", message: "bad\n- injected line" }],
+    });
+    expect(note).toContain("- `src/a.js:1:1 bad - injected line`");
+    expect(note).not.toMatch(/^- injected/m);
+  });
+
   it("formats a short note with at most 5 issues", () => {
     const many: ValidationResult = { success: false, exitCode: 1, issues: Array.from({ length: 7 }, () => syntax.issues![0]) };
     const note = formatValidationNote(many);
@@ -218,6 +228,34 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     expect(usageMetadata().builderLoopGuard).toBe("identical_rewrite");
     expect(usageMetadata().artifactValidationRepair).toBeUndefined();
     expect(textOf(chunks, "validation-note")).toContain("Heads-up");
+  });
+
+  it("keeps the original when a valid repair drops files of the bundle", async () => {
+    modelSays("draft", "critic", envelope(BROKEN_FILES), envelope({ "src/App.jsx": GOOD_FILES["src/App.jsx"] }));
+    const chunks = await run();
+    expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    expect(Object.keys(mocks.createArtifactVersion.mock.calls[0][0].payload.files)).toEqual(Object.keys(BROKEN_FILES));
+    expect(textOf(chunks, "validation-note")).toContain("Heads-up");
+    expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false, issuesAfter: 0 });
+  });
+
+  it("keeps the original, shows the note and counts the tokens when the repair fails mid-stream", async () => {
+    modelSays("draft", "critic", envelope(BROKEN_FILES));
+    mocks.streamText.mockImplementationOnce(() => ({
+      textStream: (async function* () {
+        yield "<quill-artifact>";
+        throw new Error("provider reset");
+      })(),
+      usage: Promise.resolve({ inputTokens: 1000, outputTokens: 7, totalTokens: 1007 }),
+      providerMetadata: Promise.resolve(undefined),
+    }));
+    const chunks = await run();
+    expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    expect(textOf(chunks, "final")).toContain("<main>Hello;");
+    expect(textOf(chunks, "validation-note")).toContain("Heads-up");
+    expect(mocks.createArtifactVersion.mock.calls[0][0].payload.files["src/App.jsx"]).toContain("<main>Hello;");
+    expect(mocks.recordModelUsage.mock.calls.at(-1)?.[0]?.usage?.inputTokens).toBe(1030);
+    expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false });
   });
 
   it("shows the note when the repair returns no artifact", async () => {
