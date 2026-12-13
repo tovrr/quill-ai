@@ -183,7 +183,7 @@ function findTime(folded: string, near: Match | null, period?: "evening" | "nigh
 
   // à 9h, vers 9h30, 18 h 15 (French). Without "à"/"vers", "8h" is usually a duration ("les 8h de
   // réunion", "the last 12h"): only read it as the time right after the schedule ("chaque jour 9h").
-  for (const m of findAll(folded, re("(à |vers )?(\\d{1,2}) ?(?:h|heures?) ?(\\d{2})?"))) {
+  for (const m of findAll(folded, re("(à |vers )?(\\d{1,2}) ?(?:heures?|h)(?: ?(\\d{2}))?(?!\\d)"))) {
     const hour = Number(m.groups[1]);
     const minute = m.groups[2] ? Number(m.groups[2]) : 0;
     if (hour > 23 || minute > 59) continue;
@@ -214,7 +214,7 @@ function findTime(folded: string, near: Match | null, period?: "evening" | "nigh
 
   // "at 9" is too common in tasks ("the top stories at 10 sites"): only right next to the schedule.
   if (near) {
-    for (const m of findAll(folded, re("at (\\d{1,2})"))) {
+    for (const m of findAll(folded, re("(?:at|around) (\\d{1,2})(?![\\d:])"))) {
       const hour = Number(m.groups[0]);
       if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour: eveningHour(hour), minute: 0, match: m });
     }
@@ -225,13 +225,36 @@ function findTime(folded: string, near: Match | null, period?: "evening" | "nigh
   const nextToSchedule = candidates.filter((c) => near !== null && adjacent(c.match, near, folded));
   if (!nextToSchedule.length || !near) return null;
   nextToSchedule.sort((a, b) => a.match.start - b.match.start);
-  const chosen = nextToSchedule[0];
+  // Overlapping readings of one time ("at 9" and "9 heures 30"): keep the longest, so no piece of
+  // the time ("heures 30") is left in the prompt.
+  let chosen = nextToSchedule[0];
+  for (const c of nextToSchedule) {
+    if (c.match.start < chosen.match.end && c.match.end > chosen.match.end) chosen = c;
+  }
   // Take the words in between ("morning", "a") out of the prompt with the time.
   const match =
     chosen.match.start >= near.end
       ? { start: near.end, end: chosen.match.end }
       : { start: chosen.match.start, end: near.start };
   return { ...chosen, match };
+}
+
+const PART_OF_DAY_HOUR: Array<[RegExp, number]> = [
+  [/^(?:morning|matin)$/u, 8],
+  [/^(?:afternoon|apres-midi|après-midi)$/u, 14],
+  [/^(?:evening|soir)$/u, 18],
+  [/^(?:night|nuit)$/u, 22],
+];
+
+/** A part of the day right after the schedule, when no time was given ("every Monday morning"). */
+function findPartOfDay(folded: string, near: Match): { hour: number; match: Match } | null {
+  const m = /^[\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?![\p{L}\d])/u.exec(
+    folded.slice(near.end),
+  );
+  if (!m) return null;
+  const hour = PART_OF_DAY_HOUR.find(([re]) => re.test(m[1]))?.[1];
+  if (hour === undefined) return null;
+  return { hour, match: { start: near.end, end: near.end + m[0].length } };
 }
 
 function cut(text: string, matches: Match[]): string {
@@ -286,9 +309,15 @@ export function parseWorkflowRequest(input: string): ParseWorkflowResult {
   const time = found && found.frequency.kind !== "everyNHours" && found.frequency.kind !== "hourly"
       ? findTime(folded, found.match, found.frequency.kind === "daily" ? found.frequency.period : undefined)
       : null;
+  // "every Monday morning, plan the week": no time, but the part of the day sets the hour and leaves
+  // the prompt with the schedule.
+  const partOfDay = found && !time && found.frequency.kind !== "everyNHours" && found.frequency.kind !== "hourly"
+      ? findPartOfDay(folded, found.match)
+      : null;
   const matches: Match[] = [];
   if (found) matches.push(found.match);
   if (time) matches.push(time.match);
+  if (partOfDay) matches.push(partOfDay.match);
   const task = cleanTask(cut(text, matches));
 
   const missing: Array<"schedule" | "task"> = [];
@@ -296,7 +325,7 @@ export function parseWorkflowRequest(input: string): ParseWorkflowResult {
   if (!task) missing.push("task");
   if (!found || !task) return { ok: false, missing };
 
-  const cronExpression = cronFor(found.frequency, time);
+  const cronExpression = cronFor(found.frequency, time ?? (partOfDay && { hour: partOfDay.hour, minute: 0 }));
   return {
     ok: true,
     draft: { name: nameFromTask(task), prompt: task, cronExpression },

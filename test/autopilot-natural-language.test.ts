@@ -278,3 +278,33 @@ describe("follow-ups to the #130 review", () => {
     },
   );
 });
+
+describe("parseWorkflowRequest: follow-ups to the #131 review", () => {
+  it.each([
+    ["every day at 9 heures 30, summarize the news", "30 9 * * *", "Summarize the news"],
+    ["chaque jour à 9 heures 30 résume l'actu", "30 9 * * *", "Résume l'actu"],
+    ["every night around 3 run the backup", "0 3 * * *", "Run the backup"],
+    ["every day around 7 water the plants", "0 7 * * *", "Water the plants"],
+    ["Every Monday morning check the 9am meeting notes", "0 8 * * 1", "Check the 9am meeting notes"],
+    ["every Friday afternoon, send the weekly report", "0 14 * * 5", "Send the weekly report"],
+    ["chaque lundi matin, prépare la semaine", "0 8 * * 1", "Prépare la semaine"],
+  ])("%s → %s", (input, cron, prompt) => {
+    const result = parseWorkflowRequest(input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.draft.cronExpression).toBe(cron);
+    expect(result.draft.prompt).toBe(prompt);
+  });
+
+  it.each(["every day at 9:75 send the report", "every day at 25:00 send the report"])(
+    "an impossible time is not half read: %s",
+    (input) => {
+      const result = parseWorkflowRequest(input);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // The default hour applies and the whole time stays in the prompt for the user to see.
+      expect(result.draft.cronExpression).toBe("0 9 * * *");
+      expect(result.draft.prompt).toMatch(/^At (9:75|25:00) send the report$/);
+    },
+  );
+});
