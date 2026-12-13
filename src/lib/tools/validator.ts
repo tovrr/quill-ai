@@ -1,27 +1,49 @@
-import { spawnSync } from "child_process";
-import fs from "fs";
-import os from "os";
 import path from "path";
+import type TypeScript from "typescript";
 
 type FileMap = Record<string, string>;
-type ValidationResult = { success: boolean; exitCode: number; details?: string };
 
-const CHECK_TIMEOUT_MS = 60_000;
+export type ValidationIssue = {
+  file: string;
+  /** 1-based, when the issue points at a place in the file. */
+  line?: number;
+  column?: number;
+  kind: "path" | "limit" | "syntax" | "json" | "import";
+  message: string;
+};
 
-/**
- * Where the TypeScript compiler of this project lives. The file names checked here come from
- * model output, so the compiler is started directly with `node`, never through a shell or
- * `npx` (which could also fetch a package from the network at runtime).
- */
-function resolveTscPath(): string | null {
-  const candidate = path.join(process.cwd(), "node_modules", "typescript", "bin", "tsc");
-  return fs.existsSync(candidate) ? candidate : null;
+export type ValidationResult = {
+  success: boolean;
+  exitCode: number;
+  /** The first issues as text, one per line ("file:line:column message"). */
+  details?: string;
+  issues?: ValidationIssue[];
+  checkedFiles?: number;
+};
+
+// Generated bundles are small; these bound the work done inside a chat request.
+export const VALIDATION_LIMITS = {
+  maxFiles: 200,
+  maxFileBytes: 512 * 1024,
+  maxTotalBytes: 5 * 1024 * 1024,
+  maxIssues: 50,
+} as const;
+
+const SCRIPT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
+const RESOLVE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".json"];
+const VIRTUAL_BASE = path.resolve("/quill-bundle");
+
+// The compiler is large (several MB): load it on the first validation, not when the chat route
+// starts, so requests that build no app do not pay for it.
+let tsModule: Promise<typeof TypeScript> | null = null;
+function loadTypeScript(): Promise<typeof TypeScript> {
+  tsModule ??= import("typescript").then((m) => (m as { default?: typeof TypeScript }).default ?? (m as typeof TypeScript));
+  return tsModule;
 }
 
 /**
  * The absolute path of `rel` inside `base`, or null when `rel` is absolute, empty, holds a
- * NUL byte or leaves `base` (`../`, `a/../../`). A leading slash is treated as relative, as
- * before.
+ * NUL byte or leaves `base` (`../`, `a/../../`). A leading slash is treated as relative.
  */
 export function resolveInside(base: string, rel: string): string | null {
   if (typeof rel !== "string" || rel.includes("\0")) return null;
@@ -33,65 +55,131 @@ export function resolveInside(base: string, rel: string): string | null {
   return dest;
 }
 
-function runTsc(args: string[]): ValidationResult {
-  const tsc = resolveTscPath();
-  if (!tsc) return { success: false, exitCode: 1, details: "TypeScript compiler not available" };
-  const res = spawnSync(process.execPath, [tsc, ...args], {
-    shell: false,
-    encoding: "utf8",
-    timeout: CHECK_TIMEOUT_MS,
-  });
-  return { success: res.status === 0, exitCode: res.status ?? 1, details: res.stderr || res.stdout };
+/** The bundle-relative POSIX form of a safe path ("/src/a.ts" → "src/a.ts"), or null. */
+function normalize(rel: string): string | null {
+  const dest = resolveInside(VIRTUAL_BASE, rel);
+  if (!dest) return null;
+  return path.relative(VIRTUAL_BASE, dest).split(path.sep).join("/");
 }
 
-export async function validateGeneratedModule(input: string | FileMap): Promise<ValidationResult> {
-  if (typeof input === "string") {
-    // A path that starts with "-" would be read as a compiler option.
-    if (!input || input.startsWith("-") || input.includes("\0")) {
-      return { success: false, exitCode: 1, details: "Unsafe file path" };
-    }
-    return runTsc(["--noEmit", input]);
-  }
+function syntaxIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
+  // Syntax only: the bundle's dependencies (react, next, @types) are not here, so a type check
+  // would report every import. transpileModule reports the parser's diagnostics, JSX included.
+  const out = ts.transpileModule(content, {
+    fileName: file,
+    reportDiagnostics: true,
+    compilerOptions: {
+      allowJs: true,
+      jsx: ts.JsxEmit.Preserve,
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.ESNext,
+    },
+  });
+  return (out.diagnostics ?? []).map((d) => {
+    const pos = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start) : null;
+    return {
+      file,
+      ...(pos ? { line: pos.line + 1, column: pos.character + 1 } : {}),
+      kind: "syntax" as const,
+      message: `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`,
+    };
+  });
+}
 
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "quill-artifact-"));
+function jsonIssue(file: string, content: string): ValidationIssue | null {
   try {
-    // Check every path before writing anything: one unsafe name refuses the whole bundle.
-    const entries: Array<{ rel: string; dest: string; content: string }> = [];
-    for (const [rel, content] of Object.entries(input)) {
-      const dest = resolveInside(base, rel);
-      if (!dest) return { success: false, exitCode: 1, details: `Unsafe file path: ${JSON.stringify(rel)}` };
-      entries.push({ rel, dest, content });
-    }
-
-    const tsFiles: string[] = [];
-    const jsFiles: string[] = [];
-    for (const { rel, dest, content } of entries) {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, String(content), "utf8");
-      if (/\.(ts|tsx)$/i.test(rel)) tsFiles.push(dest);
-      if (/\.(js|jsx)$/i.test(rel)) jsFiles.push(dest);
-    }
-
-    if (tsFiles.length > 0) {
-      const res = runTsc(["--noEmit", "--skipLibCheck", ...tsFiles]);
-      if (!res.success) return res;
-    }
-
-    for (const file of jsFiles) {
-      const res = spawnSync(process.execPath, ["--check", file], {
-        shell: false,
-        encoding: "utf8",
-        timeout: CHECK_TIMEOUT_MS,
-      });
-      if (res.status !== 0) return { success: false, exitCode: res.status ?? 1, details: res.stderr || res.stdout };
-    }
-
-    return { success: true, exitCode: 0 };
-  } finally {
-    try {
-      fs.rmSync(base, { recursive: true, force: true });
-    } catch {}
+    JSON.parse(content);
+    return null;
+  } catch (error) {
+    return { file, kind: "json", message: error instanceof Error ? error.message : "Invalid JSON" };
   }
+}
+
+/** Relative imports ("./x", "../y") that point at no file of the bundle. */
+function importIssues(ts: typeof TypeScript, file: string, content: string, files: Set<string>): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const dir = path.posix.dirname(file);
+  for (const ref of ts.preProcessFile(content, true, true).importedFiles) {
+    const spec = ref.fileName;
+    if (!spec.startsWith("./") && !spec.startsWith("../")) continue;
+    const target = path.posix.normalize(path.posix.join(dir, spec.split(/[?#]/)[0]));
+    if (target.startsWith("..")) {
+      issues.push({ file, kind: "import", message: `Import "${spec}" leaves the bundle` });
+      continue;
+    }
+    const candidates = [
+      target,
+      ...RESOLVE_EXTENSIONS.map((ext) => target + ext),
+      ...RESOLVE_EXTENSIONS.map((ext) => `${target}/index${ext}`),
+    ];
+    // "./a.js" written for "./a.ts" (TypeScript ESM style).
+    const stem = target.replace(/\.(?:js|jsx|mjs|cjs)$/i, "");
+    if (stem !== target) candidates.push(...[".ts", ".tsx", ".mts", ".cts"].map((ext) => stem + ext));
+    if (!candidates.some((c) => files.has(c))) {
+      issues.push({ file, kind: "import", message: `Import "${spec}" matches no file of the bundle` });
+    }
+  }
+  return issues;
+}
+
+function result(issues: ValidationIssue[], checkedFiles: number): ValidationResult {
+  if (issues.length === 0) return { success: true, exitCode: 0, issues: [], checkedFiles };
+  const shown = issues.slice(0, VALIDATION_LIMITS.maxIssues);
+  const details = shown
+    .map((i) => `${i.file}${i.line ? `:${i.line}:${i.column}` : ""} ${i.message}`)
+    .concat(issues.length > shown.length ? [`… ${issues.length - shown.length} more`] : [])
+    .join("\n");
+  return { success: false, exitCode: 1, details, issues: shown, checkedFiles };
+}
+
+/**
+ * Checks a generated bundle in memory: safe paths, size limits, the syntax of every script
+ * (TS, TSX, JS, JSX, ESM), JSON files, and relative imports that point at a missing file. It
+ * writes nothing to disk and starts no process. It does not check types.
+ */
+export async function validateGeneratedModule(input: FileMap): Promise<ValidationResult> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return result([{ file: "", kind: "path", message: "Expected a map of file paths to contents" }], 0);
+  }
+
+  const entries = Object.entries(input);
+  if (entries.length > VALIDATION_LIMITS.maxFiles) {
+    return result(
+      [{ file: "", kind: "limit", message: `Too many files: ${entries.length} (max ${VALIDATION_LIMITS.maxFiles})` }],
+      0,
+    );
+  }
+
+  // Every path is checked before any content: one unsafe name refuses the whole bundle.
+  const files = new Map<string, string>();
+  let total = 0;
+  for (const [rel, raw] of entries) {
+    const file = normalize(rel);
+    if (!file) return result([{ file: rel, kind: "path", message: `Unsafe file path: ${JSON.stringify(rel)}` }], 0);
+    const content = String(raw ?? "");
+    const bytes = Buffer.byteLength(content, "utf8");
+    total += bytes;
+    if (bytes > VALIDATION_LIMITS.maxFileBytes) {
+      return result([{ file, kind: "limit", message: `File too large: ${bytes} bytes` }], 0);
+    }
+    if (total > VALIDATION_LIMITS.maxTotalBytes) {
+      return result([{ file, kind: "limit", message: `Bundle too large: over ${VALIDATION_LIMITS.maxTotalBytes} bytes` }], 0);
+    }
+    files.set(file, content);
+  }
+
+  const ts = await loadTypeScript();
+  const names = new Set(files.keys());
+  const issues: ValidationIssue[] = [];
+  for (const [file, content] of files) {
+    if (SCRIPT.test(file)) {
+      issues.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
+    } else if (/\.json$/i.test(file)) {
+      const issue = jsonIssue(file, content);
+      if (issue) issues.push(issue);
+    }
+  }
+  return result(issues, files.size);
 }
 
 const validator = { validateGeneratedModule };

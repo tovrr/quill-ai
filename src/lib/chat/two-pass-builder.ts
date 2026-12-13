@@ -6,7 +6,7 @@ import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
-import { validateGeneratedModule } from "@/lib/tools/validator";
+import { validateGeneratedModule, type ValidationResult } from "@/lib/tools/validator";
 import { classifyRewrite } from "@/lib/agent/loop-guards";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 
@@ -341,7 +341,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         finalText = toArtifactEnvelopeText(artifact);
       }
 
-      let artifactValidationResult: { success: boolean; exitCode: number; details?: string } | undefined;
+      let artifactValidationResult: ValidationResult | undefined;
       if (artifact && (artifact.type === "react-app" || artifact.type === "nextjs-bundle")) {
         try {
           // Validate in-memory file map (artifact.payload.files) before persisting
