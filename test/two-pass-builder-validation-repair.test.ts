@@ -38,6 +38,9 @@ const BROKEN_FILES = {
   "src/App.jsx": "export default function App() {\n  return <main>Hello;\n}\n",
 };
 const HALF_FIXED_FILES = { ...BROKEN_FILES, "src/index.jsx": GOOD_FILES["src/index.jsx"] };
+const TWO_BROKEN_FILES = { ...BROKEN_FILES, "src/Footer.jsx": "export default function Footer() {\n  return <footer>Bye;\n}\n" };
+// One unsafe path stops the validator at a single issue: the rest of the bundle is never checked.
+const UNSAFE_PATH_FILES = { ...BROKEN_FILES, "../outside.js": "export const x = 1;\n" };
 
 function envelope(files: Record<string, string>): string {
   return `<quill-artifact>${JSON.stringify({
@@ -127,6 +130,26 @@ describe("validation helpers", () => {
     expect(shouldAcceptValidationRepair(syntax, undefined)).toBe(false);
   });
 
+  it("never accepts a repair whose bundle has a refused path or a size limit", () => {
+    const two: ValidationResult = { ...syntax, issues: [...syntax.issues!, ...syntax.issues!] };
+    const path: ValidationResult = { success: false, exitCode: 1, issues: [{ file: "../x", kind: "path", message: "Unsafe" }] };
+    const limit: ValidationResult = { success: false, exitCode: 1, issues: [{ file: "src/big.js", kind: "limit", message: "Too large" }] };
+    expect(shouldAcceptValidationRepair(two, path)).toBe(false);
+    expect(shouldAcceptValidationRepair(two, limit)).toBe(false);
+  });
+
+  it("compares the full issue counts, past the validator's cap of listed issues", () => {
+    const listed = Array.from({ length: 50 }, () => syntax.issues![0]);
+    const before: ValidationResult = { success: false, exitCode: 1, issues: listed, totalIssues: 120 };
+    const after: ValidationResult = { success: false, exitCode: 1, issues: listed, totalIssues: 60 };
+    expect(shouldAcceptValidationRepair(before, after)).toBe(true);
+    expect(shouldAcceptValidationRepair(after, before)).toBe(false);
+    const note = formatValidationNote(before);
+    expect(note).toMatch(/^\*\*Heads-up:\*\* Quill found 120 problems/);
+    expect(note).toContain("… and 115 more");
+    expect(buildValidationRepairPrompt("A hello app", "react-app", "{}", listed, 120)).toContain("- … 100 more");
+  });
+
   it("lists the errors with their place in the repair prompt", () => {
     const prompt = buildValidationRepairPrompt("A hello app", "react-app", "<quill-artifact>{}</quill-artifact>", syntax.issues!);
     expect(prompt).toContain("src/App.jsx:2:10 TS17008");
@@ -175,6 +198,26 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     expect(saved.parts).toHaveLength(2);
     expect(saved.parts[1].text).toBe(note);
     expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false });
+  });
+
+  it("keeps the original when the repair adds a refused path, even over several syntax errors", async () => {
+    modelSays("draft", "critic", envelope(TWO_BROKEN_FILES), envelope(UNSAFE_PATH_FILES));
+    const chunks = await run();
+    expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    const savedFiles = mocks.createArtifactVersion.mock.calls[0][0].payload.files;
+    expect(Object.keys(savedFiles)).not.toContain("../outside.js");
+    expect(savedFiles["src/Footer.jsx"]).toBeDefined();
+    expect(textOf(chunks, "validation-note")).toMatch(/Quill found 6 problems/);
+    expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false, issuesBefore: 6, issuesAfter: 1 });
+  });
+
+  it("makes no repair call when the loop guard stopped the rewrite, and still shows the note", async () => {
+    modelSays(envelope(BROKEN_FILES), "critic", envelope(BROKEN_FILES));
+    const chunks = await run();
+    expect(mocks.streamText).toHaveBeenCalledTimes(3);
+    expect(usageMetadata().builderLoopGuard).toBe("identical_rewrite");
+    expect(usageMetadata().artifactValidationRepair).toBeUndefined();
+    expect(textOf(chunks, "validation-note")).toContain("Heads-up");
   });
 
   it("shows the note when the repair returns no artifact", async () => {

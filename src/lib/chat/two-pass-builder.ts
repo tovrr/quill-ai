@@ -130,6 +130,7 @@ export function buildValidationRepairPrompt(
   requestedTarget: BuilderTarget,
   artifactText: string,
   issues: ValidationIssue[],
+  totalIssues: number = issues.length,
 ): string {
   const listed = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `- ${sanitizeForPrompt(issueLine(issue))}`);
   return [
@@ -142,7 +143,7 @@ export function buildValidationRepairPrompt(
     "",
     "Errors (file:line:column message):",
     ...listed,
-    issues.length > listed.length ? `- … ${issues.length - listed.length} more` : "",
+    totalIssues > listed.length ? `- … ${totalIssues - listed.length} more` : "",
     "",
     "User request:",
     input ?? "(not provided)",
@@ -154,21 +155,31 @@ export function buildValidationRepairPrompt(
     .join("\n");
 }
 
-/** Whether a repaired bundle replaces the original: it must validate, or at least have fewer issues. */
+/** The full number of issues: the validator lists at most VALIDATION_LIMITS.maxIssues of them. */
+export function issueCount(result: ValidationResult): number {
+  return result.totalIssues ?? result.issues?.length ?? 0;
+}
+
+/**
+ * Whether a repaired bundle replaces the original: it must validate, or have fewer issues that
+ * are all syntax, JSON or import errors. A refused path or a size limit stops the validator at
+ * one issue and leaves the rest of the bundle unchecked, so such a repair is never kept.
+ */
 export function shouldAcceptValidationRepair(before: ValidationResult, after: ValidationResult | undefined): boolean {
   if (!after) return false;
   if (after.success) return true;
-  return (after.issues?.length ?? Infinity) < (before.issues?.length ?? 0);
+  return isRepairableValidation(after) && issueCount(after) < issueCount(before);
 }
 
 /** The short note shown under an artifact whose code still has errors. */
 export function formatValidationNote(result: ValidationResult): string {
   const issues = result.issues ?? [];
+  const total = Math.max(issueCount(result), issues.length);
   const shown = issues.slice(0, MAX_NOTE_ISSUES).map((issue) => `- \`${issueLine(issue).replace(/`/g, "'")}\``);
   return [
-    `**Heads-up:** Quill found ${issues.length} problem${issues.length === 1 ? "" : "s"} in the generated code that may stop it from running:`,
+    `**Heads-up:** Quill found ${total} problem${total === 1 ? "" : "s"} in the generated code that may stop it from running:`,
     ...shown,
-    issues.length > shown.length ? `- … and ${issues.length - shown.length} more` : "",
+    total > shown.length ? `- … and ${total - shown.length} more` : "",
     "Ask me to fix them, or edit the files before you run the app.",
   ]
     .filter(Boolean)
@@ -432,12 +443,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       // stopped gets none, like the quality retry.
       if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult)) {
         const before = artifactValidationResult;
-        validationRepair = { attempted: true, accepted: false, issuesBefore: before.issues?.length ?? 0 };
+        validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {
           const repairResult = streamText({
             model,
             system: systemPrompt,
-            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? []),
+            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? [], issueCount(before)),
           });
           let repairedText = "";
           for await (const chunk of repairResult.textStream) {
@@ -446,7 +457,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           aggregatedUsage = mergeUsage(aggregatedUsage, await repairResult.usage);
           const repaired = parseBuilderArtifact(repairedText);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
-          validationRepair.issuesAfter = after?.issues?.length;
+          validationRepair.issuesAfter = after ? issueCount(after) : undefined;
           if (repaired && shouldAcceptValidationRepair(before, after)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
