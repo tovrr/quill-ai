@@ -267,13 +267,22 @@ const PART_OF_DAY_HOUR: Array<[RegExp, number]> = [
   [/^(?:night|nuit)$/u, 22],
 ];
 
+// Nouns an English part of the day qualifies ("morning news", "night shift"): there the word belongs
+// to the task. Words that are also common commands ("review", "update", "run") are left out, so
+// "every Monday morning review the board" still runs in the morning.
+const QUALIFIED_NOUNS =
+  "news|shift|shifts|routine|briefing|summary|summaries|standup|stand-up|meeting|meetings|digest|newsletter|recap|journal|pages|workout|prayers?|coffee|edition|show|commute|reading|walk|snack|class|classes|meds|medication|pills";
+
 /**
- * A part of the day right after the schedule, when no time was given ("every Monday morning, …").
- * Only when a separator or the end follows: in "every day morning news summary" the word belongs
- * to the task and stays.
+ * A part of the day right after the schedule, when no time was given ("every Monday morning plan
+ * the week"). In "every day morning news summary" the word qualifies the noun after it and stays
+ * in the task.
  */
 function findPartOfDay(folded: string, near: Match): { hour: number; match: Match } | null {
-  const m = /^[\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?=\s*(?:[,;:.!?—–]|-\s|$))/u.exec(
+  const m = new RegExp(
+    `^[\\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?![\\p{L}\\d])(?!\\s+(?:${QUALIFIED_NOUNS})(?![\\p{L}\\d]))`,
+    "u",
+  ).exec(
     folded.slice(near.end),
   );
   if (!m) return null;

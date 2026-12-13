@@ -339,7 +339,11 @@ describe("parseWorkflowRequest: part-of-day words in the task, named days before
   it.each([
     ["Every day morning news summary", "0 9 * * *", "Morning news summary"],
     ["Every Monday night shift report summary", "0 9 * * 1", "Night shift report summary"],
-    ["Every Monday morning check the 9am meeting notes", "0 9 * * 1", "Morning check the 9am meeting notes"],
+    ["Every Monday morning check the 9am meeting notes", "0 8 * * 1", "Check the 9am meeting notes"],
+    ["Every Monday morning plan the week", "0 8 * * 1", "Plan the week"],
+    ["chaque lundi matin prépare la semaine", "0 8 * * 1", "Prépare la semaine"],
+    ["Every Friday evening review the board", "0 18 * * 5", "Review the board"],
+    ["Every day evening newsletter draft", "0 9 * * *", "Evening newsletter draft"],
     ["Every Monday evening - plan the week", "0 18 * * 1", "Plan the week"],
     ["chaque lundi soir: fais le bilan", "0 18 * * 1", "Fais le bilan"],
     ["Write my journal every Friday evening", "0 18 * * 5", "Write my journal"],
