@@ -41,6 +41,8 @@ type Match = { start: number; end: number };
 /** Lowercase and strip accents character by character, so indexes stay aligned with the input. */
 function fold(text: string): string {
   return Array.from(text, (ch) => {
+    // Keep "à" apart from the English article "a": "à 9h" is a time, "a 2h workshop" is not.
+    if (ch === "à" || ch === "À") return "à";
     const base = ch.normalize("NFD")[0] ?? ch;
     const lower = (base.length === ch.length ? base : ch).toLowerCase();
     return lower.length === ch.length ? lower : ch;
@@ -154,15 +156,17 @@ function adjacent(a: Match, b: Match, folded: string): boolean {
   return /^[\s,]*$/.test(folded.slice(first.end, second.start));
 }
 
-function findTime(folded: string, near: Match | null): TimeMatch | null {
+function findTime(folded: string, near: Match | null, evening = false): TimeMatch | null {
+  // "every evening at 9" means 21:00: an English hour without am/pm moves to the afternoon.
+  const eveningHour = (hour: number) => (evening && hour >= 1 && hour <= 11 ? hour + 12 : hour);
   const candidates: TimeMatch[] = [];
 
-  for (const m of findAll(folded, re("(?:at |a )?(?:noon|midday|midi)"))) candidates.push({ hour: 12, minute: 0, match: m });
-  for (const m of findAll(folded, re("(?:at |a )?(?:midnight|minuit)"))) candidates.push({ hour: 0, minute: 0, match: m });
+  for (const m of findAll(folded, re("(?:at |à )?(?:noon|midday|midi)"))) candidates.push({ hour: 12, minute: 0, match: m });
+  for (const m of findAll(folded, re("(?:at |à )?(?:midnight|minuit)"))) candidates.push({ hour: 0, minute: 0, match: m });
 
   // à 9h, vers 9h30, 18 h 15 (French). Without "à"/"vers", "8h" is usually a duration ("les 8h de
   // réunion", "the last 12h"): only read it as the time right after the schedule ("chaque jour 9h").
-  for (const m of findAll(folded, re("(a |vers )?(\\d{1,2}) ?h ?(\\d{2})?"))) {
+  for (const m of findAll(folded, re("(à |vers )?(\\d{1,2}) ?h ?(\\d{2})?"))) {
     const hour = Number(m.groups[1]);
     const minute = m.groups[2] ? Number(m.groups[2]) : 0;
     if (hour > 23 || minute > 59) continue;
@@ -183,17 +187,19 @@ function findTime(folded: string, near: Match | null): TimeMatch | null {
   }
 
   // 18:30, at 9:30
-  for (const m of findAll(folded, re("(?:at |a )?(\\d{1,2}):(\\d{2})"))) {
-    const hour = Number(m.groups[0]);
-    const minute = Number(m.groups[1]);
-    if (hour <= 23 && minute <= 59) candidates.push({ hour, minute, match: m });
+  for (const m of findAll(folded, re("(at |à )?(\\d{1,2}):(\\d{2})"))) {
+    const raw = Number(m.groups[1]);
+    const minute = Number(m.groups[2]);
+    if (raw > 23 || minute > 59) continue;
+    const hour = m.groups[0] === "à " ? raw : eveningHour(raw);
+    candidates.push({ hour, minute, match: m });
   }
 
   // "at 9" is too common in tasks ("the top stories at 10 sites"): only right next to the schedule.
   if (near) {
     for (const m of findAll(folded, re("at (\\d{1,2})"))) {
       const hour = Number(m.groups[0]);
-      if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour, minute: 0, match: m });
+      if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour: eveningHour(hour), minute: 0, match: m });
     }
   }
 
@@ -253,7 +259,9 @@ export function parseWorkflowRequest(input: string): ParseWorkflowResult {
     if (error instanceof UnsupportedMonthDay) return { ok: false, missing: [], unsupportedMonthDay: error.day };
     throw error;
   }
-  const time = found && found.frequency.kind !== "everyNHours" ? findTime(folded, found.match) : null;
+  const time = found && found.frequency.kind !== "everyNHours"
+      ? findTime(folded, found.match, found.frequency.kind === "daily" && found.frequency.defaultHour === 18)
+      : null;
   const matches: Match[] = [];
   if (found) matches.push(found.match);
   if (time) matches.push(time.match);

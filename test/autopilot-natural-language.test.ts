@@ -146,8 +146,33 @@ describe("parseWorkflowRequest: a duration in the task is not the time", () => {
     expect(result.draft.prompt).toBe(prompt);
   });
 
+  it("does not read the English article 'a' as the French 'à'", () => {
+    const result = draft("Every Monday, prepare a 2h workshop outline");
+    expect(result.draft.cronExpression).toBe("0 9 * * 1");
+    expect(result.draft.prompt).toBe("Prepare a 2h workshop outline");
+  });
+
+  it("still reads 'à 9h' when the accent is there, upper case included", () => {
+    expect(draft("Chaque mardi à 9h, prépare un atelier de 2h").draft.cronExpression).toBe("0 9 * * 2");
+    expect(draft("Chaque mardi À 14h30, fais le point").draft.cronExpression).toBe("30 14 * * 2");
+  });
+
   it("still reads a French hour right after the schedule", () => {
     expect(draft("Chaque jour 7h, résume mes mails").draft.cronExpression).toBe("0 7 * * *");
+  });
+});
+
+describe("parseWorkflowRequest: evening and night hours without am/pm", () => {
+  it.each([
+    ["Every evening at 9, summarize my day", "0 21 * * *"],
+    ["every night at 11, back up my notes summary", "0 23 * * *"],
+    ["Every evening at 8:30, plan tomorrow", "30 20 * * *"],
+    ["Every evening at 7pm, plan tomorrow", "0 19 * * *"],
+    ["Every evening at 9am, plan tomorrow", "0 9 * * *"],
+    ["Chaque soir à 21h, résume ma journée", "0 21 * * *"],
+    ["Every day at 9, summarize the news", "0 9 * * *"],
+  ])("%s → %s", (input, cron) => {
+    expect(draft(input).draft.cronExpression).toBe(cron);
   });
 });
 
