@@ -147,9 +147,12 @@ function findFrequency(folded: string): { frequency: Frequency; match: Match } |
   if (daily) return { frequency: { kind: "daily", defaultHour: 9 }, match: daily };
 
   // Weak forms last, so "every day, … on Monday" or "every day, … weekdays traffic" stays daily.
+  // A named day comes before a bare "weekdays": "On Mondays, review weekdays traffic" is weekly.
+  const weakWeekly = weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
+  if (weakWeekly) return weakWeekly;
   const weakWeekdays = find(folded, re("weekdays"));
   if (weakWeekdays) return { frequency: { kind: "weekdays" }, match: weakWeekdays };
-  return weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
+  return null;
 }
 
 // `bare`: an hour without am/pm or "h" ("at 3", "7:30"), which a part of the day may move to the
@@ -264,9 +267,13 @@ const PART_OF_DAY_HOUR: Array<[RegExp, number]> = [
   [/^(?:night|nuit)$/u, 22],
 ];
 
-/** A part of the day right after the schedule, when no time was given ("every Monday morning"). */
+/**
+ * A part of the day right after the schedule, when no time was given ("every Monday morning, …").
+ * Only when a separator or the end follows: in "every day morning news summary" the word belongs
+ * to the task and stays.
+ */
 function findPartOfDay(folded: string, near: Match): { hour: number; match: Match } | null {
-  const m = /^[\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?![\p{L}\d])/u.exec(
+  const m = /^[\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?=\s*(?:[,;:.!?—–]|-\s|$))/u.exec(
     folded.slice(near.end),
   );
   if (!m) return null;

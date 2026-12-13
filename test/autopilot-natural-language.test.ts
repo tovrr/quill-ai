@@ -285,7 +285,7 @@ describe("parseWorkflowRequest: follow-ups to the #131 review", () => {
     ["chaque jour à 9 heures 30 résume l'actu", "30 9 * * *", "Résume l'actu"],
     ["every night around 3 run the backup", "0 3 * * *", "Run the backup"],
     ["every day around 7 water the plants", "0 7 * * *", "Water the plants"],
-    ["Every Monday morning check the 9am meeting notes", "0 8 * * 1", "Check the 9am meeting notes"],
+    ["Every Monday morning, check the 9am meeting notes", "0 8 * * 1", "Check the 9am meeting notes"],
     ["every Friday afternoon, send the weekly report", "0 14 * * 5", "Send the weekly report"],
     ["chaque lundi matin, prépare la semaine", "0 8 * * 1", "Prépare la semaine"],
   ])("%s → %s", (input, cron, prompt) => {
@@ -332,5 +332,25 @@ describe("parseWorkflowRequest: part of the day before a bare hour, and French d
     if (!result.ok) return;
     expect(result.draft.cronExpression).toBe("0 9 * * 1");
     expect(result.draft.prompt).toBe("8 heures de réunion à résumer");
+  });
+});
+
+describe("parseWorkflowRequest: part-of-day words in the task, named days before weekdays", () => {
+  it.each([
+    ["Every day morning news summary", "0 9 * * *", "Morning news summary"],
+    ["Every Monday night shift report summary", "0 9 * * 1", "Night shift report summary"],
+    ["Every Monday morning check the 9am meeting notes", "0 9 * * 1", "Morning check the 9am meeting notes"],
+    ["Every Monday evening - plan the week", "0 18 * * 1", "Plan the week"],
+    ["chaque lundi soir: fais le bilan", "0 18 * * 1", "Fais le bilan"],
+    ["Write my journal every Friday evening", "0 18 * * 5", "Write my journal"],
+    ["On Mondays, review weekdays traffic", "0 9 * * 1", "Review weekdays traffic"],
+    ["Review weekdays traffic on Mondays", "0 9 * * 1", "Review weekdays traffic"],
+    ["Check the inbox weekdays at 8am", "0 8 * * 1-5", "Check the inbox"],
+  ])("%s → %s", (input, cron, prompt) => {
+    const result = parseWorkflowRequest(input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.draft.cronExpression).toBe(cron);
+    expect(result.draft.prompt).toBe(prompt);
   });
 });
