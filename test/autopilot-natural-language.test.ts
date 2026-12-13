@@ -30,6 +30,10 @@ describe("parseWorkflowRequest: schedules", () => {
     ["Chaque matin, résume mes newsletters", "0 8 * * *"],
     ["En semaine à 8 h 15, liste les réunions du jour", "15 8 * * 1-5"],
     ["Tous les dimanches à minuit, archive les notes", "0 0 * * 0"],
+    ["Every Monday and Thursday at 9am, review the roadmap", "0 9 * * 1,4"],
+    ["Tous les lundis, mercredis et vendredis à 8h, fais un point", "0 8 * * 1,3,5"],
+    ["Every 6 hours, check the uptime report", "0 */6 * * *"],
+    ["Toutes les 2 heures, vérifie la boîte de support", "0 */2 * * *"],
   ];
 
   it.each(cases)("%s → %s", (input, cron) => {
@@ -91,6 +95,39 @@ describe("parseWorkflowRequest: refusals", () => {
   });
 });
 
+describe("parseWorkflowRequest: words in the task are not the schedule", () => {
+  it("keeps a daily schedule when the task mentions a weekday", () => {
+    const result = draft("Every day at 8am, prepare the notes for the meeting on Monday");
+    expect(result.draft.cronExpression).toBe("0 8 * * *");
+    expect(result.draft.prompt).toContain("on Monday");
+  });
+
+  it("keeps a daily schedule when a French task mentions a weekday", () => {
+    const result = draft("Chaque jour à 7h, prépare l'ordre du jour de la réunion du lundi");
+    expect(result.draft.cronExpression).toBe("0 7 * * *");
+  });
+
+  it("does not read a bare number in the task as the time", () => {
+    const result = draft("Every Monday at 9am, summarize the top stories at 10 sites");
+    expect(result.draft.cronExpression).toBe("0 9 * * 1");
+    expect(result.draft.prompt).toBe("Summarize the top stories at 10 sites");
+  });
+
+  it("skips an invalid hour count and finds the real time later in the sentence", () => {
+    const result = draft("Résume les 48h d'actualité, chaque jour à 8h");
+    expect(result.draft.cronExpression).toBe("0 8 * * *");
+    expect(result.draft.prompt).toContain("48h");
+  });
+
+  it("still accepts a weak weekday form when nothing stronger is there", () => {
+    expect(draft("On Mondays at 10am, send the weekly plan").draft.cronExpression).toBe("0 10 * * 1");
+  });
+
+  it("refuses an every-N-hours step the scheduler would run unevenly", () => {
+    expect(parseWorkflowRequest("every 5 hours, check the queue").ok).toBe(false);
+  });
+});
+
 describe("describeCron", () => {
   it.each([
     ["0 8 * * *", "Every day at 08:00"],
@@ -99,6 +136,8 @@ describe("describeCron", () => {
     ["0 7 * * 1-5", "Every weekday (Mon–Fri) at 07:00"],
     ["30 9 15 * *", "On the 15th of every month at 09:30"],
     ["0 9 * * 7", "Every Sunday at 09:00"],
+    ["0 9 * * 1,4", "Every Monday and Thursday at 09:00"],
+    ["0 */6 * * *", "Every 6 hours, on the hour"],
   ])("%s → %s", (cron, text) => {
     expect(describeCron(cron)).toBe(text);
   });

@@ -30,9 +30,10 @@ const DAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "F
 
 type Frequency =
   | { kind: "hourly" }
+  | { kind: "everyNHours"; hours: number }
   | { kind: "daily"; defaultHour: number }
   | { kind: "weekdays" }
-  | { kind: "weekly"; dow: number }
+  | { kind: "weekly"; days: number[] }
   | { kind: "monthly"; day: number };
 
 type Match = { start: number; end: number };
@@ -41,7 +42,8 @@ type Match = { start: number; end: number };
 function fold(text: string): string {
   return Array.from(text, (ch) => {
     const base = ch.normalize("NFD")[0] ?? ch;
-    return base.length === ch.length ? base.toLowerCase() : ch.toLowerCase();
+    const lower = (base.length === ch.length ? base : ch).toLowerCase();
+    return lower.length === ch.length ? lower : ch;
   }).join("");
 }
 
@@ -51,11 +53,43 @@ function find(folded: string, pattern: RegExp): (Match & { groups: string[] }) |
   return { start: m.index, end: m.index + m[0].length, groups: m.slice(1) };
 }
 
+function findAll(folded: string, pattern: RegExp): Array<Match & { groups: string[] }> {
+  const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+  return Array.from(folded.matchAll(global), (m) => ({
+    start: m.index ?? 0,
+    end: (m.index ?? 0) + m[0].length,
+    groups: m.slice(1),
+  }));
+}
+
 const W = "(?<![\\p{L}\\d])";
 const E = "(?![\\p{L}\\d])";
 const re = (body: string) => new RegExp(`${W}(?:${body})${E}`, "iu");
 
+const DAY_EN = DAYS.map((d) => d.en).join("|");
+const DAY_FR = DAYS.map((d) => d.fr).join("|");
+
+function daysIn(folded: string, match: Match): number[] {
+  const slice = folded.slice(match.start, match.end);
+  const days = DAYS.filter((d) => re(`${d.en}s?|${d.fr}s?`).test(slice)).map((d) => d.dow);
+  return days;
+}
+
+function weekly(folded: string, body: string): { frequency: Frequency; match: Match } | null {
+  const match = find(folded, re(body));
+  if (!match) return null;
+  const days = daysIn(folded, match);
+  return days.length ? { frequency: { kind: "weekly", days }, match } : null;
+}
+
 function findFrequency(folded: string): { frequency: Frequency; match: Match } | null {
+  const everyN = find(folded, re("every (\\d{1,2}) hours|toutes les (\\d{1,2}) ?(?:heures|h)"));
+  if (everyN) {
+    const hours = Number(everyN.groups.find((g) => g !== undefined));
+    if ([2, 3, 4, 6, 8, 12].includes(hours)) return { frequency: { kind: "everyNHours", hours }, match: everyN };
+    return null;
+  }
+
   const hourly = find(folded, re("every hour|each hour|hourly|toutes les heures|chaque heure"));
   if (hourly) return { frequency: { kind: "hourly" }, match: hourly };
 
@@ -67,13 +101,13 @@ function findFrequency(folded: string): { frequency: Frequency; match: Match } |
   );
   if (weekdays) return { frequency: { kind: "weekdays" }, match: weekdays };
 
-  for (const day of DAYS) {
-    const weekly = find(
-      folded,
-      re(`(?:every|each|on) ${day.en}s?|${day.en}s|(?:chaque|le) ${day.fr}|tous les ${day.fr}s`),
-    );
-    if (weekly) return { frequency: { kind: "weekly", dow: day.dow }, match: weekly };
-  }
+  // "every Monday and Thursday", "chaque lundi et jeudi", "tous les lundis, mercredis et vendredis"
+  const strongWeekly = weekly(
+    folded,
+    `(?:every|each) (?:${DAY_EN})s?(?:(?:, ?| and | & |, and )(?:${DAY_EN})s?)*` +
+      `|(?:chaque|tous les) (?:${DAY_FR})s?(?:(?:, ?| et )(?:le |les )?(?:${DAY_FR})s?)*`,
+  );
+  if (strongWeekly) return strongWeekly;
 
   const monthly = find(
     folded,
@@ -100,50 +134,67 @@ function findFrequency(folded: string): { frequency: Frequency; match: Match } |
   );
   if (daily) return { frequency: { kind: "daily", defaultHour: 9 }, match: daily };
 
-  return null;
+  // Weak forms last, so "every day, … on Monday" stays daily: "on Mondays", "Mondays", "le lundi".
+  return weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
 }
 
-function findTime(folded: string): { hour: number; minute: number; match: Match } | null {
-  const noon = find(folded, re("(?:at |a )?(?:noon|midday|midi)"));
-  if (noon) return { hour: 12, minute: 0, match: noon };
-  const midnight = find(folded, re("(?:at |a )?(?:midnight|minuit)"));
-  if (midnight) return { hour: 0, minute: 0, match: midnight };
+type TimeMatch = { hour: number; minute: number; match: Match };
+
+/** Only spaces and commas between the two matches. */
+function adjacent(a: Match, b: Match, folded: string): boolean {
+  const [first, second] = a.start <= b.start ? [a, b] : [b, a];
+  if (second.start < first.end) return false;
+  return /^[\s,]*$/.test(folded.slice(first.end, second.start));
+}
+
+function findTime(folded: string, near: Match | null): TimeMatch | null {
+  const candidates: TimeMatch[] = [];
+
+  for (const m of findAll(folded, re("(?:at |a )?(?:noon|midday|midi)"))) candidates.push({ hour: 12, minute: 0, match: m });
+  for (const m of findAll(folded, re("(?:at |a )?(?:midnight|minuit)"))) candidates.push({ hour: 0, minute: 0, match: m });
 
   // 9h, 9h30, 18 h 15 (French)
-  const fr = find(folded, re("(?:a |vers )?(\\d{1,2}) ?h ?(\\d{2})?"));
-  if (fr) {
-    const hour = Number(fr.groups[0]);
-    const minute = fr.groups[1] ? Number(fr.groups[1]) : 0;
-    if (hour <= 23 && minute <= 59) return { hour, minute, match: fr };
+  for (const m of findAll(folded, re("(?:a |vers )?(\\d{1,2}) ?h ?(\\d{2})?"))) {
+    const hour = Number(m.groups[0]);
+    const minute = m.groups[1] ? Number(m.groups[1]) : 0;
+    if (hour <= 23 && minute <= 59) candidates.push({ hour, minute, match: m });
   }
 
-  // 9am, 9 pm, 9:30am, at 9:30, at 9
-  const en = find(folded, re("(?:at |around )?(\\d{1,2})(?::(\\d{2}))? ?(am|pm|a\\.m\\.|p\\.m\\.)"));
-  if (en) {
-    let hour = Number(en.groups[0]);
-    const minute = en.groups[1] ? Number(en.groups[1]) : 0;
-    const pm = en.groups[2].startsWith("p");
-    if (hour >= 1 && hour <= 12 && minute <= 59) {
-      if (pm && hour !== 12) hour += 12;
-      if (!pm && hour === 12) hour = 0;
-      return { hour, minute, match: en };
+  // 9am, 9 pm, 9:30am
+  for (const m of findAll(folded, re("(?:at |around )?(\\d{1,2})(?::(\\d{2}))? ?(am|pm|a\\.m\\.|p\\.m\\.)"))) {
+    let hour = Number(m.groups[0]);
+    const minute = m.groups[1] ? Number(m.groups[1]) : 0;
+    const pm = m.groups[2].startsWith("p");
+    if (hour < 1 || hour > 12 || minute > 59) continue;
+    if (pm && hour !== 12) hour += 12;
+    if (!pm && hour === 12) hour = 0;
+    candidates.push({ hour, minute, match: m });
+  }
+
+  // 18:30, at 9:30
+  for (const m of findAll(folded, re("(?:at |a )?(\\d{1,2}):(\\d{2})"))) {
+    const hour = Number(m.groups[0]);
+    const minute = Number(m.groups[1]);
+    if (hour <= 23 && minute <= 59) candidates.push({ hour, minute, match: m });
+  }
+
+  // "at 9" is too common in tasks ("the top stories at 10 sites"): only right next to the schedule.
+  if (near) {
+    for (const m of findAll(folded, re("at (\\d{1,2})"))) {
+      const hour = Number(m.groups[0]);
+      if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour, minute: 0, match: m });
     }
   }
 
-  const clock = find(folded, re("(?:at |a )?(\\d{1,2}):(\\d{2})"));
-  if (clock) {
-    const hour = Number(clock.groups[0]);
-    const minute = Number(clock.groups[1]);
-    if (hour <= 23 && minute <= 59) return { hour, minute, match: clock };
-  }
-
-  const bare = find(folded, re("at (\\d{1,2})"));
-  if (bare) {
-    const hour = Number(bare.groups[0]);
-    if (hour <= 23) return { hour, minute: 0, match: bare };
-  }
-
-  return null;
+  const outside = candidates.filter((c) => !near || c.match.end <= near.start || c.match.start >= near.end);
+  if (!outside.length) return null;
+  // Prefer a time next to the schedule, then the first one in the sentence.
+  outside.sort((a, b) => {
+    const adjA = near && adjacent(a.match, near, folded) ? 0 : 1;
+    const adjB = near && adjacent(b.match, near, folded) ? 0 : 1;
+    return adjA - adjB || a.match.start - b.match.start;
+  });
+  return outside[0];
 }
 
 function cut(text: string, matches: Match[]): string {
@@ -171,11 +222,12 @@ function nameFromTask(task: string): string {
 
 function cronFor(frequency: Frequency, time: { hour: number; minute: number } | null): string {
   if (frequency.kind === "hourly") return `${time?.minute ?? 0} * * * *`;
+  if (frequency.kind === "everyNHours") return `0 */${frequency.hours} * * *`;
   const hour = time?.hour ?? (frequency.kind === "daily" ? frequency.defaultHour : 9);
   const minute = time?.minute ?? 0;
   if (frequency.kind === "daily") return `${minute} ${hour} * * *`;
   if (frequency.kind === "weekdays") return `${minute} ${hour} * * 1-5`;
-  if (frequency.kind === "weekly") return `${minute} ${hour} * * ${frequency.dow}`;
+  if (frequency.kind === "weekly") return `${minute} ${hour} * * ${[...frequency.days].sort().join(",")}`;
   return `${minute} ${hour} ${frequency.day} * *`;
 }
 
@@ -184,12 +236,10 @@ export function parseWorkflowRequest(input: string): ParseWorkflowResult {
   const folded = fold(text);
 
   const found = findFrequency(folded);
-  const time = findTime(folded);
+  const time = found && found.frequency.kind !== "everyNHours" ? findTime(folded, found.match) : null;
   const matches: Match[] = [];
   if (found) matches.push(found.match);
-  if (time && !(found && time.match.start < found.match.end && time.match.end > found.match.start)) {
-    matches.push(time.match);
-  }
+  if (time) matches.push(time.match);
   const task = cleanTask(cut(text, matches));
 
   const missing: Array<"schedule" | "task"> = [];
@@ -223,6 +273,8 @@ export function describeCron(expression: string): string | null {
   const m = num(min, 59);
   if (m === null || month !== "*") return null;
 
+  const step = /^\*\/(\d{1,2})$/.exec(hour);
+  if (step && m === 0 && dom === "*" && dow === "*") return `Every ${Number(step[1])} hours, on the hour`;
   if (hour === "*" && dom === "*" && dow === "*") {
     return m === 0 ? "Every hour, on the hour" : `Every hour at :${String(m).padStart(2, "0")}`;
   }
@@ -233,6 +285,10 @@ export function describeCron(expression: string): string | null {
   if (dom === "*" && dow === "1-5") return `Every weekday (Mon–Fri) ${at}`;
   const d = num(dow, 7);
   if (dom === "*" && d !== null) return `Every ${DAY_NAMES_EN[d % 7]} ${at}`;
+  if (dom === "*" && /^\d(,\d)+$/.test(dow)) {
+    const names = dow.split(",").map((v) => DAY_NAMES_EN[Number(v) % 7]);
+    if (Number(dow.split(",").at(-1)) <= 7) return `Every ${names.slice(0, -1).join(", ")} and ${names.at(-1)} ${at}`;
+  }
   const day = num(dom, 31);
   if (dow === "*" && day !== null && day >= 1) return `On the ${ordinal(day)} of every month ${at}`;
   return null;
