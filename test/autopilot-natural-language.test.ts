@@ -80,6 +80,13 @@ describe("parseWorkflowRequest: refusals", () => {
     expect(parseWorkflowRequest("every Monday at 9am")).toEqual({ ok: false, missing: ["task"] });
   });
 
+  it.each(["every Monday at 9am?", "every Monday at 9am !", "Chaque lundi à 9h …"])(
+    "treats punctuation alone as no task: %s",
+    (input) => {
+      expect(parseWorkflowRequest(input)).toEqual({ ok: false, missing: ["task"] });
+    },
+  );
+
   it("asks for both on empty input", () => {
     expect(parseWorkflowRequest("   ")).toEqual({ ok: false, missing: ["schedule", "task"] });
   });
@@ -159,6 +166,19 @@ describe("parseWorkflowRequest: a duration in the task is not the time", () => {
 
   it("still reads a French hour right after the schedule", () => {
     expect(draft("Chaque jour 7h, résume mes mails").draft.cronExpression).toBe("0 7 * * *");
+  });
+});
+
+describe("parseWorkflowRequest: a time away from the schedule belongs to the task", () => {
+  it.each([
+    ["Every Tuesday, check the 9am meeting", "0 9 * * 2", "Check the 9am meeting"],
+    ["Every Tuesday, review the agenda of the 14:30 call", "0 9 * * 2", "Review the agenda of the 14:30 call"],
+    ["Chaque mardi, prépare la réunion de 15h", "0 9 * * 2", "Prépare la réunion de 15h"],
+    ["At 7am every Tuesday, check the 9am meeting", "0 7 * * 2", "Check the 9am meeting"],
+  ])("%s → %s", (input, cron, prompt) => {
+    const result = draft(input);
+    expect(result.draft.cronExpression).toBe(cron);
+    expect(result.draft.prompt).toBe(prompt);
   });
 });
 

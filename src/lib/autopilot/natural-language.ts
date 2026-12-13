@@ -203,15 +203,12 @@ function findTime(folded: string, near: Match | null, evening = false): TimeMatc
     }
   }
 
-  const outside = candidates.filter((c) => !near || c.match.end <= near.start || c.match.start >= near.end);
-  if (!outside.length) return null;
-  // Prefer a time next to the schedule, then the first one in the sentence.
-  outside.sort((a, b) => {
-    const adjA = near && adjacent(a.match, near, folded) ? 0 : 1;
-    const adjB = near && adjacent(b.match, near, folded) ? 0 : 1;
-    return adjA - adjB || a.match.start - b.match.start;
-  });
-  return outside[0];
+  // Only a time right next to the schedule ("every Monday at 9am", "at 9am every Monday", "tous les
+  // lundis à 9h") is the run time. Elsewhere it belongs to the task ("check the 9am meeting") and stays.
+  const nextToSchedule = candidates.filter((c) => near !== null && adjacent(c.match, near, folded));
+  if (!nextToSchedule.length) return null;
+  nextToSchedule.sort((a, b) => a.match.start - b.match.start);
+  return nextToSchedule[0];
 }
 
 function cut(text: string, matches: Match[]): string {
@@ -228,11 +225,14 @@ function cleanTask(text: string): string {
   task = task.replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, "");
   task = task.replace(/^(?:and|then|please|et|puis|stp|s'il te plait|s'il te plaît)\s+/i, "");
   task = task.replace(/\s+([,;:.!?])/g, "$1").replace(/^[\s,;:.\-–—]+/, "").trim();
-  return task ? task[0].toUpperCase() + task.slice(1) : "";
+  // Punctuation alone ("every Monday at 9am?") is no task.
+  if (!/[\p{L}\d]/u.test(task)) return "";
+  return task[0].toUpperCase() + task.slice(1);
 }
 
 function nameFromTask(task: string): string {
-  const words = task.replace(/[.!?]+$/, "").split(/\s+/).slice(0, 6).join(" ");
+  const words = task.replace(/[.!?]+$/, "").split(/\s+/).slice(0, 6).join(" ").trim();
+  if (!words) return "Scheduled task";
   const name = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
   return name[0].toUpperCase() + name.slice(1);
 }
