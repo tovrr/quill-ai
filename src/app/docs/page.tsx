@@ -106,6 +106,13 @@ export default function DocsPage() {
         <p className="text-quill-muted text-base sm:text-lg max-w-xl mx-auto">
           Everything you need to get the most out of Quill AI and the artifact-based app builder.
         </p>
+        <p className="mt-3 text-xs text-quill-muted max-w-xl mx-auto">
+          The guides below are being written. Until they are published, the{" "}
+          <Link href="/agent" className="text-quill-accent hover:underline">
+            chat
+          </Link>{" "}
+          can answer your questions about Quill.
+        </p>
 
         <DocsExplorer sections={sections} />
       </div>
