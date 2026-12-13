@@ -10,6 +10,9 @@ import {
 } from "@/lib/observability/logging";
 import { getMcpServersByUserId, createMcpServer } from "@/lib/data/db-helpers";
 import { encryptSecret } from "@/lib/auth/secret-box";
+import { encryptMcpAuthToken } from "@/lib/extensions/mcp-oauth";
+import { toPublicMcpServer } from "@/lib/extensions/mcp-server-view";
+import { checkOutboundUrl, OutboundUrlRefused } from "@/lib/extensions/mcp-url-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +31,7 @@ export async function GET(req: NextRequest) {
 
     const servers = await getMcpServersByUserId(session.user.id);
     logApiCompletion(context, { status: 200 });
-    return withRequestHeaders(NextResponse.json({ servers }), context.requestId);
+    return withRequestHeaders(NextResponse.json({ servers: servers.map(toPublicMcpServer) }), context.requestId);
   } catch (error) {
     const message = error instanceof Error ? error.message : "mcp_servers_get_failed";
     logApiCompletion(context, { status: 500, error: message });
@@ -79,6 +82,13 @@ export async function POST(req: NextRequest) {
       logApiCompletion(context, { status: 400, error: "url_protocol_invalid" });
       return withRequestHeaders(NextResponse.json({ error: "url must be http(s)" }, { status: 400 }), context.requestId);
     }
+    try {
+      checkOutboundUrl(parsedUrl.toString());
+    } catch (err) {
+      const code = err instanceof OutboundUrlRefused ? err.code : "url_invalid";
+      logApiCompletion(context, { status: 400, error: code });
+      return withRequestHeaders(NextResponse.json({ error: "url is not allowed", code }, { status: 400 }), context.requestId);
+    }
 
     const validAuthTypes = ["none", "bearer", "basic"];
     const authType = (typeof b.authType === "string" && validAuthTypes.includes(b.authType)
@@ -121,6 +131,13 @@ export async function POST(req: NextRequest) {
         logApiCompletion(context, { status: 400, error: "oauth_token_url_protocol_invalid" });
         return withRequestHeaders(NextResponse.json({ error: "oauthTokenUrl must be http(s)" }, { status: 400 }), context.requestId);
       }
+      try {
+        checkOutboundUrl(u.toString());
+      } catch (err) {
+        const code = err instanceof OutboundUrlRefused ? err.code : "url_invalid";
+        logApiCompletion(context, { status: 400, error: `oauth_token_${code}` });
+        return withRequestHeaders(NextResponse.json({ error: "oauthTokenUrl is not allowed", code }, { status: 400 }), context.requestId);
+      }
       oauthTokenUrl = u.toString().slice(0, 500);
     }
 
@@ -151,7 +168,7 @@ export async function POST(req: NextRequest) {
       url: parsedUrl.toString().slice(0, 500),
       description: typeof b.description === "string" ? b.description.trim().slice(0, 500) : undefined,
       authType,
-      authToken: typeof b.authToken === "string" ? b.authToken.slice(0, 500) : undefined,
+      authToken: typeof b.authToken === "string" && b.authToken ? encryptMcpAuthToken(b.authToken.slice(0, 500)) : undefined,
       oauthProvider,
       oauthAuthorizeUrl,
       oauthTokenUrl,
@@ -172,7 +189,7 @@ export async function POST(req: NextRequest) {
     });
 
     logApiCompletion(context, { status: 201 });
-    return withRequestHeaders(NextResponse.json({ server }, { status: 201 }), context.requestId);
+    return withRequestHeaders(NextResponse.json({ server: toPublicMcpServer(server) }, { status: 201 }), context.requestId);
   } catch (error) {
     const message = error instanceof Error ? error.message : "mcp_server_create_failed";
     logApiCompletion(context, { status: 500, error: message });

@@ -13,14 +13,16 @@ import {
   replaceMcpToolsForServer,
   updateMcpServerByUserId,
 } from "@/lib/data/db-helpers";
-import { resolveMcpBearerToken } from "@/lib/extensions/mcp-oauth";
+import { readMcpAuthToken, resolveMcpBearerToken } from "@/lib/extensions/mcp-oauth";
+import { guardedFetch } from "@/lib/extensions/mcp-url-guard";
 
 export const dynamic = "force-dynamic";
 
 // POST /api/mcp/servers/[serverId]/connect
 // Fetches the MCP server's tool list using the MCP protocol (GET /tools) and
 // persists discovered tools.  Auth tokens are forwarded in the Authorization
-// header when configured.  Times out after 10 s to keep the route snappy.
+// header when configured.  The URL goes through guardedFetch: no internal host, no redirect,
+// 10 s timeout.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ serverId: string }> }
@@ -54,23 +56,20 @@ export async function POST(
       if (token) {
         requestHeaders["Authorization"] = `Bearer ${token}`;
       }
-    } else if (server.authType === "basic" && server.authToken) {
-      requestHeaders["Authorization"] = `Basic ${Buffer.from(server.authToken).toString("base64")}`;
+    } else if (server.authType === "basic") {
+      const credentials = readMcpAuthToken(server.authToken);
+      if (credentials) {
+        requestHeaders["Authorization"] = `Basic ${Buffer.from(credentials).toString("base64")}`;
+      }
     }
 
     let tools: { toolName: string; toolDescription?: string; inputSchema?: unknown }[] = [];
     let status: "connected" | "error" = "error";
 
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10_000);
-
+      // The server URL is user-supplied: refuse internal hosts and redirects, time out after 10 s.
       const baseUrl = server.url.replace(/\/$/, "");
-      const res = await fetch(`${baseUrl}/tools`, {
-        headers: requestHeaders,
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
+      const res = await guardedFetch(`${baseUrl}/tools`, { headers: requestHeaders });
 
       if (!res.ok) {
         await updateMcpServerByUserId(serverId, session.user.id, {

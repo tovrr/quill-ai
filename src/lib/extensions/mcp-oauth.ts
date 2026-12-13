@@ -1,4 +1,5 @@
-import { decryptSecret, encryptSecret } from "@/lib/auth/secret-box";
+import { decryptSecret, encryptSecret, SECRET_PREFIX } from "@/lib/auth/secret-box";
+import { guardedFetch } from "@/lib/extensions/mcp-url-guard";
 
 export type McpOAuthConfig = {
   oauthAuthorizeUrl: string | null;
@@ -57,7 +58,8 @@ export async function exchangeMcpOAuthCode(args: {
 
   const clientSecret = decryptSecret(config.oauthClientSecretEnc);
 
-  const tokenResponse = await fetch(config.oauthTokenUrl, {
+  // The token URL is user-supplied: refuse internal hosts and redirects.
+  const tokenResponse = await guardedFetch(config.oauthTokenUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -102,11 +104,26 @@ export async function exchangeMcpOAuthCode(args: {
   };
 }
 
+/** Encrypts a bearer or basic token before it is stored. */
+export function encryptMcpAuthToken(token: string): string {
+  return encryptSecret(token);
+}
+
+/**
+ * Reads a stored bearer or basic token. Tokens saved before they were encrypted are plain
+ * text and stay readable; they are encrypted the next time the owner saves the server.
+ */
+export function readMcpAuthToken(stored: string | null): string | null {
+  if (!stored) return null;
+  return stored.startsWith(`${SECRET_PREFIX}:`) ? decryptSecret(stored) : stored;
+}
+
 export function resolveMcpBearerToken(server: {
   authToken: string | null;
   oauthAccessTokenEnc: string | null;
 }): string | null {
-  if (server.authToken) return server.authToken;
+  const token = readMcpAuthToken(server.authToken);
+  if (token) return token;
   if (server.oauthAccessTokenEnc) {
     return decryptSecret(server.oauthAccessTokenEnc);
   }
