@@ -216,3 +216,65 @@ describe("describeCron", () => {
     expect(describeCron("nonsense")).toBeNull();
   });
 });
+
+describe("follow-ups to the #130 review", () => {
+  it("an explicit daily schedule wins over 'weekdays' inside the task", () => {
+    const result = draft("Every day at 9am, review weekdays traffic");
+    expect(result.draft.cronExpression).toBe("0 9 * * *");
+    expect(result.draft.prompt).toBe("Review weekdays traffic");
+  });
+
+  it("bare 'weekdays' still works when nothing stronger is there", () => {
+    expect(draft("Weekdays at 7am, send the market brief").draft.cronExpression).toBe("0 7 * * 1-5");
+  });
+
+  it.each([
+    ["every night at 1, rotate the logs summary", "0 1 * * *"],
+    ["every night at 2:30, compile the backup report", "30 2 * * *"],
+    ["every night at 12, archive today's notes", "0 0 * * *"],
+    ["every night at 11, back up my notes summary", "0 23 * * *"],
+    ["every night, back up my notes summary", "0 22 * * *"],
+    ["Every evening at 12, summarize the day", "0 12 * * *"],
+  ])("night and evening hours: %s → %s", (input, cron) => {
+    expect(draft(input).draft.cronExpression).toBe(cron);
+  });
+
+  it.each([
+    ["Every Monday morning at 7am, plan the week", "0 7 * * 1", "Plan the week"],
+    ["chaque lundi a 18h, fais le bilan", "0 18 * * 1", "Fais le bilan"],
+    ["Chaque jour à 9 heures, résume mes mails", "0 9 * * *", "Résume mes mails"],
+    ["Tous les jours à 9 heures 30, résume mes mails", "30 9 * * *", "Résume mes mails"],
+    ["Chaque lundi soir à 20h, prépare la semaine", "0 20 * * 1", "Prépare la semaine"],
+  ])("a time a few words after the schedule: %s → %s", (input, cron, prompt) => {
+    const result = draft(input);
+    expect(result.draft.cronExpression).toBe(cron);
+    expect(result.draft.prompt).toBe(prompt);
+  });
+
+  it("keeps a French duration in hours that is not the run time", () => {
+    const result = draft("Chaque lundi, résume les 8 heures de réunion");
+    expect(result.draft.cronExpression).toBe("0 9 * * 1");
+    expect(result.draft.prompt).toBe("Résume les 8 heures de réunion");
+  });
+
+  it("reports day 0 of the month as unsupported", () => {
+    expect(parseWorkflowRequest("every month on the 0th, pay rent")).toEqual({
+      ok: false,
+      missing: [],
+      unsupportedMonthDay: 0,
+    });
+  });
+
+  it("'every hour at 9am' runs on the hour and leaves the time in the prompt", () => {
+    const result = draft("Every hour at 9am, check the status page");
+    expect(result.draft.cronExpression).toBe("0 * * * *");
+    expect(result.draft.prompt).toContain("9am");
+  });
+
+  it.each(["0 9 * * 1,9", "0 9 * * 9,1", "0 */0 * * *", "0 */1 * * *", "0 */30 * * *"])(
+    "describeCron returns null for an invalid or unusual cron: %s",
+    (cron) => {
+      expect(describeCron(cron)).toBeNull();
+    },
+  );
+});
