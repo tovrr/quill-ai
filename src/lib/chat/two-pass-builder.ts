@@ -155,21 +155,30 @@ function toArtifactEnvelopeText(artifact: {
  * it simply scores better than the original, or when a page that had no CSS of its own now has
  * some: an unstyled page is capped low, and a styled retry is worth keeping even below target.
  */
+/** How far below the original a newly styled page retry may score and still replace it. */
+export const NEWLY_STYLED_MAX_SCORE_DROP = 10;
+
 export function shouldAcceptQualityRetry(input: {
   original: BuilderArtifact;
   originalScore: number;
+  originalIssues?: string[];
   retried: BuilderArtifact;
   retriedScore: number;
+  retriedIssues?: string[];
   threshold: number;
 }): boolean {
   if (input.retriedScore >= input.threshold) return true;
   if (input.retriedScore > input.originalScore) return true;
-  return (
+  const newlyStyled =
     input.original.type === "page" &&
     input.retried.type === "page" &&
     !pageHasOwnStyles(input.original.payload.html) &&
-    pageHasOwnStyles(input.retried.payload.html)
-  );
+    pageHasOwnStyles(input.retried.payload.html);
+  if (!newlyStyled) return false;
+  // Gaining CSS must not cost the page its content: keep the score close and add no new issue.
+  if (input.retriedScore < input.originalScore - NEWLY_STYLED_MAX_SCORE_DROP) return false;
+  const originalIssues = new Set(input.originalIssues ?? []);
+  return (input.retriedIssues ?? []).every((issue) => originalIssues.has(issue));
 }
 
 export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
@@ -307,8 +316,10 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             const acceptRetry = shouldAcceptQualityRetry({
               original: artifact,
               originalScore: quality.score,
+              originalIssues: quality.issues,
               retried: retriedArtifact,
               retriedScore: retriedQuality.score,
+              retriedIssues: retriedQuality.issues,
               threshold: qualityRetryThreshold,
             });
             if (acceptRetry) {
