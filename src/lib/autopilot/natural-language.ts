@@ -152,7 +152,9 @@ function findFrequency(folded: string): { frequency: Frequency; match: Match } |
   return weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
 }
 
-type TimeMatch = { hour: number; minute: number; match: Match };
+// `bare`: an hour without am/pm or "h" ("at 3", "7:30"), which a part of the day may move to the
+// afternoon or the evening.
+type TimeMatch = { hour: number; minute: number; match: Match; bare?: boolean };
 
 // What may sit between the schedule and its time: a part of the day and a lead-in word
 // ("every Monday morning at 7am", "chaque lundi a 18h" typed without the accent).
@@ -171,9 +173,9 @@ function adjacent(a: Match, b: Match, folded: string): boolean {
 function findTime(folded: string, near: Match | null, period?: "evening" | "night"): TimeMatch | null {
   // An English hour without am/pm: "every evening at 9" is 21:00; "every night at 11" is 23:00, but
   // "every night at 2" stays 02:00 and "every night at 12" is midnight.
-  const eveningHour = (hour: number) => {
-    if (period === "evening") return hour >= 1 && hour <= 11 ? hour + 12 : hour;
-    if (period === "night") return hour === 12 ? 0 : hour >= 6 && hour <= 11 ? hour + 12 : hour;
+  const shift = (hour: number, p: "afternoon" | "evening" | "night" | undefined) => {
+    if (p === "afternoon" || p === "evening") return hour >= 1 && hour <= 11 ? hour + 12 : hour;
+    if (p === "night") return hour === 12 ? 0 : hour >= 6 && hour <= 11 ? hour + 12 : hour;
     return hour;
   };
   const candidates: TimeMatch[] = [];
@@ -183,11 +185,17 @@ function findTime(folded: string, near: Match | null, period?: "evening" | "nigh
 
   // à 9h, vers 9h30, 18 h 15 (French). Without "à"/"vers", "8h" is usually a duration ("les 8h de
   // réunion", "the last 12h"): only read it as the time right after the schedule ("chaque jour 9h").
-  for (const m of findAll(folded, re("(à |vers )?(\\d{1,2}) ?(?:heures?|h)(?: ?(\\d{2}))?(?!\\d)"))) {
+  // "N heures" is a duration unless a lead-in comes first ("à", "a" typed without the accent, "at"):
+  // "chaque lundi 8 heures de réunion à résumer" keeps its sentence.
+  for (const m of findAll(folded, re("(à |vers |a |at )?(\\d{1,2}) ?(heures?|h)(?: ?(\\d{2}))?(?!\\d)"))) {
     const hour = Number(m.groups[1]);
-    const minute = m.groups[2] ? Number(m.groups[2]) : 0;
+    const minute = m.groups[3] ? Number(m.groups[3]) : 0;
     if (hour > 23 || minute > 59) continue;
-    const leadIn = m.groups[0] !== undefined;
+    const words = m.groups[2] !== "h";
+    if (words && m.groups[0] === undefined) continue;
+    // "a 2h" is often "il y a 2h": with "h", a bare "a" is no lead-in (it may still sit in the gap
+    // right after the schedule: "chaque lundi a 18h").
+    const leadIn = m.groups[0] !== undefined && (words || m.groups[0] !== "a ");
     const rightAfterSchedule = near !== null && m.start >= near.end && adjacent(m, near, folded);
     if (leadIn || rightAfterSchedule) candidates.push({ hour, minute, match: m });
   }
@@ -208,15 +216,14 @@ function findTime(folded: string, near: Match | null, period?: "evening" | "nigh
     const raw = Number(m.groups[1]);
     const minute = Number(m.groups[2]);
     if (raw > 23 || minute > 59) continue;
-    const hour = m.groups[0] === "à " ? raw : eveningHour(raw);
-    candidates.push({ hour, minute, match: m });
+    candidates.push({ hour: raw, minute, match: m, bare: m.groups[0] !== "à " });
   }
 
   // "at 9" is too common in tasks ("the top stories at 10 sites"): only right next to the schedule.
   if (near) {
     for (const m of findAll(folded, re("(?:at|around) (\\d{1,2})(?![\\d:])"))) {
       const hour = Number(m.groups[0]);
-      if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour: eveningHour(hour), minute: 0, match: m });
+      if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour, minute: 0, match: m, bare: true });
     }
   }
 
@@ -236,7 +243,18 @@ function findTime(folded: string, near: Match | null, period?: "evening" | "nigh
     chosen.match.start >= near.end
       ? { start: near.end, end: chosen.match.end }
       : { start: chosen.match.start, end: near.start };
-  return { ...chosen, match };
+  // "every Monday afternoon at 3" is 15:00: the part of the day between the schedule and a bare
+  // hour moves it, as "every evening at 9" does.
+  const between = folded.slice(Math.min(near.end, chosen.match.end), Math.max(near.start, chosen.match.start));
+  const gapPeriod = /afternoon|apres-midi|après-midi/u.test(between)
+    ? "afternoon"
+    : /evening|soir/u.test(between)
+      ? "evening"
+      : /night|nuit/u.test(between)
+        ? "night"
+        : undefined;
+  const hour = chosen.bare ? shift(chosen.hour, period ?? gapPeriod) : chosen.hour;
+  return { hour, minute: chosen.minute, match };
 }
 
 const PART_OF_DAY_HOUR: Array<[RegExp, number]> = [

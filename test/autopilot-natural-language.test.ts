@@ -308,3 +308,29 @@ describe("parseWorkflowRequest: follow-ups to the #131 review", () => {
     },
   );
 });
+
+describe("parseWorkflowRequest: part of the day before a bare hour, and French durations", () => {
+  it.each([
+    ["Every Monday afternoon at 3, call mom", "0 15 * * 1", "Call mom"],
+    ["Every Monday evening at 7, plan the week", "0 19 * * 1", "Plan the week"],
+    ["Every Monday evening at 7:30, plan the week", "30 19 * * 1", "Plan the week"],
+    ["Every Monday morning at 7, plan the week", "0 7 * * 1", "Plan the week"],
+    ["Every Monday afternoon at 3am, check backups", "0 3 * * 1", "Check backups"],
+    ["chaque lundi à 8 heures, résume la semaine", "0 8 * * 1", "Résume la semaine"],
+    ["chaque lundi a 8 heures, résume la semaine", "0 8 * * 1", "Résume la semaine"],
+  ])("%s → %s", (input, cron, prompt) => {
+    const result = parseWorkflowRequest(input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.draft.cronExpression).toBe(cron);
+    expect(result.draft.prompt).toBe(prompt);
+  });
+
+  it("N heures without à is a duration and stays in the prompt", () => {
+    const result = parseWorkflowRequest("Chaque lundi 8 heures de réunion à résumer");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.draft.cronExpression).toBe("0 9 * * 1");
+    expect(result.draft.prompt).toBe("8 heures de réunion à résumer");
+  });
+});
