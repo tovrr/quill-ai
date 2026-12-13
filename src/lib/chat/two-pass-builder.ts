@@ -6,7 +6,7 @@ import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
-import { validateGeneratedModule, type ValidationResult } from "@/lib/tools/validator";
+import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
 import { classifyRewrite } from "@/lib/agent/loop-guards";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 
@@ -104,6 +104,91 @@ function buildArtifactRepairPrompt(
     "Candidate output to repair:",
     candidateOutput,
   ].join("\n");
+}
+
+const REPAIRABLE_KINDS = new Set(["syntax", "json", "import"]);
+/** How many validation issues the repair prompt and the visible note list. */
+const MAX_LISTED_ISSUES = 20;
+const MAX_NOTE_ISSUES = 5;
+
+function issueLine(issue: ValidationIssue): string {
+  return `${issue.file}${issue.line ? `:${issue.line}:${issue.column}` : ""} ${issue.message}`;
+}
+
+/**
+ * Whether a failed validation is worth one repair call: the code has syntax, JSON or import
+ * errors. A refused path or a size limit is not something the model can be asked to "fix".
+ */
+export function isRepairableValidation(result: ValidationResult | undefined): boolean {
+  if (!result || result.success) return false;
+  const issues = result.issues ?? [];
+  return issues.length > 0 && issues.every((issue) => REPAIRABLE_KINDS.has(issue.kind));
+}
+
+export function buildValidationRepairPrompt(
+  input: string | null,
+  requestedTarget: BuilderTarget,
+  artifactText: string,
+  issues: ValidationIssue[],
+): string {
+  const listed = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `- ${sanitizeForPrompt(issueLine(issue))}`);
+  return [
+    "The generated code has errors that stop it from running. Fix every one of them.",
+    "Keep the same artifact type, files, layout, colours, section order and copy; change only what the fixes need.",
+    "If an import points at a missing file, add that file or remove the import.",
+    "Return only one corrected artifact block in valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
+    "Do not include commentary.",
+    `Requested target: ${requestedTarget}`,
+    "",
+    "Errors (file:line:column message):",
+    ...listed,
+    issues.length > listed.length ? `- … ${issues.length - listed.length} more` : "",
+    "",
+    "User request:",
+    input ?? "(not provided)",
+    "",
+    "Current artifact:",
+    artifactText,
+  ]
+    .filter((line, i, all) => line !== "" || all[i - 1] !== "")
+    .join("\n");
+}
+
+/** Whether a repaired bundle replaces the original: it must validate, or at least have fewer issues. */
+export function shouldAcceptValidationRepair(before: ValidationResult, after: ValidationResult | undefined): boolean {
+  if (!after) return false;
+  if (after.success) return true;
+  return (after.issues?.length ?? Infinity) < (before.issues?.length ?? 0);
+}
+
+/** The short note shown under an artifact whose code still has errors. */
+export function formatValidationNote(result: ValidationResult): string {
+  const issues = result.issues ?? [];
+  const shown = issues.slice(0, MAX_NOTE_ISSUES).map((issue) => `- \`${issueLine(issue).replace(/`/g, "'")}\``);
+  return [
+    `**Heads-up:** Quill found ${issues.length} problem${issues.length === 1 ? "" : "s"} in the generated code that may stop it from running:`,
+    ...shown,
+    issues.length > shown.length ? `- … and ${issues.length - shown.length} more` : "",
+    "Ask me to fix them, or edit the files before you run the app.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function isBundle(artifact: BuilderArtifact | null): artifact is Extract<BuilderArtifact, { type: "react-app" | "nextjs-bundle" }> {
+  return Boolean(artifact && (artifact.type === "react-app" || artifact.type === "nextjs-bundle"));
+}
+
+async function validateBundle(artifact: BuilderArtifact | null): Promise<ValidationResult | undefined> {
+  if (!isBundle(artifact)) return undefined;
+  try {
+    const files = (artifact.payload as { files?: Record<string, string> }).files;
+    if (!files || Object.keys(files).length === 0) return undefined;
+    return await validateGeneratedModule(files);
+  } catch (err) {
+    console.warn("[two-pass-builder] artifact validation failed:", err instanceof Error ? err.message : err);
+    return undefined;
+  }
 }
 
 function mergeUsage(current: LanguageUsage | undefined, next: LanguageUsage | undefined): LanguageUsage | undefined {
@@ -341,18 +426,42 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         finalText = toArtifactEnvelopeText(artifact);
       }
 
-      let artifactValidationResult: ValidationResult | undefined;
-      if (artifact && (artifact.type === "react-app" || artifact.type === "nextjs-bundle")) {
+      let artifactValidationResult = await validateBundle(artifact);
+      let validationRepair: { attempted: boolean; accepted: boolean; issuesBefore: number; issuesAfter?: number } | undefined;
+      // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
+      // stopped gets none, like the quality retry.
+      if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult)) {
+        const before = artifactValidationResult;
+        validationRepair = { attempted: true, accepted: false, issuesBefore: before.issues?.length ?? 0 };
         try {
-          // Validate in-memory file map (artifact.payload.files) before persisting
-          const files = (artifact.payload as any).files as Record<string, string>;
-          if (files && Object.keys(files).length > 0) {
-            artifactValidationResult = await validateGeneratedModule(files as any);
+          const repairResult = streamText({
+            model,
+            system: systemPrompt,
+            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? []),
+          });
+          let repairedText = "";
+          for await (const chunk of repairResult.textStream) {
+            repairedText += chunk;
+          }
+          aggregatedUsage = mergeUsage(aggregatedUsage, await repairResult.usage);
+          const repaired = parseBuilderArtifact(repairedText);
+          const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
+          validationRepair.issuesAfter = after?.issues?.length;
+          if (repaired && shouldAcceptValidationRepair(before, after)) {
+            artifact = repaired;
+            finalText = toArtifactEnvelopeText(repaired);
+            artifactValidationResult = after;
+            finalMetadata = await repairResult.providerMetadata;
+            validationRepair.accepted = true;
           }
         } catch (err) {
-          console.warn("[two-pass-builder] artifact validation failed:", err instanceof Error ? err.message : err);
+          console.warn("[two-pass-builder] validation repair failed:", err instanceof Error ? err.message : err);
         }
       }
+      const validationNote =
+        artifact && artifactValidationResult && isRepairableValidation(artifactValidationResult)
+          ? formatValidationNote(artifactValidationResult)
+          : null;
 
       if (!artifact) {
         const artifactStart = finalText.indexOf("<quill-artifact>");
@@ -370,13 +479,25 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       writer.write({ type: "text-start", id: "final" });
       writer.write({ type: "text-delta", id: "final", delta: finalText });
       writer.write({ type: "text-end", id: "final" });
+      // A separate text part: the message bubble shows an artifact part as a card and hides any
+      // text inside it.
+      if (validationNote) {
+        writer.write({ type: "text-start", id: "validation-note" });
+        writer.write({ type: "text-delta", id: "validation-note", delta: validationNote });
+        writer.write({ type: "text-end", id: "validation-note" });
+      }
 
       if (finalText.trim() && shouldPersist && chatId) {
         await saveMessage({
           chatId,
           role: "assistant",
-          content: finalText,
-          parts: [{ type: "text", text: finalText }],
+          content: validationNote ? `${finalText}\n\n${validationNote}` : finalText,
+          parts: validationNote
+            ? [
+                { type: "text", text: finalText },
+                { type: "text", text: validationNote },
+              ]
+            : [{ type: "text", text: finalText }],
         });
       }
 
@@ -407,6 +528,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           builderTwoPass: true,
           ...(rewriteStop ? { builderLoopGuard: rewriteStop } : {}),
           artifactValidation: artifactValidationResult,
+          ...(validationRepair ? { artifactValidationRepair: validationRepair } : {}),
         },
       });
 
