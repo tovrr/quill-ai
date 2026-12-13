@@ -1,0 +1,320 @@
+/**
+ * Turns a plain-language request ("every Monday at 9am, summarize AI news",
+ * "chaque lundi à 9h, résume l'actualité IA") into a draft Autopilot workflow:
+ * a name, a prompt and a 5-field cron expression. Deterministic rules, no model
+ * call. The draft only fills the form: the user reviews it before anything is
+ * created, and a new workflow still starts in observe mode.
+ */
+
+export type WorkflowDraft = {
+  name: string;
+  prompt: string;
+  cronExpression: string;
+};
+
+export type ParseWorkflowResult =
+  | { ok: true; draft: WorkflowDraft; schedule: string }
+  | { ok: false; missing: Array<"schedule" | "task">; unsupportedMonthDay?: number };
+
+const DAYS: Array<{ dow: number; en: string; fr: string }> = [
+  { dow: 0, en: "sunday", fr: "dimanche" },
+  { dow: 1, en: "monday", fr: "lundi" },
+  { dow: 2, en: "tuesday", fr: "mardi" },
+  { dow: 3, en: "wednesday", fr: "mercredi" },
+  { dow: 4, en: "thursday", fr: "jeudi" },
+  { dow: 5, en: "friday", fr: "vendredi" },
+  { dow: 6, en: "saturday", fr: "samedi" },
+];
+
+const DAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+type Frequency =
+  | { kind: "hourly" }
+  | { kind: "everyNHours"; hours: number }
+  | { kind: "daily"; defaultHour: number }
+  | { kind: "weekdays" }
+  | { kind: "weekly"; days: number[] }
+  | { kind: "monthly"; day: number };
+
+type Match = { start: number; end: number };
+
+/** Lowercase and strip accents character by character, so indexes stay aligned with the input. */
+function fold(text: string): string {
+  return Array.from(text, (ch) => {
+    // Keep "à" apart from the English article "a": "à 9h" is a time, "a 2h workshop" is not.
+    if (ch === "à" || ch === "À") return "à";
+    const base = ch.normalize("NFD")[0] ?? ch;
+    const lower = (base.length === ch.length ? base : ch).toLowerCase();
+    return lower.length === ch.length ? lower : ch;
+  }).join("");
+}
+
+function find(folded: string, pattern: RegExp): (Match & { groups: string[] }) | null {
+  const m = pattern.exec(folded);
+  if (!m) return null;
+  return { start: m.index, end: m.index + m[0].length, groups: m.slice(1) };
+}
+
+function findAll(folded: string, pattern: RegExp): Array<Match & { groups: string[] }> {
+  const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+  return Array.from(folded.matchAll(global), (m) => ({
+    start: m.index ?? 0,
+    end: (m.index ?? 0) + m[0].length,
+    groups: m.slice(1),
+  }));
+}
+
+const W = "(?<![\\p{L}\\d])";
+const E = "(?![\\p{L}\\d])";
+const re = (body: string) => new RegExp(`${W}(?:${body})${E}`, "iu");
+
+const DAY_EN = DAYS.map((d) => d.en).join("|");
+const DAY_FR = DAYS.map((d) => d.fr).join("|");
+
+function daysIn(folded: string, match: Match): number[] {
+  const slice = folded.slice(match.start, match.end);
+  const days = DAYS.filter((d) => re(`${d.en}s?|${d.fr}s?`).test(slice)).map((d) => d.dow);
+  return days;
+}
+
+function weekly(folded: string, body: string): { frequency: Frequency; match: Match } | null {
+  const match = find(folded, re(body));
+  if (!match) return null;
+  const days = daysIn(folded, match);
+  return days.length ? { frequency: { kind: "weekly", days }, match } : null;
+}
+
+/** Day 29–31 does not exist every month: the user is told so instead of "add a schedule". */
+class UnsupportedMonthDay extends Error {
+  constructor(readonly day: number) {
+    super(`unsupported day of month: ${day}`);
+  }
+}
+
+function findFrequency(folded: string): { frequency: Frequency; match: Match } | null {
+  const everyN = find(folded, re("every (\\d{1,2}) hours|toutes les (\\d{1,2}) ?(?:heures|h)"));
+  if (everyN) {
+    const hours = Number(everyN.groups.find((g) => g !== undefined));
+    if ([2, 3, 4, 6, 8, 12].includes(hours)) return { frequency: { kind: "everyNHours", hours }, match: everyN };
+    return null;
+  }
+
+  const hourly = find(folded, re("every hour|each hour|hourly|toutes les heures|chaque heure"));
+  if (hourly) return { frequency: { kind: "hourly" }, match: hourly };
+
+  const weekdays = find(
+    folded,
+    re(
+      "(?:every|each|on) weekdays?|weekdays|monday (?:to|through|-) friday|from monday to friday|en semaine|chaque jour de (?:la )?semaine|tous les jours de (?:la )?semaine|du lundi au vendredi",
+    ),
+  );
+  if (weekdays) return { frequency: { kind: "weekdays" }, match: weekdays };
+
+  // "every Monday and Thursday", "chaque lundi et jeudi", "tous les lundis, mercredis et vendredis"
+  const strongWeekly = weekly(
+    folded,
+    `(?:every|each) (?:${DAY_EN})s?(?:(?:, ?| and | & |, and )(?:${DAY_EN})s?)*` +
+      `|(?:chaque|tous les) (?:${DAY_FR})s?(?:(?:, ?| et )(?:le |les )?(?:${DAY_FR})s?)*`,
+  );
+  if (strongWeekly) return strongWeekly;
+
+  const monthly = find(
+    folded,
+    re(
+      "(?:every|each) month(?: on the (\\d{1,2})(?:st|nd|rd|th)?)?|monthly(?: on the (\\d{1,2})(?:st|nd|rd|th)?)?|(?:chaque|tous les) mois(?: le (\\d{1,2})(?:er)?)?|le (\\d{1,2})(?:er)? (?:de )?chaque mois|on the (\\d{1,2})(?:st|nd|rd|th)? of (?:every|each) month",
+    ),
+  );
+  if (monthly) {
+    const raw = monthly.groups.find((g) => g !== undefined);
+    const day = raw ? Number(raw) : 1;
+    if (day >= 1 && day <= 28) return { frequency: { kind: "monthly", day }, match: monthly };
+    throw new UnsupportedMonthDay(day);
+  }
+
+  const evening = find(folded, re("every evening|each evening|every night|chaque soir|tous les soirs"));
+  if (evening) return { frequency: { kind: "daily", defaultHour: 18 }, match: evening };
+
+  const morning = find(folded, re("every morning|each morning|chaque matin|tous les matins"));
+  if (morning) return { frequency: { kind: "daily", defaultHour: 8 }, match: morning };
+
+  const daily = find(
+    folded,
+    re("every day|each day|daily|everyday|chaque jour|tous les jours|quotidiennement|chaque journee"),
+  );
+  if (daily) return { frequency: { kind: "daily", defaultHour: 9 }, match: daily };
+
+  // Weak forms last, so "every day, … on Monday" stays daily: "on Mondays", "Mondays", "le lundi".
+  return weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
+}
+
+type TimeMatch = { hour: number; minute: number; match: Match };
+
+/** Only spaces and commas between the two matches. */
+function adjacent(a: Match, b: Match, folded: string): boolean {
+  const [first, second] = a.start <= b.start ? [a, b] : [b, a];
+  if (second.start < first.end) return false;
+  return /^[\s,]*$/.test(folded.slice(first.end, second.start));
+}
+
+function findTime(folded: string, near: Match | null, evening = false): TimeMatch | null {
+  // "every evening at 9" means 21:00: an English hour without am/pm moves to the afternoon.
+  const eveningHour = (hour: number) => (evening && hour >= 1 && hour <= 11 ? hour + 12 : hour);
+  const candidates: TimeMatch[] = [];
+
+  for (const m of findAll(folded, re("(?:at |à )?(?:noon|midday|midi)"))) candidates.push({ hour: 12, minute: 0, match: m });
+  for (const m of findAll(folded, re("(?:at |à )?(?:midnight|minuit)"))) candidates.push({ hour: 0, minute: 0, match: m });
+
+  // à 9h, vers 9h30, 18 h 15 (French). Without "à"/"vers", "8h" is usually a duration ("les 8h de
+  // réunion", "the last 12h"): only read it as the time right after the schedule ("chaque jour 9h").
+  for (const m of findAll(folded, re("(à |vers )?(\\d{1,2}) ?h ?(\\d{2})?"))) {
+    const hour = Number(m.groups[1]);
+    const minute = m.groups[2] ? Number(m.groups[2]) : 0;
+    if (hour > 23 || minute > 59) continue;
+    const leadIn = m.groups[0] !== undefined;
+    const rightAfterSchedule = near !== null && m.start >= near.end && adjacent(m, near, folded);
+    if (leadIn || rightAfterSchedule) candidates.push({ hour, minute, match: m });
+  }
+
+  // 9am, 9 pm, 9:30am
+  for (const m of findAll(folded, re("(?:at |around )?(\\d{1,2})(?::(\\d{2}))? ?(am|pm|a\\.m\\.|p\\.m\\.)"))) {
+    let hour = Number(m.groups[0]);
+    const minute = m.groups[1] ? Number(m.groups[1]) : 0;
+    const pm = m.groups[2].startsWith("p");
+    if (hour < 1 || hour > 12 || minute > 59) continue;
+    if (pm && hour !== 12) hour += 12;
+    if (!pm && hour === 12) hour = 0;
+    candidates.push({ hour, minute, match: m });
+  }
+
+  // 18:30, at 9:30
+  for (const m of findAll(folded, re("(at |à )?(\\d{1,2}):(\\d{2})"))) {
+    const raw = Number(m.groups[1]);
+    const minute = Number(m.groups[2]);
+    if (raw > 23 || minute > 59) continue;
+    const hour = m.groups[0] === "à " ? raw : eveningHour(raw);
+    candidates.push({ hour, minute, match: m });
+  }
+
+  // "at 9" is too common in tasks ("the top stories at 10 sites"): only right next to the schedule.
+  if (near) {
+    for (const m of findAll(folded, re("at (\\d{1,2})"))) {
+      const hour = Number(m.groups[0]);
+      if (hour <= 23 && adjacent(m, near, folded)) candidates.push({ hour: eveningHour(hour), minute: 0, match: m });
+    }
+  }
+
+  // Only a time right next to the schedule ("every Monday at 9am", "at 9am every Monday", "tous les
+  // lundis à 9h") is the run time. Elsewhere it belongs to the task ("check the 9am meeting") and stays.
+  const nextToSchedule = candidates.filter((c) => near !== null && adjacent(c.match, near, folded));
+  if (!nextToSchedule.length) return null;
+  nextToSchedule.sort((a, b) => a.match.start - b.match.start);
+  return nextToSchedule[0];
+}
+
+function cut(text: string, matches: Match[]): string {
+  let result = text;
+  for (const m of [...matches].sort((a, b) => b.start - a.start)) {
+    result = `${result.slice(0, m.start)} ${result.slice(m.end)}`;
+  }
+  return result;
+}
+
+function cleanTask(text: string): string {
+  let task = text.replace(/\s+/g, " ").trim();
+  // Leading and trailing connectors left behind by the schedule ("…, summarize", "remind me to").
+  task = task.replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, "");
+  task = task.replace(/^(?:and|then|please|et|puis|stp|s'il te plait|s'il te plaît)\s+/i, "");
+  task = task.replace(/\s+([,;:.!?])/g, "$1").replace(/^[\s,;:.\-–—]+/, "").trim();
+  // Punctuation alone ("every Monday at 9am?") is no task.
+  if (!/[\p{L}\d]/u.test(task)) return "";
+  return task[0].toUpperCase() + task.slice(1);
+}
+
+function nameFromTask(task: string): string {
+  const words = task.replace(/[.!?]+$/, "").split(/\s+/).slice(0, 6).join(" ").trim();
+  if (!words) return "Scheduled task";
+  const name = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
+  return name[0].toUpperCase() + name.slice(1);
+}
+
+function cronFor(frequency: Frequency, time: { hour: number; minute: number } | null): string {
+  if (frequency.kind === "hourly") return `${time?.minute ?? 0} * * * *`;
+  if (frequency.kind === "everyNHours") return `0 */${frequency.hours} * * *`;
+  const hour = time?.hour ?? (frequency.kind === "daily" ? frequency.defaultHour : 9);
+  const minute = time?.minute ?? 0;
+  if (frequency.kind === "daily") return `${minute} ${hour} * * *`;
+  if (frequency.kind === "weekdays") return `${minute} ${hour} * * 1-5`;
+  if (frequency.kind === "weekly") return `${minute} ${hour} * * ${[...frequency.days].sort().join(",")}`;
+  return `${minute} ${hour} ${frequency.day} * *`;
+}
+
+export function parseWorkflowRequest(input: string): ParseWorkflowResult {
+  const text = input.replace(/\s+/g, " ").trim().slice(0, 4000);
+  const folded = fold(text);
+
+  let found: ReturnType<typeof findFrequency>;
+  try {
+    found = findFrequency(folded);
+  } catch (error) {
+    if (error instanceof UnsupportedMonthDay) return { ok: false, missing: [], unsupportedMonthDay: error.day };
+    throw error;
+  }
+  const time = found && found.frequency.kind !== "everyNHours"
+      ? findTime(folded, found.match, found.frequency.kind === "daily" && found.frequency.defaultHour === 18)
+      : null;
+  const matches: Match[] = [];
+  if (found) matches.push(found.match);
+  if (time) matches.push(time.match);
+  const task = cleanTask(cut(text, matches));
+
+  const missing: Array<"schedule" | "task"> = [];
+  if (!found) missing.push("schedule");
+  if (!task) missing.push("task");
+  if (!found || !task) return { ok: false, missing };
+
+  const cronExpression = cronFor(found.frequency, time);
+  return {
+    ok: true,
+    draft: { name: nameFromTask(task), prompt: task, cronExpression },
+    schedule: describeCron(cronExpression) ?? cronExpression,
+  };
+}
+
+function hhmm(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function ordinal(n: number): string {
+  const suffix = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th";
+  return `${n}${suffix}`;
+}
+
+/** Plain-English reading of the cron shapes this page produces; null for anything else. */
+export function describeCron(expression: string): string | null {
+  const parts = expression.trim().split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [min, hour, dom, month, dow] = parts;
+  const num = (v: string, max: number) => (/^\d{1,2}$/.test(v) && Number(v) <= max ? Number(v) : null);
+  const m = num(min, 59);
+  if (m === null || month !== "*") return null;
+
+  const step = /^\*\/(\d{1,2})$/.exec(hour);
+  if (step && m === 0 && dom === "*" && dow === "*") return `Every ${Number(step[1])} hours, on the hour`;
+  if (hour === "*" && dom === "*" && dow === "*") {
+    return m === 0 ? "Every hour, on the hour" : `Every hour at :${String(m).padStart(2, "0")}`;
+  }
+  const h = num(hour, 23);
+  if (h === null) return null;
+  const at = `at ${hhmm(h, m)}`;
+  if (dom === "*" && dow === "*") return `Every day ${at}`;
+  if (dom === "*" && dow === "1-5") return `Every weekday (Mon–Fri) ${at}`;
+  const d = num(dow, 7);
+  if (dom === "*" && d !== null) return `Every ${DAY_NAMES_EN[d % 7]} ${at}`;
+  if (dom === "*" && /^\d(,\d)+$/.test(dow)) {
+    const names = dow.split(",").map((v) => DAY_NAMES_EN[Number(v) % 7]);
+    if (Number(dow.split(",").at(-1)) <= 7) return `Every ${names.slice(0, -1).join(", ")} and ${names.at(-1)} ${at}`;
+  }
+  const day = num(dom, 31);
+  if (dow === "*" && day !== null && day >= 1) return `On the ${ordinal(day)} of every month ${at}`;
+  return null;
+}

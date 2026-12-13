@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
+import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
 
 export const dynamic = "force-dynamic";
 
@@ -125,6 +126,8 @@ export default function AutopilotPage() {
   const [formSaving, setFormSaving] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [requestText, setRequestText] = useState("");
+  const [requestHint, setRequestHint] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Session gate
   useEffect(() => {
@@ -175,6 +178,21 @@ export default function AutopilotPage() {
     setTimeout(() => setToast(null), tone === "error" ? 6000 : 2500);
   }
 
+  function handleFillFromRequest() {
+    const result = parseWorkflowRequest(requestText);
+    if (!result.ok && result.unsupportedMonthDay) {
+      setRequestHint({ ok: false, text: `Day ${result.unsupportedMonthDay} does not exist in every month: pick a day from 1 to 28. The form was not changed.` });
+      return;
+    }
+    if (!result.ok) {
+      const needs = result.missing.map((m) => (m === "schedule" ? "when it should run (e.g. “every Monday at 9am”)" : "what it should do")).join(" and ");
+      setRequestHint({ ok: false, text: `Add ${needs}. The form was not changed.` });
+      return;
+    }
+    setForm((f) => ({ ...f, ...result.draft }));
+    setRequestHint({ ok: true, text: `${result.schedule} (${form.timezone}). Review the fields below, then create.` });
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -194,6 +212,8 @@ export default function AutopilotPage() {
         setWorkflows((prev) => [data.workflow!, ...prev]);
       }
       setForm(DEFAULT_FORM);
+      setRequestText("");
+      setRequestHint(null);
       setShowNewForm(false);
       showToast(`"${form.name}" created as a dry run`);
     } catch {
@@ -413,6 +433,35 @@ export default function AutopilotPage() {
                 </Button>
               </div>
               <form onSubmit={(e) => { void handleCreate(e); }} className="space-y-3">
+                <div className="rounded-lg border border-dashed border-quill-border p-3">
+                  <label htmlFor="autopilot-request" className="mb-1 block text-xs font-medium text-quill-muted">
+                    Describe it in a sentence (optional)
+                  </label>
+                  <Textarea
+                    id="autopilot-request"
+                    rows={2}
+                    value={requestText}
+                    onChange={(e) => { setRequestText(e.target.value); setRequestHint(null); }}
+                    placeholder="Every Monday at 9am, summarize the latest AI news in 200 words"
+                    className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!requestText.trim()}
+                      onClick={handleFillFromRequest}
+                      className="h-auto rounded-lg px-3 py-1.5 text-xs font-medium text-quill-text hover:bg-quill-surface-2 disabled:opacity-50"
+                    >
+                      Fill the form
+                    </Button>
+                    {requestHint && (
+                      <p className={`text-xs ${requestHint.ok ? "text-quill-muted" : "text-quill-accent"}`} aria-live="polite">
+                        {requestHint.text}
+                      </p>
+                    )}
+                  </div>
+                </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-quill-muted">Name</label>
                   <Input
@@ -446,6 +495,9 @@ export default function AutopilotPage() {
                       placeholder="0 8 * * *"
                       className="w-full rounded-lg border-quill-border bg-quill-bg px-3 py-2 font-mono text-sm text-quill-text placeholder-quill-muted"
                     />
+                    <p className="mt-1 text-xs text-quill-muted">
+                      {describeCron(form.cronExpression) ?? "Custom schedule"}
+                    </p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {CRON_TEMPLATES.map((t) => (
                         <Button
