@@ -180,7 +180,7 @@ export default function AutopilotPage() {
 
   function handleFillFromRequest() {
     const result = parseWorkflowRequest(requestText);
-    if (!result.ok && result.unsupportedMonthDay) {
+    if (!result.ok && result.unsupportedMonthDay !== undefined) {
       setRequestHint({ ok: false, text: `Day ${result.unsupportedMonthDay} does not exist in every month: pick a day from 1 to 28. The form was not changed.` });
       return;
     }
