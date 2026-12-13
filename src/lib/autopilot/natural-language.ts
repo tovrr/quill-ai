@@ -147,9 +147,12 @@ function findFrequency(folded: string): { frequency: Frequency; match: Match } |
   if (daily) return { frequency: { kind: "daily", defaultHour: 9 }, match: daily };
 
   // Weak forms last, so "every day, … on Monday" or "every day, … weekdays traffic" stays daily.
+  // A named day comes before a bare "weekdays": "On Mondays, review weekdays traffic" is weekly.
+  const weakWeekly = weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
+  if (weakWeekly) return weakWeekly;
   const weakWeekdays = find(folded, re("weekdays"));
   if (weakWeekdays) return { frequency: { kind: "weekdays" }, match: weakWeekdays };
-  return weekly(folded, `on (?:${DAY_EN})s?|(?:${DAY_EN})s|le (?:${DAY_FR})|les (?:${DAY_FR})s`);
+  return null;
 }
 
 // `bare`: an hour without am/pm or "h" ("at 3", "7:30"), which a part of the day may move to the
@@ -264,9 +267,22 @@ const PART_OF_DAY_HOUR: Array<[RegExp, number]> = [
   [/^(?:night|nuit)$/u, 22],
 ];
 
-/** A part of the day right after the schedule, when no time was given ("every Monday morning"). */
+// Nouns an English part of the day qualifies ("morning news", "night shift"): there the word belongs
+// to the task. Words that are also common commands ("review", "update", "run") are left out, so
+// "every Monday morning review the board" still runs in the morning.
+const QUALIFIED_NOUNS =
+  "news|shift|shifts|routine|briefing|summary|summaries|standup|stand-up|meeting|meetings|digest|newsletter|recap|journal|pages|workout|prayers?|coffee|edition|show|commute|reading|walk|snack|class|classes|meds|medication|pills";
+
+/**
+ * A part of the day right after the schedule, when no time was given ("every Monday morning plan
+ * the week"). In "every day morning news summary" the word qualifies the noun after it and stays
+ * in the task.
+ */
 function findPartOfDay(folded: string, near: Match): { hour: number; match: Match } | null {
-  const m = /^[\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?![\p{L}\d])/u.exec(
+  const m = new RegExp(
+    `^[\\s,]*(?:in the |le |l')?(morning|afternoon|evening|night|matin|soir|apres-midi|après-midi|nuit)(?![\\p{L}\\d])(?!\\s+(?:${QUALIFIED_NOUNS})(?![\\p{L}\\d]))`,
+    "u",
+  ).exec(
     folded.slice(near.end),
   );
   if (!m) return null;
