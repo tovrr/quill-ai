@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveInside, validateGeneratedModule } from "@/lib/tools/validator";
+import { resolveInside, validateGeneratedModule, VALIDATION_LIMITS } from "@/lib/tools/validator";
 
 const marker = path.join(os.tmpdir(), `quill-validator-pwned-${process.pid}`);
 afterEach(() => fs.rmSync(marker, { force: true }));
@@ -20,14 +20,14 @@ describe("resolveInside", () => {
   });
 });
 
-describe("validateGeneratedModule", () => {
+describe("validateGeneratedModule: safety", () => {
   it("does not run a shell command hidden in a file name", async () => {
     const name = `a.ts; touch ${marker}; #.ts`;
     await validateGeneratedModule({ [name]: "export const a: number = 1;\n" });
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it("refuses a bundle with a path traversal and writes nothing outside", async () => {
+  it("refuses a bundle with a path traversal and writes nothing", async () => {
     const escape = `../../../../../../${path.relative("/", marker)}`;
     const res = await validateGeneratedModule({ "ok.ts": "export {};\n", [escape]: "x" });
     expect(res.success).toBe(false);
@@ -35,27 +35,94 @@ describe("validateGeneratedModule", () => {
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it("refuses a string path that would read as a compiler option", async () => {
-    const res = await validateGeneratedModule("--help");
-    expect(res).toMatchObject({ success: false, details: "Unsafe file path" });
+  it("refuses input that is not a file map", async () => {
+    const res = await validateGeneratedModule("--help" as unknown as Record<string, string>);
+    expect(res.success).toBe(false);
+    expect(res.issues?.[0].kind).toBe("path");
   });
 
-  it("accepts valid TypeScript and JavaScript", async () => {
-    const res = await validateGeneratedModule({
-      "src/a.ts": "export const a: number = 1;\n",
-      "src/b.js": "module.exports = 2;\n",
-    });
-    expect(res).toMatchObject({ success: true, exitCode: 0 });
-  }, 60_000);
+  it("refuses too many files and oversized files", async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: VALIDATION_LIMITS.maxFiles + 1 }, (_, i) => [`f${i}.js`, "export {};\n"]),
+    );
+    expect((await validateGeneratedModule(many)).issues?.[0].kind).toBe("limit");
+    const big = { "a.js": "x".repeat(VALIDATION_LIMITS.maxFileBytes + 1) };
+    expect((await validateGeneratedModule(big)).issues?.[0].kind).toBe("limit");
+  });
+});
 
-  it("reports a TypeScript type error", async () => {
-    const res = await validateGeneratedModule({ "a.ts": "export const a: number = 'x';\n" });
+describe("validateGeneratedModule: syntax", () => {
+  it("accepts a valid React app with JSX in .js, .jsx and .tsx files", async () => {
+    const res = await validateGeneratedModule({
+      "package.json": '{ "name": "app", "dependencies": { "react": "^19.0.0" } }',
+      "src/index.js": 'import React from "react";\nimport App from "./App";\nexport default () => <App />;\n',
+      "src/App.jsx": 'import { Button } from "./components/Button";\nexport default function App() {\n  return <main><Button /></main>;\n}\n',
+      "src/components/Button.tsx": "export function Button(): JSX.Element {\n  return <button type=\"button\">Go</button>;\n}\n",
+    });
+    expect(res).toMatchObject({ success: true, exitCode: 0, checkedFiles: 4 });
+  });
+
+  it("does not report type errors: the bundle's dependencies are not installed", async () => {
+    const res = await validateGeneratedModule({ "a.ts": "import x from 'react';\nexport const a: number = 'x';\n" });
+    expect(res.success).toBe(true);
+  });
+
+  it("reports a syntax error in an ESM file with its place", async () => {
+    const res = await validateGeneratedModule({ "src/a.mjs": "import fs from 'fs';\n\nexport const a = ;\n" });
     expect(res.success).toBe(false);
-    expect(res.details).toMatch(/TS2322/);
-  }, 60_000);
+    expect(res.issues?.[0]).toMatchObject({ file: "src/a.mjs", line: 3, kind: "syntax" });
+    expect(res.details).toMatch(/^src\/a\.mjs:3:\d+ TS1109/);
+  });
+
+  it("reports an unclosed JSX tag", async () => {
+    const res = await validateGeneratedModule({ "app/page.tsx": "export default function Page() {\n  return <div>;\n}\n" });
+    expect(res.success).toBe(false);
+    expect(res.issues?.some((i) => i.kind === "syntax" && i.file === "app/page.tsx")).toBe(true);
+  });
 
   it("reports a JavaScript syntax error", async () => {
     const res = await validateGeneratedModule({ "a.js": "function (\n" });
     expect(res.success).toBe(false);
+  });
+
+  it("reports invalid JSON", async () => {
+    const res = await validateGeneratedModule({ "package.json": '{ "name": "app", }' });
+    expect(res.success).toBe(false);
+    expect(res.issues?.[0]).toMatchObject({ file: "package.json", kind: "json" });
+  });
+
+  it("ignores files it does not parse (CSS, Markdown)", async () => {
+    const res = await validateGeneratedModule({ "src/a.css": "body {", "README.md": "# x" });
+    expect(res.success).toBe(true);
+  });
+});
+
+describe("validateGeneratedModule: relative imports", () => {
+  it("resolves extensions, index files and .js written for .ts", async () => {
+    const res = await validateGeneratedModule({
+      "src/main.ts": 'import "./styles.css";\nimport { a } from "./lib";\nimport { b } from "./b.js";\nimport data from "../data.json";\nexport { a, b, data };\n',
+      "src/styles.css": "body {}",
+      "src/lib/index.ts": "export const a = 1;\n",
+      "src/b.ts": "export const b = 2;\n",
+      "data.json": "{}",
+    });
+    expect(res).toMatchObject({ success: true });
+  });
+
+  it("reports an import of a file missing from the bundle", async () => {
+    const res = await validateGeneratedModule({
+      "app/page.tsx": 'import { Hero } from "../components/Hero";\nexport default function Page() { return <Hero />; }\n',
+    });
+    expect(res.success).toBe(false);
+    expect(res.issues?.[0]).toMatchObject({ file: "app/page.tsx", kind: "import" });
+    expect(res.issues?.[0].message).toMatch(/\.\.\/components\/Hero/);
+  });
+
+  it("reports an import that leaves the bundle, and ignores packages and aliases", async () => {
+    const res = await validateGeneratedModule({
+      "a.ts": 'import x from "../../etc/passwd";\nimport React from "react";\nimport y from "@/lib/y";\nexport { x, React, y };\n',
+    });
+    expect(res.issues).toHaveLength(1);
+    expect(res.issues?.[0].message).toMatch(/leaves the bundle/);
   });
 });
