@@ -14,7 +14,7 @@ export type WorkflowDraft = {
 
 export type ParseWorkflowResult =
   | { ok: true; draft: WorkflowDraft; schedule: string }
-  | { ok: false; missing: Array<"schedule" | "task"> };
+  | { ok: false; missing: Array<"schedule" | "task">; unsupportedMonthDay?: number };
 
 const DAYS: Array<{ dow: number; en: string; fr: string }> = [
   { dow: 0, en: "sunday", fr: "dimanche" },
@@ -82,6 +82,13 @@ function weekly(folded: string, body: string): { frequency: Frequency; match: Ma
   return days.length ? { frequency: { kind: "weekly", days }, match } : null;
 }
 
+/** Day 29–31 does not exist every month: the user is told so instead of "add a schedule". */
+class UnsupportedMonthDay extends Error {
+  constructor(readonly day: number) {
+    super(`unsupported day of month: ${day}`);
+  }
+}
+
 function findFrequency(folded: string): { frequency: Frequency; match: Match } | null {
   const everyN = find(folded, re("every (\\d{1,2}) hours|toutes les (\\d{1,2}) ?(?:heures|h)"));
   if (everyN) {
@@ -119,7 +126,7 @@ function findFrequency(folded: string): { frequency: Frequency; match: Match } |
     const raw = monthly.groups.find((g) => g !== undefined);
     const day = raw ? Number(raw) : 1;
     if (day >= 1 && day <= 28) return { frequency: { kind: "monthly", day }, match: monthly };
-    return null;
+    throw new UnsupportedMonthDay(day);
   }
 
   const evening = find(folded, re("every evening|each evening|every night|chaque soir|tous les soirs"));
@@ -153,11 +160,15 @@ function findTime(folded: string, near: Match | null): TimeMatch | null {
   for (const m of findAll(folded, re("(?:at |a )?(?:noon|midday|midi)"))) candidates.push({ hour: 12, minute: 0, match: m });
   for (const m of findAll(folded, re("(?:at |a )?(?:midnight|minuit)"))) candidates.push({ hour: 0, minute: 0, match: m });
 
-  // 9h, 9h30, 18 h 15 (French)
-  for (const m of findAll(folded, re("(?:a |vers )?(\\d{1,2}) ?h ?(\\d{2})?"))) {
-    const hour = Number(m.groups[0]);
-    const minute = m.groups[1] ? Number(m.groups[1]) : 0;
-    if (hour <= 23 && minute <= 59) candidates.push({ hour, minute, match: m });
+  // à 9h, vers 9h30, 18 h 15 (French). Without "à"/"vers", "8h" is usually a duration ("les 8h de
+  // réunion", "the last 12h"): only read it as the time right after the schedule ("chaque jour 9h").
+  for (const m of findAll(folded, re("(a |vers )?(\\d{1,2}) ?h ?(\\d{2})?"))) {
+    const hour = Number(m.groups[1]);
+    const minute = m.groups[2] ? Number(m.groups[2]) : 0;
+    if (hour > 23 || minute > 59) continue;
+    const leadIn = m.groups[0] !== undefined;
+    const rightAfterSchedule = near !== null && m.start >= near.end && adjacent(m, near, folded);
+    if (leadIn || rightAfterSchedule) candidates.push({ hour, minute, match: m });
   }
 
   // 9am, 9 pm, 9:30am
@@ -235,7 +246,13 @@ export function parseWorkflowRequest(input: string): ParseWorkflowResult {
   const text = input.replace(/\s+/g, " ").trim().slice(0, 4000);
   const folded = fold(text);
 
-  const found = findFrequency(folded);
+  let found: ReturnType<typeof findFrequency>;
+  try {
+    found = findFrequency(folded);
+  } catch (error) {
+    if (error instanceof UnsupportedMonthDay) return { ok: false, missing: [], unsupportedMonthDay: error.day };
+    throw error;
+  }
   const time = found && found.frequency.kind !== "everyNHours" ? findTime(folded, found.match) : null;
   const matches: Match[] = [];
   if (found) matches.push(found.match);

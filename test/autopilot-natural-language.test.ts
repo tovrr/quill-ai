@@ -84,8 +84,12 @@ describe("parseWorkflowRequest: refusals", () => {
     expect(parseWorkflowRequest("   ")).toEqual({ ok: false, missing: ["schedule", "task"] });
   });
 
-  it("refuses a day of month the scheduler cannot run every month", () => {
-    expect(parseWorkflowRequest("every month on the 31st, pay rent reminder").ok).toBe(false);
+  it("says a day of month 29–31 is not supported instead of asking for a schedule", () => {
+    expect(parseWorkflowRequest("every month on the 31st, pay rent reminder")).toEqual({
+      ok: false,
+      missing: [],
+      unsupportedMonthDay: 31,
+    });
   });
 
   it("does not read 'monday' inside another word or a bare hour count as a time", () => {
@@ -125,6 +129,25 @@ describe("parseWorkflowRequest: words in the task are not the schedule", () => {
 
   it("refuses an every-N-hours step the scheduler would run unevenly", () => {
     expect(parseWorkflowRequest("every 5 hours, check the queue").ok).toBe(false);
+  });
+});
+
+describe("parseWorkflowRequest: a duration in the task is not the time", () => {
+  it.each([
+    ["Every Monday at 9am, check the 3h forecast", "0 9 * * 1", "Check the 3h forecast"],
+    ["Every day at 9am, summarize the last 8h of news", "0 9 * * *", "Summarize the last 8h of news"],
+    ["Every day summarize the last 12h of news", "0 9 * * *", "Summarize the last 12h of news"],
+    ["Chaque jour, résume les 8h de réunion", "0 9 * * *", "Résume les 8h de réunion"],
+    ["Résume les 8h, chaque jour à 9h", "0 9 * * *", "Résume les 8h"],
+    ["Every day at 18:30, list the 3h tasks", "30 18 * * *", "List the 3h tasks"],
+  ])("%s → %s", (input, cron, prompt) => {
+    const result = draft(input);
+    expect(result.draft.cronExpression).toBe(cron);
+    expect(result.draft.prompt).toBe(prompt);
+  });
+
+  it("still reads a French hour right after the schedule", () => {
+    expect(draft("Chaque jour 7h, résume mes mails").draft.cronExpression).toBe("0 7 * * *");
   });
 });
 
