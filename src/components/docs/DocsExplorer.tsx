@@ -10,6 +10,8 @@ export interface DocsArticle {
   title: string;
   desc: string;
   slug: string;
+  /** True only once /docs/<slug> exists. Unpublished articles render as a card without a link. */
+  published?: boolean;
 }
 
 export interface DocsSection {
@@ -120,19 +122,30 @@ export function DocsExplorer({ sections }: DocsExplorerProps) {
 
               {/* Article grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {section.articles.map((article) => (
-                  <Link
-                    key={article.slug}
-                    href={`/docs/${article.slug}`}
-                    className="group flex flex-col gap-1.5 p-4 rounded-xl border border-quill-border bg-quill-surface-2 hover:border-quill-border-2 hover:bg-quill-surface transition-all duration-150"
-                  >
-                    <p className="text-sm font-medium text-quill-text transition-colors leading-snug">
-                      {article.title}
-                    </p>
-                    <p className="text-xs text-quill-muted leading-relaxed">{article.desc}</p>
-                    <span className="mt-1 text-[11px]" style={{ color: section.color }}>Read more →</span>
-                  </Link>
-                ))}
+                {section.articles.map((article) =>
+                  article.published ? (
+                    <Link
+                      key={article.slug}
+                      href={`/docs/${article.slug}`}
+                      className="group flex flex-col gap-1.5 p-4 rounded-xl border border-quill-border bg-quill-surface-2 hover:border-quill-border-2 hover:bg-quill-surface transition-all duration-150"
+                    >
+                      <p className="text-sm font-medium text-quill-text transition-colors leading-snug">
+                        {article.title}
+                      </p>
+                      <p className="text-xs text-quill-muted leading-relaxed">{article.desc}</p>
+                      <span className="mt-1 text-[11px]" style={{ color: section.color }}>Read more →</span>
+                    </Link>
+                  ) : (
+                    <div
+                      key={article.slug}
+                      className="flex flex-col gap-1.5 p-4 rounded-xl border border-quill-border bg-quill-surface-2"
+                    >
+                      <p className="text-sm font-medium text-quill-text leading-snug">{article.title}</p>
+                      <p className="text-xs text-quill-muted leading-relaxed">{article.desc}</p>
+                      <span className="mt-1 text-[11px] text-quill-muted">Coming soon</span>
+                    </div>
+                  ),
+                )}
               </div>
             </div>
           ))}
