@@ -17,7 +17,9 @@ export type ValidationResult = {
   exitCode: number;
   /** The first issues as text, one per line ("file:line:column message"). */
   details?: string;
+  /** At most VALIDATION_LIMITS.maxIssues issues; `totalIssues` has the full count. */
   issues?: ValidationIssue[];
+  totalIssues?: number;
   checkedFiles?: number;
 };
 
@@ -129,7 +131,7 @@ function result(issues: ValidationIssue[], checkedFiles: number): ValidationResu
     .map((i) => `${i.file}${i.line ? `:${i.line}:${i.column}` : ""} ${i.message}`)
     .concat(issues.length > shown.length ? [`… ${issues.length - shown.length} more`] : [])
     .join("\n");
-  return { success: false, exitCode: 1, details, issues: shown, checkedFiles };
+  return { success: false, exitCode: 1, details, issues: shown, totalIssues: issues.length, checkedFiles };
 }
 
 /**

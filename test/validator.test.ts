@@ -91,6 +91,15 @@ describe("validateGeneratedModule: syntax", () => {
     expect(res.issues?.[0]).toMatchObject({ file: "package.json", kind: "json" });
   });
 
+  it("lists at most maxIssues issues and gives the full count", async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: VALIDATION_LIMITS.maxIssues + 10 }, (_, i) => [`src/f${i}.json`, "{ broken"]),
+    );
+    const res = await validateGeneratedModule(files);
+    expect(res.issues).toHaveLength(VALIDATION_LIMITS.maxIssues);
+    expect(res.totalIssues).toBe(VALIDATION_LIMITS.maxIssues + 10);
+  });
+
   it("ignores files it does not parse (CSS, Markdown)", async () => {
     const res = await validateGeneratedModule({ "src/a.css": "body {", "README.md": "# x" });
     expect(res.success).toBe(true);
