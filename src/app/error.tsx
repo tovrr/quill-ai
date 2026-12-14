@@ -40,7 +40,7 @@ export default function GlobalError({
           <Button
             type="button"
             onClick={reset}
-            className="h-auto rounded-xl bg-[#EF4444] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#DC2626]"
+            className="h-auto rounded-xl bg-quill-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-quill-accent-2"
           >
             Try again
           </Button>

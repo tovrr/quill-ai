@@ -64,14 +64,14 @@ export default function MissionDetailPage() {
                 <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-quill-muted">Orchestration Timeline</h3>
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-start gap-2">
-                    <PlayIcon className="mt-0.5 h-4 w-4 text-[#9ff0cd]" aria-hidden="true" />
+                    <PlayIcon className="mt-0.5 h-4 w-4 text-quill-green" aria-hidden="true" />
                     <div>
                       <p className="font-medium">Mission started</p>
                       <p className="text-xs text-quill-muted">Kickoff and context setup completed.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2">
-                    <CheckCircleIcon className="mt-0.5 h-4 w-4 text-[#b8d3ff]" aria-hidden="true" />
+                    <CheckCircleIcon className="mt-0.5 h-4 w-4 text-quill-info" aria-hidden="true" />
                     <div>
                       <p className="font-medium">Sub-agent handoff</p>
                       <p className="text-xs text-quill-muted">Phase 2 will populate this feed from mission_step records.</p>

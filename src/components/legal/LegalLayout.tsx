@@ -15,34 +15,33 @@ interface LegalLayoutProps {
 
 export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLayoutProps) {
   return (
-    <div className="min-h-screen bg-[#0E1015] text-[#D4D4D8]">
+    <div className="min-h-screen bg-quill-bg text-quill-text">
       {/* Nav */}
-      <nav className="border-b border-[#272B33] px-4 sm:px-6 h-14 flex items-center justify-between max-w-4xl mx-auto">
+      <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between max-w-4xl mx-auto">
         <Link href="/" className="flex items-center gap-2.5">
           <QuillLogo size={22} />
           <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
         </Link>
-        <Link href="/" className="text-xs text-[#838387] hover:text-[#D4D4D8] transition-colors">
+        <Link href="/" className="text-xs text-quill-muted hover:text-quill-text transition-colors">
           ← Back to home
         </Link>
       </nav>
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
         {/* Header */}
-        <div className="mb-10 pb-8 border-b border-[#272B33]">
+        <div className="mb-10 pb-8 border-b border-quill-border">
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">{title}</h1>
-          <p className="text-[#838387] text-base">{subtitle}</p>
-          <p className="text-xs text-[#6F737A] mt-3">Last updated: {lastUpdated}</p>
+          <p className="text-quill-muted text-base">{subtitle}</p>
+          <p className="text-xs text-quill-muted mt-3">Last updated: {lastUpdated}</p>
         </div>
 
         {/* Sections */}
         <div className="space-y-10">
           {sections.map((section, i) => (
             <section key={i}>
-              <h2 className="text-lg font-semibold text-[#D4D4D8] mb-3 flex items-center gap-2">
+              <h2 className="text-lg font-semibold text-quill-text mb-3 flex items-center gap-2">
                 <span
-                  className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-black shrink-0"
-                  style={{ background: "rgba(239,68,68,0.15)", color: "#EF4444", border: "1px solid rgba(239,68,68,0.25)" }}
+                  className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-black shrink-0 bg-quill-glow-10 text-quill-accent border border-quill-glow-border"
                 >
                   {i + 1}
                 </span>
@@ -51,31 +50,31 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
               {Array.isArray(section.content) ? (
                 <ul className="space-y-2">
                   {section.content.map((item, j) => (
-                    <li key={j} className="flex items-start gap-2.5 text-sm text-[#8a8aa0] leading-relaxed">
-                      <span className="w-1 h-1 rounded-full bg-[#EF4444] shrink-0 mt-2" />
+                    <li key={j} className="flex items-start gap-2.5 text-sm text-quill-muted leading-relaxed">
+                      <span className="w-1 h-1 rounded-full bg-quill-accent shrink-0 mt-2" />
                       {item}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-[#8a8aa0] leading-relaxed">{section.content}</p>
+                <p className="text-sm text-quill-muted leading-relaxed">{section.content}</p>
               )}
             </section>
           ))}
         </div>
 
         {/* Footer note */}
-        <div className="mt-16 pt-8 border-t border-[#272B33]">
-          <p className="text-xs text-[#6F737A] leading-relaxed">
+        <div className="mt-16 pt-8 border-t border-quill-border">
+          <p className="text-xs text-quill-muted leading-relaxed">
             Questions? Contact us at{" "}
-            <a href="mailto:legal@quill.ai" className="text-[#EF4444] hover:underline">
+            <a href="mailto:legal@quill.ai" className="text-quill-accent hover:underline">
               legal@quill.ai
             </a>
           </p>
           <div className="flex gap-4 mt-4">
-            <Link href="/privacy" className="text-xs text-[#838387] hover:text-[#D4D4D8] transition-colors">Privacy Policy</Link>
-            <Link href="/terms" className="text-xs text-[#838387] hover:text-[#D4D4D8] transition-colors">Terms of Service</Link>
-            <Link href="/docs" className="text-xs text-[#838387] hover:text-[#D4D4D8] transition-colors">Documentation</Link>
+            <Link href="/privacy" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Privacy Policy</Link>
+            <Link href="/terms" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Terms of Service</Link>
+            <Link href="/docs" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Documentation</Link>
           </div>
         </div>
       </main>

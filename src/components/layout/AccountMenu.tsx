@@ -91,7 +91,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
             className="flex items-center gap-1.5 px-2 py-1.5"
             title={`${session.user.name ?? session.user.email}`}
           >
-            <div className="w-6 h-6 rounded-full bg-linear-to-br from-[#F87171] to-[#F87171] flex items-center justify-center text-xs font-bold text-white">
+            <div className="w-6 h-6 rounded-full bg-quill-accent-2 flex items-center justify-center text-xs font-bold text-white">
               {userInitial}
             </div>
             <ChevronDownIcon className="w-3.5 h-3.5 text-quill-muted" aria-hidden="true" />
@@ -157,7 +157,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                   }}
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start text-quill-muted hover:text-[#f87171]"
+                  className="w-full justify-start text-quill-muted hover:text-quill-accent-2"
                 >
                   <ArrowRightStartOnRectangleIcon className="w-4 h-4" aria-hidden="true" />
                   Sign out
@@ -186,7 +186,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#F87171] to-[#F87171] text-xs font-bold uppercase text-white">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-quill-accent-2 text-xs font-bold uppercase text-white">
           {userInitial}
         </div>
         <div className="min-w-0 flex-1">
@@ -209,7 +209,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
           title="Sign out"
           variant="ghost"
           size="sm"
-          className="shrink-0 p-1.5 text-quill-muted hover:text-[#f87171]"
+          className="shrink-0 p-1.5 text-quill-muted hover:text-quill-accent-2"
         >
           <ArrowRightStartOnRectangleIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
