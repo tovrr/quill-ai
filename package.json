@@ -105,7 +105,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "streamdown": "^2.8.2",
-    "stripe": "^22.6.2",
+    "stripe": "^23.3.0",
     "tailwind-merge": "^3.7.3",
     "typescript": "^5.9.3",
     "zod": "^4.6.7"
