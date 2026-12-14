@@ -32,16 +32,6 @@ export const MCP_REGISTRY: McpRegistryEntry[] = [
     tags: ["slack", "chatops", "communication"],
   },
   {
-    id: "filesystem-local",
-    name: "Filesystem MCP",
-    url: "http://localhost:8811",
-    description: "Read and write local files through an MCP bridge.",
-    category: "development",
-    authType: "none",
-    trust: "community",
-    tags: ["filesystem", "local", "developer-tools"],
-  },
-  {
     id: "notion-community",
     name: "Notion MCP",
     url: "https://mcp.notion.so",
@@ -50,16 +40,6 @@ export const MCP_REGISTRY: McpRegistryEntry[] = [
     authType: "bearer",
     trust: "community",
     tags: ["notion", "docs", "knowledge-base"],
-  },
-  {
-    id: "postgres-local",
-    name: "Postgres MCP",
-    url: "http://localhost:8812",
-    description: "Query and inspect a Postgres database safely.",
-    category: "data",
-    authType: "basic",
-    trust: "community",
-    tags: ["postgres", "sql", "database"],
   },
   {
     id: "linear-community",

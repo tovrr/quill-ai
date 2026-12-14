@@ -90,7 +90,6 @@ const STATUS_LABEL = {
 };
 
 const EXAMPLE_SERVERS = [
-  { name: "Filesystem", url: "http://localhost:8811", description: "Read and write local files" },
   { name: "GitHub", url: "https://mcp.github.com", description: "Search repos, issues, and PRs" },
   { name: "Slack", url: "https://mcp.slack.com", description: "Send and read Slack messages" },
 ];
@@ -454,7 +453,7 @@ export default function McpPage() {
                       value={form.url}
                       onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
                       className="w-full rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm"
-                      placeholder="http://localhost:8811"
+                      placeholder="https://mcp.example.com"
                       required
                     />
                   </div>

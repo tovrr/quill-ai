@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-const SECRET_PREFIX = "quill-v1";
+export const SECRET_PREFIX = "quill-v1";
 
 function getSecretMaterial(): string {
   const fromEnv = process.env.MCP_OAUTH_ENCRYPTION_KEY?.trim();
