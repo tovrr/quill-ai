@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
+import { PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
   title: "Pricing — Quill AI",
@@ -91,7 +92,7 @@ export default function PricingPage() {
           <div className="flex flex-col p-6 rounded-2xl border border-quill-border bg-quill-surface-2">
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-muted mb-3">Free</p>
             <div className="flex items-end gap-1 mb-1">
-              <span className="text-4xl font-black text-quill-text">$0</span>
+              <span className="text-4xl font-black text-quill-text">${PLANS.FREE.price}</span>
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">No credit card required</p>
@@ -118,7 +119,7 @@ export default function PricingPage() {
             </div>
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-accent mb-3">Pro Control</p>
             <div className="flex items-end gap-1 mb-1">
-              <span className="text-4xl font-black text-quill-text">$29</span>
+              <span className="text-4xl font-black text-quill-text">${PLANS.PRO.price}</span>
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
@@ -140,7 +141,7 @@ export default function PricingPage() {
           >
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-yellow mb-3">Team Ops</p>
             <div className="flex items-end gap-1 mb-1">
-              <span className="text-4xl font-black text-quill-text">$99</span>
+              <span className="text-4xl font-black text-quill-text">${PLANS.TEAM.price}</span>
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
