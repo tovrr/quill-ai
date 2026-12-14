@@ -31,17 +31,17 @@ npm run dev
 
 Open <http://localhost:3000>
 
-Recommended validation before opening PRs:
+Recommended validation before opening PRs (the rules are in [AGENTS.md](./AGENTS.md)):
 
 ```bash
+npm run guardrails:check
 npm run typecheck
 npm run lint
+npx vitest run
 npm run build
-npm run test -- --run test/prompt-sanitizer.test.ts test/agent-status-bar.test.ts
-npm run test:execution   # Verify code execution is working
 ```
 
-For full testing guide, see [TESTING_EXECUTION_SERVICE.md](./TESTING_EXECUTION_SERVICE.md)
+What is being built next, and why, is in [ROADMAP.md](./ROADMAP.md).
 
 ## Use Cases
 
@@ -52,7 +52,8 @@ For full testing guide, see [TESTING_EXECUTION_SERVICE.md](./TESTING_EXECUTION_S
 
 ## Why Quill
 
-- Multi-mode AI chat experience (fast, thinking, pro)
+- Auto mode picks fast, thinking or advanced for each message, within your plan
+- Web search as a tool, with numbered, cited sources
 - Builder artifacts for page, react-app, and nextjs-bundle workflows
 - Live canvas with code/preview flows
 - Image generation support
@@ -60,10 +61,13 @@ For full testing guide, see [TESTING_EXECUTION_SERVICE.md](./TESTING_EXECUTION_S
 
 ## Core Capabilities
 
-- Agent chat with streaming responses
-- Artifact parser and quality/readiness checks
+- Agent chat with streaming responses, and long conversations compacted to fit the context budget
+- Artifact parser and quality/readiness checks; generated code is validated in memory and repaired
+  once when it has syntax, JSON or import errors
 - React preview sandbox generation
 - Next.js bundle export workflow
+- Autopilot: scheduled workflows, created from a plain-language sentence, that start in observe mode
+- MCP servers reached with the real protocol (Streamable HTTP), behind an outbound URL guard
 - API health and smoke test coverage
 
 ## Credibility Signals
@@ -103,6 +107,15 @@ CLI and desktop keys:
 
 - `QUILL_CLI_KEY` (required for `/api/cli/chat` and CLI client auth)
 
+Web search keys (optional):
+
+- `TAVILY_API_KEY` (enables the `web_search` tool for signed-in users)
+- `WEB_SEARCH_MAX_RESULTS` (results per search, default 5, at most 8)
+
+MCP key (optional):
+
+- `MCP_OAUTH_ENCRYPTION_KEY` (encrypts stored MCP tokens; falls back to `BETTER_AUTH_SECRET`)
+
 Operational safety keys:
 
 - `ALLOW_INMEMORY_RATELIMIT_FALLBACK` (defaults to enabled outside production; keep disabled in production)
@@ -133,7 +146,12 @@ To reduce regressions and AI-assistant hallucinations, `/api/chat` is intentiona
 - `src/lib/chat/model-selection.ts`: mode limits + model/provider resolution
 - `src/lib/chat/access-gates.ts`: entitlements and quota enforcement
 - `src/lib/chat/policy-runtime.ts`: killer policy decisions + sandbox runtime flags
-- `src/lib/chat/two-pass-builder.ts`: two-pass builder streaming flow
+- `src/lib/chat/two-pass-builder.ts`: two-pass builder streaming flow, validation and repair
+- `src/lib/chat/token-budgets.ts`: per-tier token and context budgets
+- `src/lib/chat/context-compaction.ts`: deterministic summary of the oldest turns over the budget
+- `src/lib/chat/auto-mode.ts`: the `auto` mode, which picks fast, thinking or advanced per message
+- `src/lib/tools/registry.ts`: the model's tools; `buildToolsForRequest` decides which a request gets
+- `src/lib/agent/loop-guards.ts`: stops a tool loop that makes no progress
 
 When changing chat behavior, update the owning module first and keep route logic thin.
 
@@ -155,10 +173,8 @@ When changing chat behavior, update the owning module first and keep route logic
 - `npm run desktop:dev` - Start the Tauri desktop shell in development mode
 - `npm run desktop:build` - Build desktop bundles (`.exe`, `.dmg`, Linux targets)
 
-Current focused unit coverage includes:
-
-- `test/prompt-sanitizer.test.ts` (prompt sanitization)
-- `test/agent-status-bar.test.ts` (agent status message/color regression)
+Unit tests are Vitest files under `test/`. Run them once with `npx vitest run` (`npm test` alone
+stays in watch mode).
 
 Database scripts:
 

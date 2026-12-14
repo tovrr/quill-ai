@@ -4,6 +4,64 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+Changes merged in December 2026 (pull requests #108 to #145). `main` is the release branch, so each
+of these is in production once merged.
+
+### Security
+- MCP: server and OAuth URLs go through one outbound guard (`src/lib/extensions/mcp-url-guard.ts`):
+  HTTPS only in production, private, loopback and link-local addresses refused after DNS
+  resolution, no redirects, a timeout and a body cap. Bearer and basic tokens are encrypted at rest
+  like OAuth tokens, and secrets never reach the browser (#135, #139)
+- The builder validator no longer runs a shell or `npx`, and refuses file paths that leave its
+  working folder (#118)
+- `npm audit` critical and high advisories fixed with `overrides` (#115)
+
+### Added
+- Context compaction (`src/lib/chat/context-compaction.ts`): over the context budget of the plan
+  and mode (`getContextTokenBudget` in `token-budgets.ts`), the oldest turns are replaced by a
+  deterministic summary, with no model call. The log line `[chat] context compacted` carries
+  counts only (#116, #117)
+- `web_search` is a tool of the registry (`src/lib/tools/web-search.ts`): the model decides when
+  to search, up to 3 searches per answer, and cites its sources as `[n](url)` with a Sources list.
+  `WEB_SEARCH_MAX_RESULTS` (default 5, at most 8) is read by the tool too (#120, #121)
+- Auto mode (`src/lib/chat/auto-mode.ts`) is the default: it picks fast, thinking or advanced per
+  message before the access checks, within the plan and the daily limits. The home page shows
+  four starter prompts (#122)
+- Autopilot: a plain-language sentence such as "Every Monday at 9am, summarize AI news" fills the
+  new-workflow form (schedule, name, prompt) through fixed rules in
+  `src/lib/autopilot/natural-language.ts`, in English and French; the cron is shown in plain words
+  (#130, #131, #132)
+- Builder validation in memory with the TypeScript parser (`src/lib/tools/validator.ts`): syntax of
+  JS and TS files (JSX and ESM included), JSON files and relative imports, with no process and no
+  disk write. `typescript` moved to `dependencies` for this (#133)
+- Builder repair: when a generated `react-app` or `nextjs-bundle` has validation errors, Quill asks
+  the model once to fix them, keeps the better version, and shows a warning under the artifact if
+  errors remain (#134)
+- MCP: servers are reached with the real protocol (`initialize` then `tools/list`, Streamable HTTP)
+  through `@ai-sdk/mcp` (`src/lib/extensions/mcp-client.ts`), with caps on tools, pages, schema
+  size and time. The catalogue lists the vendors' real endpoints; OAuth-only servers (Slack,
+  Notion) are left out until OAuth is wired (#141, #144)
+- `ROADMAP.md` rewritten around the goal of 10 paying users before 2027-01-31; the August roadmap
+  and to-do list moved to `docs/archive/` (#145)
+
+### Fixed
+- Chat bullets and several pages showed mojibake (`â€¢`, `â€”`); a test now fails if it comes
+  back. The Tab key hint on the home page is readable in the light theme (#123)
+- Canvas: no "could not render" text while a page is still being built; a page without its own
+  CSS is retried, and gets a minimal baseline style if it still has none (#125, #126, #128)
+- `/docs` no longer links to 33 articles that do not exist (#129)
+- `getTokenUsageStats` takes the plan tier instead of assuming `free`; `/pricing` and `/settings`
+  read prices from `PLANS` (#142)
+- Legal pages, error pages and several components follow the light/dark theme; a test fails on a
+  hard-coded hex colour class in `src/app` or `src/components` (#143)
+
+### Dependencies
+- `@stripe/stripe-js` 10 with `@stripe/react-stripe-js` 7 (#108), then `@stripe/react-stripe-js` 8
+  (#138); Vitest 5 with unit tests in CI on Node 22 (#109); grouped minor and patch updates
+  (#114, #136). `stripe` 23 is not merged: it needs an `apiVersion` migration
+
+### Earlier unreleased changes
+
 ### Fixed
 - Autopilot "Run now" runs the same tool-policy check as the cron (`refuseIfPolicyChanged`): a workflow approved under another policy gets a `refused` run (`policy_changed`) and keeps its `refused` status, instead of a placeholder `success` that hid "Approve and resume"
 - Autopilot page: switching to active, approving the policy and "Run now" show the API's error (or a network error) in a toast when the call fails

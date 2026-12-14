@@ -1,6 +1,10 @@
 # ARCHITECTURE.md - System Interactions & Component Relationships
 
-**Created:** April 20, 2026 | **Status:** Active Architecture Diagram
+**Created:** April 20, 2026 | **Updated:** December 14, 2026 | **Status:** Active Architecture Diagram
+
+The chat request path, the tools and the MCP client below were checked against the code in December
+2026. The later sections (performance, testing, deployment) are older and more general: verify them
+against the code before relying on them.
 
 ---
 
@@ -30,8 +34,8 @@ src/
 
 ### Backend Architecture
 ```
-src/app/api/              # 36 API endpoints
-├── chat/                 # Chat endpoints (5 routes)
+src/app/api/              # 75 route.ts files (December 2026)
+├── chat/                 # Chat endpoints
 ├── auth/                 # Authentication
 ├── artifacts/            # Builder system
 ├── google/               # Google Workspace
@@ -39,7 +43,11 @@ src/app/api/              # 36 API endpoints
 └── admin/                # System management
 
 src/lib/                  # Business logic modules
-├── chat/                 # Chat backend (5 modules)
+├── chat/                 # Chat backend (8 modules, see below)
+├── tools/                # The model's tools and their registry
+├── agent/                # Loop guards shared by chat and Autopilot
+├── autopilot/            # Unattended workflows: runner, tool policy, sentence parser
+├── extensions/           # MCP client, URL guard, OAuth, registry; skills
 ├── auth/                 # Authentication logic
 ├── builder/              # Builder system
 ├── execution/            # Code execution
@@ -67,14 +75,24 @@ User Interface Update
 ```
 
 ### 2. Chat System Architecture
+
+`src/app/api/chat/route.ts` runs, in this order:
+
 ```
 Chat Route (route.ts)
-├── Request Utils → Message parsing/validation
-├── Access Gates → Permission checking
-├── Model Selection → Model resolution
-├── Policy Runtime → Safety evaluation  
-└── Two-Pass Builder → Response generation
+├── Request Utils      → parse and validate the request, extract messages
+├── Policy Runtime     → killer policy, sandbox status, canRunCode
+├── Auto Mode          → for mode "auto": pick fast, thinking or advanced (before access)
+├── Access Gates       → entitlements, daily quota, guest limits, paid-tier and web-search gates
+├── Context Compaction → over getContextTokenBudget(tier, mode): summarize the oldest turns
+├── Token Budgets      → checkTokenBudget for the tier
+├── Builder requests   → Two-Pass Builder: draft, quality retry, validation, one repair
+└── Other requests     → streamText with buildToolsForRequest(...) and a loop guard
 ```
+
+Tools (`src/lib/tools/`): `registry.ts` lists them and `buildToolsForRequest` is the only place
+that decides which a request gets (`run_code` when the sandbox allows it, `search_knowledge_base`
+for signed-in users, `web_search` for signed-in users when search is allowed). MCP tools are not in the chat yet: see `ROADMAP.md`.
 
 ### 3. Builder System Architecture
 ```
@@ -132,12 +150,15 @@ MCP Servers (1:N)
 
 ### Chat Backend Decomposition
 ```typescript
-// Module Responsibilities
-request-utils.ts:    // Parse user input, validate requests
-model-selection.ts:   // Resolve models, apply limits
-access-gates.ts:     // Check permissions, quotas
-policy-runtime.ts:   // Evaluate safety, permissions  
-two-pass-builder.ts: // Generate responses, stream output
+// Module Responsibilities (src/lib/chat/)
+request-utils.ts:       // Parse user input, validate requests, last-user helpers
+model-selection.ts:     // ChatMode, daily limits per mode, provider and model resolution
+access-gates.ts:        // Entitlements, quotas, guest limits, paid-tier and web-search gates
+policy-runtime.ts:      // Policy and permission decisions, sandbox status, canRunCode
+two-pass-builder.ts:    // Builder draft, quality retry, validation and repair, persistence
+token-budgets.ts:       // Per-tier token budgets and usage, context budgets
+context-compaction.ts:  // Deterministic summary of the oldest turns over the budget
+auto-mode.ts:           // The "auto" mode: picks a mode per message within plan and limits
 ```
 
 ### Data Flow Patterns
@@ -183,7 +204,14 @@ try {
 
 ### 1. External Service Integration
 - **Google Workspace**: Document processing, API access
-- **MCP Protocol**: Tool extensions and services
+- **MCP Protocol**: `src/lib/extensions/mcp-client.ts` connects with `@ai-sdk/mcp` (Streamable
+  HTTP: `initialize`, then `tools/list` page by page) when a user connects a server. Every request
+  goes through `guardedFetch` in `mcp-url-guard.ts` (HTTPS in production, no private, loopback or
+  link-local address after DNS resolution, no redirect, timeout, body cap). Stored tokens are
+  encrypted with `src/lib/auth/secret-box.ts`
+- **Web search**: Tavily, through the `web_search` tool (`src/lib/tools/web-search.ts`)
+- **Builder validation**: `src/lib/tools/validator.ts` parses generated files in memory with the
+  TypeScript parser; no process, no disk write
 - **Skills Marketplace**: User-installed capabilities
 - **Execution Service**: Docker sandbox integration
 
