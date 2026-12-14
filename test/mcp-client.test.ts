@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeMcpServer } from "./helpers/fake-mcp-server";
 import {
+  MCP_MAX_SCHEMA_CHARS,
   MCP_MAX_TOOLS,
   McpDiscoveryError,
   createGuardedMcpFetch,
@@ -108,6 +109,59 @@ describe("listMcpServerTools", () => {
     const error = await listMcpServerTools(URL_, {}, { ...PUBLIC, timeoutMs: 50 }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(McpDiscoveryError);
     expect((error as Error).message).toMatch(/did not answer in time/);
+  });
+});
+
+describe("listMcpServerTools, bounds", () => {
+  it("never sends a request after discovery: no DELETE on close", async () => {
+    const server = createFakeMcpServer({ tools: [{ name: "a" }] });
+    vi.stubGlobal("fetch", vi.fn(server.handler));
+    await listMcpServerTools(URL_, {}, PUBLIC);
+    expect(server.calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("ends within its timeout even when every request hangs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          }),
+      ),
+    );
+    const started = Date.now();
+    await listMcpServerTools(URL_, {}, { ...PUBLIC, timeoutMs: 100 }).catch(() => {});
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("reports a request that timed out on its own as a timeout", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }));
+    const error = await listMcpServerTools(URL_, {}, PUBLIC).catch((e: unknown) => e);
+    expect((error as Error).message).toMatch(/did not answer in time/);
+  });
+
+  it("replaces an oversized input schema with an empty object schema", async () => {
+    const huge = { type: "object", properties: { x: { type: "string", description: "y".repeat(MCP_MAX_SCHEMA_CHARS) } } };
+    const small = { type: "object", properties: { q: { type: "string" } } };
+    const server = createFakeMcpServer({ tools: [{ name: "big", inputSchema: huge }, { name: "ok", inputSchema: small }] });
+    vi.stubGlobal("fetch", vi.fn(server.handler));
+    const [big, ok] = await listMcpServerTools(URL_, {}, PUBLIC);
+    expect(big.inputSchema).toEqual({ type: "object", properties: {} });
+    expect(ok.inputSchema).toEqual(small);
+  });
+
+  it("caps the schemas of one server as a whole", async () => {
+    const schema = { type: "object", properties: { x: { type: "string", description: "z".repeat(MCP_MAX_SCHEMA_CHARS - 100) } } };
+    const many = Array.from({ length: 60 }, (_, i) => ({ name: `t${i}`, inputSchema: schema }));
+    const server = createFakeMcpServer({ tools: many });
+    vi.stubGlobal("fetch", vi.fn(server.handler));
+    const tools = await listMcpServerTools(URL_, {}, PUBLIC);
+    const total = tools.reduce((n, t) => n + JSON.stringify(t.inputSchema).length, 0);
+    expect(total).toBeLessThanOrEqual(512_000 + 60 * 40);
+    expect(tools.at(-1)?.inputSchema).toEqual({ type: "object", properties: {} });
   });
 });
 

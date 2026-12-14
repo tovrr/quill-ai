@@ -10,6 +10,12 @@ export const MCP_MAX_TOOL_PAGES = 10;
 export const MCP_DISCOVERY_TIMEOUT_MS = 20_000;
 const MAX_DESCRIPTION_CHARS = 2_000;
 const MAX_ERROR_CHARS = 300;
+/** A tool's input schema is stored per server; one bigger than this is replaced by an empty object schema. */
+export const MCP_MAX_SCHEMA_CHARS = 16_000;
+/** All schemas of one server together; past this, the remaining tools keep an empty object schema. */
+export const MCP_MAX_TOTAL_SCHEMA_CHARS = 512_000;
+const EMPTY_SCHEMA = { type: "object", properties: {} };
+const TIMEOUT_MESSAGE = "The MCP server did not answer in time.";
 
 export type DiscoveredMcpTool = {
   toolName: string;
@@ -42,6 +48,28 @@ export function findOutboundRefusal(error: unknown): OutboundUrlRefused | undefi
     current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
   }
   return undefined;
+}
+
+/** True when a request of the discovery timed out or was cancelled (fetch reports both as aborts). */
+function isAbort(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (current instanceof Error && (current.name === "AbortError" || current.name === "TimeoutError")) return true;
+    current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
+  }
+  return false;
+}
+
+function boundedSchema(schema: unknown, budget: { left: number }): unknown {
+  let size: number;
+  try {
+    size = JSON.stringify(schema ?? null).length;
+  } catch {
+    return EMPTY_SCHEMA;
+  }
+  if (size > MCP_MAX_SCHEMA_CHARS || size > budget.left) return EMPTY_SCHEMA;
+  budget.left -= size;
+  return schema;
 }
 
 function requestUrl(input: RequestInfo | URL): string {
@@ -86,6 +114,9 @@ export async function listMcpServerTools(
         headers,
         redirect: "error",
         fetch: createGuardedMcpFetch(options),
+        // No DELETE on close: discovery is one-shot, the server expires the session, and a
+        // closing request would outlive the discovery timeout.
+        terminateSessionOnClose: false,
       },
       // Today's servers expect initialize as the first request.
       protocolVersionDiscovery: false,
@@ -94,6 +125,7 @@ export async function listMcpServerTools(
     });
 
     const tools: DiscoveredMcpTool[] = [];
+    const schemaBudget = { left: MCP_MAX_TOTAL_SCHEMA_CHARS };
     let cursor: string | undefined;
     for (let page = 0; page < MCP_MAX_TOOL_PAGES && tools.length < MCP_MAX_TOOLS; page += 1) {
       const result = await client.listTools({
@@ -106,7 +138,7 @@ export async function listMcpServerTools(
         tools.push({
           toolName: tool.name,
           toolDescription: description ? truncate(description, MAX_DESCRIPTION_CHARS) : undefined,
-          inputSchema: tool.inputSchema,
+          inputSchema: boundedSchema(tool.inputSchema, schemaBudget),
         });
       }
       cursor = result.nextCursor;
@@ -116,7 +148,7 @@ export async function listMcpServerTools(
   } catch (error) {
     const refusal = findOutboundRefusal(error);
     if (refusal) throw refusal;
-    if (signal.aborted) throw new McpDiscoveryError("The MCP server did not answer in time.");
+    if (signal.aborted || isAbort(error)) throw new McpDiscoveryError(TIMEOUT_MESSAGE);
     const message = error instanceof Error ? error.message : "MCP connection failed";
     throw new McpDiscoveryError(message);
   } finally {
