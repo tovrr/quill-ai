@@ -39,32 +39,32 @@
 
 All tokens are defined as CSS custom properties in `src/app/globals.css` via Tailwind v4 `@theme`.
 
-### Dark Theme (Default)
+Light is the base theme: `@theme` holds the light values, and the `.dark` class on `<html>` overrides
+them. An inline script in `src/app/layout.tsx` adds `.dark` before the first paint when the
+`theme` key in `localStorage` is `dark`, or, when nothing is stored, when the system prefers dark.
 
-```css
-/* Backgrounds */
---color-quill-bg: #0e1015 /* page root */ --color-quill-surface: #171a20 /* cards, panels, bubbles */
-  --color-quill-surface-2: #1d2128 /* nested surfaces, hover states */ /* Borders */ --color-quill-border: #272b33
-  /* default borders */ --color-quill-border-2: #343944 /* stronger borders, separators */ /* Accent (brand red) */
-  --color-quill-accent: #ef4444 /* primary CTAs, active states, AI indicators */ --color-quill-accent-2: #f87171
-  /* softer accent, gradient endpoint */ --color-quill-accent-glow: rgba(239, 68, 68, 0.15) /* glow backgrounds */
-  /* Text */ --color-quill-text: #d4d4d8 /* primary readable text */ --color-quill-muted: #838387
-  /* labels, meta, secondary text */ /* Semantic */ --color-quill-green: #34d399 /* success, complete */
-  --color-quill-yellow: #fbbf24 /* warning, pending */ --color-quill-red: #ef4444 /* error, destructive */
-  --color-quill-orange: #f87171 /* caution */;
-```
+| Token | Light (`@theme`) | Dark (`.dark`) | Use |
+|---|---|---|---|
+| `quill-bg` | `#f5f3ed` | `#0e1015` | page root |
+| `quill-surface` | `#faf9f4` | `#171a20` | cards, panels, bubbles |
+| `quill-surface-2` | `#f0eee8` | `#1d2128` | nested surfaces, hover states |
+| `quill-border` | `#e2dfd9` | `#272b33` | default borders |
+| `quill-border-2` | `#d6d3cd` | `#343944` | stronger borders, separators |
+| `quill-accent` | `#dc2626` | `#ef4444` | primary CTAs, active states, AI indicators |
+| `quill-accent-2` | `#ef4444` | `#f87171` | softer accent, gradient endpoint |
+| `quill-text` | `#1a1a1a` | `#d4d4d8` | primary readable text |
+| `quill-muted` | `#5c5c5c` | `#838387` | labels, meta, secondary text |
+| `quill-green` | `#16a34a` | `#34d399` | success, complete |
+| `quill-yellow` | `#ca8a04` | `#fbbf24` | warning, pending |
+| `quill-red` | `#dc2626` | `#ef4444` | error, destructive |
 
-### Light Theme (opt-in via `data-theme="light"` or `.light`)
-
-```css
---color-quill-bg: #f5f3ed --color-quill-surface: #faf9f4 --color-quill-surface-2: #f0eee8 --color-quill-border: #e2dfd9
-  --color-quill-border-2: #d6d3cd --color-quill-accent: #dc2626 --color-quill-accent-2: #ef4444
-  --color-quill-text: #1a1a1a --color-quill-muted: #5c5c5c;
-```
+`globals.css` also defines glow, glass, overlay, info/special and canvas-preview tokens; read it for
+the full list rather than copying values here.
 
 ### Usage Rules
 
-- **Never hardcode hex** in component files. Always use `quill-*` tokens.
+- **Never hardcode hex** in component files. Always use `quill-*` tokens. `test/theme-tokens.test.ts`
+  fails on a hex colour class (such as `bg-[#123456]`) in `src/app` or `src/components`.
 - Accent color (`quill-accent`) is reserved for: primary buttons, active nav items, streaming indicators, AI "working" states.
 - Use `quill-accent-glow` as a subtle background on AI-generated content to signal provenance.
 - `quill-muted` for timestamps, labels, metadata — anything secondary to the content.
