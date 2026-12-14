@@ -90,8 +90,8 @@ const STATUS_LABEL = {
 };
 
 const EXAMPLE_SERVERS = [
-  { name: "GitHub", url: "https://mcp.github.com", description: "Search repos, issues, and PRs" },
-  { name: "Slack", url: "https://mcp.slack.com", description: "Send and read Slack messages" },
+  { name: "GitHub", url: "https://api.githubcopilot.com/mcp/", description: "Search repos, issues, and PRs" },
+  { name: "Slack", url: "https://mcp.slack.com/mcp", description: "Send and read Slack messages" },
 ];
 
 export default function McpPage() {

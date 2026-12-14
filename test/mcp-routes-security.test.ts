@@ -38,6 +38,7 @@ vi.mock("@/lib/extensions/mcp-url-guard", async (importOriginal) => {
 import { GET as listServers, POST as createServer } from "@/app/api/mcp/servers/route";
 import { GET as getServer, PATCH as updateServer } from "@/app/api/mcp/servers/[serverId]/route";
 import { POST as connectServer } from "@/app/api/mcp/servers/[serverId]/connect/route";
+import { createFakeMcpServer } from "./helpers/fake-mcp-server";
 
 const OWNER = "owner-1";
 const SECRET_FIELDS = ["authToken", "oauthClientSecretEnc", "oauthAccessTokenEnc", "oauthRefreshTokenEnc", "oauthState"];
@@ -164,8 +165,9 @@ describe("POST /api/mcp/servers/[id]/connect", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await connectServer(req("POST"), params);
-    expect(res.status).toBe(502);
-    expect(mocks.guardedFetch).toHaveBeenCalledWith("https://169.254.169.254/tools", expect.anything());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "url_host_forbidden", status: "error" });
+    expect(mocks.guardedFetch).toHaveBeenCalledWith("https://169.254.169.254/", expect.anything(), expect.anything());
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mocks.updateMcpServerByUserId.mock.calls.at(-1)?.[2]).toMatchObject({ status: "error" });
   });
@@ -177,5 +179,23 @@ describe("POST /api/mcp/servers/[id]/connect", () => {
     expect(await res.json()).toMatchObject({ code: "mcp_token_unreadable", status: "error" });
     expect(mocks.updateMcpServerByUserId.mock.calls.at(-1)?.[2]).toMatchObject({ status: "error" });
     expect(mocks.guardedFetch).not.toHaveBeenCalled();
+  });
+
+  it("lists the tools over MCP with the decrypted token and stores them", async () => {
+    const { encryptMcpAuthToken } = await import("@/lib/extensions/mcp-oauth");
+    mocks.getMcpServerById.mockResolvedValue(
+      row({ url: "https://93.184.216.34/mcp", authToken: encryptMcpAuthToken("s3cret") }),
+    );
+    const server = createFakeMcpServer({ tools: [{ name: "create_issue", description: "Create an issue" }] });
+    vi.stubGlobal("fetch", vi.fn(server.handler));
+    const res = await connectServer(req("POST"), params);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "connected", tools: [{ toolName: "create_issue" }] });
+    expect(server.calls[0]).toMatchObject({ method: "POST", rpcMethod: "initialize" });
+    expect(server.calls.find((c) => c.rpcMethod === "tools/list")?.headers.authorization).toBe("Bearer s3cret");
+    expect(mocks.replaceMcpToolsForServer).toHaveBeenCalledWith("srv-1", OWNER, [
+      expect.objectContaining({ toolName: "create_issue", toolDescription: "Create an issue" }),
+    ]);
+    expect(mocks.updateMcpServerByUserId.mock.calls.at(-1)?.[2]).toMatchObject({ status: "connected", toolCount: 1 });
   });
 });
