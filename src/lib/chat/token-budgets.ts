@@ -17,6 +17,10 @@ export const TOKEN_BUDGETS = {
   pro: { daily: 1_000_000, monthly: 20_000_000 },
 };
 
+/**
+ * Budget tier. Every paid plan (Pro, Team, an active trial, PAID_USER_EMAILS) is 'pro': the chat
+ * gets it from evaluateChatAccess (access-gates.ts) and Autopilot from resolveTier (run-workflow.ts).
+ */
 export type UserTier = 'free' | 'pro';
 
 /**
@@ -103,7 +107,7 @@ export async function checkTokenBudget(
 /**
  * Get user's current token usage statistics
  */
-export async function getTokenUsageStats(userId: string): Promise<{
+export async function getTokenUsageStats(userId: string, tier: UserTier): Promise<{
   daily: { used: number; limit: number; remaining: number };
   monthly: { used: number; limit: number; remaining: number };
   tier: UserTier;
@@ -111,10 +115,7 @@ export async function getTokenUsageStats(userId: string): Promise<{
   const today = new Date().toISOString().split('T')[0];
   const thisMonth = today.slice(0, 7);
   
-  // Get user's tier from auth system (simplified - you'd integrate with your auth)
-  // For now, assume free tier - in production, fetch from user record
-  const tier: UserTier = 'free';
-  const budget = TOKEN_BUDGETS[tier];
+  const budget = TOKEN_BUDGETS[tier] ?? TOKEN_BUDGETS.free;
   
   const [dailyUsage] = await db
     .select({

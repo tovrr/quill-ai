@@ -11,6 +11,7 @@ import { userApiKeys, userSkills } from "@/db/schema";
 import { getGoogleConnectionByUserId, getGithubConnectionByUserId, getMcpServersByUserId, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
+import { PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
   title: "Settings — Quill AI",
@@ -141,7 +142,7 @@ export default async function SettingsPage() {
               <div>
                 <h3 className="text-lg font-semibold">{planLabel(activePlan)} plan</h3>
                 <p className="text-sm text-quill-muted">
-                  {activePlan === "free" ? "$0/month" : activePlan === "team" ? "$99/month" : "$29/month"}
+                  {`$${(activePlan === "free" ? PLANS.FREE : activePlan === "team" ? PLANS.TEAM : PLANS.PRO).price}/month`}
                 </p>
               </div>
               <div className="flex items-center gap-2">

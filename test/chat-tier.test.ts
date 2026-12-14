@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Issue #140, PR C: every paid plan must get the 'pro' budgets (context and tokens), not 'free'.
+
+const mocks = vi.hoisted(() => ({
+  resolveUserEntitlements: vi.fn(),
+  countUserMessagesToday: vi.fn(),
+  dbTotals: [] as number[],
+}));
+
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
+vi.mock("@/lib/data/db-helpers", () => ({ countUserMessagesToday: mocks.countUserMessagesToday }));
+vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }));
+vi.mock("@/lib/integrations/web-search", () => ({ isWebSearchConfigured: () => false }));
+vi.mock("@/db", () => ({
+  db: {
+    select: () => ({
+      from: () => ({ where: async () => [{ total: mocks.dbTotals.shift() ?? 0 }] }),
+    }),
+  },
+}));
+
+import { evaluateChatAccess } from "@/lib/chat/access-gates";
+import { CONTEXT_TOKEN_BUDGETS, TOKEN_BUDGETS, getContextTokenBudget, getTokenUsageStats } from "@/lib/chat/token-budgets";
+
+const access = () =>
+  evaluateChatAccess({
+    userId: "u1",
+    userEmail: "u1@example.com",
+    shouldPersist: true,
+    selectedMode: "fast",
+    effectiveWebSearchRequested: false,
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.countUserMessagesToday.mockResolvedValue(0);
+  mocks.dbTotals = [];
+});
+
+describe("budget tier of a signed-in user", () => {
+  it.each([
+    ["Pro", { canUsePaidModes: true, planLabel: "Pro", source: "db" }],
+    ["Team", { canUsePaidModes: true, planLabel: "Team", source: "db" }],
+    ["an active trial", { canUsePaidModes: true, planLabel: "Trial", source: "db" }],
+  ])("%s gets the pro tier and the pro context budgets", async (_label, entitlement) => {
+    mocks.resolveUserEntitlements.mockResolvedValue(entitlement);
+    const result = await access();
+    expect(result.userTier).toBe("pro");
+    expect(getContextTokenBudget(result.userTier, "fast")).toBe(CONTEXT_TOKEN_BUDGETS.pro.fast);
+    expect(getContextTokenBudget(result.userTier, "advanced")).toBe(CONTEXT_TOKEN_BUDGETS.pro.advanced);
+  });
+
+  it("a free user gets the free tier", async () => {
+    mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false, planLabel: "Free", source: "db" });
+    const result = await access();
+    expect(result.userTier).toBe("free");
+    expect(getContextTokenBudget(result.userTier, "fast")).toBe(CONTEXT_TOKEN_BUDGETS.free.fast);
+  });
+});
+
+describe("getTokenUsageStats", () => {
+  it("reports the limits of the tier it is given, not always free", async () => {
+    mocks.dbTotals = [1_000, 5_000];
+    const stats = await getTokenUsageStats("u1", "pro");
+    expect(stats.tier).toBe("pro");
+    expect(stats.daily).toEqual({ used: 1_000, limit: TOKEN_BUDGETS.pro.daily, remaining: TOKEN_BUDGETS.pro.daily - 1_000 });
+    expect(stats.monthly.limit).toBe(TOKEN_BUDGETS.pro.monthly);
+  });
+
+  it("keeps the free limits for a free user", async () => {
+    const stats = await getTokenUsageStats("u1", "free");
+    expect(stats.daily.limit).toBe(TOKEN_BUDGETS.free.daily);
+  });
+});
