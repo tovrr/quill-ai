@@ -20,7 +20,7 @@ export default function NotFound() {
         <div className="flex items-center gap-3">
           <Link
             href="/agent"
-            className="px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-white text-sm font-medium transition-colors"
+            className="px-5 py-2.5 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-colors"
           >
             Open Quill
           </Link>

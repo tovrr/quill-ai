@@ -177,7 +177,7 @@ export function HeroInput() {
     <form onSubmit={handleSubmit} className="relative w-full max-w-2xl mx-auto">
       <div className="rounded-2xl border border-[rgba(239,68,68,0.22)] bg-quill-surface focus-within:border-[rgba(239,68,68,0.45)] focus-within:shadow-[0_0_20px_rgba(239,68,68,0.08)] transition-all duration-200">
         <div className="flex items-center gap-2 px-4 pt-3 pb-0.5 text-[11px] text-quill-muted">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-quill-accent" />
           Describe a task
         </div>
 
@@ -251,7 +251,7 @@ export function HeroInput() {
                 aria-label="Run task"
                 disabled={!value.trim() && !selectedFile}
                 size="icon"
-                className="h-10 w-10 shrink-0 rounded-xl bg-[#EF4444] text-white hover:bg-[#DC2626]"
+                className="h-10 w-10 shrink-0 rounded-xl bg-quill-accent text-white hover:bg-quill-accent-2"
               >
                 <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
@@ -269,7 +269,7 @@ export function HeroInput() {
                 onClick={clearSelectedFile}
                 variant="ghost"
                 size="icon"
-                className="h-5 w-5 rounded p-0 text-white hover:bg-[rgba(255,255,255,0.08)]"
+                className="h-5 w-5 rounded p-0 text-quill-muted hover:text-quill-text hover:bg-quill-surface-2"
                 aria-label="Remove attached file"
               >
                 <XMarkIcon className="h-3 w-3" aria-hidden="true" />

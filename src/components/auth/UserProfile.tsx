@@ -130,7 +130,7 @@ export function UserProfile({ className }: UserProfileProps) {
               <Button
                 type="submit"
                 disabled={loading}
-                className="flex-1 rounded-xl bg-[#EF4444] py-2.5 text-sm font-semibold text-white"
+                className="flex-1 rounded-xl bg-quill-accent py-2.5 text-sm font-semibold text-white"
               >
                 {loading ? "Saving..." : "Save"}
               </Button>
@@ -168,7 +168,7 @@ export function UserProfile({ className }: UserProfileProps) {
       <Button
         variant="destructive"
         onClick={handleSignOut}
-        className="w-full rounded-xl bg-[#dc2626] hover:bg-[#b91c1c]"
+        className="w-full rounded-xl bg-quill-accent hover:bg-quill-accent-2"
       >
         Sign Out
       </Button>

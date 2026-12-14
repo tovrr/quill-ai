@@ -42,8 +42,8 @@ export default function RuntimesPage() {
                 }}
                 onClick={() => setSelected(rt)}
               >
-                {rt.name} <span style={{ color: rt.status === "online" ? "green" : "gray" }}>●</span>
-                <span style={{ marginLeft: 8, fontSize: 12, color: "#888" }}>{rt.last_seen_at}</span>
+                {rt.name} <span className={rt.status === "online" ? "text-quill-green" : "text-quill-muted"}>●</span>
+                <span className="ml-2 text-xs text-quill-muted">{rt.last_seen_at}</span>
               </li>
             ))}
           </ul>

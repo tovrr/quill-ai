@@ -382,8 +382,7 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
                     className="flex h-auto min-w-0 flex-1 items-start justify-start gap-2 px-3 py-2 pr-11 text-left md:pr-3"
                   >
                     <span
-                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full transition-colors"
-                      style={{ background: isPinned ? "#EF4444" : "#343944" }}
+                      className={`mt-1.5 h-1 w-1 shrink-0 rounded-full transition-colors ${isPinned ? "bg-quill-accent" : "bg-quill-border-2"}`}
                     />
                     <span className="line-clamp-2 pr-5 text-[13px] leading-snug text-quill-muted transition-colors group-hover:text-quill-muted">
                       {chat.title}
@@ -405,8 +404,7 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
                           variant="ghost"
                           size="icon"
                           aria-label={isPinned ? "Unpin chat" : "Pin chat to top"}
-                          className={sidebarHistoryActionClass}
-                          style={{ color: isPinned ? "#EF4444" : "#838387" }}
+                          className={`${sidebarHistoryActionClass} ${isPinned ? "text-quill-accent!" : ""}`}
                         >
                           {isPinned ? (
                             <StarIconSolid className="h-2.75 w-2.75" aria-hidden="true" />

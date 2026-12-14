@@ -447,7 +447,7 @@ function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: 
       onClick={() => onOpenCanvas(text)}
       variant="outline"
       size="sm"
-      className="shrink-0 h-auto rounded-xl border-[rgba(239,68,68,0.2)] bg-quill-glow-10 px-3 py-1.5 text-[10px] font-medium text-quill-accent-2 hover:bg-quill-glow-22 hover:text-white"
+      className="shrink-0 h-auto rounded-xl border-[rgba(239,68,68,0.2)] bg-quill-glow-10 px-3 py-1.5 text-[10px] font-medium text-quill-accent-2 hover:bg-quill-glow-22 hover:text-quill-accent"
       title="Open this artifact"
       aria-label="Open this artifact"
     >
@@ -803,7 +803,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
     <div className={`group flex items-start gap-3 animate-fade-in ${isUser ? "flex-row-reverse" : ""}`}>
       {/* Avatar */}
       {isUser && !hideUserAvatar ? (
-        <div className="w-7 h-7 rounded-full bg-linear-to-br from-[#F87171] to-[#F87171] flex items-center justify-center text-[11px] font-bold text-white shrink-0 mt-0.5">
+        <div className="w-7 h-7 rounded-full bg-quill-accent-2 flex items-center justify-center text-[11px] font-bold text-white shrink-0 mt-0.5">
           U
         </div>
       ) : !isUser && !hideAssistantAvatar ? (
@@ -842,7 +842,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                 className={`${actionButtonBaseClass} ${
                   reaction === "like"
                     ? "border-[rgba(52,211,153,0.18)] bg-quill-glow-green-12 text-quill-green"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-white/5"
+                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
                 }`}
               >
                 <HandThumbUpIcon className={actionIconClass} aria-hidden="true" />
@@ -855,7 +855,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                 className={`${actionButtonBaseClass} ${
                   reaction === "dislike"
                     ? "border-[rgba(248,113,113,0.18)] bg-quill-glow-10 text-quill-accent-2"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-white/5"
+                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
                 }`}
               >
                 <HandThumbDownIcon className={actionIconClass} aria-hidden="true" />
@@ -866,7 +866,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                   tooltip="Regenerate response"
                   label="Regenerate response"
                   onClick={onRegenerate}
-                  className={`${actionButtonBaseClass} text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-white/5`}
+                  className={`${actionButtonBaseClass} text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2`}
                 >
                   <ArrowPathIcon className={actionIconClass} aria-hidden="true" />
                 </MessageAction>
@@ -879,7 +879,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                 className={`${actionButtonBaseClass} ${
                   copied
                     ? "border-[rgba(52,211,153,0.18)] bg-quill-glow-green-12 text-quill-green"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-white/5"
+                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
                 }`}
               >
                 {copied ? (

@@ -274,7 +274,7 @@ export default function AboutPage() {
                     <KillerIcon className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-quill-text group-hover:text-white transition-colors" style={{ color: killer.accent }}>{killer.name}</p>
+                    <p className="font-semibold text-quill-text transition-colors" style={{ color: killer.accent }}>{killer.name}</p>
                     <p className="text-sm text-quill-muted mt-0.5">{killer.tagline}</p>
                     <p className="text-xs text-quill-muted mt-1.5 leading-relaxed line-clamp-2">{killer.description}</p>
                   </div>

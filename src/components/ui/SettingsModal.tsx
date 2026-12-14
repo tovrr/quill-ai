@@ -547,7 +547,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Account</p>
 
                 <div className="flex items-center gap-3 py-3.5 border-b border-quill-border-2">
-                  <div className="w-10 h-10 rounded-full bg-linear-to-br from-[#F87171] to-[#F87171] flex items-center justify-center text-sm font-bold text-white shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-quill-accent-2 flex items-center justify-center text-sm font-bold text-white shrink-0">
                     {(accountName || accountEmail || "U")[0]?.toUpperCase() ?? "U"}
                   </div>
                   <div>

@@ -301,8 +301,8 @@ export function TaskInput({
         />
 
         {!imageMode && (isFocused || hasTypedContent || isWorking) && (
-          <div className="px-3 pb-2 text-[11px] text-[#AAB1BC] sm:px-5">
-            <span className="font-medium text-[#D5DAE3]">{currentModeLabel}:</span> {MODE_HELP[mode]}
+          <div className="px-3 pb-2 text-[11px] text-quill-muted sm:px-5">
+            <span className="font-medium text-quill-text">{currentModeLabel}:</span> {MODE_HELP[mode]}
           </div>
         )}
 
@@ -312,7 +312,7 @@ export function TaskInput({
               {trustBadges.map((badge) => (
                 <span
                   key={badge}
-                  className="rounded-full border border-quill-border-2 bg-quill-surface-2 px-2 py-0.5 text-[10px] font-medium text-[#B8C0CB]"
+                  className="rounded-full border border-quill-border-2 bg-quill-surface-2 px-2 py-0.5 text-[10px] font-medium text-quill-muted"
                 >
                   {badge}
                 </span>
@@ -348,7 +348,7 @@ export function TaskInput({
                     aria-label="Attach file"
                     className={`flex items-center ${toolbarButtonBaseClass} disabled:opacity-30 ${attachButtonSizingClass} ${
                       attachedFiles && attachedFiles.length > 0
-                        ? "text-[#F87171] bg-[rgba(248,113,113,0.1)] hover:bg-[rgba(248,113,113,0.16)]"
+                        ? "text-quill-accent bg-[rgba(248,113,113,0.1)] hover:bg-[rgba(248,113,113,0.16)]"
                         : "text-quill-muted hover:text-quill-text hover:bg-quill-border"
                     }`}
                   >
@@ -357,7 +357,7 @@ export function TaskInput({
                     <PaperClipIcon className="hidden h-4.5 w-4.5 md:block" aria-hidden="true" />
                     {showControlLabels && <span className="hidden sm:inline">Attach</span>}
                     {attachedFiles && attachedFiles.length > 0 && (
-                      <span className="text-[10px] bg-[#EF4444] text-white px-1.5 py-0.5 rounded-full">
+                      <span className="text-[10px] bg-quill-accent text-white px-1.5 py-0.5 rounded-full">
                         {attachedFiles.length}
                       </span>
                     )}
@@ -457,7 +457,7 @@ export function TaskInput({
                         !imageGenerationEnabled
                           ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
                           : imageMode
-                            ? "text-[#F87171] bg-[rgba(248,113,113,0.1)] hover:bg-[rgba(248,113,113,0.16)]"
+                            ? "text-quill-accent bg-[rgba(248,113,113,0.1)] hover:bg-[rgba(248,113,113,0.16)]"
                             : "text-quill-muted hover:text-quill-text hover:bg-quill-border"
                       }`}
                     >
@@ -566,8 +566,8 @@ export function TaskInput({
                                     !isEnabled
                                       ? "text-quill-muted"
                                       : mode === m.id
-                                        ? "text-[#F87171]"
-                                        : "text-[#A1A7B0]"
+                                        ? "text-quill-accent"
+                                        : "text-quill-muted"
                                   }
                                 >
                                   {m.label}
@@ -575,11 +575,11 @@ export function TaskInput({
                                 <span className="text-[11px] text-quill-muted">{m.desc}</span>
                               </span>
                               {!isEnabled ? (
-                                <span className="rounded-full border border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] px-2 py-0.5 text-[10px] font-medium text-[#F87171]">
+                                <span className="rounded-full border border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] px-2 py-0.5 text-[10px] font-medium text-quill-accent">
                                   Paid
                                 </span>
                               ) : mode === m.id ? (
-                                <CheckIcon className="h-3.25 w-3.25 shrink-0 text-[#F87171]" aria-hidden="true" />
+                                <CheckIcon className="h-3.25 w-3.25 shrink-0 text-quill-accent" aria-hidden="true" />
                               ) : null}
                             </DropdownMenuItem>
                           );
@@ -662,7 +662,7 @@ export function TaskInput({
                                 onClick={() => setAgentSource(agent.id)}
                               >
                                 <span className="text-xs">{agent.label}</span>
-                                {selected && <CheckIcon className="h-3.75 w-3.75 text-[#F87171]" aria-hidden="true" />}
+                                {selected && <CheckIcon className="h-3.75 w-3.75 text-quill-accent" aria-hidden="true" />}
                               </Button>
                             );
                           })}
@@ -684,7 +684,7 @@ export function TaskInput({
                                     ? "border-quill-border bg-quill-surface-2 text-quill-muted"
                                     : mode === m.id
                                       ? "border-[rgba(239,68,68,0.35)] bg-[rgba(239,68,68,0.09)] text-quill-text"
-                                      : "border-quill-border bg-quill-surface-2 text-[#A1A7B0]"
+                                      : "border-quill-border bg-quill-surface-2 text-quill-muted"
                                 }`}
                                 onClick={() => {
                                   if (!isEnabled) {
@@ -700,11 +700,11 @@ export function TaskInput({
                                   <span className="text-[11px] text-quill-muted">{m.desc}</span>
                                 </span>
                                 {!isEnabled ? (
-                                  <span className="rounded-full border border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] px-2 py-0.5 text-[10px] font-medium text-[#F87171]">
+                                  <span className="rounded-full border border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] px-2 py-0.5 text-[10px] font-medium text-quill-accent">
                                     Paid
                                   </span>
                                 ) : mode === m.id ? (
-                                  <CheckIcon className="h-3.75 w-3.75 shrink-0 text-[#F87171]" aria-hidden="true" />
+                                  <CheckIcon className="h-3.75 w-3.75 shrink-0 text-quill-accent" aria-hidden="true" />
                                 ) : null}
                               </Button>
                             );
@@ -731,7 +731,7 @@ export function TaskInput({
                       type="button"
                       size="icon"
                       aria-label="Stop generation"
-                      className="h-9 w-9 sm:h-9 sm:w-9 transition-all duration-150 active:scale-95 shadow-md bg-[#6b1f24] hover:bg-[#7f252b] shadow-[rgba(107,31,36,0.35)]"
+                      className="h-9 w-9 sm:h-9 sm:w-9 transition-all duration-150 active:scale-95 shadow-md bg-quill-accent hover:bg-quill-accent-2"
                     >
                       <StopIcon className="h-3 w-3 text-white" aria-hidden="true" />
                     </Button>
@@ -747,8 +747,8 @@ export function TaskInput({
                   style={{ touchAction: "manipulation" }}
                   className={`h-10 w-10 sm:h-10 sm:w-auto sm:min-w-28 transition-all duration-150 disabled:opacity-35 active:scale-95 ring-1 ring-white/10 shadow-lg ${
                     imageMode
-                      ? "bg-[#F87171] hover:bg-[#ef4444] shadow-[0_10px_22px_rgba(248,113,113,0.42)]"
-                      : "bg-[#EF4444] hover:bg-[#DC2626] shadow-[0_10px_22px_rgba(239,68,68,0.45)]"
+                      ? "bg-quill-accent-2 hover:bg-quill-accent shadow-[0_10px_22px_rgba(248,113,113,0.42)]"
+                      : "bg-quill-accent hover:bg-quill-accent-2 shadow-[0_10px_22px_rgba(239,68,68,0.45)]"
                   } ${value.trim() ? "sm:px-3" : "sm:px-2.5"}`}
                 >
                   {isGeneratingImage ? (

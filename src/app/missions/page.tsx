@@ -32,10 +32,10 @@ const SOURCE_LABELS: Record<MissionSource, string> = {
 };
 
 const SOURCE_COLORS: Record<MissionSource, string> = {
-  quill:     "bg-[rgba(139,92,246,0.15)] text-[#c4b5fd] border-[rgba(139,92,246,0.3)]",
-  hermes:    "bg-[rgba(251,146,60,0.15)] text-[#fdba74] border-[rgba(251,146,60,0.3)]",
-  openclaw:  "bg-[rgba(52,211,153,0.14)] text-[#9ff0cd] border-[rgba(52,211,153,0.28)]",
-  agent:     "bg-[rgba(251,191,36,0.14)] text-[#ffd88a] border-[rgba(251,191,36,0.3)]",
+  quill:     "bg-[rgba(139,92,246,0.15)] text-quill-special border-[rgba(139,92,246,0.3)]",
+  hermes:    "bg-[rgba(251,146,60,0.15)] text-quill-orange border-[rgba(251,146,60,0.3)]",
+  openclaw:  "bg-[rgba(52,211,153,0.14)] text-quill-green border-[rgba(52,211,153,0.28)]",
+  agent:     "bg-[rgba(251,191,36,0.14)] text-quill-yellow border-[rgba(251,191,36,0.3)]",
   custom:    "bg-quill-surface-2 text-quill-muted border-quill-border",
 };
 
