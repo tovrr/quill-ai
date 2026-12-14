@@ -48,11 +48,15 @@ describe("isPrivateAddress", () => {
     "::ffff:127.0.0.1",
     "::ffff:7f00:1",
     "64:ff9b::a00:1",
+    "64:ff9b:1::1",
+    "2002:7f00:1::",
+    "2002:a9fe:a9fe::1",
+    "2001:0:4136:e378::1",
   ])("refuses %s", (ip) => {
     expect(isPrivateAddress(ip)).toBe(true);
   });
 
-  it.each(["8.8.8.8", "1.1.1.1", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"])("allows %s", (ip) => {
+  it.each(["8.8.8.8", "1.1.1.1", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "2002:808:808::1", "2001:4860::8888"])("allows %s", (ip) => {
     expect(isPrivateAddress(ip)).toBe(false);
   });
 });
@@ -134,6 +138,40 @@ describe("guardedFetch", () => {
       "url_redirect_forbidden",
     );
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: "manual" });
+  });
+
+  it("refuses a body over the size cap, declared or streamed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("x".repeat(100), { status: 200, headers: { "content-length": "100" } })));
+    expect(await asyncRefusal(guardedFetch("https://api.example.com/tools", {}, { ...PROD, resolve, maxBytes: 50 }))).toBe(
+      "url_response_too_large",
+    );
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 10; i++) controller.enqueue(new Uint8Array(10));
+        controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(stream, { status: 200 })));
+    expect(await asyncRefusal(guardedFetch("https://api.example.com/tools", {}, { ...PROD, resolve, maxBytes: 50 }))).toBe(
+      "url_response_too_large",
+    );
+  });
+
+  it("times out a body that arrives too slowly, not only the headers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("{"));
+            init.signal?.addEventListener("abort", () => controller.error(new Error("aborted")));
+          },
+        });
+        return new Response(stream, { status: 200 });
+      }),
+    );
+    const outcome = await asyncRefusal(guardedFetch("https://api.example.com/tools", {}, { ...PROD, resolve, timeoutMs: 30 }));
+    expect(outcome).toMatch(/aborted/);
   });
 
   it("returns the answer of a public host, with a timeout signal", async () => {

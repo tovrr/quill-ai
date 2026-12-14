@@ -51,23 +51,42 @@ export async function POST(
       Accept: "application/json",
     };
 
-    if (server.authType === "bearer") {
-      const token = resolveMcpBearerToken(server);
-      if (token) {
-        requestHeaders["Authorization"] = `Bearer ${token}`;
+    // A stored token that no longer decrypts (rotated key, damaged value) marks the server as
+    // failed, like any other connection error, instead of a bare 500.
+    try {
+      if (server.authType === "bearer") {
+        const token = resolveMcpBearerToken(server);
+        if (token) {
+          requestHeaders["Authorization"] = `Bearer ${token}`;
+        }
+      } else if (server.authType === "basic") {
+        const credentials = readMcpAuthToken(server.authToken);
+        if (credentials) {
+          requestHeaders["Authorization"] = `Basic ${Buffer.from(credentials).toString("base64")}`;
+        }
       }
-    } else if (server.authType === "basic") {
-      const credentials = readMcpAuthToken(server.authToken);
-      if (credentials) {
-        requestHeaders["Authorization"] = `Basic ${Buffer.from(credentials).toString("base64")}`;
-      }
+    } catch {
+      await updateMcpServerByUserId(serverId, session.user.id, {
+        status: "error",
+        lastConnectedAt: new Date(),
+        toolCount: 0,
+      });
+      logApiCompletion(context, { status: 502, error: "mcp_token_unreadable" });
+      return withRequestHeaders(
+        NextResponse.json(
+          { error: "The saved token can no longer be read. Save it again.", code: "mcp_token_unreadable", status: "error" },
+          { status: 502 },
+        ),
+        context.requestId,
+      );
     }
 
     let tools: { toolName: string; toolDescription?: string; inputSchema?: unknown }[] = [];
     let status: "connected" | "error" = "error";
 
     try {
-      // The server URL is user-supplied: refuse internal hosts and redirects, time out after 10 s.
+      // The server URL is user-supplied: refuse internal hosts and redirects; the whole call,
+      // body included, times out after 10 s and the body is capped at 1 MB.
       const baseUrl = server.url.replace(/\/$/, "");
       const res = await guardedFetch(`${baseUrl}/tools`, { headers: requestHeaders });
 
