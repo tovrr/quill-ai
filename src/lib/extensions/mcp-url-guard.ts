@@ -12,6 +12,9 @@ import { isIP } from "node:net";
  * - `guardedFetch` runs on each call: the same check, then every address the host resolves to
  *   must be public, redirects are refused and the call times out.
  *
+ * The timeout covers the whole call, body included, and the body is capped at
+ * OUTBOUND_MAX_RESPONSE_BYTES: a slow or endless answer cannot hold the function.
+ *
  * Known limit: the address is resolved before `fetch` resolves it again, so a host that changes
  * its DNS answer in between (DNS rebinding) is not covered. Pinning the address needs a custom
  * dispatcher; it is left for when MCP calls run on every chat message.
@@ -24,7 +27,8 @@ export type OutboundUrlError =
   | "url_credentials_forbidden"
   | "url_host_forbidden"
   | "url_resolution_failed"
-  | "url_redirect_forbidden";
+  | "url_redirect_forbidden"
+  | "url_response_too_large";
 
 export class OutboundUrlRefused extends Error {
   constructor(public readonly code: OutboundUrlError) {
@@ -106,7 +110,12 @@ function isPrivateV6(ip: string): boolean {
   if (g.slice(0, 5).every((x) => x === 0) && (g[5] === 0xffff || g[5] === 0)) {
     return isPrivateV4(`${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`);
   }
-  if (g[0] === 0x64 && g[1] === 0xff9b) return true; // NAT64
+  if (g[0] === 0x2002) {
+    // 6to4 (2002::/16) carries an IPv4 address in its next 32 bits: judge that address.
+    return isPrivateV4(`${g[1] >> 8}.${g[1] & 0xff}.${g[2] >> 8}.${g[2] & 0xff}`);
+  }
+  if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo 2001::/32 tunnels to an unknown IPv4
+  if (g[0] === 0x64 && g[1] === 0xff9b) return true; // NAT64, well-known 64:ff9b::/96 and local-use 64:ff9b:1::/48
   if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
   if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast
@@ -168,15 +177,46 @@ export async function assertPublicUrl(raw: string, options?: GuardOptions & { re
 }
 
 export const OUTBOUND_TIMEOUT_MS = 10_000;
+export const OUTBOUND_MAX_RESPONSE_BYTES = 1024 * 1024;
+
+async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (!res.body) return new Uint8Array();
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body.cancel().catch(() => {});
+    throw new OutboundUrlRefused("url_response_too_large");
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new OutboundUrlRefused("url_response_too_large");
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
 
 /**
  * `fetch` for a URL a user supplied. Refuses internal hosts, never follows a redirect (a public
- * host could redirect to an internal one) and times out after OUTBOUND_TIMEOUT_MS.
+ * host could redirect to an internal one), and reads the whole body within OUTBOUND_TIMEOUT_MS
+ * and OUTBOUND_MAX_RESPONSE_BYTES. The returned Response holds the body already read.
  */
 export async function guardedFetch(
   raw: string,
   init: RequestInit = {},
-  options?: GuardOptions & { resolve?: Resolver; timeoutMs?: number },
+  options?: GuardOptions & { resolve?: Resolver; timeoutMs?: number; maxBytes?: number },
 ): Promise<Response> {
   const url = await assertPublicUrl(raw, options);
   const controller = new AbortController();
@@ -184,9 +224,19 @@ export async function guardedFetch(
   try {
     const res = await fetch(url, { ...init, redirect: "manual", signal: controller.signal });
     if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
       throw new OutboundUrlRefused("url_redirect_forbidden");
     }
-    return res;
+    const body = await readCapped(res, options?.maxBytes ?? OUTBOUND_MAX_RESPONSE_BYTES);
+    // fetch has already decoded the body: its encoding and length headers no longer apply.
+    const headers = new Headers(res.headers);
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+    return new Response(res.status === 204 || res.status === 205 || res.status === 304 ? null : body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers,
+    });
   } finally {
     clearTimeout(timeout);
   }
