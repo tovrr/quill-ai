@@ -9,12 +9,12 @@ export type McpRegistryEntry = {
   tags: string[];
 };
 
-// Curated seed list for Registry V1.
+// Curated seed list for Registry V1. Each URL is the vendor's documented Streamable HTTP endpoint.
 export const MCP_REGISTRY: McpRegistryEntry[] = [
   {
     id: "github-official",
     name: "GitHub MCP",
-    url: "https://mcp.github.com",
+    url: "https://api.githubcopilot.com/mcp/",
     description: "Search repositories, issues, and pull requests.",
     category: "development",
     authType: "bearer",
@@ -24,7 +24,7 @@ export const MCP_REGISTRY: McpRegistryEntry[] = [
   {
     id: "slack-official",
     name: "Slack MCP",
-    url: "https://mcp.slack.com",
+    url: "https://mcp.slack.com/mcp",
     description: "Read channel context and post messages to Slack.",
     category: "communication",
     authType: "bearer",
@@ -34,7 +34,7 @@ export const MCP_REGISTRY: McpRegistryEntry[] = [
   {
     id: "notion-community",
     name: "Notion MCP",
-    url: "https://mcp.notion.so",
+    url: "https://mcp.notion.com/mcp",
     description: "Browse and update Notion pages and databases.",
     category: "productivity",
     authType: "bearer",
@@ -44,7 +44,7 @@ export const MCP_REGISTRY: McpRegistryEntry[] = [
   {
     id: "linear-community",
     name: "Linear MCP",
-    url: "https://mcp.linear.app",
+    url: "https://mcp.linear.app/mcp",
     description: "Create and triage Linear issues and cycles.",
     category: "productivity",
     authType: "bearer",

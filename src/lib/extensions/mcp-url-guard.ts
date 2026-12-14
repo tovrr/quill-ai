@@ -155,7 +155,7 @@ export function checkOutboundUrl(raw: string, options?: GuardOptions): URL {
   return url;
 }
 
-type Resolver = (host: string) => Promise<string[]>;
+export type Resolver = (host: string) => Promise<string[]>;
 
 const systemResolver: Resolver = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
@@ -221,8 +221,10 @@ export async function guardedFetch(
   const url = await assertPublicUrl(raw, options);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options?.timeoutMs ?? OUTBOUND_TIMEOUT_MS);
+  // The caller's signal still cancels the call; the timeout applies either way.
+  const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
   try {
-    const res = await fetch(url, { ...init, redirect: "manual", signal: controller.signal });
+    const res = await fetch(url, { ...init, redirect: "manual", signal });
     if (res.status >= 300 && res.status < 400) {
       await res.body?.cancel().catch(() => {});
       throw new OutboundUrlRefused("url_redirect_forbidden");

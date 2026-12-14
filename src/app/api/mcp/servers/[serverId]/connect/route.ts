@@ -14,15 +14,15 @@ import {
   updateMcpServerByUserId,
 } from "@/lib/data/db-helpers";
 import { readMcpAuthToken, resolveMcpBearerToken } from "@/lib/extensions/mcp-oauth";
-import { guardedFetch } from "@/lib/extensions/mcp-url-guard";
+import { listMcpServerTools } from "@/lib/extensions/mcp-client";
+import { OutboundUrlRefused } from "@/lib/extensions/mcp-url-guard";
 
 export const dynamic = "force-dynamic";
 
 // POST /api/mcp/servers/[serverId]/connect
-// Fetches the MCP server's tool list using the MCP protocol (GET /tools) and
-// persists discovered tools.  Auth tokens are forwarded in the Authorization
-// header when configured.  The URL goes through guardedFetch: no internal host, no redirect,
-// 10 s timeout.
+// Connects with the MCP protocol (Streamable HTTP: initialize, then tools/list) and persists
+// the discovered tools. Auth tokens are forwarded in the Authorization header when configured.
+// Every request goes through guardedFetch: no internal host, no redirect, timeout, size cap.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ serverId: string }> }
@@ -46,10 +46,7 @@ export async function POST(
       return withRequestHeaders(NextResponse.json({ error: "Not found" }, { status: 404 }), context.requestId);
     }
 
-    const requestHeaders: Record<string, string> = {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    };
+    const requestHeaders: Record<string, string> = {};
 
     // A stored token that no longer decrypts (rotated key, damaged value) marks the server as
     // failed, like any other connection error, instead of a bare 500.
@@ -85,44 +82,7 @@ export async function POST(
     let status: "connected" | "error" = "error";
 
     try {
-      // The server URL is user-supplied: refuse internal hosts and redirects; the whole call,
-      // body included, times out after 10 s and the body is capped at 1 MB.
-      const baseUrl = server.url.replace(/\/$/, "");
-      const res = await guardedFetch(`${baseUrl}/tools`, { headers: requestHeaders });
-
-      if (!res.ok) {
-        await updateMcpServerByUserId(serverId, session.user.id, {
-          status: "error",
-          lastConnectedAt: new Date(),
-          toolCount: 0,
-        });
-        logApiCompletion(context, { status: 502, error: "upstream_status" });
-        return withRequestHeaders(NextResponse.json(
-          { error: `Server returned ${res.status}`, status: "error" },
-          { status: 502 }
-        ), context.requestId);
-      }
-
-      const data = (await res.json()) as unknown;
-
-      // Normalise two common MCP tool-list shapes:
-      // 1. { tools: [...] }
-      // 2. [...] (bare array)
-      const raw =
-        Array.isArray(data)
-          ? data
-          : (typeof data === "object" && data !== null && Array.isArray((data as Record<string, unknown>).tools))
-            ? (data as Record<string, unknown>).tools as unknown[]
-            : [];
-
-      tools = raw.map((t) => {
-        const item = t as Record<string, unknown>;
-        return {
-          toolName: String(item.name ?? item.toolName ?? "unnamed"),
-          toolDescription: typeof item.description === "string" ? item.description : undefined,
-          inputSchema: item.inputSchema ?? item.parameters ?? undefined,
-        };
-      });
+      tools = await listMcpServerTools(server.url, requestHeaders);
 
       await replaceMcpToolsForServer(serverId, session.user.id, tools);
       await updateMcpServerByUserId(serverId, session.user.id, {
@@ -132,13 +92,20 @@ export async function POST(
       });
       status = "connected";
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Unknown error";
       await updateMcpServerByUserId(serverId, session.user.id, {
         status: "error",
         lastConnectedAt: new Date(),
         toolCount: 0,
       });
-      logApiCompletion(context, { status: 502, error: msg });
+      if (err instanceof OutboundUrlRefused) {
+        logApiCompletion(context, { status: 400, error: err.code });
+        return withRequestHeaders(
+          NextResponse.json({ error: "This server address is not allowed.", code: err.code, status: "error" }, { status: 400 }),
+          context.requestId,
+        );
+      }
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      logApiCompletion(context, { status: 502, error: "mcp_connect_failed" });
       return withRequestHeaders(NextResponse.json({ error: msg, status: "error" }, { status: 502 }), context.requestId);
     }
 
