@@ -10,6 +10,8 @@ export type McpRegistryEntry = {
 };
 
 // Curated seed list for Registry V1. Each URL is the vendor's documented Streamable HTTP endpoint.
+// Slack (https://mcp.slack.com/mcp) and Notion (https://mcp.notion.com/mcp) are left out: they accept
+// OAuth only, and the catalogue offers bearer or basic. Add them back with an OAuth sign-in.
 export const MCP_REGISTRY: McpRegistryEntry[] = [
   {
     id: "github-official",
@@ -20,26 +22,6 @@ export const MCP_REGISTRY: McpRegistryEntry[] = [
     authType: "bearer",
     trust: "official",
     tags: ["github", "issues", "pull-requests", "code"],
-  },
-  {
-    id: "slack-official",
-    name: "Slack MCP",
-    url: "https://mcp.slack.com/mcp",
-    description: "Read channel context and post messages to Slack.",
-    category: "communication",
-    authType: "bearer",
-    trust: "official",
-    tags: ["slack", "chatops", "communication"],
-  },
-  {
-    id: "notion-community",
-    name: "Notion MCP",
-    url: "https://mcp.notion.com/mcp",
-    description: "Browse and update Notion pages and databases.",
-    category: "productivity",
-    authType: "bearer",
-    trust: "community",
-    tags: ["notion", "docs", "knowledge-base"],
   },
   {
     id: "linear-community",
