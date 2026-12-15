@@ -625,6 +625,11 @@ function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: 
   return null;
 }
 
+// Touch screens have no hover: keep the response actions visible there and only
+// reveal them on hover or focus for a mouse or trackpad (pointer: fine).
+export const CONTEXTUAL_ACTIONS_VISIBILITY_CLASS =
+  "opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100";
+
 export const RealMessageBubble = memo(function RealMessageBubble({
   message,
   onOpenCanvasFromMessage,
@@ -664,8 +669,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
     : "";
   const canReact = isAssistant && hasRenderableTextValue(assistantPlainText);
   const actionButtonBaseClass =
-    "flex h-[30px] w-[30px] items-center justify-center rounded-full border border-transparent transition-all sm:h-8 sm:w-8";
-  const actionIconClass = "h-[15px] w-[15px] sm:h-4 sm:w-4";
+    "flex h-11 w-11 items-center justify-center rounded-full border border-transparent transition-all pointer-fine:h-8 pointer-fine:w-8";
+  const actionIconClass = "h-[18px] w-[18px] pointer-fine:h-4 pointer-fine:w-4";
   const speakerLabel = isUser ? "You" : "Quill";
   const useWorkspaceStyle = layoutMode === "workspace";
   const hideAssistantAvatar = isAssistant && useWorkspaceStyle && !showAssistantAvatar;
@@ -937,7 +942,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         {showResponseActions && (
           <div
             className={`relative mt-1 transition-opacity ${
-              contextualActions ? "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" : "opacity-100"
+              contextualActions ? CONTEXTUAL_ACTIONS_VISIBILITY_CLASS : "opacity-100"
             }`}
           >
             <MessageActions className="gap-px rounded-full border border-quill-border bg-quill-overlay px-1 py-1 sm:gap-0.5">
