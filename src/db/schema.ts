@@ -11,6 +11,7 @@ import {
   jsonb,
   unique,
   customType,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 // ─── Better Auth tables ──────────────────────────────────────────────────────
@@ -112,11 +113,13 @@ export const messages = pgTable(
 );
 
 // One row per answered tool approval request: an approval is good for one answer only
-// (src/lib/tools/approvals.ts). The primary key makes the second answer fail.
+// (src/lib/tools/approvals.ts). The primary key makes the second answer fail. It is scoped to
+// the user and the chat, so an id sent in one chat can never use up an approval of another.
+// Migration: src/db/migrations/2026-12-15-tool-approval-use-scoped-key.sql
 export const toolApprovalUses = pgTable(
   "tool_approval_use",
   {
-    approvalId: text("approvalId").primaryKey(),
+    approvalId: text("approvalId").notNull(),
     userId: text("userId").notNull(),
     chatId: text("chatId")
       .notNull()
@@ -124,7 +127,10 @@ export const toolApprovalUses = pgTable(
     approved: boolean("approved").notNull(),
     createdAt: timestamp("createdAt").default(sql`CURRENT_TIMESTAMP`),
   },
-  (table) => [index("tool_approval_use_chat_idx").on(table.chatId)],
+  (table) => [
+    primaryKey({ name: "tool_approval_use_pk", columns: [table.userId, table.chatId, table.approvalId] }),
+    index("tool_approval_use_chat_idx").on(table.chatId),
+  ],
 );
 
 export const messageFiles = pgTable(

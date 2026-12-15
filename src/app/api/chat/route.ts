@@ -51,9 +51,12 @@ import {
   getToolApprovalKey,
   lastApprovalAnswers,
   MAX_APPROVAL_ANSWERS,
+  streamsTextOnly,
   TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE,
+  TOOL_APPROVAL_REFUSED_MESSAGE,
   toolApprovalErrorMessage,
   toolApprovalsAvailable,
+  verifyApprovalAnswers,
 } from "@/lib/tools/approvals";
 import { WEB_SEARCH_AUTO_SYSTEM_NOTE, WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import {
@@ -614,6 +617,10 @@ export async function POST(req: Request) {
 
     const systemPrompt = systemPromptParts.join("\n\n");
 
+    // Resolved before the tools: the Apex/Hermes text path cannot show an approval card.
+    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
+    const textOnlyStream = streamsTextOnly(resolvedModel.provider, canRunCode);
+
     const toolContext = {
       userId,
       canRunCode,
@@ -622,7 +629,8 @@ export async function POST(req: Request) {
       chargeWebSearch: webSearchAuto
         ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
         : undefined,
-      approvals: toolApprovalsAvailable(),
+      // No approval tool where the answer streams plain text only: it could never be answered.
+      approvals: toolApprovalsAvailable() && !textOnlyStream,
     };
     const toolSpecs = selectToolSpecs(toolContext);
     const toolApproval = buildToolApprovalConfig(toolSpecs);
@@ -663,10 +671,21 @@ export async function POST(req: Request) {
       if (continuesApprovedTurn) {
         // An approval is good for one answer: a replayed one is refused before anything runs.
         const answers = lastApprovalAnswers(modelMessages);
-        const alreadyAnswered =
-          answers.length > MAX_APPROVAL_ANSWERS
-            ? answers.map((answer) => answer.approvalId)
-            : await spendToolApprovals({ userId, chatId: id, answers });
+        let alreadyAnswered: string[];
+        if (answers.length > MAX_APPROVAL_ANSWERS) {
+          alreadyAnswered = answers.map((answer) => answer.approvalId);
+        } else {
+          // Only answers to a request this server signed for this chat are recorded, so a forged
+          // or foreign answer can never use up an approval id.
+          const checked = toolApprovalKey ? verifyApprovalAnswers(modelMessages, toolApprovalKey) : null;
+          if (!checked || checked.invalid.length > 0) {
+            logApiCompletion(requestContext, { status: 400, error: "tool_approval_invalid" });
+            return jsonResponse({ error: TOOL_APPROVAL_REFUSED_MESSAGE }, 400, {
+              "x-request-id": requestContext.requestId,
+            });
+          }
+          alreadyAnswered = await spendToolApprovals({ userId, chatId: id, answers: checked.valid });
+        }
         if (alreadyAnswered.length > 0) {
           logApiCompletion(requestContext, { status: 409, error: "tool_approval_already_answered" });
           return jsonResponse({ error: TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE }, 409, {
@@ -686,8 +705,6 @@ export async function POST(req: Request) {
         }
       }
     }
-
-    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
 
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
@@ -726,7 +743,7 @@ export async function POST(req: Request) {
       onStepFinish: loopGuard.onStepFinish,
     };
 
-    if ((resolvedModel.provider === "apex" || resolvedModel.provider === "hermes") && !canRunCode) {
+    if (textOnlyStream) {
       const result = streamText(streamParams);
       const stream = createUIMessageStream({
         originalMessages,

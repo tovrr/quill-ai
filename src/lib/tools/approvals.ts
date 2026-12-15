@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { ModelMessage, ToolApprovalStatus } from "ai";
 import type { ToolSpec } from "./registry";
 
@@ -96,4 +96,104 @@ export const TOOL_APPROVAL_REFUSED_MESSAGE =
 /** The message the user sees when the SDK refuses an approval; null for any other error. */
 export function toolApprovalErrorMessage(error: unknown): string | null {
   return error instanceof Error && APPROVAL_ERROR_NAMES.has(error.name) ? TOOL_APPROVAL_REFUSED_MESSAGE : null;
+}
+
+// ─── Signature check before an answer is recorded ────────────────────────────────────────
+
+/** The AI SDK's canonical JSON: object keys sorted, so equal values hash the same. */
+function canonicalJSON(value: unknown): string {
+  if (value === null || value === undefined) return JSON.stringify(value) ?? "undefined";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((element) => (element === undefined ? "null" : canonicalJSON(element))).join(",")}]`;
+  }
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJSON(record[k])}`)
+    .join(",")}}`;
+}
+
+function base64url(bytes: Buffer): string {
+  return bytes.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function signatureMatches(input: {
+  key: Uint8Array;
+  signature: string;
+  approvalId: string;
+  toolCallId: string;
+  toolName: string;
+  toolInput: unknown;
+}): boolean {
+  const digest = base64url(createHash("sha256").update(canonicalJSON(input.toolInput)).digest());
+  let given: Buffer;
+  try {
+    given = Buffer.from(input.signature.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  } catch {
+    return false;
+  }
+  const payloads = [
+    JSON.stringify(["ai-sdk-tool-approval-v1", input.approvalId, input.toolCallId, input.toolName, digest]),
+  ];
+  // The SDK still accepts its older payload when no field holds a line break.
+  if (![input.approvalId, input.toolCallId, input.toolName].some((field) => field.includes("\n"))) {
+    payloads.push(`${input.approvalId}\n${input.toolCallId}\n${input.toolName}\n${digest}`);
+  }
+  return payloads.some((payload) => {
+    const expected = createHmac("sha256", input.key).update(payload).digest();
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  });
+}
+
+/**
+ * Checks the answers carried by the last message against the approval requests this server
+ * signed for this user's chat (the same HMAC as the AI SDK). Only answers to a signed request
+ * may be recorded: an answer with no request, no signature or a wrong one is returned in
+ * `invalid`, so it never uses up an approval id. Approved and denied answers are both checked.
+ */
+export function verifyApprovalAnswers(
+  messages: readonly ModelMessage[],
+  key: Uint8Array,
+): { valid: Array<{ approvalId: string; approved: boolean }>; invalid: string[] } {
+  const calls = new Map<string, { toolName: string; input: unknown }>();
+  const requests = new Map<string, { toolCallId: string; signature?: string }>();
+  for (const message of messages) {
+    if (message.role !== "assistant" || typeof message.content === "string") continue;
+    for (const part of message.content) {
+      if (part.type === "tool-call") calls.set(part.toolCallId, { toolName: part.toolName, input: part.input });
+      if (part.type === "tool-approval-request") {
+        const request = part as { approvalId: string; toolCallId: string; signature?: string };
+        requests.set(request.approvalId, { toolCallId: request.toolCallId, signature: request.signature });
+      }
+    }
+  }
+  const valid: Array<{ approvalId: string; approved: boolean }> = [];
+  const invalid: string[] = [];
+  for (const answer of lastApprovalAnswers(messages)) {
+    const request = requests.get(answer.approvalId);
+    const call = request ? calls.get(request.toolCallId) : undefined;
+    const ok =
+      request?.signature != null &&
+      call != null &&
+      signatureMatches({
+        key,
+        signature: request.signature,
+        approvalId: answer.approvalId,
+        toolCallId: request.toolCallId,
+        toolName: call.toolName,
+        toolInput: call.input,
+      });
+    if (ok) valid.push(answer);
+    else invalid.push(answer.approvalId);
+  }
+  return { valid, invalid };
+}
+
+/**
+ * True when the answer streams plain text only (Apex or Hermes without code tools): that path
+ * cannot show an approval card, so approval tools are left out of it.
+ */
+export function streamsTextOnly(provider: string, canRunCode: boolean): boolean {
+  return (provider === "apex" || provider === "hermes") && !canRunCode;
 }
