@@ -32,6 +32,11 @@ export type ToolContext = {
   /** Web search is on and allowed for this request. Absent means no. */
   webSearch?: boolean;
   /**
+   * Set when Quill turned search on by itself: the tool charges the user's daily search quota
+   * at its first search and refuses past the limit. Absent: the quota was charged up front.
+   */
+  chargeWebSearch?: () => Promise<boolean>;
+  /**
    * The server can sign approval requests (src/lib/tools/approvals.ts). Absent means no: a
    * tool that needs an approval is then left out rather than run without one.
    */
@@ -83,7 +88,7 @@ export const TOOL_REGISTRY: readonly ToolSpec[] = [
     risk: "network",
     requires: { auth: true, paid: false, codeExecution: false, webSearch: true },
     approval: "none",
-    build: () => buildWebSearchTool(),
+    build: ({ chargeWebSearch }) => buildWebSearchTool(undefined, { chargeQuota: chargeWebSearch }),
   },
 ];
 

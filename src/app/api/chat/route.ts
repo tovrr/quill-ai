@@ -7,6 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
+import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
   buildRateLimitHeaders,
   createApiRequestContext,
@@ -454,7 +455,7 @@ export async function POST(req: Request) {
 
     const killer = policyRuntime.killer;
     const policyWarnings = policyRuntime.policyWarnings;
-    let effectiveWebSearchRequested = policyRuntime.effectiveWebSearchRequested;
+    const effectiveWebSearchRequested = policyRuntime.effectiveWebSearchRequested;
     const canvasBuildIntent = policyRuntime.canvasBuildIntent;
     const sandboxStatus = policyRuntime.sandboxStatus;
     const canRunCode = policyRuntime.canRunCode;
@@ -484,26 +485,15 @@ export async function POST(req: Request) {
       selectedMode = requestedMode;
     }
 
-    let access = await evaluateChatAccess({
+    // Search that Quill turned on by itself is not charged here and never blocks the message:
+    // the web_search tool charges the daily quota at its first real search (web-search-quota.ts).
+    const access = await evaluateChatAccess({
       userId,
       userEmail,
       shouldPersist,
       selectedMode,
-      effectiveWebSearchRequested,
+      effectiveWebSearchRequested: effectiveWebSearchRequested && !policyRuntime.webSearchAuto,
     });
-
-    // Search that Quill turned on by itself never blocks the message: past the daily search
-    // limit, the message goes on without search instead of being refused.
-    if (access.failure && policyRuntime.webSearchAuto && access.failure.errorCode.startsWith("web_search")) {
-      effectiveWebSearchRequested = false;
-      access = await evaluateChatAccess({
-        userId,
-        userEmail,
-        shouldPersist,
-        selectedMode,
-        effectiveWebSearchRequested,
-      });
-    }
 
     if (access.failure) {
       logApiCompletion(requestContext, { status: access.failure.status, error: access.failure.errorCode });
@@ -624,6 +614,9 @@ export async function POST(req: Request) {
       canRunCode,
       tier: userTier,
       webSearch: webSearchAsTool,
+      chargeWebSearch: policyRuntime.webSearchAuto
+        ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
+        : undefined,
       approvals: toolApprovalsAvailable(),
     };
     const toolSpecs = selectToolSpecs(toolContext);

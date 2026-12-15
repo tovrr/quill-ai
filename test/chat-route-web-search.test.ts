@@ -5,9 +5,11 @@ const mocks = vi.hoisted(() => ({
   buildTwoPassBuilderStream: vi.fn(),
   searchWeb: vi.fn(),
   buildWebSearchContext: vi.fn(),
-  policy: { effectiveWebSearchRequested: false, canvasBuildIntent: false },
+  policy: { canvasBuildIntent: false },
   searchConfigured: true,
   searchQuotaReached: false,
+  checkRateLimit: vi.fn(),
+  searchQuotaLeft: true,
   evaluatePolicyRuntime: vi.fn(),
   evaluateChatAccess: vi.fn(),
 }));
@@ -36,7 +38,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
 vi.mock("@/lib/observability/rate-limit", () => ({
-  checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
+  checkRateLimit: mocks.checkRateLimit,
 }));
 vi.mock("@/lib/integrations/web-search", () => ({
   searchWeb: mocks.searchWeb,
@@ -59,12 +61,22 @@ vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
 }));
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
-vi.mock("@/lib/execution/service", () => ({ executeCode: vi.fn() }));
+vi.mock("@/lib/execution/service", () => ({
+  executeCode: vi.fn(),
+  isExecutionAvailable: () => false,
+  getExecutionBackend: () => null,
+}));
 vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
 vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 
 import { POST } from "@/app/api/chat/route";
 import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
+import type { PolicyRuntimeInput } from "@/lib/chat/policy-runtime";
+
+const searchCharges = () =>
+  mocks.checkRateLimit.mock.calls
+    .map((call) => call[0])
+    .filter((arg: { key: string }) => arg.key.startsWith("websearch:"));
 
 const NO_WEB_NOTE_START = "Live web search is not available for this message.";
 const RESEARCH_STARTER = "Research the top 5 AI coding assistants in 2026 and compare them in a table.";
@@ -84,31 +96,31 @@ function chatRequest(text = "What changed in Next.js 16.5?", webSearch = true) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.policy.effectiveWebSearchRequested = false;
   mocks.policy.canvasBuildIntent = false;
   mocks.searchConfigured = true;
   mocks.searchQuotaReached = false;
-  // Mirrors policy-runtime.ts for an agent with no web search policy.
-  mocks.evaluatePolicyRuntime.mockImplementation(
-    async (input: { webSearchRequested: boolean; autoWebSearch?: boolean }) => {
-      const auto = Boolean(input.autoWebSearch) && !input.webSearchRequested;
-      const effective = mocks.policy.effectiveWebSearchRequested || auto;
-      return {
-        killer: null,
-        policyWarnings: [],
-        effectiveWebSearchRequested: effective,
-        webSearchAuto: effective && !input.webSearchRequested,
-        canvasBuildIntent: mocks.policy.canvasBuildIntent,
-        sandboxStatus: null,
-        canRunCode: false,
-      };
-    },
+  // The real policy-runtime.ts; only the build intent can be forced by a test.
+  mocks.evaluatePolicyRuntime.mockImplementation(async (input: PolicyRuntimeInput) => {
+    const { evaluatePolicyRuntime } =
+      await vi.importActual<typeof import("@/lib/chat/policy-runtime")>("@/lib/chat/policy-runtime");
+    const result = await evaluatePolicyRuntime(input);
+    return { ...result, canvasBuildIntent: result.canvasBuildIntent || mocks.policy.canvasBuildIntent };
+  });
+  mocks.searchQuotaLeft = true;
+  mocks.checkRateLimit.mockImplementation(async ({ key }: { key: string }) =>
+    key.startsWith("websearch:") && !mocks.searchQuotaLeft
+      ? { allowed: false, limit: 20, remaining: 0, retryAfterSeconds: 60 }
+      : { allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 },
   );
   mocks.evaluateChatAccess.mockImplementation(async (input: { effectiveWebSearchRequested: boolean }) =>
     input.effectiveWebSearchRequested && mocks.searchQuotaReached
       ? {
           userTier: "free",
-          failure: { status: 429, errorCode: "web_search_daily_quota_reached", message: "Daily web search limit reached (20/day)." },
+          failure: {
+            status: 429,
+            errorCode: "web_search_daily_quota_reached",
+            message: "Daily web search limit reached (20/day).",
+          },
         }
       : { userTier: "free" },
   );
@@ -123,7 +135,6 @@ beforeEach(() => {
 
 describe("chat route: web search", () => {
   it("gives the model the web_search tool and the citation rules, and searches nothing up front", async () => {
-    mocks.policy.effectiveWebSearchRequested = true;
     const res = await POST(chatRequest());
     expect(res.status).toBe(200);
 
@@ -135,7 +146,7 @@ describe("chat route: web search", () => {
   });
 
   it("offers no web_search tool when web search is off or not allowed", async () => {
-    await POST(chatRequest());
+    await POST(chatRequest(undefined, false));
     const params = mocks.streamText.mock.calls[0][0];
     expect(Object.keys(params.tools)).not.toContain("web_search");
     expect(params.system).not.toContain(WEB_SEARCH_SYSTEM_NOTE);
@@ -143,7 +154,6 @@ describe("chat route: web search", () => {
   });
 
   it("keeps the search made up front for the two-pass builder, which has no tools", async () => {
-    mocks.policy.effectiveWebSearchRequested = true;
     mocks.policy.canvasBuildIntent = true;
     await POST(chatRequest());
 
@@ -160,7 +170,10 @@ describe("chat route: research messages without the Web search button", () => {
     const res = await POST(chatRequest(RESEARCH_STARTER, false));
     expect(res.status).toBe(200);
 
-    expect(mocks.evaluatePolicyRuntime.mock.calls[0][0]).toMatchObject({ webSearchRequested: false, autoWebSearch: true });
+    expect(mocks.evaluatePolicyRuntime.mock.calls[0][0]).toMatchObject({
+      webSearchRequested: false,
+      autoWebSearch: true,
+    });
     const params = mocks.streamText.mock.calls[0][0];
     expect(Object.keys(params.tools)).toContain("web_search");
     expect(params.system).toContain(WEB_SEARCH_SYSTEM_NOTE);
@@ -187,20 +200,43 @@ describe("chat route: research messages without the Web search button", () => {
     expect(params.system).toContain(NO_WEB_NOTE_START);
   });
 
-  it("does not refuse the message when only Quill turned search on and the search limit is reached", async () => {
+  it("charges no search up front when only Quill turned search on, so the message is never refused", async () => {
     mocks.searchQuotaReached = true;
     const res = await POST(chatRequest(RESEARCH_STARTER, false));
     expect(res.status).toBe(200);
 
-    expect(mocks.evaluateChatAccess).toHaveBeenCalledTimes(2);
-    expect(mocks.evaluateChatAccess.mock.calls[1][0]).toMatchObject({ effectiveWebSearchRequested: false });
-    const params = mocks.streamText.mock.calls[0][0];
-    expect(Object.keys(params.tools)).not.toContain("web_search");
-    expect(params.system).toContain(NO_WEB_NOTE_START);
+    expect(mocks.evaluateChatAccess).toHaveBeenCalledTimes(1);
+    expect(mocks.evaluateChatAccess.mock.calls[0][0]).toMatchObject({ effectiveWebSearchRequested: false });
+    expect(searchCharges()).toHaveLength(0);
+    expect(Object.keys(mocks.streamText.mock.calls[0][0].tools)).toContain("web_search");
+  });
+
+  it("charges the daily search quota once, at the first search the model really runs", async () => {
+    await POST(chatRequest(RESEARCH_STARTER, false));
+    const webSearch = mocks.streamText.mock.calls[0][0].tools.web_search;
+    const ctx = { toolCallId: "t1", messages: [] };
+
+    await webSearch.execute({ query: "AI coding assistants 2026" }, ctx);
+    await webSearch.execute({ query: "Cursor pricing" }, ctx);
+
+    expect(searchCharges()).toEqual([expect.objectContaining({ key: "websearch:daily:user:user-1", max: 20 })]);
+    expect(mocks.searchWeb).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses the search, not the message, past the daily search limit", async () => {
+    mocks.searchQuotaLeft = false;
+    await POST(chatRequest(RESEARCH_STARTER, false));
+    const result = await mocks.streamText.mock.calls[0][0].tools.web_search.execute(
+      { query: "AI coding assistants 2026" },
+      { toolCallId: "t1", messages: [] },
+    );
+
+    expect(result).toMatchObject({ ok: false });
+    expect(result.error).toContain("Daily web search limit reached");
+    expect(mocks.searchWeb).not.toHaveBeenCalled();
   });
 
   it("still refuses past the search limit when the user pressed the Web search button", async () => {
-    mocks.policy.effectiveWebSearchRequested = true;
     mocks.searchQuotaReached = true;
     const res = await POST(chatRequest(RESEARCH_STARTER, true));
     expect(res.status).toBe(429);

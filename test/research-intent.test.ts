@@ -13,7 +13,10 @@ describe("detectResearchIntent", () => {
     "Which is better today, Vercel or Netlify pricing?",
     "Fais une recherche sur les meilleurs téléphones",
     "Cherche sur internet la dernière version de Node",
-    "Compare les tarifs actuels de Stripe et Mollie",
+    "Compare les meilleurs hébergeurs web en 2026",
+    "How much does a Vercel Pro plan cost?",
+    "Quels sont les tarifs de Netlify ?",
+    "Give me the news about Next.js",
     "Quels sont les meilleurs ordinateurs portables en 2026 ?",
   ])("asks for current facts: %s", (text) => {
     expect(detectResearchIntent(text)).toBe(true);
@@ -30,6 +33,13 @@ describe("detectResearchIntent", () => {
     "Compare the current implementation with the best approach",
     "Add a search bar that looks up users",
     "What is the time complexity of quicksort?",
+    // Second review: still coding, still no search.
+    "What's the best way to store prices in Postgres?",
+    "Compare two prices in JavaScript",
+    "Write the best 2048 game clone in React",
+    "Which is the best data structure as of ES2022?",
+    "Fix the bug in my news feed component",
+    "Add a pricing for each plan in the table",
     "Explain how React hooks work",
     "Compare these two functions and tell me which is faster",
     "Fix the bug in this code",

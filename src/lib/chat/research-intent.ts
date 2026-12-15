@@ -22,15 +22,20 @@ const RESEARCH_ASK = new RegExp(
   "i",
 );
 
-// News is current by nature.
-const NEWS_ASK = /\b(news|headlines|actualit[ée]s?)\b/i;
+// News, asked about: "latest AI news", "news about Vercel", "actualités sur…". A bare "news"
+// ("my news feed component") does not count.
+const NEWS_ASK =
+  /\b(?:latest|recent|today['’]?s?|this\s+week['’]?s?|top|breaking)\s+(?:[\w.-]+\s+){0,3}(?:news|headlines)\b|\b(?:news|headlines)\s+(?:about|on|from|today|this\s+week)\b|\b(?:actualit[ée]s?|nouvelles)\s+(?:sur|de|du|des)\b|\bderni[eè]res?\s+(?:actualit[ée]s?|nouvelles)\b/i;
 
-// A price question about something real.
-const PRICE_ASK = /\b(price\s+of|pricing\s+(?:of|for)|combien\s+co[uû]te|prix\s+d[eu'’])/i;
+// A price question about something real, in question form. "store prices in Postgres" or
+// "add a pricing for each plan" do not count.
+const PRICE_ASK =
+  /\b(?:what(?:['’]s|\s+is|\s+are)\s+the\s+(?:current\s+|latest\s+)?(?:price|prices|pricing)\s+(?:of|for)|how\s+much\s+(?:does|do)\s+.{1,60}?\s+cost)\b|\bcombien\s+co[uû]te|\bquel(?:s|le|les)?\s+(?:est|sont)\s+(?:le|les)\s+(?:prix|tarifs?)\b/i;
 
-// Words that point at the present, not at the user's own code.
+// Words that point at the present, not at the user's own code. A year counts only as a
+// plain 2020-2039 ("in 2026"), so "2048 game" or "ES2022" do not.
 const CURRENT_CUE =
-  /\b(latest|today|this\s+(?:week|month|year)|right\s+now|as\s+of|prices?|pricing|aujourd['’]hui|cette\s+(?:semaine|ann[ée]e)|prix|tarifs?)\b|\b20[2-9]\d\b/i;
+  /\b(?:latest|today|this\s+(?:week|month|year)|right\s+now|aujourd['’]hui|cette\s+(?:semaine|ann[ée]e))\b|(?<![\w.])20[23]\d(?![\w.])/i;
 
 // A comparison or a ranking of real-world things.
 const COMPARE_OR_RANK =

@@ -1,8 +1,8 @@
 import { countUserMessagesToday } from "@/lib/data/db-helpers";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
-import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { getDailyLimitForMode, type ChatMode } from "@/lib/chat/model-selection";
+import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 
 export type ChatAccessFailure = {
   status: number;
@@ -71,15 +71,8 @@ export async function evaluateChatAccess(input: EvaluateChatAccessInput): Promis
   }
 
   if (effectiveWebSearchRequested && shouldPersist) {
-    const freeDailySearches = Number(process.env.WEB_SEARCH_DAILY_REQUESTS_FREE ?? "20");
-    const paidDailySearches = Number(process.env.WEB_SEARCH_DAILY_REQUESTS_PAID ?? "100");
-    const dailySearchLimit = hasPaidAccess ? paidDailySearches : freeDailySearches;
-
-    const searchQuota = await checkRateLimit({
-      key: `websearch:daily:user:${userId}`,
-      max: dailySearchLimit,
-      windowMs: 86_400_000,
-    });
+    const searchQuota = await consumeWebSearchQuota({ userId, hasPaidAccess });
+    const dailySearchLimit = searchQuota.limit;
 
     if (!searchQuota.allowed) {
       return {
