@@ -14,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import type { UIMessage } from "ai";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -420,9 +421,6 @@ export default function AgentPage() {
   const killerRef = useRef<string | null>(killer?.id ?? null);
   const userProfileRef = useRef<UserInstructionProfile>(DEFAULT_USER_PROFILE);
   const webSearchRef = useRef(webSearchEnabled);
-  // The one-time "Search" of the card, kept for the automatic sends that continue its turn.
-  const [turnWebSearch, setTurnWebSearch] = useState(false);
-  const turnWebSearchRef = useRef(turnWebSearch);
   useEffect(() => {
     modeRef.current = selectedMode;
   }, [selectedMode]);
@@ -438,9 +436,6 @@ export default function AgentPage() {
   useEffect(() => {
     killerRef.current = killer?.id ?? null;
   }, [killer]);
-  useEffect(() => {
-    turnWebSearchRef.current = turnWebSearch;
-  }, [turnWebSearch]);
 
   useEffect(() => {
     const id = getSearchParam("killer");
@@ -582,20 +577,18 @@ export default function AgentPage() {
       new DefaultChatTransport({
         api: "/api/chat",
         prepareSendMessagesRequest: ({ body, id, messages }) => ({
-          body: {
-            ...(body ?? {}),
-            messages,
-            chatId: id,
-            mode: modeRef.current,
-            builderTarget: builderTargetRef.current,
-            builderLocks: builderLocksRef.current,
-            builderSession: builderSessionRef.current,
-            userCustomization: userProfileRef.current,
-            // The button, a one-time "Search" from the card (request body), or the turn that
-            // card started (automatic sends after tool approvals keep its choice).
-            webSearch: webSearchRef.current || body?.webSearch === true || turnWebSearchRef.current,
-            ...(killerRef.current ? { killerId: killerRef.current } : {}),
-          },
+          body: buildAgentChatRequestBody(
+            { body, id, messages },
+            {
+              mode: modeRef.current,
+              builderTarget: builderTargetRef.current,
+              builderLocks: builderLocksRef.current,
+              builderSession: builderSessionRef.current,
+              userCustomization: userProfileRef.current,
+              webSearchButtonOn: webSearchRef.current,
+              killerId: killerRef.current,
+            },
+          ),
         }),
       }),
     [],
@@ -735,7 +728,6 @@ export default function AgentPage() {
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
-      setTurnWebSearch(options?.webSearch === true);
       sendMessage(payload, options?.webSearch ? { body: { webSearch: true } } : undefined);
     },
     [sendMessage],
@@ -1539,9 +1531,13 @@ export default function AgentPage() {
     const lastUserMsg = messages[lastUserIdx];
     const userText = extractTextFromMessageParts(getMessageParts(lastUserMsg) as unknown[]);
     if (!userText?.trim()) return;
+    const text = userText.trim();
     setMessages(messages.slice(0, lastUserIdx));
-    sendMessage({ text: userText.trim() });
-  }, [messages, setMessages, sendMessage, isLoading]);
+    // Same path as a new message: a research question asks again before searching,
+    // and the search choice of the previous answer is never reused.
+    if (offerWebSearchFor(text)) return;
+    sendMessageTracked({ text });
+  }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
   const modeLabels: Record<Mode, string> = { auto: "Auto", fast: "Flash", thinking: "Thinking", advanced: "Pro" };
   // trustIndicators removed for minimal UI
