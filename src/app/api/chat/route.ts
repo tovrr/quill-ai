@@ -55,7 +55,7 @@ import {
   toolApprovalErrorMessage,
   toolApprovalsAvailable,
 } from "@/lib/tools/approvals";
-import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
+import { WEB_SEARCH_AUTO_SYSTEM_NOTE, WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import {
   appendNoticeBeforeFinish,
   createLoopGuard,
@@ -504,6 +504,11 @@ export async function POST(req: Request) {
 
     const userTier = access.userTier;
 
+    // Search that Quill turned on by itself runs only for paid accounts. A free account is asked
+    // first in the chat ("Search the web?"), and its answer comes back as the Web search flag.
+    const webSearchActive = effectiveWebSearchRequested && (!policyRuntime.webSearchAuto || access.hasPaidAccess);
+    const webSearchAuto = webSearchActive && policyRuntime.webSearchAuto;
+
     // Over the context budget, the oldest turns are replaced by a deterministic summary.
     const compaction = compactConversation(modelMessages, {
       maxInputTokens: getContextTokenBudget(userTier, selectedMode),
@@ -568,15 +573,15 @@ export async function POST(req: Request) {
     // The two-pass builder runs without tools: it keeps the search made up front. Every
     // other path gets the web_search tool (registry.ts) and cites what it returns.
     const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
-    const webSearchAsTool = effectiveWebSearchRequested && !usesTwoPassBuilder;
+    const webSearchAsTool = webSearchActive && !usesTwoPassBuilder;
     if (webSearchAsTool) {
-      systemPromptParts.push(WEB_SEARCH_SYSTEM_NOTE);
-    } else if (researchIntent && !effectiveWebSearchRequested && !canvasBuildIntent) {
+      systemPromptParts.push(webSearchAuto ? WEB_SEARCH_AUTO_SYSTEM_NOTE : WEB_SEARCH_SYSTEM_NOTE);
+    } else if (researchIntent && !webSearchActive && !canvasBuildIntent) {
       // Not for build requests: the builder could copy the note into the generated page.
       systemPromptParts.push(buildNoWebAccessNote({ signedIn: shouldPersist }));
     }
 
-    if (effectiveWebSearchRequested && usesTwoPassBuilder) {
+    if (webSearchActive && usesTwoPassBuilder) {
       const searchQuery = summarizedUserInput ?? textMsgs.at(-1)?.content ?? "";
       if (searchQuery.trim()) {
         try {
@@ -614,7 +619,7 @@ export async function POST(req: Request) {
       canRunCode,
       tier: userTier,
       webSearch: webSearchAsTool,
-      chargeWebSearch: policyRuntime.webSearchAuto
+      chargeWebSearch: webSearchAuto
         ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
         : undefined,
       approvals: toolApprovalsAvailable(),

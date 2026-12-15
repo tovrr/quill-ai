@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { getWebSearchQuotaUsage } from "@/lib/chat/web-search-quota";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,14 @@ export async function GET() {
     email: sessionData.user.email ?? "",
   });
 
+  // Searches left today, read without using one (same counter as the chat route).
+  const webSearchQuota = webSearchConfigured
+    ? await getWebSearchQuotaUsage({
+        userId: sessionData.user.id,
+        hasPaidAccess: entitlement.canUsePaidModes,
+      }).catch(() => null)
+    : null;
+
   return NextResponse.json(
     {
       authenticated: true,
@@ -41,6 +50,9 @@ export async function GET() {
       entitlementsSource: entitlement.source,
       canUseWebSearch: webSearchConfigured,
       webSearchState: webSearchConfigured ? "available" : "coming-soon",
+      webSearchQuota: webSearchQuota
+        ? { limit: webSearchQuota.limit, remaining: webSearchQuota.remaining, resetsInSeconds: webSearchQuota.resetsInSeconds }
+        : null,
     },
     { status: 200 }
   );
