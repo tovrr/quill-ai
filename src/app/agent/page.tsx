@@ -14,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import type { UIMessage } from "ai";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -49,7 +50,9 @@ import {
 } from "@/lib/extensions/customization";
 import { loadAppSettings, saveAppSettings, type AppSettings } from "@/lib/ui-settings";
 import {
+  messagesBeforeRegenerate,
   nextSearchOffer,
+  regenerateTarget,
   searchOfferForChat,
   shouldOfferWebSearch,
   type PendingSearchOffer,
@@ -420,9 +423,6 @@ export default function AgentPage() {
   const killerRef = useRef<string | null>(killer?.id ?? null);
   const userProfileRef = useRef<UserInstructionProfile>(DEFAULT_USER_PROFILE);
   const webSearchRef = useRef(webSearchEnabled);
-  // The one-time "Search" of the card, kept for the automatic sends that continue its turn.
-  const [turnWebSearch, setTurnWebSearch] = useState(false);
-  const turnWebSearchRef = useRef(turnWebSearch);
   useEffect(() => {
     modeRef.current = selectedMode;
   }, [selectedMode]);
@@ -438,9 +438,6 @@ export default function AgentPage() {
   useEffect(() => {
     killerRef.current = killer?.id ?? null;
   }, [killer]);
-  useEffect(() => {
-    turnWebSearchRef.current = turnWebSearch;
-  }, [turnWebSearch]);
 
   useEffect(() => {
     const id = getSearchParam("killer");
@@ -582,20 +579,18 @@ export default function AgentPage() {
       new DefaultChatTransport({
         api: "/api/chat",
         prepareSendMessagesRequest: ({ body, id, messages }) => ({
-          body: {
-            ...(body ?? {}),
-            messages,
-            chatId: id,
-            mode: modeRef.current,
-            builderTarget: builderTargetRef.current,
-            builderLocks: builderLocksRef.current,
-            builderSession: builderSessionRef.current,
-            userCustomization: userProfileRef.current,
-            // The button, a one-time "Search" from the card (request body), or the turn that
-            // card started (automatic sends after tool approvals keep its choice).
-            webSearch: webSearchRef.current || body?.webSearch === true || turnWebSearchRef.current,
-            ...(killerRef.current ? { killerId: killerRef.current } : {}),
-          },
+          body: buildAgentChatRequestBody(
+            { body, id, messages },
+            {
+              mode: modeRef.current,
+              builderTarget: builderTargetRef.current,
+              builderLocks: builderLocksRef.current,
+              builderSession: builderSessionRef.current,
+              userCustomization: userProfileRef.current,
+              webSearchButtonOn: webSearchRef.current,
+              killerId: killerRef.current,
+            },
+          ),
         }),
       }),
     [],
@@ -735,7 +730,6 @@ export default function AgentPage() {
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
-      setTurnWebSearch(options?.webSearch === true);
       sendMessage(payload, options?.webSearch ? { body: { webSearch: true } } : undefined);
     },
     [sendMessage],
@@ -774,7 +768,7 @@ export default function AgentPage() {
 
   // True when the message waits for the "Search the web?" card instead of being sent now.
   const offerWebSearchFor = useCallback(
-    (text: string): boolean => {
+    (text: string, options?: { regenerateFromMessageId?: string }): boolean => {
       const offer = shouldOfferWebSearch({
         text,
         signedIn: isAuthenticated,
@@ -784,7 +778,16 @@ export default function AgentPage() {
         buildRequest: builderTarget !== "auto" || isLikelyCanvasBuildIntent(text),
         quota: webSearchQuota,
       });
-      if (offer) setPendingSearchOffer((current) => nextSearchOffer(current, { type: "hold", text, chatId }));
+      if (offer) {
+        setPendingSearchOffer((current) =>
+          nextSearchOffer(current, {
+            type: "hold",
+            text,
+            chatId,
+            regenerateFromMessageId: options?.regenerateFromMessageId,
+          }),
+        );
+      }
       return offer;
     },
     [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, webSearchQuota, chatId],
@@ -1284,10 +1287,14 @@ export default function AgentPage() {
       const offer = activeSearchOffer;
       if (!offer) return;
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "answer" }));
+      if (offer.regenerateFromMessageId) {
+        const fromId = offer.regenerateFromMessageId;
+        setMessages((prev: UIMessage[]) => messagesBeforeRegenerate(prev, fromId));
+      }
       trackUiEvent("web_search_offer", { accepted: search });
       dispatchSend(offer.text, undefined, { webSearch: search });
     },
-    [activeSearchOffer, dispatchSend],
+    [activeSearchOffer, dispatchSend, setMessages],
   );
 
   const handleQuickPageRefine = useCallback(
@@ -1532,16 +1539,15 @@ export default function AgentPage() {
 
   const handleRegenerate = useCallback(() => {
     if (isLoading) return;
-    const lastUserIdx = messages.reduceRight((found: number, msg, idx) => {
-      return found !== -1 ? found : msg.role === "user" ? idx : -1;
-    }, -1);
-    if (lastUserIdx === -1) return;
-    const lastUserMsg = messages[lastUserIdx];
-    const userText = extractTextFromMessageParts(getMessageParts(lastUserMsg) as unknown[]);
-    if (!userText?.trim()) return;
-    setMessages(messages.slice(0, lastUserIdx));
-    sendMessage({ text: userText.trim() });
-  }, [messages, setMessages, sendMessage, isLoading]);
+    const target = regenerateTarget(messages, (msg) => extractTextFromMessageParts(getMessageParts(msg) as unknown[]));
+    if (!target) return;
+    // Same path as a new message: a research question asks again before searching, and
+    // the search choice of the previous answer is never reused. The history is cut only
+    // when the card is answered, so typing something else keeps the last answer.
+    if (offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
+    setMessages(target.keep);
+    sendMessageTracked({ text: target.text });
+  }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
   const modeLabels: Record<Mode, string> = { auto: "Auto", fast: "Flash", thinking: "Thinking", advanced: "Pro" };
   // trustIndicators removed for minimal UI
