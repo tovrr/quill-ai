@@ -36,7 +36,11 @@ vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
 vi.mock("@/lib/observability/rate-limit", () => ({
   checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
 }));
-vi.mock("@/lib/integrations/web-search", () => ({ buildWebSearchContext: vi.fn(), searchWeb: vi.fn() }));
+vi.mock("@/lib/integrations/web-search", () => ({
+  buildWebSearchContext: vi.fn(),
+  searchWeb: vi.fn(),
+  isWebSearchConfigured: () => false,
+}));
 vi.mock("@/lib/observability/analytics", () => ({
   trackChatEvent: vi.fn(),
   trackArtifactEvent: vi.fn(),

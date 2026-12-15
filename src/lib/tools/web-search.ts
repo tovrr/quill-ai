@@ -78,8 +78,13 @@ function isWebUrl(url: string): boolean {
  * Builds the tool for one request. `search` is injectable for tests. Source ids keep
  * counting across the searches of the request, so two searches never both have a [1].
  */
-export function buildWebSearchTool(search: (query: string, max: number) => Promise<WebSearchItem[]> = searchWeb) {
+export function buildWebSearchTool(
+  search: (query: string, max: number) => Promise<WebSearchItem[]> = searchWeb,
+  options: { chargeQuota?: () => Promise<boolean> } = {},
+) {
   let calls = 0;
+  // Search that Quill turned on by itself is charged here, once, at the first real search.
+  let quotaCheck: Promise<boolean> | null = null;
   let nextId = 1;
   const seen = new Map<string, number>();
 
@@ -98,6 +103,17 @@ export function buildWebSearchTool(search: (query: string, max: number) => Promi
         };
       }
       calls += 1;
+
+      if (options.chargeQuota) {
+        quotaCheck ??= options.chargeQuota().catch(() => false);
+        if (!(await quotaCheck)) {
+          return {
+            ok: false,
+            query: q,
+            error: "Daily web search limit reached. Answer from what you know and say your facts may be out of date.",
+          };
+        }
+      }
 
       const limit = webSearchResultsLimit();
       const requested = Number.isFinite(Number(maxResults)) && maxResults !== undefined ? Math.floor(Number(maxResults)) : limit;

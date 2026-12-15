@@ -6,6 +6,9 @@ import { getSandboxProviderStatus, type SandboxProviderStatus } from "@/lib/exec
 export type PolicyRuntimeInput = {
   killerId?: string;
   webSearchRequested: boolean;
+  // Web search turned on by Quill itself (research-intent.ts), not by the user's button. It is
+  // never an explicit checkpoint, so an agent whose policy asks for one keeps it off.
+  autoWebSearch?: boolean;
   requestedCanvasBuildIntent: boolean;
   inferredCanvasBuildIntent: boolean;
 };
@@ -14,6 +17,8 @@ export type PolicyRuntimeResult = {
   killer: Killer | null;
   policyWarnings: string[];
   effectiveWebSearchRequested: boolean;
+  // True when web search is on only because Quill turned it on.
+  webSearchAuto: boolean;
   canvasBuildIntent: boolean;
   sandboxStatus: SandboxProviderStatus | null;
   canRunCode: boolean;
@@ -21,6 +26,7 @@ export type PolicyRuntimeResult = {
 
 export async function evaluatePolicyRuntime(input: PolicyRuntimeInput): Promise<PolicyRuntimeResult> {
   const { killerId, webSearchRequested, requestedCanvasBuildIntent, inferredCanvasBuildIntent } = input;
+  const autoWebSearch = Boolean(input.autoWebSearch) && !webSearchRequested;
 
   const killer = killerId ? getKillerById(killerId) ?? null : null;
   const policyWarnings: string[] = [];
@@ -47,7 +53,8 @@ export async function evaluatePolicyRuntime(input: PolicyRuntimeInput): Promise<
     : { allowed: true, requiresCheckpoint: false, reason: null };
 
   const effectiveWebSearchRequested =
-    webSearchRequested && webSearchPermission.allowed && externalNetworkPermission.allowed;
+    (webSearchRequested || autoWebSearch) && webSearchPermission.allowed && externalNetworkPermission.allowed;
+  const webSearchAuto = effectiveWebSearchRequested && !webSearchRequested;
   const canvasBuildIntent = builderPermission.allowed && (requestedCanvasBuildIntent || inferredCanvasBuildIntent);
 
   for (const permission of [webSearchPermission, externalNetworkPermission]) {
@@ -84,6 +91,7 @@ export async function evaluatePolicyRuntime(input: PolicyRuntimeInput): Promise<
     killer,
     policyWarnings,
     effectiveWebSearchRequested,
+    webSearchAuto,
     canvasBuildIntent,
     sandboxStatus,
     canRunCode,

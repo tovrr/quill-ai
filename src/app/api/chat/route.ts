@@ -5,7 +5,9 @@ import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extens
 import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
-import { buildWebSearchContext, searchWeb } from "@/lib/integrations/web-search";
+import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
+import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
+import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
   buildRateLimitHeaders,
   createApiRequestContext,
@@ -432,10 +434,21 @@ export async function POST(req: Request) {
     const killerId = body.killerId as string | undefined;
     const inferredCanvasBuildIntent = isCanvasBuildIntent(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null);
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
+    // A message that asks for current facts gets web search even without the button, for a
+    // signed-in user, when search is set up and the message is not a build request.
+    const researchIntent = detectResearchIntent(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null);
+    const autoWebSearch =
+      researchIntent &&
+      !webSearchRequested &&
+      shouldPersist &&
+      isWebSearchConfigured() &&
+      !requestedCanvasBuildIntent &&
+      !inferredCanvasBuildIntent;
 
     const policyRuntime = await evaluatePolicyRuntime({
       killerId,
       webSearchRequested,
+      autoWebSearch,
       requestedCanvasBuildIntent,
       inferredCanvasBuildIntent,
     });
@@ -472,12 +485,14 @@ export async function POST(req: Request) {
       selectedMode = requestedMode;
     }
 
+    // Search that Quill turned on by itself is not charged here and never blocks the message:
+    // the web_search tool charges the daily quota at its first real search (web-search-quota.ts).
     const access = await evaluateChatAccess({
       userId,
       userEmail,
       shouldPersist,
       selectedMode,
-      effectiveWebSearchRequested,
+      effectiveWebSearchRequested: effectiveWebSearchRequested && !policyRuntime.webSearchAuto,
     });
 
     if (access.failure) {
@@ -556,6 +571,9 @@ export async function POST(req: Request) {
     const webSearchAsTool = effectiveWebSearchRequested && !usesTwoPassBuilder;
     if (webSearchAsTool) {
       systemPromptParts.push(WEB_SEARCH_SYSTEM_NOTE);
+    } else if (researchIntent && !effectiveWebSearchRequested && !canvasBuildIntent) {
+      // Not for build requests: the builder could copy the note into the generated page.
+      systemPromptParts.push(buildNoWebAccessNote({ signedIn: shouldPersist }));
     }
 
     if (effectiveWebSearchRequested && usesTwoPassBuilder) {
@@ -596,6 +614,9 @@ export async function POST(req: Request) {
       canRunCode,
       tier: userTier,
       webSearch: webSearchAsTool,
+      chargeWebSearch: policyRuntime.webSearchAuto
+        ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
+        : undefined,
       approvals: toolApprovalsAvailable(),
     };
     const toolSpecs = selectToolSpecs(toolContext);
