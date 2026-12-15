@@ -28,6 +28,7 @@ import {
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { containsMarkdownTable, parseMarkdownTable, type MarkdownTable } from "@/lib/ai/markdown-table";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -269,9 +270,28 @@ function ToolCallBadge({
   );
 }
 
+const INLINE_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
+
 function renderInline(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
+  const parts = text.split(/(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, i) => {
+    const link = part.match(INLINE_LINK);
+    if (link) {
+      const [, label, href] = link;
+      // Only web links become clickable; anything else (javascript:, data:…) stays text.
+      if (!/^https?:\/\//i.test(href)) return label;
+      return (
+        <a
+          key={i}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="text-quill-accent underline underline-offset-2 break-words"
+        >
+          {label}
+        </a>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
         <strong key={i} className="font-semibold text-quill-text">
@@ -343,6 +363,48 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
+const TABLE_ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
+
+function MarkdownTableView({ table }: { table: MarkdownTable }) {
+  const alignClass = (c: number) => TABLE_ALIGN_CLASS[table.align[c] ?? "left"];
+  return (
+    // Wide tables scroll sideways inside the bubble instead of stretching the page on mobile.
+    <div
+      className="my-2 max-w-full overflow-x-auto rounded-xl border border-quill-border"
+      role="region"
+      aria-label="Table"
+      tabIndex={0}
+    >
+      <table className="min-w-full border-collapse text-[13px] leading-snug">
+        <thead className="bg-quill-surface-2">
+          <tr>
+            {table.header.map((cell, c) => (
+              <th
+                key={c}
+                scope="col"
+                className={`border-b border-quill-border px-3 py-2 font-semibold text-quill-text whitespace-nowrap ${alignClass(c)}`}
+              >
+                {renderInline(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, r) => (
+            <tr key={r} className="border-b border-quill-border last:border-b-0">
+              {row.map((cell, c) => (
+                <td key={c} className={`px-3 py-2 align-top text-quill-text min-w-24 ${alignClass(c)}`}>
+                  {renderInline(cell)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function MarkdownText({ text }: { text: string }) {
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
@@ -381,6 +443,13 @@ function MarkdownText({ text }: { text: string }) {
         </div>,
       );
       i++;
+      continue;
+    }
+
+    const table = parseMarkdownTable(lines, i);
+    if (table) {
+      elements.push(<MarkdownTableView key={i} table={table} />);
+      i = table.end;
       continue;
     }
 
@@ -438,7 +507,10 @@ function MarkdownText({ text }: { text: string }) {
 }
 
 function hasMarkdownSyntax(text: string): boolean {
-  return /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!\[[^\]]*\]\([^)]*\)|\*\*|__/.test(text);
+  return (
+    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^\]]*\]\([^)]*\)|\*\*|__/.test(text) ||
+    containsMarkdownTable(text)
+  );
 }
 
 function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {
@@ -791,7 +863,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               <QuillLogo size={16} />
             </div>
           )}
-          <div className="flex max-w-[min(100%,52rem)] flex-col gap-2 items-start">
+          <div className="flex min-w-0 max-w-[min(100%,52rem)] flex-col gap-2 items-start">
             {showSpeakerLabel && (
               <div className="px-1 text-[10px] font-medium uppercase tracking-[0.18em] text-quill-muted">
                 {speakerLabel}
@@ -820,7 +892,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             <QuillLogo size={16} />
           </div>
         )}
-        <div className="flex max-w-[min(100%,52rem)] flex-col gap-2 items-start">
+        <div className="flex min-w-0 max-w-[min(100%,52rem)] flex-col gap-2 items-start">
           {showSpeakerLabel && (
             <div className="px-1 text-[10px] font-medium uppercase tracking-[0.18em] text-quill-muted">
               {speakerLabel}
@@ -851,7 +923,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 
       {/* Content */}
       <div
-        className={`flex max-w-[min(100%,52rem)] flex-col ${compact ? "gap-1" : "gap-2"} ${
+        className={`flex min-w-0 max-w-[min(100%,52rem)] flex-col ${compact ? "gap-1" : "gap-2"} ${
           isUser ? "items-end" : "items-start"
         }`}
       >
