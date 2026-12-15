@@ -48,7 +48,13 @@ import {
   type UserInstructionProfile,
 } from "@/lib/extensions/customization";
 import { loadAppSettings, saveAppSettings, type AppSettings } from "@/lib/ui-settings";
-import { shouldOfferWebSearch, type WebSearchQuota } from "@/lib/chat/web-search-offer";
+import {
+  nextSearchOffer,
+  searchOfferForChat,
+  shouldOfferWebSearch,
+  type PendingSearchOffer,
+  type WebSearchQuota,
+} from "@/lib/chat/web-search-offer";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 
@@ -359,7 +365,8 @@ export default function AgentPage() {
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [webSearchQuota, setWebSearchQuota] = useState<WebSearchQuota | null>(null);
   // A research message from a free account waits here for "Search" or "Answer without searching".
-  const [pendingSearchOffer, setPendingSearchOffer] = useState<{ text: string } | null>(null);
+  const [pendingSearchOffer, setPendingSearchOffer] = useState<PendingSearchOffer | null>(null);
+  const activeSearchOffer = searchOfferForChat(pendingSearchOffer, chatId);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [guestImportStatus, setGuestImportStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
@@ -413,6 +420,9 @@ export default function AgentPage() {
   const killerRef = useRef<string | null>(killer?.id ?? null);
   const userProfileRef = useRef<UserInstructionProfile>(DEFAULT_USER_PROFILE);
   const webSearchRef = useRef(webSearchEnabled);
+  // The one-time "Search" of the card, kept for the automatic sends that continue its turn.
+  const [turnWebSearch, setTurnWebSearch] = useState(false);
+  const turnWebSearchRef = useRef(turnWebSearch);
   useEffect(() => {
     modeRef.current = selectedMode;
   }, [selectedMode]);
@@ -428,6 +438,9 @@ export default function AgentPage() {
   useEffect(() => {
     killerRef.current = killer?.id ?? null;
   }, [killer]);
+  useEffect(() => {
+    turnWebSearchRef.current = turnWebSearch;
+  }, [turnWebSearch]);
 
   useEffect(() => {
     const id = getSearchParam("killer");
@@ -578,8 +591,9 @@ export default function AgentPage() {
             builderLocks: builderLocksRef.current,
             builderSession: builderSessionRef.current,
             userCustomization: userProfileRef.current,
-            // The button, or a one-time "Search" from the "Search the web?" card (request body).
-            webSearch: webSearchRef.current || body?.webSearch === true,
+            // The button, a one-time "Search" from the card (request body), or the turn that
+            // card started (automatic sends after tool approvals keep its choice).
+            webSearch: webSearchRef.current || body?.webSearch === true || turnWebSearchRef.current,
             ...(killerRef.current ? { killerId: killerRef.current } : {}),
           },
         }),
@@ -721,6 +735,7 @@ export default function AgentPage() {
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
+      setTurnWebSearch(options?.webSearch === true);
       sendMessage(payload, options?.webSearch ? { body: { webSearch: true } } : undefined);
     },
     [sendMessage],
@@ -769,10 +784,10 @@ export default function AgentPage() {
         buildRequest: builderTarget !== "auto" || isLikelyCanvasBuildIntent(text),
         quota: webSearchQuota,
       });
-      if (offer) setPendingSearchOffer({ text });
+      if (offer) setPendingSearchOffer((current) => nextSearchOffer(current, { type: "hold", text, chatId }));
       return offer;
     },
-    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, webSearchQuota],
+    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, webSearchQuota, chatId],
   );
 
   // Auto-send task from ?q= query param (e.g. from homepage hero input)
@@ -1236,6 +1251,8 @@ export default function AgentPage() {
         builderTarget,
       });
       setIsDraftReview(false);
+      // Any message sent closes the card, so it never holds a question the chat has moved past.
+      setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
       setActiveTaskTitle(text.trim().slice(0, 80) || "Task");
       setStatusStepCount(1);
       const shouldUseCanvas =
@@ -1264,13 +1281,13 @@ export default function AgentPage() {
 
   const answerSearchOffer = useCallback(
     (search: boolean) => {
-      const offer = pendingSearchOffer;
+      const offer = activeSearchOffer;
       if (!offer) return;
-      setPendingSearchOffer(null);
+      setPendingSearchOffer((current) => nextSearchOffer(current, { type: "answer" }));
       trackUiEvent("web_search_offer", { accepted: search });
       dispatchSend(offer.text, undefined, { webSearch: search });
     },
-    [pendingSearchOffer, dispatchSend],
+    [activeSearchOffer, dispatchSend],
   );
 
   const handleQuickPageRefine = useCallback(
@@ -1954,10 +1971,10 @@ export default function AgentPage() {
                     </Button>
                   </div>
                 )}
-                {pendingSearchOffer && (
+                {activeSearchOffer && (
                   <div className="mb-2">
                     <WebSearchOfferCard
-                      question={pendingSearchOffer.text}
+                      question={activeSearchOffer.text}
                       quota={webSearchQuota}
                       onSearch={() => answerSearchOffer(true)}
                       onSkip={() => answerSearchOffer(false)}

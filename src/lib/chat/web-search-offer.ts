@@ -45,3 +45,24 @@ export const WEB_SEARCH_OFFER_TEXT = {
   noneLeft: "No searches left today, back tomorrow.",
   upgrade: "Upgrade",
 } as const;
+
+/** The message held by the "Search the web?" card, tied to the chat it was typed in. */
+export type PendingSearchOffer = { text: string; chatId: string };
+
+export type SearchOfferEvent = { type: "hold"; text: string; chatId: string } | { type: "send" } | { type: "answer" };
+
+/**
+ * State of the card. A new research message replaces the held one; any message
+ * sent (from the composer or from the card) closes it.
+ */
+export function nextSearchOffer(
+  _current: PendingSearchOffer | null,
+  event: SearchOfferEvent,
+): PendingSearchOffer | null {
+  return event.type === "hold" ? { text: event.text, chatId: event.chatId } : null;
+}
+
+/** The card shown in a chat: only the one held in that same chat. */
+export function searchOfferForChat(offer: PendingSearchOffer | null, chatId: string): PendingSearchOffer | null {
+  return offer && offer.chatId === chatId ? offer : null;
+}

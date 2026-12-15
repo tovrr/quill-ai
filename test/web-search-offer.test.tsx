@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { formatSearchesLeft, shouldOfferWebSearch, type WebSearchOfferInput } from "@/lib/chat/web-search-offer";
+import {
+  formatSearchesLeft,
+  shouldOfferWebSearch,
+  type WebSearchOfferInput,
+  nextSearchOffer,
+  searchOfferForChat,
+} from "@/lib/chat/web-search-offer";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { checkRateLimit, peekRateLimit } from "@/lib/observability/rate-limit";
 
@@ -117,5 +123,34 @@ describe("peekRateLimit", () => {
     const usage = await peekRateLimit({ key, max: 5, windowMs: 60_000 });
     expect(usage).toMatchObject({ limit: 5, used: 2, remaining: 3 });
     expect(await peekRateLimit({ key, max: 5, windowMs: 60_000 })).toMatchObject({ remaining: 3 });
+  });
+});
+
+describe("search offer card state", () => {
+  const held = { text: "Top 5 AI code assistants in 2026", chatId: "chat-a" };
+
+  it("holds a research message, tied to its chat", () => {
+    expect(nextSearchOffer(null, { type: "hold", text: held.text, chatId: "chat-a" })).toEqual(held);
+  });
+
+  it("replaces the held message with a newer research message", () => {
+    expect(nextSearchOffer(held, { type: "hold", text: "Latest AI news", chatId: "chat-a" })).toEqual({
+      text: "Latest AI news",
+      chatId: "chat-a",
+    });
+  });
+
+  it("closes the card on any message sent, so no stale question stays up", () => {
+    expect(nextSearchOffer(held, { type: "send" })).toBeNull();
+  });
+
+  it("closes the card once it is answered", () => {
+    expect(nextSearchOffer(held, { type: "answer" })).toBeNull();
+  });
+
+  it("shows the card only in the chat it was held in", () => {
+    expect(searchOfferForChat(held, "chat-a")).toEqual(held);
+    expect(searchOfferForChat(held, "chat-b")).toBeNull();
+    expect(searchOfferForChat(null, "chat-a")).toBeNull();
   });
 });
