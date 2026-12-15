@@ -18,6 +18,8 @@ describe("detectResearchIntent", () => {
     "Quels sont les tarifs de Netlify ?",
     "Give me the news about Next.js",
     "Quels sont les meilleurs ordinateurs portables en 2026 ?",
+    // Product names that look like identifiers still count as real-world things.
+    "Compare the best iPhone and macOS laptops in 2026",
   ])("asks for current facts: %s", (text) => {
     expect(detectResearchIntent(text)).toBe(true);
   });
@@ -44,6 +46,12 @@ describe("detectResearchIntent", () => {
     "Compare these two functions and tell me which is faster",
     "Fix the bug in this code",
     "Résume ce texte en trois points",
+    // Third review: a current word or a year next to code is still about code.
+    "Compare the latest commit with the previous one",
+    "Which is better today: useMemo or useCallback for this list?",
+    "Research the codebase for usages of fetchUser",
+    "Compare 2024-01-01 and 2025-02-02 in JS",
+    "Compare the latest version of `parseDate` with the old one",
     "",
   ])("does not: %s", (text) => {
     expect(detectResearchIntent(text)).toBe(false);

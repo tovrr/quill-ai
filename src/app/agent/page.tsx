@@ -48,6 +48,8 @@ import {
   type UserInstructionProfile,
 } from "@/lib/extensions/customization";
 import { loadAppSettings, saveAppSettings, type AppSettings } from "@/lib/ui-settings";
+import { shouldOfferWebSearch, type WebSearchQuota } from "@/lib/chat/web-search-offer";
+import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 
 const GUEST_SESSION_KEY = "quill_guest_active_session_v1";
@@ -355,6 +357,9 @@ export default function AgentPage() {
   const [streamClockMs, setStreamClockMs] = useState(0);
 
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
+  const [webSearchQuota, setWebSearchQuota] = useState<WebSearchQuota | null>(null);
+  // A research message from a free account waits here for "Search" or "Answer without searching".
+  const [pendingSearchOffer, setPendingSearchOffer] = useState<{ text: string } | null>(null);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [guestImportStatus, setGuestImportStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
@@ -573,7 +578,8 @@ export default function AgentPage() {
             builderLocks: builderLocksRef.current,
             builderSession: builderSessionRef.current,
             userCustomization: userProfileRef.current,
-            webSearch: webSearchRef.current,
+            // The button, or a one-time "Search" from the "Search the web?" card (request body).
+            webSearch: webSearchRef.current || body?.webSearch === true,
             ...(killerRef.current ? { killerId: killerRef.current } : {}),
           },
         }),
@@ -706,7 +712,7 @@ export default function AgentPage() {
   }, [visibleMessages]);
 
   const sendMessageTracked = useCallback(
-    (payload: { text: string; files?: FileList }) => {
+    (payload: { text: string; files?: FileList }, options?: { webSearch?: boolean }) => {
       setPageError(null);
       awaitingAssistantRef.current = true;
       pendingAssistantSinceRef.current = Date.now();
@@ -715,7 +721,7 @@ export default function AgentPage() {
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
-      sendMessage(payload);
+      sendMessage(payload, options?.webSearch ? { body: { webSearch: true } } : undefined);
     },
     [sendMessage],
   );
@@ -751,10 +757,30 @@ export default function AgentPage() {
     return () => window.clearTimeout(timer);
   }, [messages, setMessages, status, stop]);
 
+  // True when the message waits for the "Search the web?" card instead of being sent now.
+  const offerWebSearchFor = useCallback(
+    (text: string): boolean => {
+      const offer = shouldOfferWebSearch({
+        text,
+        signedIn: isAuthenticated,
+        searchAvailable: webSearchState === "available",
+        paid: canUsePaidModes,
+        webSearchOn: webSearchEnabled,
+        buildRequest: builderTarget !== "auto" || isLikelyCanvasBuildIntent(text),
+        quota: webSearchQuota,
+      });
+      if (offer) setPendingSearchOffer({ text });
+      return offer;
+    },
+    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, webSearchQuota],
+  );
+
   // Auto-send task from ?q= query param (e.g. from homepage hero input)
   const heroTaskFiredRef = useRef(false);
   useEffect(() => {
     if (heroTaskFiredRef.current) return;
+    // Wait for the account, so a research starter from a free account gets the search card.
+    if (!authResolved) return;
     if (getSearchParam("hf")) return;
     if (getSearchParam("draft")) return;
     const q = getSearchParam("q");
@@ -762,11 +788,30 @@ export default function AgentPage() {
     heroTaskFiredRef.current = true;
     // Small delay so useChat transport is initialised
     setTimeout(() => {
+      if (offerWebSearchFor(q)) return;
       setAgentStatus("thinking");
       sendMessageTracked({ text: q });
     }, 120);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authResolved]);
+
+  // After each answer, re-read the searches left today (a search may have used one).
+  const previousStatusRef = useRef(status);
+  useEffect(() => {
+    const finished = previousStatusRef.current !== "ready" && status === "ready";
+    previousStatusRef.current = status;
+    if (!finished || !isAuthenticated || webSearchState !== "available") return;
+    let cancelled = false;
+    fetch("/api/me/entitlements", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { webSearchQuota?: WebSearchQuota | null } | null) => {
+        if (!cancelled && data) setWebSearchQuota(data.webSearchQuota ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [status, isAuthenticated, webSearchState]);
 
   // Resolve client entitlements to gate mode options for guest/free users.
   useEffect(() => {
@@ -792,12 +837,14 @@ export default function AgentPage() {
           planLabel?: string;
           trialDaysLeft?: number;
           webSearchState?: "available" | "auth-required" | "coming-soon";
+          webSearchQuota?: WebSearchQuota | null;
         };
         setIsAuthenticated(Boolean(data.authenticated));
         setCanUsePaidModes(Boolean(data.canUsePaidModes));
         setPlanLabel(data.planLabel ?? (data.canUsePaidModes ? "Paid access" : "Free"));
         setTrialDaysLeft(typeof data.trialDaysLeft === "number" ? data.trialDaysLeft : null);
         setWebSearchState(data.webSearchState ?? "coming-soon");
+        setWebSearchQuota(data.webSearchQuota ?? null);
       } catch {
         setIsAuthenticated(false);
         setCanUsePaidModes(false);
@@ -1181,6 +1228,7 @@ export default function AgentPage() {
 
   const handleSend = useCallback(
     (text: string, files?: FileList) => {
+      if (!(files && files.length > 0) && offerWebSearchFor(text)) return;
       trackUiEvent("composer_send", {
         hasFiles: Boolean(files && files.length > 0),
         mode: selectedMode,
@@ -1202,7 +1250,21 @@ export default function AgentPage() {
         sendMessageTracked({ text });
       }
     },
-    [sendMessageTracked, builderTarget, selectedMode],
+    [sendMessageTracked, builderTarget, selectedMode, offerWebSearchFor],
+  );
+
+  const answerSearchOffer = useCallback(
+    (search: boolean) => {
+      const offer = pendingSearchOffer;
+      if (!offer) return;
+      setPendingSearchOffer(null);
+      trackUiEvent("web_search_offer", { accepted: search });
+      setActiveTaskTitle(offer.text.trim().slice(0, 80) || "Task");
+      setStatusStepCount(1);
+      setAgentStatus("thinking");
+      sendMessageTracked({ text: offer.text }, { webSearch: search });
+    },
+    [pendingSearchOffer, sendMessageTracked],
   );
 
   const handleQuickPageRefine = useCallback(
@@ -1571,7 +1633,10 @@ export default function AgentPage() {
                 className="group h-8 max-w-md justify-start gap-1.5 rounded-lg px-2 text-sm text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
               >
                 <span className="truncate">{chatTitle}</span>
-                <PencilSquareIcon className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                <PencilSquareIcon
+                  className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-hidden="true"
+                />
               </Button>
             )}
             {isSavingChatTitle && <span className="text-[10px] text-quill-muted">Saving...</span>}
@@ -1883,6 +1948,16 @@ export default function AgentPage() {
                     </Button>
                   </div>
                 )}
+                {pendingSearchOffer && (
+                  <div className="mb-2">
+                    <WebSearchOfferCard
+                      question={pendingSearchOffer.text}
+                      quota={webSearchQuota}
+                      onSearch={() => answerSearchOffer(true)}
+                      onSkip={() => answerSearchOffer(false)}
+                    />
+                  </div>
+                )}
                 <TaskInput
                   onSend={handleSend}
                   onStop={() => {
@@ -1906,6 +1981,8 @@ export default function AgentPage() {
                   onWebSearchToggle={() => setWebSearchEnabled((v) => !v)}
                   showWebSearch
                   webSearchState={webSearchState}
+                  webSearchQuota={isAuthenticated ? webSearchQuota : null}
+                  webSearchCanUpgrade={!canUsePaidModes}
                   allowedModes={allowedModes}
                   showLockedModes
                   canGenerateImage={isAuthenticated}

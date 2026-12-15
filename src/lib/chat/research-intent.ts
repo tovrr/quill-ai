@@ -33,19 +33,29 @@ const PRICE_ASK =
   /\b(?:what(?:['’]s|\s+is|\s+are)\s+the\s+(?:current\s+|latest\s+)?(?:price|prices|pricing)\s+(?:of|for)|how\s+much\s+(?:does|do)\s+.{1,60}?\s+cost)\b|\bcombien\s+co[uû]te|\bquel(?:s|le|les)?\s+(?:est|sont)\s+(?:le|les)\s+(?:prix|tarifs?)\b/i;
 
 // Words that point at the present, not at the user's own code. A year counts only as a
-// plain 2020-2039 ("in 2026"), so "2048 game" or "ES2022" do not.
+// plain 2020-2039 ("in 2026"), so "2048 game", "ES2022" or a date like 2024-01-01 do not.
 const CURRENT_CUE =
-  /\b(?:latest|today|this\s+(?:week|month|year)|right\s+now|aujourd['’]hui|cette\s+(?:semaine|ann[ée]e))\b|(?<![\w.])20[23]\d(?![\w.])/i;
+  /\b(?:latest|today|this\s+(?:week|month|year)|right\s+now|aujourd['’]hui|cette\s+(?:semaine|ann[ée]e))\b|(?<![\w.\-/])20[23]\d(?![\w.\-/])/i;
 
 // A comparison or a ranking of real-world things.
 const COMPARE_OR_RANK =
   /\b(compare|comparing|comparison|versus|vs\.?|top\s+\d+|best|ranking|ranked|alternatives?|which\s+(?:one\s+)?is\s+better|compar(?:e[rz]?|aison|atif)|meilleure?s?|classement)\b/i;
 
+// "Research the codebase…": research aimed at the user's own code, not the web.
+const OWN_CODE_RESEARCH =
+  /\bresearch\s+(?:the|this|my|our)\s+(?:code(?:base)?|repo(?:sitory)?|project|files?|function|component|module)\b/i;
+
+// Signs that a comparison is about code: a code word, an identifier such as useMemo or
+// fetch_user, a code span, or "in JS". Only used for the "current word + comparison" rule.
+const CODE_CONTEXT =
+  /\b(?:commits?|branch(?:es)?|pull\s+request|PR|diff|merge|codebase|repo(?:sitory)?|function|variable|component|hook|props?|array|object|regex|query|schema|migration|snippet|this\s+(?:code|list|file|loop|function)|in\s+(?:JS|TS|JavaScript|TypeScript|Python|SQL|React))\b|\b[a-z]{2,}[A-Z][a-z][A-Za-z0-9]*\b|\b[a-z]+_[a-z0-9_]+\b|`[^`]+`/;
+
 export function detectResearchIntent(text: string | null | undefined): boolean {
   if (!text) return false;
   const sample = text.slice(0, 2000);
-  if (RESEARCH_ASK.test(sample) || NEWS_ASK.test(sample) || PRICE_ASK.test(sample)) return true;
-  return CURRENT_CUE.test(sample) && COMPARE_OR_RANK.test(sample);
+  if (NEWS_ASK.test(sample) || PRICE_ASK.test(sample)) return true;
+  if (RESEARCH_ASK.test(sample) && !OWN_CODE_RESEARCH.test(sample)) return true;
+  return CURRENT_CUE.test(sample) && COMPARE_OR_RANK.test(sample) && !CODE_CONTEXT.test(sample);
 }
 
 // Added to the system prompt when the message asks for current facts and no search can run.

@@ -163,3 +163,56 @@ export async function checkRateLimit(input: CheckRateLimitInput): Promise<RateLi
   );
   return failClosedRateLimit(input);
 }
+
+export type RateLimitUsage = {
+  limit: number;
+  used: number;
+  remaining: number;
+  resetsInSeconds: number;
+};
+
+/**
+ * Reads a counter without using it, to show how much is left. Returns null when the count
+ * cannot be read (Upstash down in production): callers then show no number rather than a wrong one.
+ */
+export async function peekRateLimit(input: { key: string; max: number; windowMs: number }): Promise<RateLimitUsage | null> {
+  const toUsage = (count: number, resetsInMs: number): RateLimitUsage => ({
+    limit: input.max,
+    used: Math.min(count, input.max),
+    remaining: Math.max(0, input.max - count),
+    resetsInSeconds: Math.max(0, Math.ceil(resetsInMs / 1000)),
+  });
+
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    try {
+      const redisKey = `quill:ratelimit:${input.key}`;
+      const res = await fetch(`${cfg.url}/pipeline`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify([
+          ["GET", redisKey],
+          ["PTTL", redisKey],
+        ]),
+        cache: "no-store",
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!res.ok) throw new Error(`Upstash returned ${res.status}`);
+      const payload = (await res.json()) as UpstashPipelineResponse;
+      const [count, pttl] = payload.result ?? [];
+      const used = Number(count?.result ?? 0);
+      const ttl = Number(pttl?.result ?? -2);
+      return toUsage(Number.isFinite(used) ? used : 0, ttl > 0 ? ttl : 0);
+    } catch (error) {
+      console.warn("[rate-limit] could not read usage from Upstash:", error);
+      if (!ALLOW_IN_MEMORY_FALLBACK) return null;
+    }
+  } else if (!ALLOW_IN_MEMORY_FALLBACK) {
+    return null;
+  }
+
+  const existing = store.get(input.key);
+  const now = Date.now();
+  if (!existing || existing.resetAt <= now) return toUsage(0, 0);
+  return toUsage(existing.count, existing.resetAt - now);
+}

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   searchQuotaLeft: true,
   evaluatePolicyRuntime: vi.fn(),
   evaluateChatAccess: vi.fn(),
+  paid: false,
+  session: { user: { id: "user-1", email: "u@example.test" } } as { user: { id: string; email: string } } | null,
 }));
 
 function emptyStream() {
@@ -27,7 +29,7 @@ vi.mock("ai", async (importOriginal) => ({
   streamText: mocks.streamText,
 }));
 vi.mock("@/lib/auth/server", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "u@example.test" } }) } },
+  auth: { api: { getSession: async () => mocks.session } },
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({
@@ -70,8 +72,9 @@ vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
 vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 
 import { POST } from "@/app/api/chat/route";
-import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
+import { WEB_SEARCH_AUTO_SYSTEM_NOTE, WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import type { PolicyRuntimeInput } from "@/lib/chat/policy-runtime";
+import { buildNoWebAccessNote } from "@/lib/chat/research-intent";
 
 const searchCharges = () =>
   mocks.checkRateLimit.mock.calls
@@ -99,6 +102,8 @@ beforeEach(() => {
   mocks.policy.canvasBuildIntent = false;
   mocks.searchConfigured = true;
   mocks.searchQuotaReached = false;
+  mocks.paid = false;
+  mocks.session = { user: { id: "user-1", email: "u@example.test" } };
   // The real policy-runtime.ts; only the build intent can be forced by a test.
   mocks.evaluatePolicyRuntime.mockImplementation(async (input: PolicyRuntimeInput) => {
     const { evaluatePolicyRuntime } =
@@ -116,13 +121,14 @@ beforeEach(() => {
     input.effectiveWebSearchRequested && mocks.searchQuotaReached
       ? {
           userTier: "free",
+          hasPaidAccess: mocks.paid,
           failure: {
             status: 429,
             errorCode: "web_search_daily_quota_reached",
             message: "Daily web search limit reached (20/day).",
           },
         }
-      : { userTier: "free" },
+      : { userTier: mocks.paid ? "pro" : "free", hasPaidAccess: mocks.paid },
   );
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -165,7 +171,11 @@ describe("chat route: web search", () => {
   });
 });
 
-describe("chat route: research messages without the Web search button", () => {
+describe("chat route: research messages without the Web search button, paid account", () => {
+  beforeEach(() => {
+    mocks.paid = true;
+  });
+
   it("turns web search on for the home Research card when the button is off", async () => {
     const res = await POST(chatRequest(RESEARCH_STARTER, false));
     expect(res.status).toBe(200);
@@ -176,7 +186,9 @@ describe("chat route: research messages without the Web search button", () => {
     });
     const params = mocks.streamText.mock.calls[0][0];
     expect(Object.keys(params.tools)).toContain("web_search");
-    expect(params.system).toContain(WEB_SEARCH_SYSTEM_NOTE);
+    // The softer note: search only for facts from outside the user's code.
+    expect(params.system).toContain(WEB_SEARCH_AUTO_SYSTEM_NOTE);
+    expect(params.system).not.toContain(WEB_SEARCH_SYSTEM_NOTE);
     expect(params.system).not.toContain(NO_WEB_NOTE_START);
   });
 
@@ -219,7 +231,7 @@ describe("chat route: research messages without the Web search button", () => {
     await webSearch.execute({ query: "AI coding assistants 2026" }, ctx);
     await webSearch.execute({ query: "Cursor pricing" }, ctx);
 
-    expect(searchCharges()).toEqual([expect.objectContaining({ key: "websearch:daily:user:user-1", max: 20 })]);
+    expect(searchCharges()).toEqual([expect.objectContaining({ key: "websearch:daily:user:user-1", max: 100 })]);
     expect(mocks.searchWeb).toHaveBeenCalledTimes(2);
   });
 
@@ -255,5 +267,52 @@ describe("chat route: research messages without the Web search button", () => {
     await POST(chatRequest("Write a function to search for duplicates", false));
     expect(mocks.evaluatePolicyRuntime.mock.calls[0][0]).toMatchObject({ autoWebSearch: false });
     expect(mocks.streamText.mock.calls[0][0].system).not.toContain(NO_WEB_NOTE_START);
+  });
+});
+
+describe("chat route: research messages, free account (asked first in the chat)", () => {
+  it("does not search before the user accepts: no tool, no charge, the out-of-date note instead", async () => {
+    const res = await POST(chatRequest(RESEARCH_STARTER, false));
+    expect(res.status).toBe(200);
+
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(Object.keys(params.tools)).not.toContain("web_search");
+    expect(params.system).not.toContain(WEB_SEARCH_AUTO_SYSTEM_NOTE);
+    expect(params.system).toContain(NO_WEB_NOTE_START);
+    expect(searchCharges()).toHaveLength(0);
+    expect(mocks.searchWeb).not.toHaveBeenCalled();
+  });
+
+  it("searches once the user accepts: the card sends the Web search flag, charged up front", async () => {
+    const res = await POST(chatRequest(RESEARCH_STARTER, true));
+    expect(res.status).toBe(200);
+
+    expect(mocks.evaluateChatAccess.mock.calls[0][0]).toMatchObject({ effectiveWebSearchRequested: true });
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(Object.keys(params.tools)).toContain("web_search");
+    expect(params.system).toContain(WEB_SEARCH_SYSTEM_NOTE);
+  });
+
+  it("at 0 searches left, answers without search and says the facts may be out of date", async () => {
+    mocks.searchQuotaLeft = false;
+    const res = await POST(chatRequest(RESEARCH_STARTER, false));
+    expect(res.status).toBe(200);
+
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(Object.keys(params.tools)).not.toContain("web_search");
+    expect(params.system).toContain(NO_WEB_NOTE_START);
+  });
+});
+
+describe("chat route: research messages from a guest", () => {
+  it("gets no web_search tool and the guest version of the out-of-date note", async () => {
+    mocks.session = null;
+    const res = await POST(chatRequest(RESEARCH_STARTER, false));
+    expect(res.status).toBe(200);
+
+    expect(mocks.evaluatePolicyRuntime.mock.calls[0][0]).toMatchObject({ autoWebSearch: false });
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(Object.keys(params.tools)).not.toContain("web_search");
+    expect(params.system).toContain(buildNoWebAccessNote({ signedIn: false }));
   });
 });

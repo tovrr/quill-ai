@@ -149,3 +149,14 @@ export const WEB_SEARCH_SYSTEM_NOTE = [
   "Cite every source you rely on inline as [n](url), using the id and URL the tool returned, and end with a short Sources list.",
   "Never invent a URL or cite a source the tool did not return. If the search fails or finds nothing, say so.",
 ].join("\n");
+
+/**
+ * System prompt note when Quill turned search on by itself (a paid account whose message looks
+ * like a research request): search only when the answer needs facts from outside the user's code.
+ */
+export const WEB_SEARCH_AUTO_SYSTEM_NOTE = [
+  "Web search is available for this message through the web_search tool.",
+  "Use it only when the answer needs current facts from outside the user's own code, files or conversation (products, versions, prices, companies, news); answer questions about the user's code without searching.",
+  "When you search, cite every source you rely on inline as [n](url), using the id and URL the tool returned, and end with a short Sources list.",
+  "Never invent a URL or cite a source the tool did not return. If the search fails or finds nothing, say so.",
+].join("\n");

@@ -13,7 +13,7 @@ declare module "@ai-sdk/react" {
     messages: UI_MESSAGE[];
     status: ChatStatus;
     error?: Error;
-    sendMessage: (message: SendMessageInput) => Promise<void>;
+    sendMessage: (message: SendMessageInput, options?: { body?: Record<string, unknown> }) => Promise<void>;
     setMessages: (
       messages: UI_MESSAGE[] | ((messages: UI_MESSAGE[]) => UI_MESSAGE[])
     ) => void;

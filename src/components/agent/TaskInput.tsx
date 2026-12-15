@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   AdjustmentsHorizontalIcon,
   ArrowPathIcon,
@@ -17,6 +18,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { SparklesIcon, StopIcon } from "@heroicons/react/20/solid";
 import type { BuilderTarget } from "@/lib/builder/artifacts";
+import { formatSearchesLeft, WEB_SEARCH_OFFER_TEXT, type WebSearchQuota } from "@/lib/chat/web-search-offer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -59,6 +61,10 @@ interface TaskInputProps {
   onWebSearchToggle: () => void;
   showWebSearch?: boolean;
   webSearchState?: "available" | "auth-required" | "coming-soon";
+  /** Searches left today (signed-in accounts). Null or absent: no count shown. */
+  webSearchQuota?: WebSearchQuota | null;
+  /** Show an upgrade link when no searches are left (free accounts). */
+  webSearchCanUpgrade?: boolean;
   allowedModes?: Mode[];
   showLockedModes?: boolean;
   canGenerateImage?: boolean;
@@ -118,6 +124,8 @@ export function TaskInput({
   onWebSearchToggle,
   showWebSearch,
   webSearchState,
+  webSearchQuota,
+  webSearchCanUpgrade,
   allowedModes,
   showLockedModes,
   canGenerateImage,
@@ -185,6 +193,8 @@ export function TaskInput({
   }, [initialAttachedFile]);
 
   const isDisabled = disabled || isGeneratingImage;
+  const searchesLeftLabel = formatSearchesLeft(webSearchQuota ?? null);
+  const searchesExhausted = Boolean(webSearchQuota && webSearchQuota.remaining <= 0);
 
   const handleSend = useCallback(async () => {
     const trimmed = value.trim();
@@ -389,7 +399,7 @@ export function TaskInput({
                       }}
                       type="button"
                       variant="ghost"
-                      disabled={isDisabled || webSearchState === "coming-soon"}
+                      disabled={isDisabled || webSearchState === "coming-soon" || (searchesExhausted && !webSearchEnabled)}
                       aria-label={
                         webSearchState === "available"
                           ? webSearchEnabled
@@ -422,12 +432,32 @@ export function TaskInput({
                     {webSearchState === "available"
                       ? webSearchEnabled
                         ? "Disable web search"
-                        : "Search the web"
+                        : searchesExhausted
+                          ? WEB_SEARCH_OFFER_TEXT.noneLeft
+                          : "Search the web"
                       : webSearchState === "auth-required"
                         ? "Sign in to use web search"
                         : "Coming soon"}
                   </TooltipContent>
                 </Tooltip>
+              )}
+              {showWebSearch && webSearchState === "available" && searchesLeftLabel && (
+                <span
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-quill-muted"
+                  data-testid="web-search-quota"
+                  title={searchesExhausted ? WEB_SEARCH_OFFER_TEXT.noneLeft : searchesLeftLabel}
+                >
+                  {/* Short on phones, where the toolbar has little room. */}
+                  <span className="sm:hidden">{webSearchQuota?.remaining ?? 0} left</span>
+                  <span className="hidden sm:inline">
+                    {searchesExhausted ? WEB_SEARCH_OFFER_TEXT.noneLeft : searchesLeftLabel}
+                  </span>
+                  {searchesExhausted && webSearchCanUpgrade && (
+                    <Link href="/pricing" className="inline-flex items-center text-quill-accent underline underline-offset-2">
+                      {WEB_SEARCH_OFFER_TEXT.upgrade}
+                    </Link>
+                  )}
+                </span>
               )}
 
               {/* Generate image standalone button */}
