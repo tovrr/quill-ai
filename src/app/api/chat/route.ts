@@ -41,7 +41,14 @@ import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
-import { buildToolsForRequest, GUEST_USER_ID } from "@/lib/tools/registry";
+import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
+import {
+  buildToolApprovalConfig,
+  containsApprovalResponse,
+  endsWithApprovalResponse,
+  getToolApprovalKey,
+  toolApprovalsAvailable,
+} from "@/lib/tools/approvals";
 import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import {
   appendNoticeBeforeFinish,
@@ -580,6 +587,27 @@ export async function POST(req: Request) {
 
     const systemPrompt = systemPromptParts.join("\n\n");
 
+    const toolContext = {
+      userId,
+      canRunCode,
+      tier: userTier,
+      webSearch: webSearchAsTool,
+      approvals: toolApprovalsAvailable(),
+    };
+    const toolSpecs = selectToolSpecs(toolContext);
+    const toolApproval = buildToolApprovalConfig(toolSpecs);
+    // The user's answer to an approval request continues the same turn: the user message is
+    // already saved (and counted). Only a request that offers an approval tool can be one.
+    const continuesApprovedTurn = Object.keys(toolApproval).length > 0 && endsWithApprovalResponse(modelMessages);
+    const toolApprovalKey = getToolApprovalKey(userId, id);
+    if (!toolApprovalKey && containsApprovalResponse(modelMessages)) {
+      // Without a key the SDK would accept an approval the server never asked for.
+      logApiCompletion(requestContext, { status: 400, error: "tool_approval_unavailable" });
+      return jsonResponse({ error: "Tool approvals are not available on this server." }, 400, {
+        "x-request-id": requestContext.requestId,
+      });
+    }
+
     if (shouldPersist) {
       // Ensure chat exists
       const existing = await getChatById(id);
@@ -601,7 +629,7 @@ export async function POST(req: Request) {
       const lastUserMsg = [...textMsgs].reverse().find((m) => m.role === "user");
       const persistedUserContent = lastUserMsg?.content ?? summarizedUserInput;
 
-      if (persistedUserContent) {
+      if (persistedUserContent && !continuesApprovedTurn) {
         await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
 
         const userTurnCount = Array.isArray(body.messages)
@@ -644,7 +672,11 @@ export async function POST(req: Request) {
       model: resolvedModel.model,
       system: systemPrompt,
       messages: contextMessages,
-      tools: buildToolsForRequest({ userId, canRunCode, tier: userTier, webSearch: webSearchAsTool }),
+      tools: buildToolsForRequest(toolContext),
+      toolApproval,
+      // Set on every request, approval tool or not: an approval the server did not sign for
+      // this user's chat is refused before any tool runs.
+      experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
       stopWhen: [stepCountIs(canRunCode ? 10 : 5), loopGuard.stopWhen],
       onStepFinish: loopGuard.onStepFinish,
     };

@@ -28,6 +28,7 @@ import {
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 
 type ConversationLayoutMode = "workspace" | "chat";
 
@@ -560,6 +561,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   contextualActions = true,
   compact = false,
   isStreaming = false,
+  onToolApprovalResponse,
 }: {
   message: UIMessage;
   onOpenCanvasFromMessage?: (content: string) => void;
@@ -570,6 +572,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   contextualActions?: boolean;
   compact?: boolean;
   isStreaming?: boolean;
+  /** Set on the latest assistant message only: answers its tool approval requests. */
+  onToolApprovalResponse?: ToolApprovalResponder;
 }) {
   const [copied, setCopied] = useState(false);
   const [reaction, setReaction] = useState<"like" | "dislike" | null>(null);
@@ -699,9 +703,31 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         errorText?: unknown;
         error?: unknown;
         result?: unknown;
+        approval?: { id?: unknown; approved?: unknown };
       };
       const name =
         normalizeVisibleText(toolPart.toolName) || normalizeVisibleText(part.type.replace(/^tool-/, "")) || "Tool";
+
+      if (
+        toolPart.state === "approval-requested" ||
+        toolPart.state === "approval-responded" ||
+        toolPart.state === "output-denied"
+      ) {
+        return {
+          kind: "tool" as const,
+          node: (
+            <ToolApprovalCard
+              key={i}
+              toolName={name}
+              state={toolPart.state}
+              input={toolPart.input}
+              approvalId={typeof toolPart.approval?.id === "string" ? toolPart.approval.id : undefined}
+              approved={typeof toolPart.approval?.approved === "boolean" ? toolPart.approval.approved : undefined}
+              onRespond={onToolApprovalResponse}
+            />
+          ),
+        };
+      }
       const state = normalizeVisibleText(toolPart.state) || "output-available";
       const output = toolPart.output ?? toolPart.result;
       const errorText = toolPart.errorText ?? toolPart.error;

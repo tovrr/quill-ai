@@ -59,7 +59,7 @@ vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
 }));
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
-vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), GUEST_USER_ID: "guest" }));
+vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
 import { POST } from "@/app/api/chat/route";
 import { estimateMessagesTokens } from "@/lib/chat/context-compaction";

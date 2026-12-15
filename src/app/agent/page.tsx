@@ -13,7 +13,7 @@ import {
   PencilSquareIcon,
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import type { UIMessage } from "ai";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -580,9 +580,11 @@ export default function AgentPage() {
     [],
   );
 
-  const { messages, sendMessage, status, setMessages, stop } = useChat({
+  const { messages, sendMessage, status, setMessages, stop, addToolApprovalResponse } = useChat({
     transport,
     id: chatId,
+    // Once every approval request of the last answer has a response, the turn goes on.
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onError: (error: unknown) => {
       streamTelemetryRef.current = {
         startedAt: null,
@@ -1792,6 +1794,7 @@ export default function AgentPage() {
                     contextualActions={uiSettings.contextualActions}
                     compact={uiSettings.compactMessages}
                     isStreaming={Boolean(isLoading && isLastAssistant)}
+                    onToolApprovalResponse={isLastAssistant && !isLoading ? addToolApprovalResponse : undefined}
                   />
                 );
               })}

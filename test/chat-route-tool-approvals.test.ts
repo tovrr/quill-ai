@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  streamText: vi.fn(),
+  buildTwoPassBuilderStream: vi.fn(),
+  searchWeb: vi.fn(),
+  buildWebSearchContext: vi.fn(),
+  policy: { effectiveWebSearchRequested: false, canvasBuildIntent: false },
+  saveMessage: vi.fn(),
+  registry: [] as unknown[],
+}));
+
+function emptyStream() {
+  return new ReadableStream({
+    start(controller) {
+      controller.close();
+    },
+  });
+}
+
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
+  streamText: mocks.streamText,
+}));
+vi.mock("@/lib/auth/server", () => ({
+  auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "u@example.test" } }) } },
+}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  createChat: vi.fn(),
+  saveMessage: mocks.saveMessage,
+  updateChatTitle: vi.fn(),
+  getChatById: vi.fn(async () => ({ id: "chat-1", userId: "user-1" })),
+}));
+vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
+vi.mock("@/lib/observability/rate-limit", () => ({
+  checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
+}));
+vi.mock("@/lib/integrations/web-search", () => ({
+  searchWeb: mocks.searchWeb,
+  buildWebSearchContext: mocks.buildWebSearchContext,
+}));
+vi.mock("@/lib/observability/analytics", () => ({
+  trackChatEvent: vi.fn(),
+  trackArtifactEvent: vi.fn(),
+  trackFeatureUsage: vi.fn(),
+  trackError: vi.fn(),
+}));
+vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ userTier: "free" }) }));
+vi.mock("@/lib/chat/policy-runtime", () => ({
+  evaluatePolicyRuntime: async () => ({
+    killer: null,
+    policyWarnings: [],
+    effectiveWebSearchRequested: mocks.policy.effectiveWebSearchRequested,
+    canvasBuildIntent: mocks.policy.canvasBuildIntent,
+    sandboxStatus: null,
+    canRunCode: false,
+  }),
+}));
+vi.mock("@/lib/chat/token-budgets", () => ({
+  checkTokenBudget: async () => ({ allowed: true }),
+  getContextTokenBudget: () => 100_000,
+}));
+vi.mock("@/lib/chat/model-selection", () => ({
+  resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
+}));
+vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
+vi.mock("@/lib/execution/service", () => ({ executeCode: vi.fn() }));
+vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
+vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
+// The real registry functions, on a registry each test sets.
+vi.mock("@/lib/tools/registry", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/tools/registry")>();
+  return {
+    ...actual,
+    selectToolSpecs: (ctx: Parameters<typeof actual.selectToolSpecs>[0]) =>
+      actual.selectToolSpecs(ctx, mocks.registry as never),
+    buildToolsForRequest: (ctx: Parameters<typeof actual.buildToolsForRequest>[0]) =>
+      actual.buildToolsForRequest(ctx, mocks.registry as never),
+  };
+});
+
+import { jsonSchema, tool } from "ai";
+import { POST } from "@/app/api/chat/route";
+import { getToolApprovalKey } from "@/lib/tools/approvals";
+import type { ToolSpec } from "@/lib/tools/registry";
+
+const ENV_KEYS = ["TOOL_APPROVAL_SECRET", "BETTER_AUTH_SECRET"] as const;
+const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+
+const spec = (name: string, approval: ToolSpec["approval"]): ToolSpec => ({
+  name,
+  description: name,
+  inputSchema: jsonSchema({ type: "object" }) as never,
+  risk: "write",
+  requires: { auth: true, paid: false, codeExecution: false },
+  approval,
+  build: () => tool({ inputSchema: jsonSchema({ type: "object" }), execute: async () => ({}) }),
+});
+
+const userMessage = { id: "u1", role: "user", parts: [{ type: "text", text: "Mail Alice" }] };
+// What the chat page sends once the user approved the call.
+const answeredAssistant = {
+  id: "a1",
+  role: "assistant",
+  parts: [
+    {
+      type: "tool-send_email",
+      toolCallId: "call-1",
+      state: "approval-responded",
+      input: { to: "a@example.com" },
+      approval: { id: "approval-1", approved: true, signature: "sig" },
+    },
+  ],
+};
+
+function chatRequest(messages: unknown[]) {
+  return new Request("http://localhost/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chatId: "chat-1", mode: "fast", messages }),
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.registry = [];
+  process.env.BETTER_AUTH_SECRET = "test-secret";
+  delete process.env.TOOL_APPROVAL_SECRET;
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  mocks.streamText.mockImplementation(() => ({ toUIMessageStream: () => emptyStream() }));
+});
+
+afterEach(() => {
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = savedEnv[key];
+  }
+});
+
+describe("chat route: tool approvals", () => {
+  it("signs approvals for this user's chat on every request, even with no approval tool", async () => {
+    mocks.registry = [spec("plain", "none")];
+    const res = await POST(chatRequest([userMessage]));
+    expect(res.status).toBe(200);
+
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(params.toolApproval).toEqual({});
+    expect(Buffer.from(params.experimental_toolApprovalSecret)).toEqual(
+      Buffer.from(getToolApprovalKey("user-1", "chat-1")!),
+    );
+    expect(Buffer.from(params.experimental_toolApprovalSecret)).not.toEqual(
+      Buffer.from(getToolApprovalKey("user-1", "chat-2")!),
+    );
+  });
+
+  it("asks the user before a tool that needs an approval runs", async () => {
+    mocks.registry = [spec("plain", "none"), spec("send_email", "required")];
+    await POST(chatRequest([userMessage]));
+
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(Object.keys(params.tools)).toEqual(["plain", "send_email"]);
+    expect(params.toolApproval).toEqual({ send_email: "user-approval" });
+  });
+
+  it("does not save the user message twice when the user answers an approval request", async () => {
+    mocks.registry = [spec("send_email", "required")];
+    await POST(chatRequest([userMessage, answeredAssistant]));
+
+    expect(mocks.streamText).toHaveBeenCalledTimes(1);
+    expect(mocks.saveMessage).not.toHaveBeenCalledWith(expect.objectContaining({ role: "user" }));
+  });
+
+  it("still saves (and counts) the user message when no approval tool is offered", async () => {
+    mocks.registry = [spec("plain", "none")];
+    await POST(chatRequest([userMessage, answeredAssistant]));
+
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ role: "user", content: "Mail Alice" }));
+  });
+
+  it("refuses an approval answer when the server cannot check it", async () => {
+    delete process.env.BETTER_AUTH_SECRET;
+    mocks.registry = [spec("send_email", "required")];
+    const res = await POST(chatRequest([userMessage, answeredAssistant]));
+
+    expect(res.status).toBe(400);
+    expect(mocks.streamText).not.toHaveBeenCalled();
+  });
+
+  it("offers no approval tool when the server cannot sign approvals", async () => {
+    delete process.env.BETTER_AUTH_SECRET;
+    mocks.registry = [spec("plain", "none"), spec("send_email", "required")];
+    await POST(chatRequest([userMessage]));
+
+    const params = mocks.streamText.mock.calls[0][0];
+    expect(Object.keys(params.tools)).toEqual(["plain"]);
+    expect(params.experimental_toolApprovalSecret).toBeUndefined();
+  });
+});

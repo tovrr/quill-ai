@@ -19,6 +19,7 @@ declare module "@ai-sdk/react" {
     ) => void;
     stop: () => void;
     clearError: () => void;
+    addToolApprovalResponse: (response: { id: string; approved: boolean; reason?: string }) => void | PromiseLike<void>;
   };
 
   export function useChat<UI_MESSAGE extends UIMessage = UIMessage>(

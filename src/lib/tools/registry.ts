@@ -31,6 +31,11 @@ export type ToolContext = {
   tier: ChatAccessEvaluationResult["userTier"];
   /** Web search is on and allowed for this request. Absent means no. */
   webSearch?: boolean;
+  /**
+   * The server can sign approval requests (src/lib/tools/approvals.ts). Absent means no: a
+   * tool that needs an approval is then left out rather than run without one.
+   */
+  approvals?: boolean;
 };
 
 export type ToolSpec = {
@@ -40,8 +45,9 @@ export type ToolSpec = {
   risk: ToolRisk;
   requires: ToolRequirements;
   /**
-   * Declared for the tool-approval work to come. Nothing reads it yet: a tool never
-   * waits for an approval, whatever this says.
+   * `required`: each call waits for the user to approve it in the chat (see
+   * src/lib/tools/approvals.ts). Guests never get such a tool, and neither does a request
+   * the server cannot sign approvals for. Autopilot leaves these tools out.
    */
   approval: "none" | "required";
   build: (ctx: ToolContext) => ToolSet[string];
@@ -87,6 +93,7 @@ function isToolAllowed(spec: ToolSpec, ctx: ToolContext): boolean {
   if (spec.requires.paid && ctx.tier !== "pro") return false;
   if (spec.requires.codeExecution && !ctx.canRunCode) return false;
   if (spec.requires.webSearch && !ctx.webSearch) return false;
+  if (spec.approval === "required" && (ctx.userId === GUEST_USER_ID || !ctx.approvals)) return false;
   return true;
 }
 
