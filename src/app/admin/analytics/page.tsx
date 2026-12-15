@@ -129,7 +129,7 @@ export default function AdminFunnelPage() {
                 <Card
                   label="Trial to paid"
                   value={formatRate(report.totals.trialToPaidRate)}
-                  hint={`${report.totals.convertedFromTrial} of ${report.totals.trialsEnded} ended trials`}
+                  hint={`${report.totals.convertedFromTrial} paid, of ${report.totals.trialsDecided} trials ended or paid`}
                 />
                 <Card label="Past due" value={report.totals.pastDue} />
                 <Card label="Canceled" value={report.totals.canceled} />

@@ -5,11 +5,7 @@ import { hasMetricsToken } from "@/lib/observability/metrics-token";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  if (!process.env.API_METRICS_TOKEN) {
-    // Fail closed when token is missing so the endpoint never reveals config state.
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  // hasMetricsToken fails closed when API_METRICS_TOKEN is not set.
   if (!hasMetricsToken(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

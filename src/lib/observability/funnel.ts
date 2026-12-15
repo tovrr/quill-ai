@@ -9,7 +9,11 @@
  * - trial started: `trialStartedAt` is set (the trial starts on the first signed-in request).
  * - active trial: plan `trial`, status `active`, `trialEndsAt` still in the future. Expiry is
  *   written lazily on the user's next request, so the end date is what counts here.
- * - converted: a trial was started and a paid period was recorded (`paidStartsAt` set).
+ * - converted: a trial was started and a paid period was recorded (`paidStartsAt` set). The
+ *   Stripe webhook does not touch the trial dates, so a user who pays on day 3 of a 7-day trial
+ *   still has a future `trialEndsAt`.
+ * - decided trial: its end date has passed, or the user paid (during or after it). The
+ *   conversion rate is converted / decided, so every converted trial is in the denominator.
  *   `paidStartsAt` is the start of the current billing period, so it cannot date a first
  *   payment; the report does not count "new paying users per week" for that reason.
  */
@@ -38,9 +42,10 @@ export type FunnelReport = {
     users: number;
     trialsStarted: number;
     activeTrials: number;
-    trialsEnded: number;
+    /** Trials whose end date has passed or whose user paid. */
+    trialsDecided: number;
     convertedFromTrial: number;
-    /** convertedFromTrial / trialsEnded, 0..1, null while no trial has ended. */
+    /** convertedFromTrial / trialsDecided, 0..1, null while no trial is decided. */
     trialToPaidRate: number | null;
     paying: { pro: number; team: number; total: number };
     pastDue: number;
@@ -77,8 +82,11 @@ export function summarizeFunnel(
       row.plan === "trial" && row.status === "active" && row.trialEndsAt !== null && row.trialEndsAt.getTime() > nowMs,
   ).length;
 
-  const trialsEnded = trials.filter((row) => row.trialEndsAt !== null && row.trialEndsAt.getTime() <= nowMs);
-  const convertedFromTrial = trials.filter((row) => row.paidStartsAt !== null).length;
+  const converted = trials.filter((row) => row.paidStartsAt !== null);
+  const trialsDecided = trials.filter(
+    (row) => row.paidStartsAt !== null || (row.trialEndsAt !== null && row.trialEndsAt.getTime() <= nowMs),
+  );
+  const convertedFromTrial = converted.length;
 
   const isPaying = (row: FunnelEntitlementRow) =>
     (row.plan === "pro" || row.plan === "team") && row.status === "active";
@@ -93,9 +101,9 @@ export function summarizeFunnel(
       users: input.users.length,
       trialsStarted: trials.length,
       activeTrials,
-      trialsEnded: trialsEnded.length,
+      trialsDecided: trialsDecided.length,
       convertedFromTrial,
-      trialToPaidRate: trialsEnded.length > 0 ? convertedFromTrial / trialsEnded.length : null,
+      trialToPaidRate: trialsDecided.length > 0 ? convertedFromTrial / trialsDecided.length : null,
       paying: { pro, team, total: paying },
       pastDue: input.entitlements.filter((row) => row.status === "past_due").length,
       canceled: input.entitlements.filter((row) => row.status === "canceled").length,

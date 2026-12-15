@@ -41,7 +41,7 @@ describe("summarizeFunnel", () => {
     expect(report.totals.users).toBe(4);
     expect(report.totals.trialsStarted).toBe(2);
     expect(report.totals.activeTrials).toBe(1);
-    expect(report.totals.trialsEnded).toBe(1);
+    expect(report.totals.trialsDecided).toBe(1);
   });
 
   it("does not count a trial whose end date passed but expiry was not written yet", () => {
@@ -50,7 +50,7 @@ describe("summarizeFunnel", () => {
       NOW,
     );
     expect(report.totals.activeTrials).toBe(0);
-    expect(report.totals.trialsEnded).toBe(1);
+    expect(report.totals.trialsDecided).toBe(1);
   });
 
   it("counts only active Pro and Team as paying, never a trial", () => {
@@ -88,9 +88,45 @@ describe("summarizeFunnel", () => {
       NOW,
     );
     expect(report.totals.convertedFromTrial).toBe(1);
-    expect(report.totals.trialsEnded).toBe(3);
+    expect(report.totals.trialsDecided).toBe(3);
     expect(report.totals.trialToPaidRate).toBeCloseTo(1 / 3);
     expect(report.totals.paying.total).toBe(2);
+  });
+
+  it("counts a user who pays during the trial as converted and decided", () => {
+    // Stripe's webhook leaves trialEndsAt in the future when the user upgrades on day 3.
+    const midTrial = (n: number) =>
+      ent({ plan: "pro", trialStartedAt: daysAgo(3), trialEndsAt: daysAhead(4), paidStartsAt: daysAgo(n) });
+    const report = summarizeFunnel(
+      {
+        users: [],
+        entitlements: [
+          midTrial(1),
+          midTrial(2),
+          ent({ plan: "free", status: "expired", trialStartedAt: daysAgo(10), trialEndsAt: daysAgo(3) }),
+        ],
+      },
+      NOW,
+    );
+    expect(report.totals.convertedFromTrial).toBe(2);
+    expect(report.totals.trialsDecided).toBe(3);
+    expect(report.totals.trialToPaidRate).toBeCloseTo(2 / 3);
+    expect(report.totals.activeTrials).toBe(0);
+  });
+
+  it("never reports more conversions than decided trials", () => {
+    const report = summarizeFunnel(
+      {
+        users: [],
+        entitlements: [
+          ent({ plan: "pro", trialStartedAt: daysAgo(2), trialEndsAt: daysAhead(5), paidStartsAt: daysAgo(1) }),
+          ent({ plan: "team", trialStartedAt: daysAgo(1), trialEndsAt: daysAhead(6), paidStartsAt: daysAgo(1) }),
+        ],
+      },
+      NOW,
+    );
+    expect(report.totals.trialToPaidRate).toBe(1);
+    expect(report.totals.convertedFromTrial).toBeLessThanOrEqual(report.totals.trialsDecided);
   });
 
   it("keeps the goal at zero remaining once reached", () => {
