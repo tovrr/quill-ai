@@ -20,6 +20,11 @@ describe("detectResearchIntent", () => {
     "Quels sont les meilleurs ordinateurs portables en 2026 ?",
     // Product names that look like identifiers still count as real-world things.
     "Compare the best iPhone and macOS laptops in 2026",
+    // Fourth review: plain tech words in a real-world comparison are still research.
+    "Compare the best React component libraries in 2026",
+    "Which are the best React state hooks libraries today?",
+    "Compare the top 5 database schema migration tools in 2026",
+    "Best GraphQL query clients in 2026 compared",
   ])("asks for current facts: %s", (text) => {
     expect(detectResearchIntent(text)).toBe(true);
   });
@@ -52,6 +57,8 @@ describe("detectResearchIntent", () => {
     "Research the codebase for usages of fetchUser",
     "Compare 2024-01-01 and 2025-02-02 in JS",
     "Compare the latest version of `parseDate` with the old one",
+    "Which is better today: this component or the old one?",
+    "Compare my query with the latest one in SQL",
     "",
   ])("does not: %s", (text) => {
     expect(detectResearchIntent(text)).toBe(false);

@@ -1226,9 +1226,10 @@ export default function AgentPage() {
     }
   }, [canvasMode, mobileSidebarOpen]);
 
-  const handleSend = useCallback(
-    (text: string, files?: FileList) => {
-      if (!(files && files.length > 0) && offerWebSearchFor(text)) return;
+  // One path for every message the composer sends, including the one held by the
+  // "Search the web?" card: draft review, canvas mode and composer_send stay in step.
+  const dispatchSend = useCallback(
+    (text: string, files?: FileList, options?: { webSearch?: boolean }) => {
       trackUiEvent("composer_send", {
         hasFiles: Boolean(files && files.length > 0),
         mode: selectedMode,
@@ -1245,12 +1246,20 @@ export default function AgentPage() {
 
       setAgentStatus("thinking");
       if (files && files.length > 0) {
-        sendMessageTracked({ text, files });
+        sendMessageTracked({ text, files }, options);
       } else {
-        sendMessageTracked({ text });
+        sendMessageTracked({ text }, options);
       }
     },
-    [sendMessageTracked, builderTarget, selectedMode, offerWebSearchFor],
+    [sendMessageTracked, builderTarget, selectedMode],
+  );
+
+  const handleSend = useCallback(
+    (text: string, files?: FileList) => {
+      if (!(files && files.length > 0) && offerWebSearchFor(text)) return;
+      dispatchSend(text, files);
+    },
+    [dispatchSend, offerWebSearchFor],
   );
 
   const answerSearchOffer = useCallback(
@@ -1259,12 +1268,9 @@ export default function AgentPage() {
       if (!offer) return;
       setPendingSearchOffer(null);
       trackUiEvent("web_search_offer", { accepted: search });
-      setActiveTaskTitle(offer.text.trim().slice(0, 80) || "Task");
-      setStatusStepCount(1);
-      setAgentStatus("thinking");
-      sendMessageTracked({ text: offer.text }, { webSearch: search });
+      dispatchSend(offer.text, undefined, { webSearch: search });
     },
-    [pendingSearchOffer, sendMessageTracked],
+    [pendingSearchOffer, dispatchSend],
   );
 
   const handleQuickPageRefine = useCallback(

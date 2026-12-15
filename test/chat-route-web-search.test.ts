@@ -293,7 +293,16 @@ describe("chat route: research messages, free account (asked first in the chat)"
     expect(params.system).toContain(WEB_SEARCH_SYSTEM_NOTE);
   });
 
-  it("at 0 searches left, answers without search and says the facts may be out of date", async () => {
+  it("at 0 searches left, the Web search flag is refused with a 429, not answered without telling", async () => {
+    // The card is not shown at 0 (web-search-offer.ts); if a flag still comes, the button rule applies.
+    mocks.searchQuotaReached = true;
+    const res = await POST(chatRequest(RESEARCH_STARTER, true));
+    expect(res.status).toBe(429);
+    expect(mocks.streamText).not.toHaveBeenCalled();
+  });
+
+  it("at 0 searches left, a message sent without the flag is answered with the out-of-date note", async () => {
+    mocks.searchQuotaReached = true;
     mocks.searchQuotaLeft = false;
     const res = await POST(chatRequest(RESEARCH_STARTER, false));
     expect(res.status).toBe(200);
@@ -301,6 +310,7 @@ describe("chat route: research messages, free account (asked first in the chat)"
     const params = mocks.streamText.mock.calls[0][0];
     expect(Object.keys(params.tools)).not.toContain("web_search");
     expect(params.system).toContain(NO_WEB_NOTE_START);
+    expect(searchCharges()).toHaveLength(0);
   });
 });
 

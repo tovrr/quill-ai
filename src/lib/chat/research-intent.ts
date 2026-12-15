@@ -45,10 +45,12 @@ const COMPARE_OR_RANK =
 const OWN_CODE_RESEARCH =
   /\bresearch\s+(?:the|this|my|our)\s+(?:code(?:base)?|repo(?:sitory)?|project|files?|function|component|module)\b/i;
 
-// Signs that a comparison is about code: a code word, an identifier such as useMemo or
-// fetch_user, a code span, or "in JS". Only used for the "current word + comparison" rule.
+// Signs that a comparison is about the user's own code: a version-control word, "this code",
+// "my function", "in JS", an identifier such as useMemo or fetch_user, or a code span. Only used
+// for the "current word + comparison" rule. Plain tech words (component, hook, schema, query)
+// are left out on purpose: "Compare the best React component libraries in 2026" is research.
 const CODE_CONTEXT =
-  /\b(?:commits?|branch(?:es)?|pull\s+request|PR|diff|merge|codebase|repo(?:sitory)?|function|variable|component|hook|props?|array|object|regex|query|schema|migration|snippet|this\s+(?:code|list|file|loop|function)|in\s+(?:JS|TS|JavaScript|TypeScript|Python|SQL|React))\b|\b[a-z]{2,}[A-Z][a-z][A-Za-z0-9]*\b|\b[a-z]+_[a-z0-9_]+\b|`[^`]+`/;
+  /\b(?:commits?|branch(?:es)?|pull\s+request|PR|diff|codebase|repo(?:sitory)?|snippet|(?:this|my|our|these|the\s+two)\s+(?:code|list|file|files|loop|functions?|components?|hooks?|quer(?:y|ies)|schemas?|arrays?|objects?|implementations?)|in\s+(?:JS|TS|JavaScript|TypeScript|Python|SQL))\b|\b[a-z]{2,}[A-Z][a-z][A-Za-z0-9]*\b|\b[a-z]+_[a-z0-9_]+\b|`[^`]+`/;
 
 export function detectResearchIntent(text: string | null | undefined): boolean {
   if (!text) return false;
