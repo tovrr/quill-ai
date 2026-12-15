@@ -14,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import type { UIMessage } from "ai";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -586,6 +587,8 @@ export default function AgentPage() {
     // Once every approval request of the last answer has a response, the turn goes on.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onError: (error: unknown) => {
+      // Approval answers the server did not act on become denied calls, so the chat is not stuck.
+      setMessages((prev: UIMessage[]) => denyUnfinishedApprovals(prev));
       streamTelemetryRef.current = {
         startedAt: null,
         firstAssistantAt: null,

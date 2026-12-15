@@ -2,7 +2,7 @@ import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepC
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extensions/customization";
-import { createChat, saveMessage, updateChatTitle, getChatById } from "@/lib/data/db-helpers";
+import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, searchWeb } from "@/lib/integrations/web-search";
@@ -45,9 +45,11 @@ import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tool
 import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
 import {
   buildToolApprovalConfig,
-  containsApprovalResponse,
   endsWithApprovalResponse,
   getToolApprovalKey,
+  lastApprovalAnswers,
+  MAX_APPROVAL_ANSWERS,
+  TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE,
   toolApprovalErrorMessage,
   toolApprovalsAvailable,
 } from "@/lib/tools/approvals";
@@ -603,7 +605,7 @@ export async function POST(req: Request) {
     // quota (src/lib/chat/approval-turn.ts). Only a request that offers an approval tool can be one.
     const continuesApprovedTurn = Object.keys(toolApproval).length > 0 && endsWithApprovalResponse(modelMessages);
     const toolApprovalKey = getToolApprovalKey(userId, id);
-    if (!toolApprovalKey && containsApprovalResponse(modelMessages)) {
+    if (!toolApprovalKey && endsWithApprovalResponse(modelMessages)) {
       // Without a key the SDK would accept an approval the server never asked for.
       logApiCompletion(requestContext, { status: 400, error: "tool_approval_unavailable" });
       return jsonResponse({ error: "Tool approvals are not available on this server." }, 400, {
@@ -633,6 +635,18 @@ export async function POST(req: Request) {
       const persistedUserContent = lastUserMsg?.content ?? summarizedUserInput;
 
       if (continuesApprovedTurn) {
+        // An approval is good for one answer: a replayed one is refused before anything runs.
+        const answers = lastApprovalAnswers(modelMessages);
+        const alreadyAnswered =
+          answers.length > MAX_APPROVAL_ANSWERS
+            ? answers.map((answer) => answer.approvalId)
+            : await spendToolApprovals({ userId, chatId: id, answers });
+        if (alreadyAnswered.length > 0) {
+          logApiCompletion(requestContext, { status: 409, error: "tool_approval_already_answered" });
+          return jsonResponse({ error: TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE }, 409, {
+            "x-request-id": requestContext.requestId,
+          });
+        }
         await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
       } else if (persistedUserContent) {
         await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });

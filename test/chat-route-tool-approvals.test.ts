@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   buildWebSearchContext: vi.fn(),
   policy: { effectiveWebSearchRequested: false, canvasBuildIntent: false },
   saveMessage: vi.fn(),
+  spendToolApprovals: vi.fn(),
   registry: [] as unknown[],
 }));
 
@@ -29,6 +30,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: vi.fn(),
   saveMessage: mocks.saveMessage,
+  spendToolApprovals: mocks.spendToolApprovals,
   updateChatTitle: vi.fn(),
   getChatById: vi.fn(async () => ({ id: "chat-1", userId: "user-1" })),
 }));
@@ -82,7 +84,7 @@ vi.mock("@/lib/tools/registry", async (importOriginal) => {
 
 import { jsonSchema, tool } from "ai";
 import { POST } from "@/app/api/chat/route";
-import { getToolApprovalKey } from "@/lib/tools/approvals";
+import { getToolApprovalKey, TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE } from "@/lib/tools/approvals";
 import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS, isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import type { ToolSpec } from "@/lib/tools/registry";
 
@@ -126,6 +128,7 @@ function chatRequest(messages: unknown[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.registry = [];
+  mocks.spendToolApprovals.mockResolvedValue([]);
   process.env.BETTER_AUTH_SECRET = "test-secret";
   delete process.env.TOOL_APPROVAL_SECRET;
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -189,6 +192,43 @@ describe("chat route: tool approvals", () => {
     const userSaves = mocks.saveMessage.mock.calls.map((call) => call[0]).filter((m) => m.role === "user");
     expect(userSaves).toHaveLength(1);
     expect(isApprovalTurnMarker(userSaves[0].parts)).toBe(true);
+  });
+
+  it("spends each answered approval once, for this user's chat", async () => {
+    mocks.registry = [spec("send_email", "required")];
+    await POST(chatRequest([userMessage, answeredAssistant]));
+
+    expect(mocks.spendToolApprovals).toHaveBeenCalledWith({
+      userId: "user-1",
+      chatId: "chat-1",
+      answers: [{ approvalId: "approval-1", approved: true }],
+    });
+    expect(mocks.streamText).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an approval that was already answered, before anything runs", async () => {
+    mocks.registry = [spec("send_email", "required")];
+    mocks.spendToolApprovals.mockResolvedValue(["approval-1"]);
+    const res = await POST(chatRequest([userMessage, answeredAssistant]));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE });
+    expect(mocks.streamText).not.toHaveBeenCalled();
+    expect(mocks.saveMessage).not.toHaveBeenCalledWith(expect.objectContaining({ role: "user" }));
+  });
+
+  it("refuses a request with too many answers at once", async () => {
+    mocks.registry = [spec("send_email", "required")];
+    const parts = Array.from({ length: 21 }, (_, n) => ({
+      ...answeredAssistant.parts[0],
+      toolCallId: `call-${n}`,
+      approval: { id: `approval-${n}`, approved: false },
+    }));
+    const res = await POST(chatRequest([userMessage, { ...answeredAssistant, parts }]));
+
+    expect(res.status).toBe(409);
+    expect(mocks.spendToolApprovals).not.toHaveBeenCalled();
+    expect(mocks.streamText).not.toHaveBeenCalled();
   });
 
   it("still saves (and counts) the user message when no approval tool is offered", async () => {

@@ -58,6 +58,25 @@ export function containsApprovalResponse(messages: readonly ModelMessage[]): boo
   );
 }
 
+/** At most this many answers in one request; more is refused. */
+export const MAX_APPROVAL_ANSWERS = 20;
+
+/** The user's answers carried by the last message, in order (empty when there are none). */
+export function lastApprovalAnswers(
+  messages: readonly ModelMessage[],
+): Array<{ approvalId: string; approved: boolean }> {
+  const last = messages.at(-1);
+  if (!last || last.role !== "tool" || typeof last.content === "string") return [];
+  const answers: Array<{ approvalId: string; approved: boolean }> = [];
+  for (const part of last.content) {
+    if (part.type === "tool-approval-response") answers.push({ approvalId: part.approvalId, approved: part.approved });
+  }
+  return answers;
+}
+
+export const TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE =
+  "This tool approval was already answered, so nothing ran again. Ask again to get a new approval request.";
+
 /** True when the conversation ends with the user's answer to at least one approval request. */
 export function endsWithApprovalResponse(messages: readonly ModelMessage[]): boolean {
   const last = messages.at(-1);

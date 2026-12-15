@@ -12,6 +12,7 @@ import {
   mcpServers,
   messageFiles,
   messages,
+  toolApprovalUses,
   modelUsageEvents,
   userEntitlements,
   userSkills,
@@ -189,6 +190,32 @@ export async function deleteChatByUserId(chatId: string, userId: string) {
     .returning({ id: chats.id });
 
   return deleted.length > 0;
+}
+
+/**
+ * Records the user's answers to tool approval requests. Each approval id can be answered once:
+ * returns the ids that were already answered (empty when every answer is new).
+ */
+export async function spendToolApprovals(input: {
+  userId: string;
+  chatId: string;
+  answers: Array<{ approvalId: string; approved: boolean }>;
+}): Promise<string[]> {
+  if (input.answers.length === 0) return [];
+  const inserted = await db
+    .insert(toolApprovalUses)
+    .values(
+      input.answers.map((answer) => ({
+        approvalId: answer.approvalId,
+        userId: input.userId,
+        chatId: input.chatId,
+        approved: answer.approved,
+      })),
+    )
+    .onConflictDoNothing({ target: toolApprovalUses.approvalId })
+    .returning({ approvalId: toolApprovalUses.approvalId });
+  const fresh = new Set(inserted.map((row) => row.approvalId));
+  return input.answers.map((answer) => answer.approvalId).filter((id) => !fresh.has(id));
 }
 
 export async function countUserMessagesToday(userId: string) {

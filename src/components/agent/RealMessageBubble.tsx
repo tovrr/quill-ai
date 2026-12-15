@@ -313,11 +313,13 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   return (
     <div className="my-2 rounded-xl overflow-hidden border border-quill-border">
       <div className="flex items-center justify-between gap-2 bg-quill-surface-2 border-b border-quill-border px-3 py-1.5">
-        <span className="text-[10px] text-quill-muted font-mono uppercase tracking-wide">
-          {lang || "code"}
-        </span>
+        <span className="text-[10px] text-quill-muted font-mono uppercase tracking-wide">{lang || "code"}</span>
         <MessageActions>
-          <MessageAction tooltip={copied ? "Copied!" : "Copy code"} label={copied ? "Copied" : "Copy code"} onClick={handleCopy}>
+          <MessageAction
+            tooltip={copied ? "Copied!" : "Copy code"}
+            label={copied ? "Copied" : "Copy code"}
+            onClick={handleCopy}
+          >
             {copied ? (
               <CheckIcon className="h-3 w-3 text-quill-green" aria-hidden="true" />
             ) : (
@@ -620,7 +622,10 @@ export const RealMessageBubble = memo(function RealMessageBubble({
       const hasArtifact = !isUser && Boolean(parseBuilderArtifact(text));
 
       const node = isUser ? (
-        <div key={i} className="px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-accent text-white text-[15px] leading-[1.65]">
+        <div
+          key={i}
+          className="px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-accent text-white text-[15px] leading-[1.65]"
+        >
           {text}
         </div>
       ) : (
@@ -713,8 +718,10 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         toolPart.state === "approval-responded" ||
         toolPart.state === "output-denied"
       ) {
+        // A call that waits for the user counts as content: without it the message has no text
+        // and would show the "could not render" fallback instead of the buttons.
         return {
-          kind: "tool" as const,
+          kind: "approval" as const,
           node: (
             <ToolApprovalCard
               key={i}
@@ -766,7 +773,9 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   const renderedParts = [...reasoningParts, ...primaryParts];
 
   const hasPrimaryAssistantContent = renderedPartEntries.some(
-    (entry) => Boolean(entry.node) && (entry.kind === "text" || entry.kind === "reasoning" || entry.kind === "file"),
+    (entry) =>
+      Boolean(entry.node) &&
+      (entry.kind === "text" || entry.kind === "reasoning" || entry.kind === "file" || entry.kind === "approval"),
   );
 
   if (renderedParts.length === 0) {

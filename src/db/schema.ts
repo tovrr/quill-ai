@@ -111,6 +111,22 @@ export const messages = pgTable(
   ],
 );
 
+// One row per answered tool approval request: an approval is good for one answer only
+// (src/lib/tools/approvals.ts). The primary key makes the second answer fail.
+export const toolApprovalUses = pgTable(
+  "tool_approval_use",
+  {
+    approvalId: text("approvalId").primaryKey(),
+    userId: text("userId").notNull(),
+    chatId: text("chatId")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    approved: boolean("approved").notNull(),
+    createdAt: timestamp("createdAt").default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [index("tool_approval_use_chat_idx").on(table.chatId)],
+);
+
 export const messageFiles = pgTable(
   "message_file",
   {
