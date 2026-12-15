@@ -3,16 +3,34 @@
 // press the Web search button (route.ts), and to make the model say its facts may be out of
 // date when no search can run.
 
+// The rules are narrow on purpose: Quill is a coding assistant, and each match uses one of the
+// user's daily web searches. "search for duplicates", "look up table", "Google Maps API",
+// "recherche binaire" or "this research paper" must not match.
+
 // An explicit ask to research or to look something up online.
-const RESEARCH_ASK =
-  /\b(research|look\s+up|search\s+(?:the\s+web|online|the\s+internet|for)|google|fact[-\s]?check|find\s+(?:the\s+)?(?:latest|current|recent))\b|\b(recherche[rz]?|fais\s+une\s+recherche|cherche[rz]?\s+(?:sur\s+)?(?:le\s+web|internet|en\s+ligne)|v[ée]rifie[rz]?\s+(?:sur|en)\s+(?:le\s+web|internet|ligne))\b/i;
+const RESEARCH_ASK = new RegExp(
+  [
+    // "Research the top 5 …" at the start of a sentence, or "do some research".
+    String.raw`(?:^|[.!?]\s+)research\s+(?:the|on|into|about|what|which|who|how|current|latest|top|best)\b`,
+    String.raw`\bdo\s+(?:some\s+|a\s+bit\s+of\s+)?research\b`,
+    String.raw`\b(?:search|check|look\s+(?:it\s+|this\s+|that\s+)?up)\s+(?:on\s+)?(?:the\s+web|online|the\s+internet|google)\b`,
+    String.raw`\bbrowse\s+the\s+web\b`,
+    String.raw`\bfact[-\s]?check\b`,
+    String.raw`\bfais\s+(?:une|des)\s+recherches?\b`,
+    String.raw`\b(?:recherche|cherche|v[ée]rifie)[rz]?\s+(?:sur\s+(?:le\s+web|internet)|en\s+ligne)\b`,
+  ].join("|"),
+  "i",
+);
 
 // News is current by nature.
-const NEWS_ASK = /\b(news|headlines|actualit[ée]s?|nouvelles)\b/i;
+const NEWS_ASK = /\b(news|headlines|actualit[ée]s?)\b/i;
 
-// Words that point at the present: what is true now, not what the model learned in training.
+// A price question about something real.
+const PRICE_ASK = /\b(price\s+of|pricing\s+(?:of|for)|combien\s+co[uû]te|prix\s+d[eu'’])/i;
+
+// Words that point at the present, not at the user's own code.
 const CURRENT_CUE =
-  /\b(latest|current(?:ly)?|today|this\s+(?:week|month|year)|right\s+now|recent(?:ly)?|news|up[-\s]to[-\s]date|as\s+of|prices?|pricing|releases?|released|actuel(?:le)?s?|aujourd['’]hui|cette\s+(?:semaine|ann[ée]e)|derni[eè]re?s?|r[ée]cente?s?|actualit[ée]s?|prix|tarifs?|sorti(?:e|es|s)?)\b|\b20[2-9]\d\b/i;
+  /\b(latest|today|this\s+(?:week|month|year)|right\s+now|as\s+of|prices?|pricing|aujourd['’]hui|cette\s+(?:semaine|ann[ée]e)|prix|tarifs?)\b|\b20[2-9]\d\b/i;
 
 // A comparison or a ranking of real-world things.
 const COMPARE_OR_RANK =
@@ -21,7 +39,7 @@ const COMPARE_OR_RANK =
 export function detectResearchIntent(text: string | null | undefined): boolean {
   if (!text) return false;
   const sample = text.slice(0, 2000);
-  if (RESEARCH_ASK.test(sample) || NEWS_ASK.test(sample)) return true;
+  if (RESEARCH_ASK.test(sample) || NEWS_ASK.test(sample) || PRICE_ASK.test(sample)) return true;
   return CURRENT_CUE.test(sample) && COMPARE_OR_RANK.test(sample);
 }
 

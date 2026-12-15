@@ -5,12 +5,14 @@ import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 describe("detectResearchIntent", () => {
   it.each([
     "Research the top 5 AI coding assistants in 2026 and compare them in a table.",
-    "Look up the current price of the iPhone 17",
+    "What is the price of the iPhone 17?",
+    "Look it up online: who maintains Vite now?",
     "search the web for Next.js 16.5 release notes",
     "What are the latest AI news this week?",
     "Compare the best electric cars of 2026",
     "Which is better today, Vercel or Netlify pricing?",
     "Fais une recherche sur les meilleurs téléphones",
+    "Cherche sur internet la dernière version de Node",
     "Compare les tarifs actuels de Stripe et Mollie",
     "Quels sont les meilleurs ordinateurs portables en 2026 ?",
   ])("asks for current facts: %s", (text) => {
@@ -19,6 +21,15 @@ describe("detectResearchIntent", () => {
 
   it.each([
     "Write a haiku about rain.",
+    // Everyday coding prompts: each match would use one of the user's daily searches.
+    "Write a function to search for duplicates",
+    "Implement a look up table in C",
+    "How do I call the Google Maps API from React?",
+    "Implémente une recherche binaire",
+    "Summarize this research paper",
+    "Compare the current implementation with the best approach",
+    "Add a search bar that looks up users",
+    "What is the time complexity of quicksort?",
     "Explain how React hooks work",
     "Compare these two functions and tell me which is faster",
     "Fix the bug in this code",
@@ -62,6 +73,16 @@ describe("evaluatePolicyRuntime with search turned on by Quill", () => {
     expect(result.effectiveWebSearchRequested).toBe(true);
     expect(result.webSearchAuto).toBe(false);
   });
+
+  it.each(["productivity", "coder"])(
+    "keeps search off, without a warning, for an agent (%s) whose policy requires an explicit checkpoint",
+    async (killerId) => {
+      const result = await evaluatePolicyRuntime({ ...base, killerId, webSearchRequested: false, autoWebSearch: true });
+      expect(result.effectiveWebSearchRequested).toBe(false);
+      expect(result.webSearchAuto).toBe(false);
+      expect(result.policyWarnings.join(" ")).not.toMatch(/web search|external network/i);
+    },
+  );
 
   it("stays off when neither asked", async () => {
     const result = await evaluatePolicyRuntime({ ...base, webSearchRequested: false });

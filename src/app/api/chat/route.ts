@@ -581,7 +581,8 @@ export async function POST(req: Request) {
     const webSearchAsTool = effectiveWebSearchRequested && !usesTwoPassBuilder;
     if (webSearchAsTool) {
       systemPromptParts.push(WEB_SEARCH_SYSTEM_NOTE);
-    } else if (researchIntent && !effectiveWebSearchRequested) {
+    } else if (researchIntent && !effectiveWebSearchRequested && !canvasBuildIntent) {
+      // Not for build requests: the builder could copy the note into the generated page.
       systemPromptParts.push(buildNoWebAccessNote({ signedIn: shouldPersist }));
     }
 

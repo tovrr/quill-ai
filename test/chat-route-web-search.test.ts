@@ -207,8 +207,17 @@ describe("chat route: research messages without the Web search button", () => {
     expect(mocks.streamText).not.toHaveBeenCalled();
   });
 
-  it("does not turn search on for a build request", async () => {
+  it("does not turn search on for a build request, nor add the out-of-date note to it", async () => {
+    mocks.policy.canvasBuildIntent = true;
     await POST(chatRequest("Build a landing page that compares the best 2026 laptops.", false));
     expect(mocks.evaluatePolicyRuntime.mock.calls[0][0]).toMatchObject({ autoWebSearch: false });
+    const params = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
+    expect(params.systemPrompt).not.toContain(NO_WEB_NOTE_START);
+  });
+
+  it("uses no search for an everyday coding message", async () => {
+    await POST(chatRequest("Write a function to search for duplicates", false));
+    expect(mocks.evaluatePolicyRuntime.mock.calls[0][0]).toMatchObject({ autoWebSearch: false });
+    expect(mocks.streamText.mock.calls[0][0].system).not.toContain(NO_WEB_NOTE_START);
   });
 });
