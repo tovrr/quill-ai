@@ -60,12 +60,31 @@ Small items, taken when one of the PRs above touches the same file:
   Pricing cards, report-only CSP console noise.
 - The theme toggle only shows on `/` and `/about`.
 
+## Mobile app (decided 2026-12-15)
+
+Store name **"Quill AI: Agent & App Builder"**. Android first, with Capacitor (`mobile/`), the
+way multi-platform chat clients ship one web code base; no code copied. Quill needs its server,
+so the app loads the hosted web app (`server.url`); iOS comes later because Apple rejects thin
+web wrappers (guideline 4.2) and needs Sign in with Apple (4.8) and in-app purchase (3.1.1).
+
+1. **Android shell:** `mobile/` with its own `package.json`, Quill icons, offline page, links to
+   other hosts in the system browser, a debug APK built by `android-apk.yml`.
+2. **Google sign-in:** Google blocks it inside a WebView (`disallowed_useragent`); open it in
+   the system browser and return to the app with a deep link. Needs a server change.
+3. **Autopilot notifications:** push through Firebase (Omer creates the project).
+4. **In-app subscriptions:** Google Play Billing through RevenueCat, Stripe kept for the web.
+   Needs the Play Console account and the legal pages (item 3 above) before any release.
+5. **iOS:** bundled interface, Sign in with Apple, in-app purchase.
+
+Before publishing: check the "Quill AI" trademark (EUIPO, Benelux); QuillBot holds a US mark
+in the same field.
+
 ## Later
 
 - **Side-by-side model comparison:** the same question to two models, answers next to each
   other. This links Quill to benchmarkmd: a report's "essayer dans Quill" link could open the
   comparison directly. Inspired by multi-model chat clients; no code or look copied.
-- Desktop and mobile apps (the Tauri shell exists and is untouched).
+- Desktop app (the Tauri shell in `desktop/` exists and is untouched).
 - Apex_LLM (model gateway): paused until Quill has paying users.
 
 ## Done since August 2026
