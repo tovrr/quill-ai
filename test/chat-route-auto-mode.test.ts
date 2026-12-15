@@ -63,7 +63,7 @@ vi.mock("@/lib/chat/model-selection", () => ({
   getDailyLimitForMode: (mode: string) => ({ fast: 80, thinking: 40, advanced: 120 })[mode] ?? 0,
 }));
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: vi.fn(() => emptyStream()) }));
-vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), GUEST_USER_ID: "guest" }));
+vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
 import { POST } from "@/app/api/chat/route";
 
