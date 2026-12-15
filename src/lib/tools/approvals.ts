@@ -64,3 +64,17 @@ export function endsWithApprovalResponse(messages: readonly ModelMessage[]): boo
   if (!last || last.role !== "tool" || typeof last.content === "string") return false;
   return last.content.some((part) => part.type === "tool-approval-response");
 }
+
+const APPROVAL_ERROR_NAMES = new Set([
+  "AI_InvalidToolApprovalSignatureError",
+  "AI_InvalidToolApprovalError",
+  "AI_ToolCallNotFoundForApprovalError",
+]);
+
+export const TOOL_APPROVAL_REFUSED_MESSAGE =
+  "This tool approval is not valid for this chat, so nothing ran. Ask again to get a new approval request.";
+
+/** The message the user sees when the SDK refuses an approval; null for any other error. */
+export function toolApprovalErrorMessage(error: unknown): string | null {
+  return error instanceof Error && APPROVAL_ERROR_NAMES.has(error.name) ? TOOL_APPROVAL_REFUSED_MESSAGE : null;
+}

@@ -42,11 +42,13 @@ import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budget
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
+import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
 import {
   buildToolApprovalConfig,
   containsApprovalResponse,
   endsWithApprovalResponse,
   getToolApprovalKey,
+  toolApprovalErrorMessage,
   toolApprovalsAvailable,
 } from "@/lib/tools/approvals";
 import { WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
@@ -597,7 +599,8 @@ export async function POST(req: Request) {
     const toolSpecs = selectToolSpecs(toolContext);
     const toolApproval = buildToolApprovalConfig(toolSpecs);
     // The user's answer to an approval request continues the same turn: the user message is
-    // already saved (and counted). Only a request that offers an approval tool can be one.
+    // already saved, so the request is saved as a marker that still counts toward the daily
+    // quota (src/lib/chat/approval-turn.ts). Only a request that offers an approval tool can be one.
     const continuesApprovedTurn = Object.keys(toolApproval).length > 0 && endsWithApprovalResponse(modelMessages);
     const toolApprovalKey = getToolApprovalKey(userId, id);
     if (!toolApprovalKey && containsApprovalResponse(modelMessages)) {
@@ -629,7 +632,9 @@ export async function POST(req: Request) {
       const lastUserMsg = [...textMsgs].reverse().find((m) => m.role === "user");
       const persistedUserContent = lastUserMsg?.content ?? summarizedUserInput;
 
-      if (persistedUserContent && !continuesApprovedTurn) {
+      if (continuesApprovedTurn) {
+        await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
+      } else if (persistedUserContent) {
         await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
 
         const userTurnCount = Array.isArray(body.messages)
@@ -777,7 +782,8 @@ export async function POST(req: Request) {
         stream: appendNoticeBeforeFinish(
           result.toUIMessageStream({
             originalMessages,
-            onError: (error) => (error instanceof Error ? error.message : "Chat stream failed"),
+            onError: (error) =>
+              toolApprovalErrorMessage(error) ?? (error instanceof Error ? error.message : "Chat stream failed"),
           }),
           loopGuard.notice,
         ),

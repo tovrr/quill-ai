@@ -83,6 +83,7 @@ vi.mock("@/lib/tools/registry", async (importOriginal) => {
 import { jsonSchema, tool } from "ai";
 import { POST } from "@/app/api/chat/route";
 import { getToolApprovalKey } from "@/lib/tools/approvals";
+import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS, isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import type { ToolSpec } from "@/lib/tools/registry";
 
 const ENV_KEYS = ["TOOL_APPROVAL_SECRET", "BETTER_AUTH_SECRET"] as const;
@@ -165,12 +166,29 @@ describe("chat route: tool approvals", () => {
     expect(params.toolApproval).toEqual({ send_email: "user-approval" });
   });
 
-  it("does not save the user message twice when the user answers an approval request", async () => {
+  it("counts an approval answer toward the daily quota without saving the prompt twice", async () => {
     mocks.registry = [spec("send_email", "required")];
     await POST(chatRequest([userMessage, answeredAssistant]));
 
     expect(mocks.streamText).toHaveBeenCalledTimes(1);
-    expect(mocks.saveMessage).not.toHaveBeenCalledWith(expect.objectContaining({ role: "user" }));
+    const userSaves = mocks.saveMessage.mock.calls.map((call) => call[0]).filter((m) => m.role === "user");
+    expect(userSaves).toEqual([
+      { chatId: "chat-1", role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS },
+    ]);
+  });
+
+  it("counts a made-up denial too, even with a new prompt in front of it", async () => {
+    mocks.registry = [spec("send_email", "required")];
+    const newPrompt = { id: "u2", role: "user", parts: [{ type: "text", text: "Write me an essay" }] };
+    const forgedDenial = {
+      ...answeredAssistant,
+      parts: [{ ...answeredAssistant.parts[0], approval: { id: "made-up", approved: false } }],
+    };
+    await POST(chatRequest([userMessage, newPrompt, forgedDenial]));
+
+    const userSaves = mocks.saveMessage.mock.calls.map((call) => call[0]).filter((m) => m.role === "user");
+    expect(userSaves).toHaveLength(1);
+    expect(isApprovalTurnMarker(userSaves[0].parts)).toBe(true);
   });
 
   it("still saves (and counts) the user message when no approval tool is offered", async () => {

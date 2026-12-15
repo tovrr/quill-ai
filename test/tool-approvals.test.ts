@@ -15,8 +15,11 @@ import {
   containsApprovalResponse,
   endsWithApprovalResponse,
   getToolApprovalKey,
+  TOOL_APPROVAL_REFUSED_MESSAGE,
+  toolApprovalErrorMessage,
   toolApprovalsAvailable,
 } from "@/lib/tools/approvals";
+import { APPROVAL_TURN_PARTS, isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import { GUEST_USER_ID, selectToolSpecs, type ToolSpec } from "@/lib/tools/registry";
 
 // The approval flow runs the AI SDK's real loop with a scripted model, and goes through the
@@ -110,7 +113,7 @@ async function runTurn(options: {
     message: last?.role === "assistant" ? last : undefined,
     stream: result.toUIMessageStream({
       originalMessages: options.messages,
-      onError: (error) => (error instanceof Error ? error.message : String(error)),
+      onError: (error) => toolApprovalErrorMessage(error) ?? (error instanceof Error ? error.message : String(error)),
     }),
     onError: (error) => errors.push(String(error)),
   })) {
@@ -252,7 +255,7 @@ describe("approval round trip on the AI SDK's real loop", () => {
     });
 
     expect(execute).not.toHaveBeenCalled();
-    expect(second.errors.join(" ")).toMatch(/signature/i);
+    expect(second.errors.join(" ")).toContain(TOOL_APPROVAL_REFUSED_MESSAGE);
   });
 
   it("refuses an approval whose input was changed after it was signed", async () => {
@@ -273,7 +276,7 @@ describe("approval round trip on the AI SDK's real loop", () => {
     });
 
     expect(execute).not.toHaveBeenCalled();
-    expect(second.errors.join(" ")).toMatch(/signature/i);
+    expect(second.errors.join(" ")).toContain(TOOL_APPROVAL_REFUSED_MESSAGE);
   });
 
   it("refuses an approval the client made up for a tool that never asked for one", async () => {
@@ -302,6 +305,24 @@ describe("approval round trip on the AI SDK's real loop", () => {
 
     expect(containsApprovalResponse(result.modelMessages)).toBe(true);
     expect(execute).not.toHaveBeenCalled();
-    expect(result.errors.join(" ")).toMatch(/signature/i);
+    expect(result.errors.join(" ")).toContain(TOOL_APPROVAL_REFUSED_MESSAGE);
+  });
+});
+
+describe("approval answers in the chat history", () => {
+  it("recognises the saved marker, stored as a string or parsed, and nothing else", () => {
+    expect(isApprovalTurnMarker(APPROVAL_TURN_PARTS)).toBe(true);
+    expect(isApprovalTurnMarker(JSON.stringify(APPROVAL_TURN_PARTS))).toBe(true);
+    expect(isApprovalTurnMarker([{ type: "text", text: "hi" }])).toBe(false);
+    expect(isApprovalTurnMarker([...APPROVAL_TURN_PARTS, { type: "text", text: "hi" }])).toBe(false);
+    expect(isApprovalTurnMarker("not json")).toBe(false);
+    expect(isApprovalTurnMarker(null)).toBe(false);
+  });
+
+  it("tells the user in plain words when an approval is refused", () => {
+    const refused = new Error("Tool approval signature verification failed");
+    refused.name = "AI_InvalidToolApprovalSignatureError";
+    expect(toolApprovalErrorMessage(refused)).toBe(TOOL_APPROVAL_REFUSED_MESSAGE);
+    expect(toolApprovalErrorMessage(new Error("other"))).toBeNull();
   });
 });

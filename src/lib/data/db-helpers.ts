@@ -20,6 +20,7 @@ import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 import { eq, desc, and, gte, count, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
+import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 
 const MAX_DB_FILE_BYTES = Number(process.env.MAX_DB_FILE_BYTES ?? "5242880");
 
@@ -130,10 +131,13 @@ export async function getMessagesByChatId(chatId: string) {
     orderBy: [messages.createdAt],
   });
 
-  return rows.map((row) => ({
-    ...row,
-    partsJson: row.partsJson && typeof row.partsJson === "string" ? JSON.parse(row.partsJson) : row.partsJson,
-  }));
+  // An answer to a tool approval request is saved only so it counts toward the daily quota.
+  return rows
+    .filter((row) => !(row.role === "user" && isApprovalTurnMarker(row.partsJson)))
+    .map((row) => ({
+      ...row,
+      partsJson: row.partsJson && typeof row.partsJson === "string" ? JSON.parse(row.partsJson) : row.partsJson,
+    }));
 }
 
 export async function saveMessage({
