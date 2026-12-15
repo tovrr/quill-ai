@@ -5,7 +5,8 @@ import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extens
 import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
-import { buildWebSearchContext, searchWeb } from "@/lib/integrations/web-search";
+import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
+import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import {
   buildRateLimitHeaders,
   createApiRequestContext,
@@ -432,17 +433,28 @@ export async function POST(req: Request) {
     const killerId = body.killerId as string | undefined;
     const inferredCanvasBuildIntent = isCanvasBuildIntent(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null);
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
+    // A message that asks for current facts gets web search even without the button, for a
+    // signed-in user, when search is set up and the message is not a build request.
+    const researchIntent = detectResearchIntent(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null);
+    const autoWebSearch =
+      researchIntent &&
+      !webSearchRequested &&
+      shouldPersist &&
+      isWebSearchConfigured() &&
+      !requestedCanvasBuildIntent &&
+      !inferredCanvasBuildIntent;
 
     const policyRuntime = await evaluatePolicyRuntime({
       killerId,
       webSearchRequested,
+      autoWebSearch,
       requestedCanvasBuildIntent,
       inferredCanvasBuildIntent,
     });
 
     const killer = policyRuntime.killer;
     const policyWarnings = policyRuntime.policyWarnings;
-    const effectiveWebSearchRequested = policyRuntime.effectiveWebSearchRequested;
+    let effectiveWebSearchRequested = policyRuntime.effectiveWebSearchRequested;
     const canvasBuildIntent = policyRuntime.canvasBuildIntent;
     const sandboxStatus = policyRuntime.sandboxStatus;
     const canRunCode = policyRuntime.canRunCode;
@@ -472,13 +484,26 @@ export async function POST(req: Request) {
       selectedMode = requestedMode;
     }
 
-    const access = await evaluateChatAccess({
+    let access = await evaluateChatAccess({
       userId,
       userEmail,
       shouldPersist,
       selectedMode,
       effectiveWebSearchRequested,
     });
+
+    // Search that Quill turned on by itself never blocks the message: past the daily search
+    // limit, the message goes on without search instead of being refused.
+    if (access.failure && policyRuntime.webSearchAuto && access.failure.errorCode.startsWith("web_search")) {
+      effectiveWebSearchRequested = false;
+      access = await evaluateChatAccess({
+        userId,
+        userEmail,
+        shouldPersist,
+        selectedMode,
+        effectiveWebSearchRequested,
+      });
+    }
 
     if (access.failure) {
       logApiCompletion(requestContext, { status: access.failure.status, error: access.failure.errorCode });
@@ -556,6 +581,8 @@ export async function POST(req: Request) {
     const webSearchAsTool = effectiveWebSearchRequested && !usesTwoPassBuilder;
     if (webSearchAsTool) {
       systemPromptParts.push(WEB_SEARCH_SYSTEM_NOTE);
+    } else if (researchIntent && !effectiveWebSearchRequested) {
+      systemPromptParts.push(buildNoWebAccessNote({ signedIn: shouldPersist }));
     }
 
     if (effectiveWebSearchRequested && usesTwoPassBuilder) {
