@@ -4,14 +4,16 @@ import { headers as nextHeaders } from "next/headers";
 import { countUserMessagesToday } from "@/lib/data/db-helpers";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { getDailyLimitForMode } from "@/lib/chat/model-selection";
 
 export const dynamic = "force-dynamic";
 
+// The same limits access-gates enforces, so the usage meter and /pricing agree with them.
 function getLimits() {
   return {
-    fast: Number(process.env.FREE_DAILY_MESSAGES ?? "60"),
-    thinking: Number(process.env.THINK_DAILY_MESSAGES ?? "30"),
-    advanced: Number(process.env.PRO_DAILY_MESSAGES ?? "100"),
+    fast: getDailyLimitForMode("fast"),
+    thinking: getDailyLimitForMode("thinking"),
+    advanced: getDailyLimitForMode("advanced"),
   };
 }
 

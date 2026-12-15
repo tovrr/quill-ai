@@ -28,8 +28,8 @@ function formatDate(value: Date | null | undefined): string {
 }
 
 function planLabel(plan: string): string {
-  if (plan === "team") return "Team Ops";
-  if (plan === "pro") return "Pro Control";
+  if (plan === "team") return PLANS.TEAM.name;
+  if (plan === "pro") return PLANS.PRO.name;
   if (plan === "trial") return "Trial";
   return "Free";
 }
@@ -142,7 +142,9 @@ export default async function SettingsPage() {
               <div>
                 <h3 className="text-lg font-semibold">{planLabel(activePlan)} plan</h3>
                 <p className="text-sm text-quill-muted">
-                  {`$${(activePlan === "free" ? PLANS.FREE : activePlan === "team" ? PLANS.TEAM : PLANS.PRO).price}/month`}
+                  {activePlan === "trial"
+                    ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
+                    : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
                 </p>
               </div>
               <div className="flex items-center gap-2">

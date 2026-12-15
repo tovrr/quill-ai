@@ -19,9 +19,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { KILLERS, type KillerIconKey } from "@/lib/ai/killers";
 
 export const metadata: Metadata = {
-  title: "About Quill AI — Secure Control Plane for AI Agents",
+  title: "About Quill AI — Your Personal AI Agent",
   description:
-    "Learn how Quill combines a familiar AI agent workflow with a secure control plane: policy, routing, identity, and cost controls across cloud and local models.",
+    "Quill is a personal AI agent: research with cited sources, write, build pages and apps you can preview, and schedule tasks with Autopilot.",
   alternates: {
     canonical: "https://quill.ai/about",
   },
@@ -31,37 +31,37 @@ const capabilities = [
   {
     icon: <MagnifyingGlassIcon className="h-5.5 w-5.5" aria-hidden="true" />,
     title: "Deep Research",
-    description: "Run web research workflows with visibility into each step, source, and model decision.",
+    description: "Web research with numbered, cited sources you can open.",
     color: "#F87171",
   },
   {
     icon: <CodeBracketIcon className="h-5.5 w-5.5" aria-hidden="true" />,
     title: "App Builder",
-    description: "Generate page/React/Next.js artifacts with quality scoring, iteration locks, and export-readiness diagnostics.",
+    description: "Generate pages, React apps and Next.js bundles with a live preview. Generated code is checked, and fixed once when it has errors.",
     color: "#F87171",
   },
   {
     icon: <PencilSquareIcon className="h-5.5 w-5.5" aria-hidden="true" />,
     title: "Write & Create",
-    description: "Create polished deliverables with reusable style controls across prompts, chats, and generated assets.",
+    description: "Draft emails, posts and documents, with your own style instructions applied to every chat.",
     color: "#34d399",
   },
   {
     icon: <ChartBarIcon className="h-5.5 w-5.5" aria-hidden="true" />,
     title: "Analyze Data",
-    description: "Turn files into actionable decisions with transparent analysis steps and reproducible outputs.",
+    description: "Attach a file and ask questions about it, in the same chat.",
     color: "#fbbf24",
   },
   {
     icon: <PhotoIcon className="h-5.5 w-5.5" aria-hidden="true" />,
     title: "Generate Images",
-    description: "Generate visuals with configurable quality/cost trade-offs and the same control layer as text workflows.",
+    description: "Generate images from a description, in the same chat.",
     color: "#f87171",
   },
   {
     icon: <SparklesIcon className="h-5.5 w-5.5" aria-hidden="true" />,
     title: "Specialist Agents",
-    description: "Use specialist coworkers for coding, research, and writing while staying inside one governed workspace.",
+    description: "Specialist modes for coding, research and writing, in the same workspace.",
     color: "#FCA5A5",
   },
 ];
@@ -137,18 +137,16 @@ export default function AboutPage() {
 
         <div className="relative flex items-center gap-2 px-4 py-1.5 rounded-full border border-quill-border-2 bg-quill-glow-10 text-quill-accent-2 text-xs font-medium mb-4 sm:mb-6">
           <span className="w-1.5 h-1.5 rounded-full bg-quill-accent-2 motion-safe:animate-pulse" />
-          Familiar UX. Trusted control plane.
+          Research, write and build in one chat.
         </div>
 
         <h1 className="relative text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight leading-[1.08] max-w-4xl">
-          Familiar <span className="gradient-text">AI Agents</span>
-          <br />
-          Trusted by Design
+          Your personal <span className="gradient-text">AI agent</span>
         </h1>
 
         <p className="relative mt-4 sm:mt-6 text-base sm:text-xl text-quill-muted max-w-2xl leading-relaxed px-2">
-          Keep the workflow users already know from modern agent products.
-          Add Quill&apos;s secure control plane for policy, routing, identity, and cost guardrails.
+          Ask in plain words. Quill searches the web with sources, writes, and builds pages and apps you can
+          preview, and picks the right model for each message.
         </p>
 
         <div className="relative flex items-center gap-3 mt-6 sm:mt-10">
@@ -195,7 +193,7 @@ export default function AboutPage() {
           <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div className="flex justify-end">
               <div className="max-w-xs sm:max-w-lg px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-accent text-white text-sm leading-relaxed">
-                Connect Claude, Gemini, and local models, then enforce policy and budget limits for this project
+                Compare the top 3 project management tools and build me a landing page for the winner
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -204,9 +202,9 @@ export default function AboutPage() {
               </div>
               <div className="flex-1 flex flex-col gap-2 min-w-0">
                 {[
-                  { tool: "Provider Switchboard", desc: "Connected Gemini + Claude + Local", status: "done", color: "#34d399" },
-                  { tool: "Boundary Guard", desc: "Applied local-boundary data rules", status: "done", color: "#34d399" },
-                  { tool: "Apex Routing", desc: "Selecting best route under budget cap", status: "running", color: "#EF4444" },
+                  { tool: "Web search", desc: "Found 3 sources, cited in the answer", status: "done", color: "#34d399" },
+                  { tool: "Build page", desc: "Landing page drafted in Canvas", status: "done", color: "#34d399" },
+                  { tool: "Check code", desc: "Validating the generated page", status: "running", color: "#EF4444" },
                 ].map((t) => (
                   <div key={t.tool} className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl border border-quill-border bg-quill-surface text-xs min-w-0">
                     <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.color }} />
@@ -228,9 +226,9 @@ export default function AboutPage() {
       {/* Features */}
       <section id="features" className="px-4 sm:px-6 py-16 sm:py-24 max-w-6xl mx-auto">
         <div className="text-center mb-12 sm:mb-16">
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Everything needed to run trusted agents</h2>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">One chat for research, writing and building</h2>
           <p className="mt-4 text-quill-muted text-base sm:text-lg max-w-xl mx-auto">
-            Keep familiar interaction patterns while adding enforceable trust, routing, and governance controls.
+            Ask for a result, inspect it in Canvas, and iterate.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -256,7 +254,7 @@ export default function AboutPage() {
             </div>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Switch to the right expert instantly</h2>
             <p className="mt-4 text-quill-muted text-base sm:text-lg max-w-xl mx-auto">
-              Each coworker is tuned for a specific domain with shared policy and routing controls.
+              Each specialist is tuned for one kind of work.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -290,30 +288,30 @@ export default function AboutPage() {
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-12 sm:mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">How Quill works</h2>
-            <p className="mt-4 text-quill-muted text-base sm:text-lg">From familiar prompt to governed execution in three steps.</p>
+            <p className="mt-4 text-quill-muted text-base sm:text-lg">From a plain-words request to a result you can use, in three steps.</p>
           </div>
 
           <div className="flex flex-col md:flex-row gap-4 md:gap-0 items-stretch">
             {[
               {
                 step: "1",
-                title: "Connect your providers",
-                desc: "Bring cloud and local models into one workspace with a single integration layer.",
-                example: '"Gemini + Claude + local Llama connected"',
+                title: "Ask in plain words",
+                desc: "Describe the result you want. Auto mode picks the right model for the message.",
+                example: '"Research the top 5 AI coding assistants and compare them in a table"',
                 color: "#EF4444",
               },
               {
                 step: "2",
-                title: "Set policy and budget guardrails",
-                desc: "Define what data can leave boundaries, enforce quotas, and apply role-aware access controls.",
-                example: "Boundary rules → key isolation → budget caps",
+                title: "Watch it work",
+                desc: "See the sources it found, the code it wrote and a live preview in Canvas.",
+                example: "Sources → code → live preview",
                 color: "#f59e0b",
               },
               {
                 step: "3",
-                title: "Run with Apex",
-                desc: "Apex routes each request by latency, quality target, and cost so operations stay reliable.",
-                example: "Fast / Balanced / Reasoning profiles",
+                title: "Iterate or schedule",
+                desc: "Ask for changes, or turn a recurring task into an Autopilot workflow from one sentence.",
+                example: '"Every Monday at 9am, summarize AI news"',
                 color: "#10b981",
               },
             ].map((item, i) => (
@@ -378,7 +376,7 @@ export default function AboutPage() {
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-10 sm:mb-12">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">What can you ask Quill?</h2>
-            <p className="mt-4 text-quill-muted text-base sm:text-lg">Familiar requests, now with policy and routing intelligence.</p>
+            <p className="mt-4 text-quill-muted text-base sm:text-lg">A few examples to start from.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {exampleTasks.map((task) => (
@@ -402,10 +400,10 @@ export default function AboutPage() {
         <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ background: "radial-gradient(ellipse at 50% 50%, var(--color-quill-accent) 0%, transparent 70%)" }} />
         <div className="relative max-w-2xl mx-auto text-center">
           <h2 className="text-3xl sm:text-5xl font-bold tracking-tight mb-5 sm:mb-6">
-            Ship agents people can <span className="gradient-text">trust</span>
+            Start <span className="gradient-text">free</span> today
           </h2>
           <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
-            Start with a familiar workflow and scale into secure, governed AI operations without rebuilding your stack.
+            Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.
           </p>
           <Link
             href="/login"
@@ -424,7 +422,7 @@ export default function AboutPage() {
             <QuillLogo size={18} />
             <span className="text-sm font-semibold gradient-text">Quill AI</span>
           </div>
-          <p className="text-xs text-quill-muted text-center">© 2026 Quill AI. Familiar AI agents, trusted by design.</p>
+          <p className="text-xs text-quill-muted text-center">© 2026 Quill AI. Your personal AI agent.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/pricing" className="hover:text-quill-text transition-colors">Pricing</Link>
             <Link href="/docs" className="hover:text-quill-text transition-colors">Docs</Link>
