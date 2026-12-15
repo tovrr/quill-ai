@@ -1,3 +1,7 @@
+import type { Mode } from "@/components/agent/TaskInput";
+import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
+import type { UserInstructionProfile } from "@/lib/extensions/customization";
+
 /**
  * Body of a chat request sent by the /agent page. Kept out of the page so the
  * web search rule can be tested: search is on when the button is on, or when this
@@ -5,11 +9,11 @@
  * Automatic sends after tool approvals and regenerated answers carry no such flag.
  */
 export type AgentChatRequestState = {
-  mode: unknown;
-  builderTarget: unknown;
-  builderLocks: unknown;
-  builderSession: unknown;
-  userCustomization: unknown;
+  mode: Mode;
+  builderTarget: BuilderTarget;
+  builderLocks: BuilderLocks;
+  builderSession: BuilderSessionContext;
+  userCustomization: UserInstructionProfile;
   webSearchButtonOn: boolean;
   killerId: string | null;
 };

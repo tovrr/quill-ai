@@ -50,7 +50,9 @@ import {
 } from "@/lib/extensions/customization";
 import { loadAppSettings, saveAppSettings, type AppSettings } from "@/lib/ui-settings";
 import {
+  messagesBeforeRegenerate,
   nextSearchOffer,
+  regenerateTarget,
   searchOfferForChat,
   shouldOfferWebSearch,
   type PendingSearchOffer,
@@ -766,7 +768,7 @@ export default function AgentPage() {
 
   // True when the message waits for the "Search the web?" card instead of being sent now.
   const offerWebSearchFor = useCallback(
-    (text: string): boolean => {
+    (text: string, options?: { regenerateFromMessageId?: string }): boolean => {
       const offer = shouldOfferWebSearch({
         text,
         signedIn: isAuthenticated,
@@ -776,7 +778,16 @@ export default function AgentPage() {
         buildRequest: builderTarget !== "auto" || isLikelyCanvasBuildIntent(text),
         quota: webSearchQuota,
       });
-      if (offer) setPendingSearchOffer((current) => nextSearchOffer(current, { type: "hold", text, chatId }));
+      if (offer) {
+        setPendingSearchOffer((current) =>
+          nextSearchOffer(current, {
+            type: "hold",
+            text,
+            chatId,
+            regenerateFromMessageId: options?.regenerateFromMessageId,
+          }),
+        );
+      }
       return offer;
     },
     [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, webSearchQuota, chatId],
@@ -1276,10 +1287,14 @@ export default function AgentPage() {
       const offer = activeSearchOffer;
       if (!offer) return;
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "answer" }));
+      if (offer.regenerateFromMessageId) {
+        const fromId = offer.regenerateFromMessageId;
+        setMessages((prev: UIMessage[]) => messagesBeforeRegenerate(prev, fromId));
+      }
       trackUiEvent("web_search_offer", { accepted: search });
       dispatchSend(offer.text, undefined, { webSearch: search });
     },
-    [activeSearchOffer, dispatchSend],
+    [activeSearchOffer, dispatchSend, setMessages],
   );
 
   const handleQuickPageRefine = useCallback(
@@ -1524,19 +1539,14 @@ export default function AgentPage() {
 
   const handleRegenerate = useCallback(() => {
     if (isLoading) return;
-    const lastUserIdx = messages.reduceRight((found: number, msg, idx) => {
-      return found !== -1 ? found : msg.role === "user" ? idx : -1;
-    }, -1);
-    if (lastUserIdx === -1) return;
-    const lastUserMsg = messages[lastUserIdx];
-    const userText = extractTextFromMessageParts(getMessageParts(lastUserMsg) as unknown[]);
-    if (!userText?.trim()) return;
-    const text = userText.trim();
-    setMessages(messages.slice(0, lastUserIdx));
-    // Same path as a new message: a research question asks again before searching,
-    // and the search choice of the previous answer is never reused.
-    if (offerWebSearchFor(text)) return;
-    sendMessageTracked({ text });
+    const target = regenerateTarget(messages, (msg) => extractTextFromMessageParts(getMessageParts(msg) as unknown[]));
+    if (!target) return;
+    // Same path as a new message: a research question asks again before searching, and
+    // the search choice of the previous answer is never reused. The history is cut only
+    // when the card is answered, so typing something else keeps the last answer.
+    if (offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
+    setMessages(target.keep);
+    sendMessageTracked({ text: target.text });
   }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
   const modeLabels: Record<Mode, string> = { auto: "Auto", fast: "Flash", thinking: "Thinking", advanced: "Pro" };

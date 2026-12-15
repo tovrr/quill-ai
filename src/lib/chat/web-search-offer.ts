@@ -47,9 +47,17 @@ export const WEB_SEARCH_OFFER_TEXT = {
 } as const;
 
 /** The message held by the "Search the web?" card, tied to the chat it was typed in. */
-export type PendingSearchOffer = { text: string; chatId: string };
+export type PendingSearchOffer = {
+  text: string;
+  chatId: string;
+  /** Set for a regenerate: the user message the answer is regenerated from. */
+  regenerateFromMessageId?: string;
+};
 
-export type SearchOfferEvent = { type: "hold"; text: string; chatId: string } | { type: "send" } | { type: "answer" };
+export type SearchOfferEvent =
+  | { type: "hold"; text: string; chatId: string; regenerateFromMessageId?: string }
+  | { type: "send" }
+  | { type: "answer" };
 
 /**
  * State of the card. A new research message replaces the held one; any message
@@ -59,10 +67,35 @@ export function nextSearchOffer(
   _current: PendingSearchOffer | null,
   event: SearchOfferEvent,
 ): PendingSearchOffer | null {
-  return event.type === "hold" ? { text: event.text, chatId: event.chatId } : null;
+  if (event.type !== "hold") return null;
+  const { text, chatId, regenerateFromMessageId } = event;
+  return regenerateFromMessageId ? { text, chatId, regenerateFromMessageId } : { text, chatId };
 }
 
 /** The card shown in a chat: only the one held in that same chat. */
 export function searchOfferForChat(offer: PendingSearchOffer | null, chatId: string): PendingSearchOffer | null {
   return offer && offer.chatId === chatId ? offer : null;
+}
+
+/** What "Regenerate" sends again: the last user message, its text and the history before it. */
+export function regenerateTarget<M extends { id: string; role: string }>(
+  messages: M[],
+  textOf: (message: M) => string | null | undefined,
+): { messageId: string; text: string; keep: M[] } | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role !== "user") continue;
+    const text = textOf(message)?.trim();
+    return text ? { messageId: message.id, text, keep: messages.slice(0, i) } : null;
+  }
+  return null;
+}
+
+/**
+ * The history kept when a regenerate held by the card is answered: everything before
+ * the regenerated message. Unchanged when that message is gone, so nothing else is cut.
+ */
+export function messagesBeforeRegenerate<M extends { id: string }>(messages: M[], messageId: string): M[] {
+  const index = messages.findIndex((message) => message.id === messageId);
+  return index === -1 ? messages : messages.slice(0, index);
 }

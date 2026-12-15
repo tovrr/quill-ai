@@ -7,6 +7,8 @@ import {
   type WebSearchOfferInput,
   nextSearchOffer,
   searchOfferForChat,
+  messagesBeforeRegenerate,
+  regenerateTarget,
 } from "@/lib/chat/web-search-offer";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { checkRateLimit, peekRateLimit } from "@/lib/observability/rate-limit";
@@ -152,5 +154,47 @@ describe("search offer card state", () => {
     expect(searchOfferForChat(held, "chat-a")).toEqual(held);
     expect(searchOfferForChat(held, "chat-b")).toBeNull();
     expect(searchOfferForChat(null, "chat-a")).toBeNull();
+  });
+});
+
+describe("regenerate and the search card", () => {
+  type Msg = { id: string; role: string; text?: string };
+  const textOf = (m: Msg) => m.text;
+  const history: Msg[] = [
+    { id: "u1", role: "user", text: "Hello" },
+    { id: "a1", role: "assistant", text: "Hi" },
+    { id: "u2", role: "user", text: "  Top 5 AI code assistants in 2026 " },
+    { id: "a2", role: "assistant", text: "Answer" },
+  ];
+
+  it("regenerates from the last user message, keeping the history before it", () => {
+    expect(regenerateTarget(history, textOf)).toEqual({
+      messageId: "u2",
+      text: "Top 5 AI code assistants in 2026",
+      keep: history.slice(0, 2),
+    });
+  });
+
+  it("has nothing to regenerate without a user message with text", () => {
+    expect(regenerateTarget([{ id: "a1", role: "assistant", text: "Hi" }], textOf)).toBeNull();
+    expect(regenerateTarget([{ id: "u1", role: "user", text: "  " }], textOf)).toBeNull();
+  });
+
+  it("a held regenerate remembers which message it replaces", () => {
+    const held = nextSearchOffer(null, {
+      type: "hold",
+      text: "Top 5 AI code assistants in 2026",
+      chatId: "chat-a",
+      regenerateFromMessageId: "u2",
+    });
+    expect(held).toEqual({ text: "Top 5 AI code assistants in 2026", chatId: "chat-a", regenerateFromMessageId: "u2" });
+    // Typing something else closes the card: the history was never cut.
+    expect(nextSearchOffer(held, { type: "send" })).toBeNull();
+  });
+
+  it("cuts the history only from the regenerated message, when the card is answered", () => {
+    expect(messagesBeforeRegenerate(history, "u2")).toEqual(history.slice(0, 2));
+    // The message is gone (chat changed meanwhile): nothing else is cut.
+    expect(messagesBeforeRegenerate(history, "missing")).toBe(history);
   });
 });
