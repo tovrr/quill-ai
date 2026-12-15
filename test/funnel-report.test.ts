@@ -18,6 +18,7 @@ function ent(partial: Partial<FunnelEntitlementRow>): FunnelEntitlementRow {
     trialStartedAt: null,
     trialEndsAt: null,
     paidStartsAt: null,
+    stripeInvoiceId: null,
     ...partial,
   };
 }
@@ -127,6 +128,56 @@ describe("summarizeFunnel", () => {
     );
     expect(report.totals.trialToPaidRate).toBe(1);
     expect(report.totals.convertedFromTrial).toBeLessThanOrEqual(report.totals.trialsDecided);
+  });
+
+  it("does not count an unpaid checkout as a conversion", () => {
+    const report = summarizeFunnel(
+      {
+        users: [],
+        entitlements: [
+          // Checkout completed but the first payment never went through: the webhook writes
+          // paidStartsAt and status past_due, and no invoice was paid.
+          ent({
+            plan: "pro",
+            status: "past_due",
+            trialStartedAt: daysAgo(3),
+            trialEndsAt: daysAhead(4),
+            paidStartsAt: daysAgo(1),
+          }),
+          // Same, after the trial ended: a decided trial that did not convert.
+          ent({
+            plan: "pro",
+            status: "past_due",
+            trialStartedAt: daysAgo(10),
+            trialEndsAt: daysAgo(3),
+            paidStartsAt: daysAgo(3),
+          }),
+          // Paid, then a renewal failed: still a conversion (an invoice was paid).
+          ent({
+            plan: "pro",
+            status: "past_due",
+            trialStartedAt: daysAgo(40),
+            trialEndsAt: daysAgo(33),
+            paidStartsAt: daysAgo(2),
+            stripeInvoiceId: "in_1",
+          }),
+          // Paid, then canceled: still a conversion.
+          ent({
+            plan: "team",
+            status: "canceled",
+            trialStartedAt: daysAgo(50),
+            trialEndsAt: daysAgo(43),
+            paidStartsAt: daysAgo(20),
+            stripeInvoiceId: "in_2",
+          }),
+        ],
+      },
+      NOW,
+    );
+    expect(report.totals.convertedFromTrial).toBe(2);
+    expect(report.totals.trialsDecided).toBe(3);
+    expect(report.totals.trialToPaidRate).toBeCloseTo(2 / 3);
+    expect(report.goal.paying).toBe(0);
   });
 
   it("keeps the goal at zero remaining once reached", () => {

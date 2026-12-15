@@ -9,10 +9,13 @@
  * - trial started: `trialStartedAt` is set (the trial starts on the first signed-in request).
  * - active trial: plan `trial`, status `active`, `trialEndsAt` still in the future. Expiry is
  *   written lazily on the user's next request, so the end date is what counts here.
- * - converted: a trial was started and a paid period was recorded (`paidStartsAt` set). The
- *   Stripe webhook does not touch the trial dates, so a user who pays on day 3 of a 7-day trial
- *   still has a future `trialEndsAt`.
- * - decided trial: its end date has passed, or the user paid (during or after it). The
+ * - converted: a trial was started and the user really paid: the row is a paid plan (`pro` or
+ *   `team`) and either its status is `active` or an invoice was paid (`stripeInvoiceId` set,
+ *   written by `invoice.paid`). The checkout webhook writes `paidStartsAt` and status
+ *   `past_due` even for an incomplete subscription, so `paidStartsAt` alone is not proof of
+ *   payment. The Stripe webhook does not touch the trial dates, so a user who pays on day 3 of
+ *   a 7-day trial still has a future `trialEndsAt`.
+ * - decided trial: its end date has passed, or the user converted (during or after it). The
  *   conversion rate is converted / decided, so every converted trial is in the denominator.
  *   `paidStartsAt` is the start of the current billing period, so it cannot date a first
  *   payment; the report does not count "new paying users per week" for that reason.
@@ -31,6 +34,7 @@ export type FunnelEntitlementRow = {
   trialStartedAt: Date | null;
   trialEndsAt: Date | null;
   paidStartsAt: Date | null;
+  stripeInvoiceId: string | null;
 };
 
 export type FunnelWindow = { days: number; signups: number; trialsStarted: number };
@@ -82,9 +86,11 @@ export function summarizeFunnel(
       row.plan === "trial" && row.status === "active" && row.trialEndsAt !== null && row.trialEndsAt.getTime() > nowMs,
   ).length;
 
-  const converted = trials.filter((row) => row.paidStartsAt !== null);
+  const hasPaid = (row: FunnelEntitlementRow) =>
+    (row.plan === "pro" || row.plan === "team") && (row.status === "active" || row.stripeInvoiceId !== null);
+  const converted = trials.filter(hasPaid);
   const trialsDecided = trials.filter(
-    (row) => row.paidStartsAt !== null || (row.trialEndsAt !== null && row.trialEndsAt.getTime() <= nowMs),
+    (row) => hasPaid(row) || (row.trialEndsAt !== null && row.trialEndsAt.getTime() <= nowMs),
   );
   const convertedFromTrial = converted.length;
 
@@ -117,7 +123,10 @@ export function summarizeFunnel(
   };
 }
 
-/** Reads only the columns the report needs: dates and plan fields, never e-mails or ids. */
+/**
+ * Reads only the columns the report needs: dates and plan fields, never e-mails. The Stripe
+ * invoice id is read only to tell whether a payment went through; it never leaves this function.
+ */
 export async function loadFunnelReport(now = new Date()): Promise<FunnelReport> {
   const [userRows, entitlementRows] = await Promise.all([
     db.select({ createdAt: users.createdAt }).from(users),
@@ -128,6 +137,7 @@ export async function loadFunnelReport(now = new Date()): Promise<FunnelReport> 
         trialStartedAt: userEntitlements.trialStartedAt,
         trialEndsAt: userEntitlements.trialEndsAt,
         paidStartsAt: userEntitlements.paidStartsAt,
+        stripeInvoiceId: userEntitlements.stripeInvoiceId,
       })
       .from(userEntitlements),
   ]);

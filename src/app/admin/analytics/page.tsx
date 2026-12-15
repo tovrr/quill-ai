@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { QuillLogo } from "@/components/ui/QuillLogo";
 import type { FunnelReport } from "@/lib/observability/funnel";
 
 // Same storage key as /admin/model-usage: one token for both admin pages.
@@ -61,8 +62,17 @@ export default function AdminFunnelPage() {
   };
 
   return (
-    <div className="min-h-screen bg-quill-bg text-quill-text px-4 py-8 md:px-8">
-      <div className="mx-auto max-w-5xl space-y-8">
+    <div className="min-h-screen bg-quill-bg text-quill-text">
+      <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <QuillLogo size={22} />
+          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+        </div>
+        <a href="/admin" className="text-sm text-quill-muted hover:text-quill-text">
+          Back to Admin
+        </a>
+      </nav>
+      <div className="mx-auto max-w-5xl space-y-8 px-4 py-8 md:px-8">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold">Funnel</h1>
           <p className="text-sm text-quill-muted">
