@@ -17,8 +17,6 @@ function ent(partial: Partial<FunnelEntitlementRow>): FunnelEntitlementRow {
     status: "active",
     trialStartedAt: null,
     trialEndsAt: null,
-    paidStartsAt: null,
-    stripeInvoiceId: null,
     ...partial,
   };
 }
@@ -59,10 +57,10 @@ describe("summarizeFunnel", () => {
       {
         users: [],
         entitlements: [
-          ent({ plan: "pro", status: "active", paidStartsAt: daysAgo(3) }),
-          ent({ plan: "team", status: "active", paidStartsAt: daysAgo(3) }),
-          ent({ plan: "pro", status: "past_due", paidStartsAt: daysAgo(40) }),
-          ent({ plan: "pro", status: "canceled", paidStartsAt: daysAgo(60) }),
+          ent({ plan: "pro", status: "active" }),
+          ent({ plan: "team", status: "active" }),
+          ent({ plan: "pro", status: "past_due" }),
+          ent({ plan: "pro", status: "canceled" }),
           ent({ plan: "trial", status: "active", trialStartedAt: daysAgo(1), trialEndsAt: daysAhead(6) }),
         ],
       },
@@ -80,10 +78,10 @@ describe("summarizeFunnel", () => {
       {
         users: [],
         entitlements: [
-          ent({ plan: "pro", trialStartedAt: daysAgo(20), trialEndsAt: daysAgo(13), paidStartsAt: daysAgo(13) }),
+          ent({ plan: "pro", trialStartedAt: daysAgo(20), trialEndsAt: daysAgo(13) }),
           ent({ plan: "free", status: "expired", trialStartedAt: daysAgo(20), trialEndsAt: daysAgo(13) }),
           ent({ plan: "free", status: "expired", trialStartedAt: daysAgo(15), trialEndsAt: daysAgo(8) }),
-          ent({ plan: "pro", paidStartsAt: daysAgo(5) }),
+          ent({ plan: "pro" }),
         ],
       },
       NOW,
@@ -96,14 +94,13 @@ describe("summarizeFunnel", () => {
 
   it("counts a user who pays during the trial as converted and decided", () => {
     // Stripe's webhook leaves trialEndsAt in the future when the user upgrades on day 3.
-    const midTrial = (n: number) =>
-      ent({ plan: "pro", trialStartedAt: daysAgo(3), trialEndsAt: daysAhead(4), paidStartsAt: daysAgo(n) });
+    const midTrial = () => ent({ plan: "pro", trialStartedAt: daysAgo(3), trialEndsAt: daysAhead(4) });
     const report = summarizeFunnel(
       {
         users: [],
         entitlements: [
-          midTrial(1),
-          midTrial(2),
+          midTrial(),
+          midTrial(),
           ent({ plan: "free", status: "expired", trialStartedAt: daysAgo(10), trialEndsAt: daysAgo(3) }),
         ],
       },
@@ -120,8 +117,8 @@ describe("summarizeFunnel", () => {
       {
         users: [],
         entitlements: [
-          ent({ plan: "pro", trialStartedAt: daysAgo(2), trialEndsAt: daysAhead(5), paidStartsAt: daysAgo(1) }),
-          ent({ plan: "team", trialStartedAt: daysAgo(1), trialEndsAt: daysAhead(6), paidStartsAt: daysAgo(1) }),
+          ent({ plan: "pro", trialStartedAt: daysAgo(2), trialEndsAt: daysAhead(5) }),
+          ent({ plan: "team", trialStartedAt: daysAgo(1), trialEndsAt: daysAhead(6) }),
         ],
       },
       NOW,
@@ -130,54 +127,29 @@ describe("summarizeFunnel", () => {
     expect(report.totals.convertedFromTrial).toBeLessThanOrEqual(report.totals.trialsDecided);
   });
 
-  it("does not count an unpaid checkout as a conversion", () => {
+  it("does not count an unpaid or failed first payment as a conversion", () => {
     const report = summarizeFunnel(
       {
         users: [],
         entitlements: [
-          // Checkout completed but the first payment never went through: the webhook writes
-          // paidStartsAt and status past_due, and no invoice was paid.
-          ent({
-            plan: "pro",
-            status: "past_due",
-            trialStartedAt: daysAgo(3),
-            trialEndsAt: daysAhead(4),
-            paidStartsAt: daysAgo(1),
-          }),
-          // Same, after the trial ended: a decided trial that did not convert.
-          ent({
-            plan: "pro",
-            status: "past_due",
-            trialStartedAt: daysAgo(10),
-            trialEndsAt: daysAgo(3),
-            paidStartsAt: daysAgo(3),
-          }),
-          // Paid, then a renewal failed: still a conversion (an invoice was paid).
-          ent({
-            plan: "pro",
-            status: "past_due",
-            trialStartedAt: daysAgo(40),
-            trialEndsAt: daysAgo(33),
-            paidStartsAt: daysAgo(2),
-            stripeInvoiceId: "in_1",
-          }),
-          // Paid, then canceled: still a conversion.
-          ent({
-            plan: "team",
-            status: "canceled",
-            trialStartedAt: daysAgo(50),
-            trialEndsAt: daysAgo(43),
-            paidStartsAt: daysAgo(20),
-            stripeInvoiceId: "in_2",
-          }),
+          // Checkout completed but the subscription is incomplete: the checkout webhook
+          // writes past_due. Trial still running: not decided yet.
+          ent({ plan: "pro", status: "past_due", trialStartedAt: daysAgo(3), trialEndsAt: daysAhead(4) }),
+          // First invoice failed after the trial: invoice.payment_failed writes past_due and the
+          // failed invoice id. A decided trial that did not convert.
+          ent({ plan: "pro", status: "past_due", trialStartedAt: daysAgo(10), trialEndsAt: daysAgo(3) }),
+          // Failed first payment, then the subscription was deleted.
+          ent({ plan: "team", status: "canceled", trialStartedAt: daysAgo(20), trialEndsAt: daysAgo(13) }),
+          // Paid and active: the only conversion.
+          ent({ plan: "pro", status: "active", trialStartedAt: daysAgo(30), trialEndsAt: daysAgo(23) }),
         ],
       },
       NOW,
     );
-    expect(report.totals.convertedFromTrial).toBe(2);
+    expect(report.totals.convertedFromTrial).toBe(1);
     expect(report.totals.trialsDecided).toBe(3);
-    expect(report.totals.trialToPaidRate).toBeCloseTo(2 / 3);
-    expect(report.goal.paying).toBe(0);
+    expect(report.totals.trialToPaidRate).toBeCloseTo(1 / 3);
+    expect(report.goal.paying).toBe(1);
   });
 
   it("keeps the goal at zero remaining once reached", () => {

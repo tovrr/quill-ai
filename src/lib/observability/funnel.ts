@@ -9,16 +9,18 @@
  * - trial started: `trialStartedAt` is set (the trial starts on the first signed-in request).
  * - active trial: plan `trial`, status `active`, `trialEndsAt` still in the future. Expiry is
  *   written lazily on the user's next request, so the end date is what counts here.
- * - converted: a trial was started and the user really paid: the row is a paid plan (`pro` or
- *   `team`) and either its status is `active` or an invoice was paid (`stripeInvoiceId` set,
- *   written by `invoice.paid`). The checkout webhook writes `paidStartsAt` and status
- *   `past_due` even for an incomplete subscription, so `paidStartsAt` alone is not proof of
- *   payment. The Stripe webhook does not touch the trial dates, so a user who pays on day 3 of
- *   a 7-day trial still has a future `trialEndsAt`.
+ * - converted: a trial was started and the row is a paid plan (`pro` or `team`) with status
+ *   `active`. Only `invoice.paid`, or a checkout whose subscription is already active, writes
+ *   `active`. Nothing else in the row proves a payment: the checkout webhook writes
+ *   `paidStartsAt` and `past_due` for an incomplete subscription, and `invoice.payment_failed`
+ *   writes the failed invoice id into `stripeInvoiceId`. So this counts customers paying
+ *   today; a customer who paid and later canceled or fell past due is not counted, and the
+ *   rate errs low rather than high. The Stripe webhook does not touch the trial dates, so a
+ *   user who pays on day 3 of a 7-day trial still has a future `trialEndsAt`.
  * - decided trial: its end date has passed, or the user converted (during or after it). The
  *   conversion rate is converted / decided, so every converted trial is in the denominator.
- *   `paidStartsAt` is the start of the current billing period, so it cannot date a first
- *   payment; the report does not count "new paying users per week" for that reason.
+ *   The entitlement row keeps no first-payment date, so the report does not count "new paying
+ *   users per week".
  */
 
 import { db } from "@/db";
@@ -33,8 +35,6 @@ export type FunnelEntitlementRow = {
   status: "active" | "expired" | "canceled" | "past_due";
   trialStartedAt: Date | null;
   trialEndsAt: Date | null;
-  paidStartsAt: Date | null;
-  stripeInvoiceId: string | null;
 };
 
 export type FunnelWindow = { days: number; signups: number; trialsStarted: number };
@@ -86,16 +86,14 @@ export function summarizeFunnel(
       row.plan === "trial" && row.status === "active" && row.trialEndsAt !== null && row.trialEndsAt.getTime() > nowMs,
   ).length;
 
-  const hasPaid = (row: FunnelEntitlementRow) =>
-    (row.plan === "pro" || row.plan === "team") && (row.status === "active" || row.stripeInvoiceId !== null);
-  const converted = trials.filter(hasPaid);
+  const isPaying = (row: FunnelEntitlementRow) =>
+    (row.plan === "pro" || row.plan === "team") && row.status === "active";
+  const converted = trials.filter(isPaying);
   const trialsDecided = trials.filter(
-    (row) => hasPaid(row) || (row.trialEndsAt !== null && row.trialEndsAt.getTime() <= nowMs),
+    (row) => isPaying(row) || (row.trialEndsAt !== null && row.trialEndsAt.getTime() <= nowMs),
   );
   const convertedFromTrial = converted.length;
 
-  const isPaying = (row: FunnelEntitlementRow) =>
-    (row.plan === "pro" || row.plan === "team") && row.status === "active";
   const pro = input.entitlements.filter((row) => isPaying(row) && row.plan === "pro").length;
   const team = input.entitlements.filter((row) => isPaying(row) && row.plan === "team").length;
   const paying = pro + team;
@@ -123,10 +121,7 @@ export function summarizeFunnel(
   };
 }
 
-/**
- * Reads only the columns the report needs: dates and plan fields, never e-mails. The Stripe
- * invoice id is read only to tell whether a payment went through; it never leaves this function.
- */
+/** Reads only the columns the report needs: dates and plan fields, never e-mails or ids. */
 export async function loadFunnelReport(now = new Date()): Promise<FunnelReport> {
   const [userRows, entitlementRows] = await Promise.all([
     db.select({ createdAt: users.createdAt }).from(users),
@@ -136,8 +131,6 @@ export async function loadFunnelReport(now = new Date()): Promise<FunnelReport> 
         status: userEntitlements.status,
         trialStartedAt: userEntitlements.trialStartedAt,
         trialEndsAt: userEntitlements.trialEndsAt,
-        paidStartsAt: userEntitlements.paidStartsAt,
-        stripeInvoiceId: userEntitlements.stripeInvoiceId,
       })
       .from(userEntitlements),
   ]);
