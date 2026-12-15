@@ -5,9 +5,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 
 export const metadata: Metadata = {
-  title: "Quill AI — Familiar AI Agents, Trusted by Design",
+  title: "Quill AI — Your Personal AI Agent",
   description:
-    "Quill gives teams a familiar AI agent workflow with a secure control plane. Run cloud and local models with policy, routing, identity, and cost controls in one place.",
+    "Research with cited sources, write, and build pages and apps you can preview, all in one chat. Quill picks the right model for each message.",
   keywords: [
     "AI agent",
     "personal AI assistant",
@@ -18,9 +18,9 @@ export const metadata: Metadata = {
     "AI task automation",
   ],
   openGraph: {
-    title: "Quill AI — Secure Control Plane for AI Agents",
+    title: "Quill AI — Research, write and build in one chat",
     description:
-      "Familiar AI agent UX with policy-first control, smart routing, and auditability across cloud and local models.",
+      "Research with cited sources, write, and build pages and apps you can preview, all in one chat.",
     type: "website",
     url: "https://quill.ai",
     images: [
@@ -34,8 +34,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Quill AI — Familiar AI Agents, Trusted by Design",
-    description: "Run cloud and local agents with policy, routing, and cost controls.",
+    title: "Quill AI — Your Personal AI Agent",
+    description: "Research with sources, write, and build apps you can preview.",
     images: ["/twitter-image"],
   },
   alternates: {
@@ -89,7 +89,7 @@ export default function HomePage() {
         />
 
         <h1 className="relative max-w-3xl text-center text-3xl font-bold tracking-tight leading-[1.15] sm:text-5xl">
-          Familiar <span className="gradient-text">AI Agents</span>, Trusted by Design
+          Your personal <span className="gradient-text">AI agent</span>
         </h1>
 
         <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">
@@ -110,7 +110,7 @@ export default function HomePage() {
       {/* Minimal footer */}
       <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 sm:flex-row">
-          <p className="text-xs text-quill-muted">© 2026 Quill AI. Familiar AI agents, trusted by design.</p>
+          <p className="text-xs text-quill-muted">© 2026 Quill AI. Your personal AI agent.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/about" className="hover:text-quill-text transition-colors">
               About

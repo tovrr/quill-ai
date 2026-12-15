@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { stripeClient } from "@/lib/stripe/client";
-import { getPlanFromStripePriceId } from "@/lib/stripe/types";
+import { getPlanFromStripePriceId, PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
   title: "Success — Quill AI",
@@ -40,7 +40,7 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
     const lineItem = checkout.line_items?.data?.[0];
     const stripePriceId = typeof lineItem?.price === "string" ? lineItem.price : lineItem?.price?.id;
     const plan = getPlanFromStripePriceId(stripePriceId);
-    const planName = plan === "team" ? "Team Ops" : "Pro Control";
+    const planName = plan === "team" ? PLANS.TEAM.name : PLANS.PRO.name;
 
     const confirmed = checkout.payment_status === "paid" || checkout.status === "complete";
     return {

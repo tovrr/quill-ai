@@ -8,38 +8,8 @@ import { PLANS } from "@/lib/stripe/types";
 export const metadata: Metadata = {
   title: "Pricing — Quill AI",
   description:
-    "Transparent pricing for Quill's secure agent control plane. Start free, upgrade for advanced policy, routing, and governance.",
+    "Start free with Fast mode, web search with sources and the app builder. Upgrade to Pro for Think and Pro modes and higher limits.",
 };
-
-const FREE_FEATURES = [
-  "Up to 2 connected providers",
-  "Cloud + local routing support",
-  "Basic policy templates",
-  "Personal workspace",
-  "Fast + Balanced route profiles",
-  "Daily usage quotas",
-  "Community support",
-];
-
-const THINK_FEATURES = [
-  "Unlimited providers and environments",
-  "Advanced boundary and policy rules",
-  "Key isolation + project-level quotas",
-  "Fast + Balanced + Reasoning profiles",
-  "Budget caps and route overrides",
-  "90-day audit timeline",
-  "Priority email support",
-];
-
-const PRO_FEATURES = [
-  "Everything in Pro Control",
-  "Multi-user workspace + role controls",
-  "Shared policy packs",
-  "Team analytics by provider and route",
-  "1-year audit retention + exports",
-  "Onboarding guidance for small teams",
-  "Priority support SLA",
-];
 
 function Check({ color }: { color: string }) {
   return <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color }} />;
@@ -76,12 +46,12 @@ export default function PricingPage() {
         className="px-4 sm:px-6 pt-14 sm:pt-20 pb-12 text-center"
         style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(239,68,68,0.07) 0%, transparent 65%)" }}
       >
-        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight mb-4">Pricing for trusted agent operations</h1>
+        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight mb-4">Simple pricing</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-lg mx-auto">
-          Keep the familiar AI workflow. Upgrade when you need stronger policy, routing, and governance controls.
+          Start free. Upgrade when you need deeper reasoning and higher daily limits.
         </p>
         <p className="mt-3 text-xs text-quill-accent font-medium">
-          No hidden fees. Transparent limits and predictable control upgrades.
+          No hidden fees. Every new account gets a 7-day Pro trial.
         </p>
       </div>
 
@@ -103,7 +73,7 @@ export default function PricingPage() {
               Get started
             </Link>
             <ul className="space-y-3">
-              {FREE_FEATURES.map((f) => (
+              {PLANS.FREE.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-muted">
                   <Check color="var(--color-quill-border-2)" />
                   {f}
@@ -117,7 +87,7 @@ export default function PricingPage() {
             <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-quill-accent text-white text-[11px] font-bold tracking-wide whitespace-nowrap">
               MOST POPULAR
             </div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-quill-accent mb-3">Pro Control</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-quill-accent mb-3">{PLANS.PRO.name}</p>
             <div className="flex items-end gap-1 mb-1">
               <span className="text-4xl font-black text-quill-text">${PLANS.PRO.price}</span>
               <span className="text-sm text-quill-muted mb-1">/mo</span>
@@ -125,7 +95,7 @@ export default function PricingPage() {
             <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
             <CheckoutButton plan="pro" />
             <ul className="space-y-3">
-              {THINK_FEATURES.map((f) => (
+              {PLANS.PRO.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
                   <Check color="var(--color-quill-accent)" />
                   {f}
@@ -139,51 +109,26 @@ export default function PricingPage() {
             className="flex flex-col p-6 rounded-2xl border border-[var(--color-quill-yellow)]/30 bg-quill-surface-2"
             style={{ boxShadow: "0 0 40px rgba(245,158,11,0.04)" }}
           >
-            <p className="text-xs font-semibold uppercase tracking-widest text-quill-yellow mb-3">Team Ops</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-quill-yellow mb-3">{PLANS.TEAM.name}</p>
             <div className="flex items-end gap-1 mb-1">
               <span className="text-4xl font-black text-quill-text">${PLANS.TEAM.price}</span>
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
-            <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
-            <CheckoutButton plan="team" />
+            <p className="text-xs text-quill-muted mb-6">Team features are not available yet</p>
+            <span
+              aria-disabled="true"
+              className="flex items-center justify-center h-10 rounded-xl border border-quill-border text-sm font-medium text-quill-muted mb-6 cursor-not-allowed"
+            >
+              Coming soon
+            </span>
             <ul className="space-y-3">
-              {PRO_FEATURES.map((f) => (
+              {PLANS.TEAM.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
                   <Check color="var(--color-quill-yellow)" />
                   {f}
                 </li>
               ))}
             </ul>
-          </div>
-        </div>
-
-        {/* Objections */}
-        <div className="mt-16 sm:mt-20 max-w-4xl mx-auto">
-          <h2 className="text-xl font-bold text-center mb-8">Common objections, answered</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {[
-              {
-                q: "We already use provider dashboards",
-                a: "Dashboards show usage per vendor. Quill gives one control plane across vendors with enforceable policy and routing decisions.",
-              },
-              {
-                q: "Switching providers usually means rewrites",
-                a: "Quill abstracts model providers so apps and workflows can switch endpoints without a full integration rewrite.",
-              },
-              {
-                q: "Governance sounds enterprise-heavy",
-                a: "Quill starts simple: templates, profile-based routing, and clear defaults. Advanced controls are there only when you need them.",
-              },
-              {
-                q: "We worry about runaway AI costs",
-                a: "Apex route profiles, budget caps, and per-key quotas give predictable spend boundaries before costs spike.",
-              },
-            ].map(({ q, a }) => (
-              <div key={q} className="rounded-2xl border border-quill-border bg-quill-surface-2 p-5">
-                <p className="text-sm font-semibold text-quill-text mb-2">{q}</p>
-                <p className="text-sm text-quill-muted leading-relaxed">{a}</p>
-              </div>
-            ))}
           </div>
         </div>
 
@@ -197,20 +142,12 @@ export default function PricingPage() {
                 a: "Yes. Cancel from Settings → Billing at any time. Your plan stays active until the end of the current billing period — no partial refunds.",
               },
               {
+                q: "What does the free trial include?",
+                a: "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required.",
+              },
+              {
                 q: "What happens when I hit my message limit?",
-                a: "Requests are paused until your next billing cycle resets. You can upgrade at any time to get more immediately.",
-              },
-              {
-                q: "Can I run cloud and local models together?",
-                a: "Yes. Quill is built for hybrid workflows where cloud and local providers can be governed in one place.",
-              },
-              {
-                q: "How does Quill differ from model provider UIs?",
-                a: "Quill is not another model UI. It is a control plane with policy, routing, identity, and auditability across providers.",
-              },
-              {
-                q: "Do you provide auditability?",
-                a: "Yes. Pro and Team plans include audit timelines, and Team includes extended retention and export support.",
+                a: "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.",
               },
               {
                 q: "Is there an annual discount?",
@@ -218,7 +155,7 @@ export default function PricingPage() {
               },
               {
                 q: "Can I customize output behavior?",
-                a: "Yes. You can configure style instructions, route profiles, and policy defaults to align with your workflow.",
+                a: "Yes. Pick a preset or write your own instructions, and Quill applies them to your chats.",
               },
             ].map(({ q, a }) => (
               <div key={q} className="border-b border-quill-border pb-5">
