@@ -15,11 +15,11 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // Production by default. Builds can point elsewhere (a preview, a new domain) with QUILL_APP_URL;
 // the APK workflow passes the QUILL_APP_URL repository variable when it is set. An empty value
 // falls back to production instead of producing an app with no address.
-const QUILL_URL = process.env.QUILL_APP_URL?.trim() || "https://quill-ai-xi.vercel.app";
+const QUILL_URL = process.env.QUILL_APP_URL?.trim() || "https://nirlo.app";
 
 const config: CapacitorConfig = {
-  appId: "ai.quill.app",
-  appName: "Quill AI",
+  appId: "app.nirlo",
+  appName: "Nirlo",
   webDir: "www",
   server: {
     url: QUILL_URL,

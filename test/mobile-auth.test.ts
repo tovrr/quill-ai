@@ -44,7 +44,7 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
   const good = buildMobileAuthCallback({ state: STATE, code: CODE });
 
   it("accepts our exact link with the kept state", () => {
-    expect(good).toBe(`ai.quill.app://auth/callback?state=${STATE}&code=${CODE}`);
+    expect(good).toBe(`app.nirlo://auth/callback?state=${STATE}&code=${CODE}`);
     expect(parseMobileAuthCallback(good, STATE)).toEqual({ ok: true, code: CODE });
   });
 
@@ -53,9 +53,9 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
     ["our domain over https", `https://quill-ai-xi.vercel.app/auth/callback?state=${STATE}&code=${CODE}`],
     ["our new domain over https", `https://nirlo.app/auth/callback?state=${STATE}&code=${CODE}`],
     ["another scheme", `evil.app://auth/callback?state=${STATE}&code=${CODE}`],
-    ["another host", `ai.quill.app://evil/callback?state=${STATE}&code=${CODE}`],
-    ["another path", `ai.quill.app://auth/other?state=${STATE}&code=${CODE}`],
-    ["user info", `ai.quill.app://x@auth/callback?state=${STATE}&code=${CODE}`],
+    ["another host", `app.nirlo://evil/callback?state=${STATE}&code=${CODE}`],
+    ["another path", `app.nirlo://auth/other?state=${STATE}&code=${CODE}`],
+    ["user info", `app.nirlo://x@auth/callback?state=${STATE}&code=${CODE}`],
     ["not a URL", "not a url"],
   ])("refuses a link from %s", (_label, url) => {
     expect(parseMobileAuthCallback(url, STATE)).toEqual({ ok: false, reason: "not-our-link" });
@@ -68,12 +68,12 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
   it("refuses a different, missing or repeated state", () => {
     const other = "t".repeat(43);
     expect(parseMobileAuthCallback(good, other)).toEqual({ ok: false, reason: "state-mismatch" });
-    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?code=${CODE}`, STATE)).toEqual({
+    expect(parseMobileAuthCallback(`app.nirlo://auth/callback?code=${CODE}`, STATE)).toEqual({
       ok: false,
       reason: "state-mismatch",
     });
     expect(
-      parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${other}&state=${STATE}&code=${CODE}`, STATE),
+      parseMobileAuthCallback(`app.nirlo://auth/callback?state=${other}&state=${STATE}&code=${CODE}`, STATE),
     ).toEqual({ ok: false, reason: "state-mismatch" });
   });
 
@@ -82,11 +82,11 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
       ok: false,
       reason: "sign-in-failed",
     });
-    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${STATE}&code=a<b`, STATE)).toEqual({
+    expect(parseMobileAuthCallback(`app.nirlo://auth/callback?state=${STATE}&code=a<b`, STATE)).toEqual({
       ok: false,
       reason: "bad-code",
     });
-    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${STATE}`, STATE)).toEqual({
+    expect(parseMobileAuthCallback(`app.nirlo://auth/callback?state=${STATE}`, STATE)).toEqual({
       ok: false,
       reason: "bad-code",
     });
@@ -237,7 +237,7 @@ describe("GET /api/mobile/auth/finish", () => {
     for (const cookie of [null, STATE]) {
       const res = await GET(request("", cookie));
       expect(res.status).toBe(400);
-      expect(await res.text()).not.toContain("ai.quill.app://");
+      expect(await res.text()).not.toContain("app.nirlo://");
     }
     expect(generateOneTimeToken).not.toHaveBeenCalled();
   });

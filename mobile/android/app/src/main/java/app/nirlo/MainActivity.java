@@ -1,4 +1,4 @@
-package ai.quill.app;
+package app.nirlo;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;

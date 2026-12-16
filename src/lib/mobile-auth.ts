@@ -13,7 +13,7 @@
  * 4. `finish` makes a one-time token for that session (better-auth `one-time-token` plugin,
  *    2 minutes, stored hashed), seals it with the challenge into a `code` only this server can
  *    open (src/lib/mobile-auth-seal.ts), and sends Chrome to
- *    `ai.quill.app://auth/callback?state&code`. The one-time token itself never leaves the server.
+ *    `app.nirlo://auth/callback?state&code`. The one-time token itself never leaves the server.
  * 5. The app accepts the link only if it is exactly that address and its state is the one it
  *    kept, then sends the code with its verifier to `POST /api/mobile/auth/exchange` (same
  *    origin), which checks the verifier against the sealed challenge before it signs the
@@ -23,7 +23,7 @@
  * This file holds the pure parts, shared by the routes, the app code and the tests.
  */
 
-export const MOBILE_AUTH_SCHEME = "ai.quill.app";
+export const MOBILE_AUTH_SCHEME = "app.nirlo";
 export const MOBILE_AUTH_HOST = "auth";
 export const MOBILE_AUTH_PATH = "/callback";
 export const MOBILE_AUTH_CALLBACK = `${MOBILE_AUTH_SCHEME}://${MOBILE_AUTH_HOST}${MOBILE_AUTH_PATH}`;
@@ -89,7 +89,7 @@ export type MobileAuthCallback =
 
 /**
  * Checks a deep link the app received. It is refused unless it is exactly
- * `ai.quill.app://auth/callback` and carries the state this app kept for the sign-in it
+ * `app.nirlo://auth/callback` and carries the state this app kept for the sign-in it
  * started, so a link from another app or page cannot sign the app into someone else's account.
  */
 export function parseMobileAuthCallback(url: string, expectedState: string | null | undefined): MobileAuthCallback {
