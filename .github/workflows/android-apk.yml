@@ -46,9 +46,31 @@ jobs:
           # Optional repository variable; empty means production (mobile/capacitor.config.ts).
           QUILL_APP_URL: ${{ vars.QUILL_APP_URL }}
 
+      # Optional repository secret: a fixed debug keystore (base64), so every test APK has the same
+      # signing certificate and the App Link can be verified for it (assetlinks.json). Without it
+      # each run makes its own debug key and sign-in uses the browser fallback page.
+      - name: Use the shared debug keystore
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Shared debug keystore in use."
+          else
+            echo "No shared debug keystore: this APK gets its own debug key."
+          fi
+
       - name: Unit-test and build debug APK
         working-directory: mobile/android
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+
+      # The certificate fingerprint to put in ANDROID_APP_SHA256_CERT_FINGERPRINTS (public value).
+      - name: Print the APK signing fingerprint
+        working-directory: mobile/android
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
