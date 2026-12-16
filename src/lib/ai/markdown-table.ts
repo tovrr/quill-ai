@@ -85,3 +85,20 @@ export function containsMarkdownTable(text: string): boolean {
   }
   return false;
 }
+
+/** Plain text of one cell: inline markdown removed, no tab or line break left. */
+function plainCell(cell: string): string {
+  return cell
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|`)/g, "")
+    .replace(/[\t\r\n]+/g, " ")
+    .trim();
+}
+
+/**
+ * The table as tab-separated text, header first: pasting it into Google Sheets, Excel or
+ * Numbers fills one cell per value.
+ */
+export function tableToTsv(table: Pick<MarkdownTable, "header" | "rows">): string {
+  return [table.header, ...table.rows].map((row) => row.map(plainCell).join("\t")).join("\n");
+}

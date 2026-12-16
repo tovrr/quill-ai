@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Providers } from "@/components/Providers";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
+import { viewportFitFor } from "@/lib/mobile-app";
 import "./globals.css";
 
 const inter = Inter({
@@ -41,7 +42,13 @@ function resolveMetadataBase(): URL {
 }
 
 // ── Viewport (mobile-first) ───────────────────────────────────────────────────
-export const viewport: Viewport = {
+// The Android app gets viewport-fit=auto: see src/lib/mobile-app.ts.
+export async function generateViewport(): Promise<Viewport> {
+  const userAgent = (await headers()).get("user-agent");
+  return { ...baseViewport, viewportFit: viewportFitFor(userAgent) };
+}
+
+const baseViewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

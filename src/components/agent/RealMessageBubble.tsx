@@ -28,8 +28,9 @@ import {
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { containsMarkdownTable, parseMarkdownTable, type MarkdownTable } from "@/lib/ai/markdown-table";
+import { containsMarkdownTable, parseMarkdownTable, tableToTsv, type MarkdownTable } from "@/lib/ai/markdown-table";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
+import { copyText } from "@/lib/clipboard";
 
 type ConversationLayoutMode = "workspace" | "chat";
 
@@ -321,12 +322,9 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
+    if (await copyText(code)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // ignore clipboard failures
     }
   };
 
@@ -367,40 +365,66 @@ const TABLE_ALIGN_CLASS = { left: "text-left", center: "text-center", right: "te
 
 function MarkdownTableView({ table }: { table: MarkdownTable }) {
   const alignClass = (c: number) => TABLE_ALIGN_CLASS[table.align[c] ?? "left"];
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    if (await copyText(tableToTsv(table))) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+
   return (
-    // Wide tables scroll sideways inside the bubble instead of stretching the page on mobile.
-    <div
-      className="my-2 max-w-full overflow-x-auto rounded-xl border border-quill-border"
-      role="region"
-      aria-label="Table"
-      tabIndex={0}
-    >
-      <table className="min-w-full border-collapse text-[13px] leading-snug">
-        <thead className="bg-quill-surface-2">
-          <tr>
-            {table.header.map((cell, c) => (
-              <th
-                key={c}
-                scope="col"
-                className={`border-b border-quill-border px-3 py-2 font-semibold text-quill-text whitespace-nowrap ${alignClass(c)}`}
-              >
-                {renderInline(cell)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, r) => (
-            <tr key={r} className="border-b border-quill-border last:border-b-0">
-              {row.map((cell, c) => (
-                <td key={c} className={`px-3 py-2 align-top text-quill-text min-w-24 ${alignClass(c)}`}>
+    <div className="my-2">
+      <div className="flex justify-end">
+        <MessageActions>
+          <MessageAction
+            tooltip={copied ? "Copied!" : "Copy table"}
+            label={copied ? "Copied" : "Copy table"}
+            onClick={handleCopy}
+          >
+            {copied ? (
+              <CheckIcon className="h-3 w-3 text-quill-green" aria-hidden="true" />
+            ) : (
+              <ClipboardDocumentIcon className="h-3 w-3 text-quill-muted" aria-hidden="true" />
+            )}
+          </MessageAction>
+        </MessageActions>
+      </div>
+      {/* Wide tables scroll sideways inside the bubble instead of stretching the page on mobile. */}
+      <div
+        className="max-w-full overflow-x-auto rounded-xl border border-quill-border"
+        role="region"
+        aria-label="Table"
+        tabIndex={0}
+      >
+        <table className="min-w-full border-collapse text-[13px] leading-snug">
+          <thead className="bg-quill-surface-2">
+            <tr>
+              {table.header.map((cell, c) => (
+                <th
+                  key={c}
+                  scope="col"
+                  className={`border-b border-quill-border px-3 py-2 font-semibold text-quill-text whitespace-nowrap ${alignClass(c)}`}
+                >
                   {renderInline(cell)}
-                </td>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {table.rows.map((row, r) => (
+              <tr key={r} className="border-b border-quill-border last:border-b-0">
+                {row.map((cell, c) => (
+                  <td key={c} className={`px-3 py-2 align-top text-quill-text min-w-24 ${alignClass(c)}`}>
+                    {renderInline(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -681,12 +705,9 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 
   const handleCopy = async () => {
     if (!assistantPlainText) return;
-    try {
-      await navigator.clipboard.writeText(assistantPlainText);
+    if (await copyText(assistantPlainText)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // ignore clipboard failures
     }
   };
 
