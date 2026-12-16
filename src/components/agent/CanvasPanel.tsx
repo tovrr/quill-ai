@@ -1182,7 +1182,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
               <div>
                 <p className={`text-sm font-medium ${dark ? "text-quill-text" : "text-quill-code-preview-text-2"}`}>Canvas is empty</p>
                 <p className={`text-xs mt-1 max-w-55 ${dark ? "text-quill-muted" : "text-quill-code-preview-muted"}`}>
-                  Ask Quill to build a landing page, UI component, or write a document to see it rendered here.
+                  Ask Nirlo to build a landing page, UI component, or write a document to see it rendered here.
                 </p>
               </div>
             </div>

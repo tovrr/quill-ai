@@ -24,7 +24,7 @@ interface MissionEntry {
 }
 
 const SOURCE_LABELS: Record<MissionSource, string> = {
-  quill: "Quill",
+  quill: "Nirlo",
   hermes: "Hermes",
   openclaw: "OpenClaw",
   agent: "Agent",
@@ -40,7 +40,7 @@ const SOURCE_COLORS: Record<MissionSource, string> = {
 };
 
 const SOURCE_FILTERS: Array<{ value: MissionSourceFilter; label: string }> = [
-  { value: "quill-agents", label: "Quill Agents (all specialists and customs)" },
+  { value: "quill-agents", label: "Nirlo Agents (all specialists and customs)" },
   { value: "openclaw", label: "OpenClaw Agent" },
   { value: "hermes", label: "Hermes Agent" },
 ];
@@ -123,7 +123,7 @@ export default function MissionsPage() {
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold leading-tight">Mission Inbox</h1>
               <p className="hidden truncate text-xs text-quill-muted sm:block">
-                Agent missions only — Quill, Hermes, OpenClaw, and connected agents
+                Agent missions only — Nirlo, Hermes, OpenClaw, and connected agents
               </p>
             </div>
           </div>
@@ -179,7 +179,7 @@ export default function MissionsPage() {
                 <>
                   <p className="text-sm font-medium">No missions yet</p>
                   <p className="max-w-xs text-xs text-quill-muted">
-                    Every Quill chat and connected agent mission lands here automatically.
+                    Every Nirlo chat and connected agent mission lands here automatically.
                   </p>
                   <Link href="/agent">
                     <Button size="sm" className="mt-1 gap-1.5 rounded-lg text-xs">

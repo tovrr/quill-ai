@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   if (!kept) {
     return page({
       title: "This sign-in has expired",
-      body: "Go back to the Quill app and tap “Continue with Google” again.",
+      body: "Go back to the Nirlo app and tap “Continue with Google” again.",
       status: 400,
     });
   }
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   }
 
   const res = page({
-    title: "Back to Quill",
+    title: "Back to Nirlo",
     body: "If the app does not open by itself, tap the button.",
     link: deepLink,
     status: 200,
@@ -75,9 +75,9 @@ function page({ title, body, link, status }: { title: string; body: string; link
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${link ? `<meta http-equiv="refresh" content="0;url=${href}">` : ""}
-<meta name="robots" content="noindex"><title>${escapeHtml(title)} — Quill AI</title>
+<meta name="robots" content="noindex"><title>${escapeHtml(title)} — Nirlo</title>
 <style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:Canvas;color:CanvasText;text-align:center;padding:24px;box-sizing:border-box}main{max-width:320px}h1{font-size:1.25rem;margin:0 0 8px}p{margin:0 0 24px;opacity:.75;line-height:1.5}a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:12px;border:1px solid currentColor;color:inherit;text-decoration:none}</style>
-</head><body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>${link ? `<a href="${href}">Open Quill</a>` : ""}</main></body></html>`;
+</head><body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>${link ? `<a href="${href}">Open Nirlo</a>` : ""}</main></body></html>`;
   return new NextResponse(html, {
     status,
     headers: {

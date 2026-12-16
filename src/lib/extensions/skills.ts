@@ -38,7 +38,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "Web Search",
     description: "Search the web in real time during any conversation.",
     longDescription:
-      "Quill can search the web on your behalf when you enable this skill. Useful for news, research, and up-to-date facts the model may not know.",
+      "Nirlo can search the web on your behalf when you enable this skill. Useful for news, research, and up-to-date facts the model may not know.",
     category: "search",
     status: "available",
     builtIn: true,
@@ -49,7 +49,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "Code Execution",
     description: "Run Python code in a secure sandbox and see live output.",
     longDescription:
-      "Quill can execute Python (and other languages) in an isolated container. Enable E2B or Docker via environment variables.",
+      "Nirlo can execute Python (and other languages) in an isolated container. Enable E2B or Docker via environment variables.",
     category: "code",
     status: "available",
     builtIn: true,
@@ -60,7 +60,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "Image Generation",
     description: "Generate images from text prompts using AI models.",
     longDescription:
-      "Quill can create images using providers like DALL-E or Stable Diffusion. Results appear inline in the conversation.",
+      "Nirlo can create images using providers like DALL-E or Stable Diffusion. Results appear inline in the conversation.",
     category: "code",
     status: "available",
     builtIn: true,
@@ -71,7 +71,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "Google Workspace",
     description: "Read and write your Google Docs, Drive files, and Calendar events.",
     longDescription:
-      "Quill can list, search, create, and edit your Google Docs and Drive files. Calendar events are read-only. Requires a Google OAuth connection.",
+      "Nirlo can list, search, create, and edit your Google Docs and Drive files. Calendar events are read-only. Requires a Google OAuth connection.",
     category: "productivity",
     status: "available",
     oauthHref: "/workspace",
@@ -82,7 +82,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "GitHub",
     description: "Browse issues, PRs, and repos. Create or comment on issues.",
     longDescription:
-      "Quill can fetch GitHub issues and pull requests, search repositories, and create new issues. Requires a Personal Access Token.",
+      "Nirlo can fetch GitHub issues and pull requests, search repositories, and create new issues. Requires a Personal Access Token.",
     category: "code",
     status: "coming-soon",
     configFields: [
@@ -102,7 +102,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "Notion",
     description: "Read and update Notion pages and databases.",
     longDescription:
-      "Quill can query your Notion workspace, fetch page content, and append blocks. Requires an internal integration token.",
+      "Nirlo can query your Notion workspace, fetch page content, and append blocks. Requires an internal integration token.",
     category: "productivity",
     status: "coming-soon",
     configFields: [
@@ -122,7 +122,7 @@ export const SKILLS_REGISTRY: Skill[] = [
     name: "Slack",
     description: "Send messages and read channel history.",
     longDescription:
-      "Quill can post messages to Slack channels on your behalf and fetch recent history for context. Requires an incoming webhook or bot token.",
+      "Nirlo can post messages to Slack channels on your behalf and fetch recent history for context. Requires an incoming webhook or bot token.",
     category: "communication",
     status: "coming-soon",
     configFields: [

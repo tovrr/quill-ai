@@ -46,7 +46,7 @@ function TemplatesContent() {
       {/* Footer */}
       <footer className="border-t border-quill-border px-4 sm:px-6 py-6 mt-12">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-quill-muted text-center">© 2026 Quill AI. Template Marketplace.</p>
+          <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. Template Marketplace.</p>
           <div className="flex gap-4 text-xs text-quill-muted">
             <Link href="/docs" className="hover:text-quill-text transition-colors">
               Documentation

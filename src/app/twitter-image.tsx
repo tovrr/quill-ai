@@ -25,7 +25,7 @@ export default function TwitterImage() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ width: 18, height: 18, borderRadius: 999, background: "#ef4444" }} />
-          <div style={{ fontSize: 28, fontWeight: 700 }}>Quill AI</div>
+          <div style={{ fontSize: 28, fontWeight: 700 }}>Nirlo</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -50,7 +50,7 @@ export default function TwitterImage() {
             width: "fit-content",
           }}
         >
-          quill.ai
+          nirlo.app
         </div>
       </div>
     ),

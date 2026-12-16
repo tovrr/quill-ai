@@ -1,14 +1,14 @@
-# Quill AI
+# Nirlo
 
 [![CI Smoke](https://github.com/tovrr/quill-ai/actions/workflows/ci-smoke.yml/badge.svg)](https://github.com/tovrr/quill-ai/actions/workflows/ci-smoke.yml)
 
-Quill AI is a personal AI agent and builder experience for research, writing, coding, and app/page generation.
+Nirlo (formerly Quill AI) is a personal AI agent and builder experience for research, writing, coding, and app/page generation.
 
-Research, write, code, and build in one flow. Ask Quill for a result, inspect it in Canvas, and iterate fast.
+Research, write, code, and build in one flow. Ask Nirlo for a result, inspect it in Canvas, and iterate fast.
 
-Live app: <https://quill-ai-xi.vercel.app>
+Live app: <https://nirlo.app> (the old <https://quill-ai-xi.vercel.app> still works)
 
-## Who Quill Is For
+## Who Nirlo Is For
 
 - Founders and indie builders shipping landing pages and MVP UI quickly
 - Developers who want AI-generated app artifacts with inspectable code

@@ -19,11 +19,11 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { KILLERS, type KillerIconKey } from "@/lib/ai/killers";
 
 export const metadata: Metadata = {
-  title: "About Quill AI — Your Personal AI Agent",
+  title: "About Nirlo — Your Personal AI Agent",
   description:
-    "Quill is a personal AI agent: research with cited sources, write, build pages and apps you can preview, and schedule tasks with Autopilot.",
+    "Nirlo is a personal AI agent: research with cited sources, write, build pages and apps you can preview, and schedule tasks with Autopilot.",
   alternates: {
-    canonical: "https://quill.ai/about",
+    canonical: "https://nirlo.app/about",
   },
 };
 
@@ -101,7 +101,7 @@ export default function AboutPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
             <QuillLogo size={24} />
-            <span className="text-base font-semibold gradient-text tracking-tight">Quill AI</span>
+            <span className="text-base font-semibold gradient-text tracking-tight">Nirlo</span>
           </Link>
 
           <div className="hidden md:flex items-center gap-6 text-sm text-quill-muted">
@@ -145,7 +145,7 @@ export default function AboutPage() {
         </h1>
 
         <p className="relative mt-4 sm:mt-6 text-base sm:text-xl text-quill-muted max-w-2xl leading-relaxed px-2">
-          Ask in plain words. Quill searches the web with sources, writes, and builds pages and apps you can
+          Ask in plain words. Nirlo searches the web with sources, writes, and builds pages and apps you can
           preview, and picks the right model for each message.
         </p>
 
@@ -186,7 +186,7 @@ export default function AboutPage() {
             <div className="flex-1 flex items-center justify-center">
               <div className="flex items-center gap-2 px-3 py-1 rounded-md bg-quill-surface border border-quill-border text-xs text-quill-muted">
                 <QuillLogo size={12} />
-                quill.ai/agent
+                nirlo.app/agent
               </div>
             </div>
           </div>
@@ -287,7 +287,7 @@ export default function AboutPage() {
       <section id="how-it-works" className="px-4 sm:px-6 py-16 sm:py-24">
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-12 sm:mb-16">
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">How Quill works</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">How Nirlo works</h2>
             <p className="mt-4 text-quill-muted text-base sm:text-lg">From a plain-words request to a result you can use, in three steps.</p>
           </div>
 
@@ -375,7 +375,7 @@ export default function AboutPage() {
       <section id="examples" className="px-4 sm:px-6 py-16 sm:py-24 bg-quill-surface-2 border-y border-quill-border">
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-10 sm:mb-12">
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">What can you ask Quill?</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">What can you ask Nirlo?</h2>
             <p className="mt-4 text-quill-muted text-base sm:text-lg">A few examples to start from.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -420,9 +420,9 @@ export default function AboutPage() {
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <QuillLogo size={18} />
-            <span className="text-sm font-semibold gradient-text">Quill AI</span>
+            <span className="text-sm font-semibold gradient-text">Nirlo</span>
           </div>
-          <p className="text-xs text-quill-muted text-center">© 2026 Quill AI. Your personal AI agent.</p>
+          <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. Your personal AI agent.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/pricing" className="hover:text-quill-text transition-colors">Pricing</Link>
             <Link href="/docs" className="hover:text-quill-text transition-colors">Docs</Link>

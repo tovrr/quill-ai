@@ -487,7 +487,7 @@ function WorkspaceContent() {
               <div>
                 <h2 className="text-base font-semibold">Connect Google Workspace</h2>
                 <p className="text-sm text-quill-muted mt-2">
-                  Give Quill access to your Google Docs, Drive files, and Calendar events. Your data is only used to
+                  Give Nirlo access to your Google Docs, Drive files, and Calendar events. Your data is only used to
                   answer your questions.
                 </p>
               </div>

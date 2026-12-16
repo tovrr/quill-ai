@@ -145,7 +145,7 @@ describe("validation helpers", () => {
     expect(shouldAcceptValidationRepair(before, after)).toBe(true);
     expect(shouldAcceptValidationRepair(after, before)).toBe(false);
     const note = formatValidationNote(before);
-    expect(note).toMatch(/^\*\*Heads-up:\*\* Quill found 120 problems/);
+    expect(note).toMatch(/^\*\*Heads-up:\*\* Nirlo found 120 problems/);
     expect(note).toContain("… and 115 more");
     expect(buildValidationRepairPrompt("A hello app", "react-app", "{}", listed, 120)).toContain("- … 100 more");
   });
@@ -170,7 +170,7 @@ describe("validation helpers", () => {
   it("formats a short note with at most 5 issues", () => {
     const many: ValidationResult = { success: false, exitCode: 1, issues: Array.from({ length: 7 }, () => syntax.issues![0]) };
     const note = formatValidationNote(many);
-    expect(note).toMatch(/^\*\*Heads-up:\*\* Quill found 7 problems/);
+    expect(note).toMatch(/^\*\*Heads-up:\*\* Nirlo found 7 problems/);
     expect(note.match(/^- `src\/App\.jsx:2:10/gm)).toHaveLength(5);
     expect(note).toContain("… and 2 more");
   });
@@ -202,7 +202,7 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     const chunks = await run();
     expect(mocks.streamText).toHaveBeenCalledTimes(4);
     const note = textOf(chunks, "validation-note");
-    expect(note).toMatch(/Heads-up:\*\* Quill found \d+ problem/);
+    expect(note).toMatch(/Heads-up:\*\* Nirlo found \d+ problem/);
     expect(note).toContain("src/App.jsx");
     const saved = mocks.saveMessage.mock.calls[0][0];
     expect(saved.parts).toHaveLength(2);
@@ -217,7 +217,7 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     const savedFiles = mocks.createArtifactVersion.mock.calls[0][0].payload.files;
     expect(Object.keys(savedFiles)).not.toContain("../outside.js");
     expect(savedFiles["src/Footer.jsx"]).toBeDefined();
-    expect(textOf(chunks, "validation-note")).toMatch(/Quill found 6 problems/);
+    expect(textOf(chunks, "validation-note")).toMatch(/Nirlo found 6 problems/);
     expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false, issuesBefore: 6, issuesAfter: 1 });
   });
 

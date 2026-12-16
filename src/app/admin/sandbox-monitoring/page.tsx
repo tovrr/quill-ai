@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 
 export const metadata: Metadata = {
-  title: "Sandbox Monitoring — Quill AI",
+  title: "Sandbox Monitoring — Nirlo",
   description: "Enhanced sandbox validation and execution monitoring dashboard for security and performance.",
 };
 
@@ -13,7 +13,7 @@ export default function SandboxMonitoringPage() {
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
         </div>
         <div className="flex items-center gap-3">
           <a href="/admin" className="text-sm text-quill-muted hover:text-quill-text">

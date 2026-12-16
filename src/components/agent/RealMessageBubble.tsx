@@ -211,7 +211,7 @@ function ToolCallBadge({
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-quill-muted">
           {isRunning
-            ? "Quill is waiting for this tool to finish."
+            ? "Nirlo is waiting for this tool to finish."
             : isDone
               ? "Tool result is ready."
               : isError
@@ -695,7 +695,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   const actionButtonBaseClass =
     "flex h-11 w-11 items-center justify-center rounded-full border border-transparent transition-all pointer-fine:h-8 pointer-fine:w-8";
   const actionIconClass = "h-[18px] w-[18px] pointer-fine:h-4 pointer-fine:w-4";
-  const speakerLabel = isUser ? "You" : "Quill";
+  const speakerLabel = isUser ? "You" : "Nirlo";
   const useWorkspaceStyle = layoutMode === "workspace";
   const hideAssistantAvatar = isAssistant && useWorkspaceStyle && !showAssistantAvatar;
   const hideUserAvatar = isUser && useWorkspaceStyle;

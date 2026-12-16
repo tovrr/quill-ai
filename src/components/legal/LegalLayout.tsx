@@ -20,7 +20,7 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between max-w-4xl mx-auto">
         <Link href="/" className="flex items-center gap-2.5">
           <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
         </Link>
         <Link href="/" className="text-xs text-quill-muted hover:text-quill-text transition-colors">
           ← Back to home
@@ -66,10 +66,8 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
         {/* Footer note */}
         <div className="mt-16 pt-8 border-t border-quill-border">
           <p className="text-xs text-quill-muted leading-relaxed">
-            Questions? Contact us at{" "}
-            <a href="mailto:legal@quill.ai" className="text-quill-accent hover:underline">
-              legal@quill.ai
-            </a>
+            {/* TODO(owner): contact address to be confirmed by Omer before launch. */}
+            Questions? Contact us at [À CONFIRMER PAR OMER]
           </p>
           <div className="flex gap-4 mt-4">
             <Link href="/privacy" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Privacy Policy</Link>

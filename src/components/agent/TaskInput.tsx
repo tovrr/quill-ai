@@ -39,7 +39,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 
 // Agent/source options for anchoring
 const AGENT_SOURCES = [
-  { id: "quill", label: "Quill Agent" },
+  { id: "quill", label: "Nirlo Agent" },
   { id: "openclaw", label: "OpenClaw" },
   { id: "hermes", label: "Hermes Agent" },
   { id: "custom", label: "Custom Agent" },
@@ -90,7 +90,7 @@ interface TaskInputProps {
 }
 
 const BUILDER_TARGETS: Array<{ id: BuilderTarget; label: string; desc: string }> = [
-  { id: "auto", label: "Smart", desc: "Quill picks the best format" },
+  { id: "auto", label: "Smart", desc: "Nirlo picks the best format" },
   { id: "page", label: "Live Page", desc: "Preview in browser instantly" },
   { id: "react-app", label: "React App", desc: "Interactive component" },
   { id: "nextjs-bundle", label: "Next.js", desc: "Full app bundle" },
@@ -104,7 +104,7 @@ const MODES: { id: Mode; label: string; desc: string }[] = [
 ];
 
 const MODE_HELP: Record<Mode, string> = {
-  auto: "Quill picks the mode for each message, within your plan.",
+  auto: "Nirlo picks the mode for each message, within your plan.",
   fast: "Great for quick drafts and short answers.",
   thinking: "Better for planning, debugging, and nuanced tradeoffs.",
   advanced: "Best for high-stakes output quality and difficult tasks.",
@@ -547,7 +547,7 @@ export function TaskInput({
                     {/* Agent Source */}
                     <DropdownMenuSub>
                       <DropdownMenuSubTrigger className="gap-3 w-full py-2.5 px-3">
-                        <span>Agent: {AGENT_SOURCES.find((a) => a.id === agentSource)?.label ?? "Quill Agent"}</span>
+                        <span>Agent: {AGENT_SOURCES.find((a) => a.id === agentSource)?.label ?? "Nirlo Agent"}</span>
                       </DropdownMenuSubTrigger>
                       <DropdownMenuSubContent className="w-48 bg-quill-surface-2 border-quill-border z-100">
                         <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-quill-muted px-2 py-2">

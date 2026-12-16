@@ -14,7 +14,7 @@ import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
-  title: "Settings — Quill AI",
+  title: "Settings — Nirlo",
   description: "Manage your account settings and billing information.",
 };
 
@@ -122,11 +122,11 @@ export default async function SettingsPage() {
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link href="/agent" className="flex items-center gap-2.5">
           <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
         </Link>
         <div className="flex items-center gap-3">
           <Button asChild variant="outline" size="sm">
-            <Link href="/agent">Back to Quill</Link>
+            <Link href="/agent">Back to Nirlo</Link>
           </Button>
           <AccountMenu compact />
         </div>

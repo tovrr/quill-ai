@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Quill AI",
-    short_name: "Quill",
+    name: "Nirlo",
+    short_name: "Nirlo",
     description: "Your personal AI agent — research, write, code, and build.",
     start_url: "/agent",
     scope: "/",

@@ -232,7 +232,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-quill-border shrink-0">
           <div>
             <h2 className="text-base font-semibold text-quill-text">Settings</h2>
-            <p className="text-xs text-quill-muted mt-0.5">Manage your Quill AI preferences</p>
+            <p className="text-xs text-quill-muted mt-0.5">Manage your Nirlo preferences</p>
           </div>
           <Button
             type="button"
@@ -312,7 +312,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 </Row>
 
                 <div className="pt-4">
-                  <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pb-2">Quill customization</p>
+                  <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pb-2">Nirlo customization</p>
                   <div className="p-3 rounded-xl bg-quill-surface border border-quill-border space-y-3">
                     <div>
                       <p className="text-xs text-quill-muted mb-1.5">Preset profile</p>
@@ -517,7 +517,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
               <div>
                 <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Privacy</p>
 
-                <Row label="Usage analytics" hint="Help improve Quill AI by sharing anonymous usage data">
+                <Row label="Usage analytics" hint="Help improve Nirlo by sharing anonymous usage data">
                   <Toggle on={settings.analyticsEnabled} onChange={(v) => update("analyticsEnabled", v)} />
                 </Row>
 
@@ -593,7 +593,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-3 border-t border-quill-border shrink-0">
-          <span className="text-[11px] text-quill-muted">Quill AI v1.0.0</span>
+          <span className="text-[11px] text-quill-muted">Nirlo v1.0.0</span>
           <Button
             onClick={handleSave}
             type="button"

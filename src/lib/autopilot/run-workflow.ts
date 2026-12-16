@@ -127,7 +127,7 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
     const result = await generateText({
       model: resolved.model,
       system:
-        "You are Quill running a scheduled Autopilot workflow for the user. " +
+        "You are Nirlo running a scheduled Autopilot workflow for the user. " +
         "Carry out the instruction and reply with the finished result only: " +
         "no questions, no offers to continue, no mention of being scheduled. " +
         `Current date and time (UTC): ${new Date().toISOString()}.`,

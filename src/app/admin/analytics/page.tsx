@@ -66,7 +66,7 @@ export default function AdminFunnelPage() {
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
         </div>
         <a href="/admin" className="text-sm text-quill-muted hover:text-quill-text">
           Back to Admin

@@ -248,7 +248,7 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <QuillLogo size={22} />
-              <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+              <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
             </div>
             {onClose && (
               <Tooltip>

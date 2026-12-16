@@ -36,7 +36,7 @@ function resolveMetadataBase(): URL {
   }
 
   if (process.env.NODE_ENV === "production") {
-    return new URL("https://quill.ai");
+    return new URL("https://nirlo.app");
   }
 
   return new URL("http://localhost:3000");
@@ -67,21 +67,21 @@ const baseViewport: Viewport = {
 
 // ── App metadata + PWA ────────────────────────────────────────────────────────
 export const metadata: Metadata = {
-  title: "Quill AI — Your Personal AI Agent",
+  title: "Nirlo — Your Personal AI Agent",
   description:
-    "Quill AI is your personal AI agent. Research, write, code, build pages, and execute complex tasks autonomously.",
-  keywords: ["AI agent", "personal assistant", "Quill AI", "autonomous AI"],
+    "Nirlo is your personal AI agent. Research, write, code, build pages, and execute complex tasks autonomously.",
+  keywords: ["AI agent", "personal assistant", "Nirlo", "autonomous AI"],
   metadataBase: resolveMetadataBase(),
 
   // PWA / installable web app
   manifest: "/manifest.webmanifest",
-  applicationName: "Quill AI",
+  applicationName: "Nirlo",
 
   // iOS
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Quill AI",
+    title: "Nirlo",
   },
 
   // Android / generic
@@ -93,23 +93,23 @@ export const metadata: Metadata = {
 
   // Open Graph (for sharing)
   openGraph: {
-    title: "Quill AI",
+    title: "Nirlo",
     description: "Your personal AI agent",
     type: "website",
-    url: "https://quill.ai",
+    url: "https://nirlo.app",
     images: [
       {
         url: "/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "Quill AI social preview",
+        alt: "Nirlo social preview",
       },
     ],
   },
 
   twitter: {
     card: "summary_large_image",
-    title: "Quill AI",
+    title: "Nirlo",
     description: "Your personal AI agent",
     images: ["/twitter-image"],
   },

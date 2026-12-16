@@ -22,7 +22,7 @@ export default function NotFound() {
             href="/agent"
             className="px-5 py-2.5 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-colors"
           >
-            Open Quill
+            Open Nirlo
           </Link>
           <Link
             href="/"

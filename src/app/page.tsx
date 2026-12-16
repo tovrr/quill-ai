@@ -5,41 +5,41 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 
 export const metadata: Metadata = {
-  title: "Quill AI — Your Personal AI Agent",
+  title: "Nirlo — Your Personal AI Agent",
   description:
-    "Research with cited sources, write, and build pages and apps you can preview, all in one chat. Quill picks the right model for each message.",
+    "Research with cited sources, write, and build pages and apps you can preview, all in one chat. Nirlo picks the right model for each message.",
   keywords: [
     "AI agent",
     "personal AI assistant",
     "autonomous AI",
     "AI research tool",
     "AI coding assistant",
-    "Quill AI",
+    "Nirlo",
     "AI task automation",
   ],
   openGraph: {
-    title: "Quill AI — Research, write and build in one chat",
+    title: "Nirlo — Research, write and build in one chat",
     description:
       "Research with cited sources, write, and build pages and apps you can preview, all in one chat.",
     type: "website",
-    url: "https://quill.ai",
+    url: "https://nirlo.app",
     images: [
       {
         url: "/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "Quill AI social preview",
+        alt: "Nirlo social preview",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Quill AI — Your Personal AI Agent",
+    title: "Nirlo — Your Personal AI Agent",
     description: "Research with sources, write, and build apps you can preview.",
     images: ["/twitter-image"],
   },
   alternates: {
-    canonical: "https://quill.ai",
+    canonical: "https://nirlo.app",
   },
 };
 
@@ -54,7 +54,7 @@ export default function HomePage() {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <QuillLogo size={24} />
-            <span className="text-base font-semibold gradient-text tracking-tight">Quill AI</span>
+            <span className="text-base font-semibold gradient-text tracking-tight">Nirlo</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -110,7 +110,7 @@ export default function HomePage() {
       {/* Minimal footer */}
       <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 sm:flex-row">
-          <p className="text-xs text-quill-muted">© 2026 Quill AI. Your personal AI agent.</p>
+          <p className="text-xs text-quill-muted">© 2026 Nirlo. Your personal AI agent.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/about" className="hover:text-quill-text transition-colors">
               About

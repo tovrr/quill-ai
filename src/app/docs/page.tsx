@@ -4,8 +4,8 @@ import { DocsExplorer, type DocsSection } from "@/components/docs/DocsExplorer";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 
 export const metadata: Metadata = {
-  title: "Documentation — Quill AI",
-  description: "Learn how to use Quill AI chat, specialist agents, and no-code/low-code app builder workflows.",
+  title: "Documentation — Nirlo",
+  description: "Learn how to use Nirlo chat, specialist agents, and no-code/low-code app builder workflows.",
 };
 
 const sections: DocsSection[] = [
@@ -13,9 +13,9 @@ const sections: DocsSection[] = [
     category: "Getting Started",
     color: "#EF4444",
     articles: [
-      { title: "What is Quill AI?", desc: "An overview of what Quill is, what it can do, and who it's for.", slug: "what-is-quill" },
+      { title: "What is Nirlo?", desc: "An overview of what Nirlo is, what it can do, and who it's for.", slug: "what-is-quill" },
       { title: "Creating your account", desc: "How to sign up, sign in, and manage your profile.", slug: "account-setup" },
-      { title: "Your first task", desc: "Send your first message and understand how Quill responds.", slug: "first-task" },
+      { title: "Your first task", desc: "Send your first message and understand how Nirlo responds.", slug: "first-task" },
       { title: "Understanding plans", desc: "Which features are available on Free, Think, and Pro.", slug: "plans" },
     ],
   },
@@ -26,8 +26,8 @@ const sections: DocsSection[] = [
       { title: "Modes: Fast, Think, Pro", desc: "When to use each model mode and what to expect.", slug: "model-modes" },
       { title: "Builder targets", desc: "When to choose Auto, Page, React App, or Next.js Bundle.", slug: "builder-targets" },
       { title: "Artifact format", desc: "Understand Quill artifact envelopes and canvas rendering behavior.", slug: "artifact-format" },
-      { title: "Web Search", desc: "How Quill searches the web and uses live results in responses.", slug: "web-search" },
-      { title: "File attachments", desc: "Supported file types, size limits, and how Quill reads them.", slug: "file-attachments" },
+      { title: "Web Search", desc: "How Nirlo searches the web and uses live results in responses.", slug: "web-search" },
+      { title: "File attachments", desc: "Supported file types, size limits, and how Nirlo reads them.", slug: "file-attachments" },
       { title: "Image generation", desc: "Generate images with Imagen 4 directly from the chat input.", slug: "image-generation" },
       { title: "Canvas mode", desc: "Split-pane document view for reviewing long-form AI output.", slug: "canvas-mode" },
     ],
@@ -66,7 +66,7 @@ const sections: DocsSection[] = [
       { title: "Managing your subscription", desc: "Upgrade, downgrade, or cancel your plan anytime.", slug: "subscription" },
       { title: "Usage limits", desc: "How message and feature limits work per plan.", slug: "usage-limits" },
       { title: "Billing and invoices", desc: "Payment methods, receipts, and billing cycles.", slug: "billing" },
-      { title: "Delete your account", desc: "How to permanently remove your data from Quill.", slug: "delete-account" },
+      { title: "Delete your account", desc: "How to permanently remove your data from Nirlo.", slug: "delete-account" },
     ],
   },
   {
@@ -87,7 +87,7 @@ export default function DocsPage() {
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
           <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
         </Link>
         <div className="flex items-center gap-4">
           <Link href="/" className="text-xs text-quill-muted hover:text-quill-text transition-colors hidden sm:block">← Home</Link>
@@ -104,14 +104,14 @@ export default function DocsPage() {
       <div className="border-b border-quill-border px-4 sm:px-6 py-12 sm:py-16 text-center" style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(239,68,68,0.06) 0%, transparent 70%)" }}>
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">Documentation</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-xl mx-auto">
-          Everything you need to get the most out of Quill AI and the artifact-based app builder.
+          Everything you need to get the most out of Nirlo and the artifact-based app builder.
         </p>
         <p className="mt-3 text-xs text-quill-muted max-w-xl mx-auto">
           The guides below are being written. Until they are published, the{" "}
           <Link href="/agent" className="text-quill-accent hover:underline">
             chat
           </Link>{" "}
-          can answer your questions about Quill.
+          can answer your questions about Nirlo.
         </p>
 
         <DocsExplorer sections={sections} />
@@ -122,9 +122,8 @@ export default function DocsPage() {
         <div className="pt-8 border-t border-quill-border text-center">
           <p className="text-sm text-quill-muted">
             Can&apos;t find what you&apos;re looking for?{" "}
-            <a href="mailto:support@quill.ai" className="text-quill-accent hover:underline">
-              Contact support
-            </a>
+            {/* TODO(owner): support address to be confirmed by Omer before launch. */}
+            Contact support at [À CONFIRMER PAR OMER]
           </p>
           <div className="flex items-center justify-center gap-5 mt-4 text-xs text-quill-muted">
             <Link href="/privacy" className="hover:text-quill-muted transition-colors">Privacy</Link>

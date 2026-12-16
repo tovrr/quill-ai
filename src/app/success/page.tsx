@@ -5,8 +5,8 @@ import { stripeClient } from "@/lib/stripe/client";
 import { getPlanFromStripePriceId, PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
-  title: "Success — Quill AI",
-  description: "Thank you for upgrading your Quill AI plan.",
+  title: "Success — Nirlo",
+  description: "Thank you for upgrading your Nirlo plan.",
 };
 
 type SearchParams = {
@@ -118,7 +118,7 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
                 href="/agent"
                 className="flex-1 flex items-center justify-center h-10 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-semibold transition-all"
               >
-                Start Building with Quill
+                Start Building with Nirlo
               </Link>
 
               <Link

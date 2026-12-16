@@ -128,7 +128,7 @@ export function GithubPublishDialog({ open, onClose, files, defaultTitle }: Gith
         <DialogHeader>
           <DialogTitle>Publish to GitHub</DialogTitle>
           <DialogDescription>
-            Opens a new branch and pull request in a repo you&apos;ve connected. Quill never pushes directly to a
+            Opens a new branch and pull request in a repo you&apos;ve connected. Nirlo never pushes directly to a
             default branch.
           </DialogDescription>
         </DialogHeader>

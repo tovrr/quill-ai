@@ -1810,7 +1810,7 @@ export default function AgentPage() {
                         <p className="mt-3 max-w-xl text-sm leading-7 text-quill-muted md:text-[15px]">
                           {activeKiller
                             ? activeKiller.description
-                            : "Quill should feel like a premium operator, not a blank terminal. Start with a strong outcome, then inspect the artifact, refine sections, and export without losing context."}
+                            : "Nirlo should feel like a premium operator, not a blank terminal. Start with a strong outcome, then inspect the artifact, refine sections, and export without losing context."}
                         </p>
                         <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-quill-muted">
                           <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
@@ -1832,7 +1832,7 @@ export default function AgentPage() {
                               Start Faster
                             </p>
                             <p className="mt-1 text-sm text-quill-text">
-                              Pick a high-signal task and Quill will do the rest.
+                              Pick a high-signal task and Nirlo will do the rest.
                             </p>
                           </div>
                           <span className="rounded-full border border-quill-glow-20 bg-quill-glow-10 px-2.5 py-1 text-[10px] font-medium text-quill-accent-2">
@@ -2018,13 +2018,13 @@ export default function AgentPage() {
                   disabled={isLoading}
                   isGeneratingImage={isGeneratingImage}
                   isWorking={isLoading || isGeneratingImage}
-                  placeholder={activeKiller ? `Ask ${activeKiller.name}...` : "Give Quill a task to execute..."}
+                  placeholder={activeKiller ? `Ask ${activeKiller.name}...` : "Give Nirlo a task to execute..."}
                   workingLabel={
                     isGeneratingImage
                       ? "Generating image..."
                       : activeKiller
                         ? `${activeKiller.name} is working...`
-                        : "Quill is working..."
+                        : "Nirlo is working..."
                   }
                   initialDraft={initialComposerDraft}
                   initialAttachedFile={initialHomepageFile}
