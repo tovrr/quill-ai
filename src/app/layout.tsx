@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Providers } from "@/components/Providers";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
+import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
 import { viewportFitFor } from "@/lib/mobile-app";
 import "./globals.css";
 
@@ -157,6 +158,7 @@ export default async function RootLayout({
       </head>
       <body className={`${inter.variable} antialiased font-sans`}>
         <DeviceAwareness />
+        <NativeSignInListener />
         <Providers>{children}</Providers>
         <Analytics />
         <SpeedInsights />

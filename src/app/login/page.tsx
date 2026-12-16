@@ -36,7 +36,10 @@ function LoginContent() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    // Set by NativeSignInListener when Google sign-in from the Android app did not finish.
+    searchParams.get("error") === "google_app" ? "Google sign-in did not finish. Please try again." : "",
+  );
   const [success, setSuccess] = useState("");
 
   useEffect(() => {

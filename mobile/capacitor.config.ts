@@ -9,10 +9,13 @@ import type { CapacitorConfig } from "@capacitor/cli";
  *
  * - Links to other hosts open in the system browser (Capacitor's default when allowNavigation is
  *   empty). Google sign-in therefore leaves the app today; step 2 brings it back with a deep link.
- * - appendUserAgent lets the server tell the app from a browser later (step 2), without guessing.
+ * - appendUserAgent lets the server tell the app from a browser (viewport, Google sign-in).
  * - errorPath shows www/error.html when the site cannot be reached (offline, DNS, server down).
  */
-const QUILL_URL = process.env.QUILL_APP_URL ?? "https://quill-ai-xi.vercel.app";
+// Production by default. Builds can point elsewhere (a preview, a new domain) with QUILL_APP_URL;
+// the APK workflow passes the QUILL_APP_URL repository variable when it is set. An empty value
+// falls back to production instead of producing an app with no address.
+const QUILL_URL = process.env.QUILL_APP_URL?.trim() || "https://quill-ai-xi.vercel.app";
 
 const config: CapacitorConfig = {
   appId: "ai.quill.app",

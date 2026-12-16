@@ -115,3 +115,17 @@ describe("tableToTsv", () => {
     ).toBe("Tool\tPrice\nQuill\t$29\nMulti cell\ta b");
   });
 });
+
+describe("tableToTsv in a spreadsheet", () => {
+  it("quotes cells with double quotes so Excel keeps one value per cell", async () => {
+    const { tableToTsv } = await import("@/lib/ai/markdown-table");
+    expect(tableToTsv({ header: ["Name"], rows: [['The "Pro" plan']] })).toBe('Name\n"The ""Pro"" plan"');
+  });
+
+  it("keeps formula-like text as text but leaves numbers alone", async () => {
+    const { tableToTsv } = await import("@/lib/ai/markdown-table");
+    expect(
+      tableToTsv({ header: ["A", "B", "C", "D"], rows: [["=SUM(A1:A9)", "-5", "+3.2%", "@here"]] }),
+    ).toBe("A\tB\tC\tD\n'=SUM(A1:A9)\t-5\t+3.2%\t'@here");
+  });
+});

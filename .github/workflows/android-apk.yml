@@ -42,6 +42,9 @@ jobs:
 
       - name: Sync Capacitor
         run: npx cap sync android
+        env:
+          # Optional repository variable; empty means production (mobile/capacitor.config.ts).
+          QUILL_APP_URL: ${{ vars.QUILL_APP_URL }}
 
       - name: Build debug APK
         working-directory: mobile/android
