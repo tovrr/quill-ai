@@ -93,7 +93,7 @@ const IGNORED_REASONS = new Set(["not-our-link", "no-pending-sign-in", "state-mi
 /** Handles one deep link: checks it against the pending sign-in, then trades the code. */
 export async function completeNativeGoogleSignIn(url: string): Promise<NativeSignInOutcome> {
   const pending = readPendingMobileSignIn(localStorage.getItem(MOBILE_AUTH_PENDING_KEY), Date.now());
-  const result = parseMobileAuthCallback(url, pending?.state);
+  const result = parseMobileAuthCallback(url, pending?.state, window.location.origin);
   if (!result.ok && IGNORED_REASONS.has(result.reason)) return { kind: "ignored" };
   // From here the link answers our pending sign-in: it is used up whatever happens next.
   localStorage.removeItem(MOBILE_AUTH_PENDING_KEY);

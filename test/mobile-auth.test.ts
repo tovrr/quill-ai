@@ -5,6 +5,8 @@ import {
   MOBILE_AUTH_MAX_AGE_SECONDS,
   MOBILE_AUTH_PENDING_KEY,
   MOBILE_AUTH_STATE_COOKIE,
+  MOBILE_APP_LINK_PATH,
+  buildMobileAppLinkPath,
   buildMobileAuthCallback,
   decodeStateCookie,
   encodeStateCookie,
@@ -59,6 +61,41 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
     ["not a URL", "not a url"],
   ])("refuses a link from %s", (_label, url) => {
     expect(parseMobileAuthCallback(url, STATE)).toEqual({ ok: false, reason: "not-our-link" });
+  });
+
+  describe("the App Link on the app's own origin", () => {
+    const appLink = `https://nirlo.app${buildMobileAppLinkPath({ state: STATE, code: CODE })}`;
+
+    it("accepts it with the kept state", () => {
+      expect(appLink).toBe(`https://nirlo.app/app/auth/callback?state=${STATE}&code=${CODE}`);
+      expect(parseMobileAuthCallback(appLink, STATE, "https://nirlo.app")).toEqual({ ok: true, code: CODE });
+    });
+
+    it.each([
+      ["no app origin given", appLink, undefined],
+      ["another host", `https://evil.example${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["a subdomain", `https://evil.nirlo.app${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["a lookalike host", `https://nirlo.app.evil.example${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["plain http", `http://nirlo.app${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["another port", `https://nirlo.app:8443${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["another path", `https://nirlo.app/auth/callback?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["a longer path", `https://nirlo.app${MOBILE_APP_LINK_PATH}/x?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["user info", `https://x@nirlo.app${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "https://nirlo.app"],
+      ["an http app origin", `http://nirlo.app${MOBILE_APP_LINK_PATH}?state=${STATE}&code=${CODE}`, "http://nirlo.app"],
+    ])("refuses it with %s", (_label, url, origin) => {
+      expect(parseMobileAuthCallback(url, STATE, origin)).toEqual({ ok: false, reason: "not-our-link" });
+    });
+
+    it("still checks the state", () => {
+      expect(parseMobileAuthCallback(appLink, "t".repeat(43), "https://nirlo.app")).toEqual({
+        ok: false,
+        reason: "state-mismatch",
+      });
+      expect(parseMobileAuthCallback(appLink, null, "https://nirlo.app")).toEqual({
+        ok: false,
+        reason: "no-pending-sign-in",
+      });
+    });
   });
 
   it("refuses our link when the app started no sign-in", () => {
@@ -237,22 +274,24 @@ describe("GET /api/mobile/auth/finish", () => {
     for (const cookie of [null, STATE]) {
       const res = await GET(request("", cookie));
       expect(res.status).toBe(400);
-      expect(await res.text()).not.toContain("app.nirlo://");
+      expect(res.headers.get("location")).toBeNull();
+      expect(await res.text()).not.toContain("/app/auth/callback");
     }
     expect(generateOneTimeToken).not.toHaveBeenCalled();
   });
 
-  it("sends the browser back to the app with a sealed code, never the one-time token", async () => {
+  // finish redirects to the App Link with a relative Location (same host as the request).
+  const location = (res: Response) => res.headers.get("location") ?? "";
+
+  it("redirects to the App Link with a sealed code, never the one-time token", async () => {
     generateOneTimeToken.mockResolvedValue({ token: OTT });
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
     const res = await GET(request());
-    const html = await res.text();
-    expect(res.status).toBe(200);
-    expect(html).not.toContain(OTT);
-    expect(html).not.toContain("<script");
-    const escaped = html.match(/content="0;url=([^"]+)"/)?.[1] ?? "";
-    expect(html).toContain(`href="${escaped}"`);
-    const parsed = parseMobileAuthCallback(escaped.replace(/&#38;/g, "&"), STATE);
+    expect(res.status).toBe(303);
+    const loc = location(res);
+    expect(loc.startsWith(`${MOBILE_APP_LINK_PATH}?`)).toBe(true);
+    expect(loc).not.toContain(OTT);
+    const parsed = parseMobileAuthCallback(new URL(loc, "https://quill.test").href, STATE, "https://quill.test");
     expect(parsed.ok).toBe(true);
     if (parsed.ok) expect(openMobileAuthCode(parsed.code, VERIFIER)).toBe(OTT);
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -262,13 +301,13 @@ describe("GET /api/mobile/auth/finish", () => {
 
   it("returns an error to the app when Google failed or there is no session", async () => {
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
-    const failed = await (await GET(request("?error=access_denied"))).text();
+    const failed = location(await GET(request("?error=access_denied")));
     expect(failed).toContain("error=google");
     expect(failed).not.toContain("code=");
     expect(generateOneTimeToken).not.toHaveBeenCalled();
 
     generateOneTimeToken.mockResolvedValue({});
-    const noSession = await (await GET(request())).text();
+    const noSession = location(await GET(request()));
     expect(noSession).toContain("error=no_session");
     expect(noSession).not.toContain("code=");
   });
@@ -281,9 +320,9 @@ describe("GET /api/mobile/auth/finish", () => {
       null,
     ]) {
       getSession.mockResolvedValue(session);
-      const html = await (await GET(request())).text();
-      expect(html).toContain("error=no_session");
-      expect(html).not.toContain("code=");
+      const loc = location(await GET(request()));
+      expect(loc).toContain("error=no_session");
+      expect(loc).not.toContain("code=");
     }
     expect(generateOneTimeToken).not.toHaveBeenCalled();
   });
@@ -291,9 +330,54 @@ describe("GET /api/mobile/auth/finish", () => {
   it("returns an error to the app when issuing the token fails", async () => {
     generateOneTimeToken.mockRejectedValue(new Error("UNAUTHORIZED"));
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
-    const html = await (await GET(request())).text();
-    expect(html).toContain("error=no_session");
-    expect(html).not.toContain("code=");
+    const loc = location(await GET(request()));
+    expect(loc).toContain("error=no_session");
+    expect(loc).not.toContain("code=");
+  });
+});
+
+describe("GET /app/auth/callback (App Link reached in the browser)", () => {
+  const request = (query: string) => new NextRequest(`https://quill.test${MOBILE_APP_LINK_PATH}${query}`);
+  const refreshTarget = (html: string) =>
+    (html.match(/content="0;url=([^"]+)"/)?.[1] ?? "").replace(/&#38;/g, "&");
+
+  it("passes state and code on through the custom scheme, without script", async () => {
+    const { GET } = await import("@/app/app/auth/callback/route");
+    const res = GET(request(`?state=${STATE}&code=${CODE}`));
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).not.toContain("<script");
+    const target = refreshTarget(html);
+    expect(target).toBe(buildMobileAuthCallback({ state: STATE, code: CODE }));
+    expect(html).toContain(`href="${target.replace(/&/g, "&#38;")}"`);
+    expect(parseMobileAuthCallback(target, STATE)).toEqual({ ok: true, code: CODE });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("passes on a known error, and only the expected parameters", async () => {
+    const { GET } = await import("@/app/app/auth/callback/route");
+    const html = await GET(request(`?state=${STATE}&error=google&next=https://evil.example`)).text();
+    expect(refreshTarget(html)).toBe(buildMobileAuthCallback({ state: STATE, error: "google" }));
+    expect(html).not.toContain("evil.example");
+  });
+
+  it.each([
+    ["no state", `?code=${CODE}`],
+    ["a bad state", `?state=short&code=${CODE}`],
+    ["two states", `?state=${STATE}&state=${STATE}&code=${CODE}`],
+    ["a bad code", `?state=${STATE}&code=a"><b>`],
+    ["code and error", `?state=${STATE}&code=${CODE}&error=google`],
+    ["an unknown error", `?state=${STATE}&error=<script>`],
+    ["nothing", ""],
+  ])("refuses %s and links nowhere", async (_label, query) => {
+    const { GET } = await import("@/app/app/auth/callback/route");
+    const res = GET(request(query));
+    const html = await res.text();
+    expect(res.status).toBe(400);
+    expect(html).not.toContain("app.nirlo://");
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain('"><b>');
   });
 });
 
@@ -459,6 +543,23 @@ describe("app side (mobile-auth-client)", () => {
     expect(url.searchParams.get("challenge")).toBe(pkceChallenge(kept.verifier));
     expect(url.searchParams.has("verifier")).toBe(false);
     expect(kept.returnPath).toBe("/agent?chat=1");
+  });
+
+  it("accepts the App Link on the app's own origin like the custom-scheme link", async () => {
+    keepPending();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const link = `https://quill.test${buildMobileAppLinkPath({ state: STATE, code: sealMobileAuthCode(OTT, CHALLENGE) })}`;
+    expect(await completeNativeGoogleSignIn(link)).toEqual({ kind: "signed-in", returnPath: "/agent?chat=1" });
+  });
+
+  it("ignores the App Link path on another origin and keeps the sign-in pending", async () => {
+    keepPending();
+    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const link = `https://evil.example${buildMobileAppLinkPath({ state: STATE, code: CODE })}`;
+    expect(await completeNativeGoogleSignIn(link)).toEqual({ kind: "ignored" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store.get(MOBILE_AUTH_PENDING_KEY)).toBeTruthy();
   });
 
   it("trades a good link with the verifier, then forgets the pending sign-in", async () => {

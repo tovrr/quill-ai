@@ -22,7 +22,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Google sign-in comes back here from the system browser (src/lib/mobile-auth.ts). -->
+            <!-- Google sign-in comes back here from the system browser (src/lib/mobile-auth.ts):
+                 first the verified App Link on our domain (/.well-known/assetlinks.json)... -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="nirlo.app" android:path="/app/auth/callback" />
+            </intent-filter>
+
+            <!-- ...and the custom scheme, the fallback while the App Link is not verified. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
