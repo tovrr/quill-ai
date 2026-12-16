@@ -73,7 +73,7 @@ export default function PrivacyPage() {
         },
         {
           title: "Security",
-          content: "We use industry-standard encryption (TLS in transit, AES-256 at rest), JWT-based session tokens, and access controls to protect your data. No system is 100% secure — if you discover a vulnerability, please report it to [À CONFIRMER PAR OMER].",
+          content: "We use industry-standard encryption (TLS in transit, AES-256 at rest), JWT-based session tokens, and access controls to protect your data. No system is 100% secure — if you discover a vulnerability, please report it to security@nirlo.app.",
         },
         {
           title: "Changes to This Policy",

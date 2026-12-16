@@ -1423,7 +1423,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           open={publishDialogOpen}
           onClose={() => setPublishDialogOpen(false)}
           files={fileBundle.payload.files}
-          defaultTitle={fileBundle.title ?? "Quill artifact"}
+          defaultTitle={fileBundle.title ?? "Nirlo artifact"}
         />
       )}
     </TooltipProvider>

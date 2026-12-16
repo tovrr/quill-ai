@@ -122,8 +122,9 @@ export default function DocsPage() {
         <div className="pt-8 border-t border-quill-border text-center">
           <p className="text-sm text-quill-muted">
             Can&apos;t find what you&apos;re looking for?{" "}
-            {/* TODO(owner): support address to be confirmed by Omer before launch. */}
-            Contact support at [À CONFIRMER PAR OMER]
+            <a href="mailto:support@nirlo.app" className="text-quill-accent hover:underline">
+              Contact support
+            </a>
           </p>
           <div className="flex items-center justify-center gap-5 mt-4 text-xs text-quill-muted">
             <Link href="/privacy" className="hover:text-quill-muted transition-colors">Privacy</Link>

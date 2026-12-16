@@ -66,8 +66,10 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
         {/* Footer note */}
         <div className="mt-16 pt-8 border-t border-quill-border">
           <p className="text-xs text-quill-muted leading-relaxed">
-            {/* TODO(owner): contact address to be confirmed by Omer before launch. */}
-            Questions? Contact us at [À CONFIRMER PAR OMER]
+            Questions? Contact us at{" "}
+            <a href="mailto:legal@nirlo.app" className="text-quill-accent hover:underline">
+              legal@nirlo.app
+            </a>
           </p>
           <div className="flex gap-4 mt-4">
             <Link href="/privacy" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Privacy Policy</Link>
