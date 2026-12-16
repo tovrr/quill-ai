@@ -151,7 +151,12 @@ export function readPendingMobileSignIn(raw: string | null, now: number): Pendin
   }
 }
 
-/** Cookie value kept in Chrome by `start`: the app's state and its PKCE challenge. */
+/**
+ * Cookie value kept in Chrome by `start`: the app's state and its PKCE challenge. The cookie is
+ * not signed, and that is fine only because nothing trusts it for more than this: the state must
+ * match what the app kept and the challenge must match the verifier the app holds. Do not read
+ * anything else from it as proof.
+ */
 export function encodeStateCookie(state: string, challenge: string): string {
   return `${state}.${challenge}`;
 }

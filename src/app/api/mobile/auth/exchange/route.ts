@@ -8,8 +8,14 @@ import { openMobileAuthCode } from "@/lib/mobile-auth-seal";
  * (same origin) with the code from the deep link and the verifier it kept. The one-time token is
  * used only when the verifier matches the challenge sealed in the code, so a code caught by
  * another app is worthless. The one-time token is single use, so a code works once.
+ *
+ * Only the app's own page may call it (same origin, JSON body). Without that check, another site
+ * could make a victim's browser post an attacker's code and verifier with a text/plain form, and
+ * sign the victim into the attacker's account (login CSRF).
  */
 export async function POST(req: NextRequest) {
+  if (!isSameOriginJsonRequest(req)) return refused(403);
+
   let code: unknown;
   let verifier: unknown;
   try {
@@ -40,6 +46,28 @@ export async function POST(req: NextRequest) {
   return out;
 }
 
-function refused() {
-  return NextResponse.json({ ok: false }, { status: 400, headers: { "Cache-Control": "no-store" } });
+function refused(status = 400) {
+  return NextResponse.json({ ok: false }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * True for a fetch from one of our own pages: a JSON content type (a cross-site form cannot send
+ * one), Sec-Fetch-Site "same-origin" when the browser sends it, and an Origin header whose host is
+ * the host this request was sent to.
+ */
+function isSameOriginJsonRequest(req: NextRequest): boolean {
+  const contentType = req.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") return false;
+
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite !== null && fetchSite !== "same-origin") return false;
+
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? req.nextUrl.host;
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host.split(",")[0].trim().toLowerCase();
+  } catch {
+    return false;
+  }
 }

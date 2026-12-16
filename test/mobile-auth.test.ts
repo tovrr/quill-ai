@@ -18,9 +18,11 @@ import { MOBILE_AUTH_CODE_TTL_MS, openMobileAuthCode, pkceChallenge, sealMobileA
 const signInSocial = vi.fn();
 const generateOneTimeToken = vi.fn();
 const verifyOneTimeToken = vi.fn();
+const getSession = vi.fn();
 vi.mock("@/lib/auth/server", () => ({
   auth: {
     api: {
+      getSession: (...a: unknown[]) => getSession(...a),
       signInSocial: (...a: unknown[]) => signInSocial(...a),
       generateOneTimeToken: (...a: unknown[]) => generateOneTimeToken(...a),
       verifyOneTimeToken: (...a: unknown[]) => verifyOneTimeToken(...a),
@@ -219,6 +221,9 @@ describe("GET /api/mobile/auth/start", () => {
 describe("GET /api/mobile/auth/finish", () => {
   beforeEach(() => {
     generateOneTimeToken.mockReset();
+    getSession.mockReset();
+    // The session Google sign-in just created.
+    getSession.mockResolvedValue({ session: { createdAt: new Date(Date.now() - 5_000) } });
   });
 
   const request = (query = "", cookie: string | null = encodeStateCookie(STATE, CHALLENGE)) =>
@@ -267,6 +272,21 @@ describe("GET /api/mobile/auth/finish", () => {
     expect(noSession).not.toContain("code=");
   });
 
+  it("does not hand over a session that Chrome already had before this sign-in", async () => {
+    generateOneTimeToken.mockResolvedValue({ token: OTT });
+    const { GET } = await import("@/app/api/mobile/auth/finish/route");
+    for (const session of [
+      { session: { createdAt: new Date(Date.now() - (MOBILE_AUTH_MAX_AGE_SECONDS + 60) * 1000) } },
+      null,
+    ]) {
+      getSession.mockResolvedValue(session);
+      const html = await (await GET(request())).text();
+      expect(html).toContain("error=no_session");
+      expect(html).not.toContain("code=");
+    }
+    expect(generateOneTimeToken).not.toHaveBeenCalled();
+  });
+
   it("returns an error to the app when issuing the token fails", async () => {
     generateOneTimeToken.mockRejectedValue(new Error("UNAUTHORIZED"));
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
@@ -281,10 +301,15 @@ describe("POST /api/mobile/auth/exchange", () => {
     verifyOneTimeToken.mockReset();
   });
 
-  const exchange = (body: unknown) =>
+  const SAME_ORIGIN = {
+    "content-type": "application/json",
+    origin: "https://quill.test",
+    "sec-fetch-site": "same-origin",
+  };
+  const exchange = (body: unknown, headers: Record<string, string> = SAME_ORIGIN) =>
     new NextRequest("https://quill.test/api/mobile/auth/exchange", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { host: "quill.test", ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
 
@@ -311,6 +336,29 @@ describe("POST /api/mobile/auth/exchange", () => {
     ]) {
       const res = await POST(exchange(body));
       expect(res.status).toBe(400);
+    }
+    expect(verifyOneTimeToken).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cross-site form or any request not from our own page (login CSRF)", async () => {
+    const { POST } = await import("@/app/api/mobile/auth/exchange/route");
+    const body = { code: sealMobileAuthCode(OTT, CHALLENGE), verifier: VERIFIER };
+    for (const headers of [
+      // <form enctype="text/plain"> auto-submitted from another site.
+      { "content-type": "text/plain", origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+      // Same JSON body, but from another site.
+      { "content-type": "application/json", origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+      { "content-type": "application/json", origin: "https://evil.example" },
+      // text/plain even from our own origin.
+      { "content-type": "text/plain", origin: "https://quill.test", "sec-fetch-site": "same-origin" },
+      // No Origin header at all.
+      { "content-type": "application/json" },
+      // A sibling subdomain.
+      { "content-type": "application/json", origin: "https://evil.quill.test", "sec-fetch-site": "same-site" },
+    ]) {
+      const res = await POST(exchange(body, headers));
+      expect(res.status).toBe(403);
+      expect(res.headers.getSetCookie()).toEqual([]);
     }
     expect(verifyOneTimeToken).not.toHaveBeenCalled();
   });

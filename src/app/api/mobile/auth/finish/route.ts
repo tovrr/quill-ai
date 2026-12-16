@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/server";
-import { MOBILE_AUTH_STATE_COOKIE, buildMobileAuthCallback, decodeStateCookie } from "@/lib/mobile-auth";
+import {
+  MOBILE_AUTH_MAX_AGE_SECONDS,
+  MOBILE_AUTH_STATE_COOKIE,
+  buildMobileAuthCallback,
+  decodeStateCookie,
+} from "@/lib/mobile-auth";
 import { sealMobileAuthCode } from "@/lib/mobile-auth-seal";
 
 /**
@@ -26,6 +31,10 @@ export async function GET(req: NextRequest) {
     deepLink = buildMobileAuthCallback({ state, error: "google" });
   } else {
     try {
+      // Only a session this sign-in just created: Google sign-in through better-auth always
+      // makes a new session, so an older one means Chrome was already signed in and this page
+      // was reached without going through Google. It is not handed to the app.
+      if (!(await hasFreshSession(req))) throw new Error("stale_session");
       const result = (await auth.api.generateOneTimeToken({ headers: req.headers })) as { token?: unknown };
       deepLink =
         typeof result?.token === "string"
@@ -46,6 +55,15 @@ export async function GET(req: NextRequest) {
   // One use: the state cookie goes as soon as the browser hands over.
   res.cookies.set(MOBILE_AUTH_STATE_COOKIE, "", { path: "/api/mobile/auth", maxAge: 0 });
   return res;
+}
+
+async function hasFreshSession(req: NextRequest): Promise<boolean> {
+  const data = (await auth.api.getSession({ headers: req.headers })) as {
+    session?: { createdAt?: Date | string };
+  } | null;
+  const createdAt = data?.session?.createdAt ? new Date(data.session.createdAt).getTime() : NaN;
+  const age = Date.now() - createdAt;
+  return Number.isFinite(age) && age >= -60_000 && age <= MOBILE_AUTH_MAX_AGE_SECONDS * 1000;
 }
 
 function escapeHtml(value: string): string {

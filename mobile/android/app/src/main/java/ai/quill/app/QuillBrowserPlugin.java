@@ -7,6 +7,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Locale;
 
 /**
  * Small native helpers for the Quill web app running in this shell.
@@ -25,7 +28,7 @@ public class QuillBrowserPlugin extends Plugin {
     public void open(PluginCall call) {
         String url = call.getString("url");
         String server = getBridge().getServerUrl();
-        if (url == null || server == null || !sameOrigin(Uri.parse(url), Uri.parse(server))) {
+        if (!isAllowedUrl(url, server)) {
             call.reject("URL not allowed");
             return;
         }
@@ -45,12 +48,32 @@ public class QuillBrowserPlugin extends Plugin {
         call.resolve();
     }
 
-    static boolean sameOrigin(Uri a, Uri b) {
-        return "https".equals(a.getScheme())
-            && "https".equals(b.getScheme())
-            && a.getHost() != null
-            && a.getHost().equalsIgnoreCase(b.getHost())
-            && a.getPort() == b.getPort()
-            && a.getUserInfo() == null;
+    /**
+     * The only thing stopping a page from opening any URL through this plugin: the URL must be
+     * https, on the app's own server (same host and port), with no user info. Pure Java (no
+     * android.net.Uri) so it runs in local unit tests (QuillBrowserPluginTest).
+     */
+    static boolean isAllowedUrl(String url, String server) {
+        if (url == null || server == null) return false;
+        URI target;
+        URI own;
+        try {
+            target = new URI(url);
+            own = new URI(server);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        String host = target.getHost();
+        return "https".equalsIgnoreCase(target.getScheme())
+            && "https".equalsIgnoreCase(own.getScheme())
+            && host != null
+            && own.getHost() != null
+            && host.toLowerCase(Locale.ROOT).equals(own.getHost().toLowerCase(Locale.ROOT))
+            && effectivePort(target) == effectivePort(own)
+            && target.getRawUserInfo() == null;
+    }
+
+    private static int effectivePort(URI uri) {
+        return uri.getPort() == -1 ? 443 : uri.getPort();
     }
 }
