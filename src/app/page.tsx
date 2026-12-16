@@ -48,7 +48,7 @@ export const metadata: Metadata = {
 // lives at /about. See ROADMAP.md Track B.1.
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-quill-bg text-quill-text">
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-quill-bg text-quill-text">
       {/* Nav */}
       <nav className="shrink-0 border-b border-quill-border">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
