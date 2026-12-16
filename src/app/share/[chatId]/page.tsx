@@ -81,7 +81,7 @@ export default async function SharePage({ params }: Props) {
         <div className="max-w-3xl mx-auto px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <QuillLogo size={20} />
-            <span className="text-sm font-semibold gradient-text">Quill AI</span>
+            <span className="text-sm font-semibold gradient-text">Nirlo</span>
             <span className="text-quill-border-2">·</span>
             <span className="text-xs text-quill-muted">Shared conversation</span>
           </div>
@@ -90,7 +90,7 @@ export default async function SharePage({ params }: Props) {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-quill-accent hover:bg-quill-accent-2 text-white text-xs font-medium transition-all"
           >
             <PlusIcon className="h-3 w-3" />
-            Try Quill AI
+            Try Nirlo
           </Link>
         </div>
       </div>
@@ -132,7 +132,7 @@ export default async function SharePage({ params }: Props) {
       <div className="border-t border-quill-border bg-quill-surface-2 shrink-0">
         <div className="max-w-3xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-quill-text">Continue this conversation in Quill AI</p>
+            <p className="text-sm font-medium text-quill-text">Continue this conversation in Nirlo</p>
             <p className="text-xs text-quill-muted mt-0.5">Your personal AI agent for research, code, writing, and more.</p>
           </div>
           <Link

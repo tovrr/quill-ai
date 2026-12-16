@@ -80,7 +80,7 @@ ${paint(c.bold, "Usage:")}
   quill --tier <tier> "task"        quality tier: critical|quick|experimental
 
 ${paint(c.bold, "Flags:")}
-  --url   <url>   API base URL  (default: https://quill-ai-xi.vercel.app)
+  --url   <url>   API base URL  (default: https://nirlo.app)
   --key   <key>   CLI API key   (default: QUILL_CLI_KEY env var or ~/.quillrc)
   --mode  <mode>  fast | thinking | advanced  (default: fast)
   --tier  <tier>  quality tier critical|quick|experimental (default: quick)
@@ -336,7 +336,7 @@ async function main() {
 
   const rc = loadRcFile();
 
-  const apiUrl = (flags.url ?? process.env.QUILL_URL ?? rc.url ?? "https://quill-ai-xi.vercel.app").replace(/\/$/, "");
+  const apiUrl = (flags.url ?? process.env.QUILL_URL ?? rc.url ?? "https://nirlo.app").replace(/\/$/, "");
   const apiKey = flags.key ?? process.env.QUILL_CLI_KEY ?? rc.key ?? "";
   const mode = flags.mode ?? process.env.QUILL_MODE ?? rc.mode ?? "fast";
   const tier = flags.tier ?? process.env.QUILL_TIER ?? rc.tier ?? "quick";

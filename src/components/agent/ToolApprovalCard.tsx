@@ -62,13 +62,13 @@ export function ToolApprovalCard({
       aria-label={`Approval for ${toolName}`}
     >
       <p className="text-[12px] font-semibold text-quill-text">
-        Quill wants to use <span className="font-mono">{toolName}</span>
+        Nirlo wants to use <span className="font-mono">{toolName}</span>
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-quill-muted">
         {waiting
           ? "This tool needs your approval before it runs."
           : outcome === "denied"
-            ? "You refused this tool call. Quill continues without it."
+            ? "You refused this tool call. Nirlo continues without it."
             : "You approved this tool call."}
       </p>
       {inputText && (

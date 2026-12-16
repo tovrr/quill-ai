@@ -33,7 +33,7 @@ export default function OpenGraphImage() {
               boxShadow: "0 0 28px rgba(239,68,68,0.55)",
             }}
           />
-          <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: -0.3 }}>Quill AI</div>
+          <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: -0.3 }}>Nirlo</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>

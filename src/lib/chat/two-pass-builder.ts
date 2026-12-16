@@ -53,7 +53,7 @@ function safeRecordBuilderMetric(input: {
 
 function buildBuilderCriticPrompt(input: string | null, requestedTarget: BuilderTarget, draft: string): string {
   return [
-    "You are a strict UI/code quality reviewer for Quill builder artifacts.",
+    "You are a strict UI/code quality reviewer for Nirlo builder artifacts.",
     `Requested target: ${requestedTarget}`,
     "Review the draft artifact and return concise, actionable issues only.",
     "Focus on: artifact validity, missing required sections, mobile responsiveness, accessibility basics, visual hierarchy, CTA clarity, and implementation completeness.",
@@ -188,7 +188,7 @@ export function formatValidationNote(result: ValidationResult): string {
   const total = Math.max(issueCount(result), issues.length);
   const shown = issues.slice(0, MAX_NOTE_ISSUES).map((issue) => `- \`${issueLine(issue).replace(/`/g, "'")}\``);
   return [
-    `**Heads-up:** Quill found ${total} problem${total === 1 ? "" : "s"} in the generated code that may stop it from running:`,
+    `**Heads-up:** Nirlo found ${total} problem${total === 1 ? "" : "s"} in the generated code that may stop it from running:`,
     ...shown,
     total > shown.length ? `- … and ${total - shown.length} more` : "",
     "Ask me to fix them, or edit the files before you run the app.",

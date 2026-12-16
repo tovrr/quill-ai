@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   const result = streamText({
     model: resolved.model,
     system:
-      "You are Quill, a personal AI assistant. Respond concisely and helpfully. " +
+      "You are Nirlo, a personal AI assistant. Respond concisely and helpfully. " +
       "You are running in a terminal — avoid markdown formatting unless the user asks for it. " +
       "Use plain text. Code blocks are acceptable.",
     messages,

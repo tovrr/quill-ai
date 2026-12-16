@@ -6,7 +6,7 @@ import { CheckoutButton } from "@/components/pricing/CheckoutButton";
 import { PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
-  title: "Pricing — Quill AI",
+  title: "Pricing — Nirlo",
   description:
     "Start free with Fast mode, web search with sources and the app builder. Upgrade to Pro for Think and Pro modes and higher limits.",
 };
@@ -22,7 +22,7 @@ export default function PricingPage() {
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
           <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Quill AI</span>
+          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
         </Link>
         <div className="flex items-center gap-3">
           <Link
@@ -155,7 +155,7 @@ export default function PricingPage() {
               },
               {
                 q: "Can I customize output behavior?",
-                a: "Yes. Pick a preset or write your own instructions, and Quill applies them to your chats.",
+                a: "Yes. Pick a preset or write your own instructions, and Nirlo applies them to your chats.",
               },
             ].map(({ q, a }) => (
               <div key={q} className="border-b border-quill-border pb-5">
@@ -170,9 +170,9 @@ export default function PricingPage() {
         <div className="mt-14 pt-8 border-t border-quill-border flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <QuillLogo size={16} />
-            <span className="text-xs font-semibold gradient-text">Quill AI</span>
+            <span className="text-xs font-semibold gradient-text">Nirlo</span>
           </div>
-          <p className="text-xs text-quill-muted">© 2026 Quill AI</p>
+          <p className="text-xs text-quill-muted">© 2026 Nirlo</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/pricing" className="hover:text-quill-text transition-colors">
               Pricing

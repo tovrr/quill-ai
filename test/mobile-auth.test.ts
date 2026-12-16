@@ -51,6 +51,7 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
   it.each([
     ["another site", `https://evil.example/callback?state=${STATE}&code=${CODE}`],
     ["our domain over https", `https://quill-ai-xi.vercel.app/auth/callback?state=${STATE}&code=${CODE}`],
+    ["our new domain over https", `https://nirlo.app/auth/callback?state=${STATE}&code=${CODE}`],
     ["another scheme", `evil.app://auth/callback?state=${STATE}&code=${CODE}`],
     ["another host", `ai.quill.app://evil/callback?state=${STATE}&code=${CODE}`],
     ["another path", `ai.quill.app://auth/other?state=${STATE}&code=${CODE}`],
@@ -361,6 +362,24 @@ describe("POST /api/mobile/auth/exchange", () => {
       expect(res.headers.getSetCookie()).toEqual([]);
     }
     expect(verifyOneTimeToken).not.toHaveBeenCalled();
+  });
+
+  it("works on nirlo.app and on the old Vercel host, but not across them", async () => {
+    const { POST } = await import("@/app/api/mobile/auth/exchange/route");
+    const body = JSON.stringify({ code: sealMobileAuthCode(OTT, CHALLENGE), verifier: VERIFIER });
+    const at = (host: string, origin: string) =>
+      new NextRequest(`https://${host}/api/mobile/auth/exchange`, {
+        method: "POST",
+        headers: { host, origin, "content-type": "application/json", "sec-fetch-site": "same-origin" },
+        body,
+      });
+    for (const host of ["nirlo.app", "quill-ai-xi.vercel.app"]) {
+      verifyOneTimeToken.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+      expect((await POST(at(host, `https://${host}`))).status).toBe(200);
+    }
+    // A page on the old host cannot trade a code against the new one, and the reverse.
+    expect((await POST(at("nirlo.app", "https://quill-ai-xi.vercel.app"))).status).toBe(403);
+    expect((await POST(at("quill-ai-xi.vercel.app", "https://nirlo.app"))).status).toBe(403);
   });
 
   it("refuses when the one-time token is already used", async () => {

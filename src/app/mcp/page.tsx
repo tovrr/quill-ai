@@ -529,7 +529,7 @@ export default function McpPage() {
               <WrenchScrewdriverIcon className="mx-auto h-10 w-10 text-quill-muted mb-4" />
               <p className="text-sm font-medium">No MCP servers yet</p>
               <p className="text-xs text-quill-muted mt-1 mb-4">
-                Connect any Model Context Protocol server to give Quill access to new tools.
+                Connect any Model Context Protocol server to give Nirlo access to new tools.
               </p>
               <Button
                 onClick={() => setShowAdd(true)}

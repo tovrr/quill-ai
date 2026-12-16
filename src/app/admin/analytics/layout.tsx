@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 // The page is a client component (it holds the token), so its title lives here.
 export const metadata: Metadata = {
-  title: "Funnel — Quill AI",
+  title: "Funnel — Nirlo",
   robots: { index: false, follow: false },
 };
 

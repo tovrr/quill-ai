@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { LegalLayout } from "@/components/legal/LegalLayout";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Quill AI",
-  description: "How Quill AI collects, uses, and protects your personal data.",
+  title: "Privacy Policy — Nirlo",
+  description: "How Nirlo collects, uses, and protects your personal data.",
 };
 
 export default function PrivacyPage() {
@@ -26,7 +26,7 @@ export default function PrivacyPage() {
         {
           title: "How We Use Your Information",
           content: [
-            "To provide and improve the Quill AI service.",
+            "To provide and improve the Nirlo service.",
             "To process your requests and generate AI responses.",
             "To manage your account and subscription plan.",
             "To send transactional emails (account confirmation, billing receipts). We do not send marketing emails without explicit consent.",
@@ -73,11 +73,11 @@ export default function PrivacyPage() {
         },
         {
           title: "Security",
-          content: "We use industry-standard encryption (TLS in transit, AES-256 at rest), JWT-based session tokens, and access controls to protect your data. No system is 100% secure — if you discover a vulnerability, please report it to security@quill.ai.",
+          content: "We use industry-standard encryption (TLS in transit, AES-256 at rest), JWT-based session tokens, and access controls to protect your data. No system is 100% secure — if you discover a vulnerability, please report it to security@nirlo.app.",
         },
         {
           title: "Changes to This Policy",
-          content: "We may update this policy from time to time. We will notify you by email or via an in-app banner at least 14 days before significant changes take effect. Your continued use of Quill AI after that date constitutes acceptance.",
+          content: "We may update this policy from time to time. We will notify you by email or via an in-app banner at least 14 days before significant changes take effect. Your continued use of Nirlo after that date constitutes acceptance.",
         },
       ]}
     />

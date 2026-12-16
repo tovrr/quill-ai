@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get("state");
   const challenge = req.nextUrl.searchParams.get("challenge");
   if (!isValidMobileAuthState(state) || !isValidPkceValue(challenge)) {
-    return plainText("This sign-in link is not valid. Go back to the Quill app and try again.", 400);
+    return plainText("This sign-in link is not valid. Go back to the Nirlo app and try again.", 400);
   }
 
   let response: Response;
@@ -38,10 +38,10 @@ export async function GET(req: NextRequest) {
     url = typeof data.url === "string" ? data.url : undefined;
   } catch (error) {
     console.error("[mobile-auth] start failed:", error instanceof Error ? error.name : "unknown");
-    return plainText("Google sign-in is not available right now. Go back to the Quill app and try again.", 502);
+    return plainText("Google sign-in is not available right now. Go back to the Nirlo app and try again.", 502);
   }
   if (!response.ok || !url || !url.startsWith("https://")) {
-    return plainText("Google sign-in is not available right now. Go back to the Quill app and try again.", 502);
+    return plainText("Google sign-in is not available right now. Go back to the Nirlo app and try again.", 502);
   }
 
   const out = NextResponse.redirect(url, 302);

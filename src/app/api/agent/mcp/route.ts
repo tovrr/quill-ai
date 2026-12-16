@@ -80,7 +80,7 @@ const TOOLS = [
   {
     name: "list_missions",
     description:
-      "List all sessions in the Quill Mission Inbox — includes Quill chats and agent sessions (Hermes, OpenClaw, and connected agents).",
+      "List all sessions in the Nirlo Mission Inbox — includes Nirlo chats and agent sessions (Hermes, OpenClaw, and connected agents).",
     inputSchema: {
       type: "object",
       properties: {
@@ -96,7 +96,7 @@ const TOOLS = [
   {
     name: "send_session",
     description:
-      "Push an agent session into the Quill Mission Inbox. Call this at the end of any significant task or conversation to keep the user informed.",
+      "Push an agent session into the Nirlo Mission Inbox. Call this at the end of any significant task or conversation to keep the user informed.",
     inputSchema: {
       type: "object",
       required: ["title", "source"],
@@ -127,7 +127,7 @@ const TOOLS = [
   },
   {
     name: "new_chat_url",
-    description: "Returns the URL to open a new Quill chat in the browser.",
+    description: "Returns the URL to open a new Nirlo chat in the browser.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -249,7 +249,7 @@ export async function GET() {
   return NextResponse.json({
     name: "quill-mcp",
     version: "1.0.0",
-    description: "Quill AI Mission Inbox — MCP server for agent session management",
+    description: "Nirlo Mission Inbox — MCP server for agent session management",
     transport: "http",
     auth: "bearer",
   });
