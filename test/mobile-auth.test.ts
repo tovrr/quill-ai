@@ -555,7 +555,19 @@ describe("app side (mobile-auth-client)", () => {
         throw new Error("not implemented");
       },
     };
-    expect(() => listenForNativeSignIn(() => {})()).not.toThrow();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const none: unknown[] = [];
+    expect(() => listenForNativeSignIn((o) => none.push(o))()).not.toThrow();
     await flush();
+    expect(none).toEqual([]);
+    // Both failures are logged, so the next breakage shows in the WebView console.
+    const steps = warn.mock.calls.map((call) => String(call[0]));
+    expect(steps).toEqual(
+      expect.arrayContaining([
+        "[quill-app] native sign-in: appUrlOpen listener failed",
+        "[quill-app] native sign-in: launch URL failed",
+      ]),
+    );
+    warn.mockRestore();
   });
 });
