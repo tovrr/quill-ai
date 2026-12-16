@@ -193,7 +193,8 @@ export async function deleteChatByUserId(chatId: string, userId: string) {
 }
 
 /**
- * Records the user's answers to tool approval requests. Each approval id can be answered once:
+ * Records the user's answers to tool approval requests, once their signatures are checked
+ * (verifyApprovalAnswers). Each approval id can be answered once in a chat:
  * returns the ids that were already answered (empty when every answer is new).
  */
 export async function spendToolApprovals(input: {
@@ -212,7 +213,9 @@ export async function spendToolApprovals(input: {
         approved: answer.approved,
       })),
     )
-    .onConflictDoNothing({ target: toolApprovalUses.approvalId })
+    .onConflictDoNothing({
+      target: [toolApprovalUses.userId, toolApprovalUses.chatId, toolApprovalUses.approvalId],
+    })
     .returning({ approvalId: toolApprovalUses.approvalId });
   const fresh = new Set(inserted.map((row) => row.approvalId));
   return input.answers.map((answer) => answer.approvalId).filter((id) => !fresh.has(id));
