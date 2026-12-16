@@ -95,10 +95,25 @@ function plainCell(cell: string): string {
     .trim();
 }
 
+const NUMBER_LIKE = /^[+-]?(\d[\d\s.,]*)?\d([.,]\d+)?%?$/;
+
+/**
+ * One cell made safe to paste. Excel and Sheets read pasted tab-separated text with CSV quote
+ * rules, so a cell with a double quote is quoted (quotes doubled) instead of swallowing the
+ * cells after it. A cell that starts like a formula (=, +, -, @) and is not a plain number gets a
+ * leading apostrophe, the spreadsheet mark for "text", so it is shown and never evaluated.
+ */
+function spreadsheetCell(cell: string): string {
+  let value = plainCell(cell);
+  if (/^[=+\-@]/.test(value) && !NUMBER_LIKE.test(value)) value = `'${value}`;
+  if (value.includes('"')) value = `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
 /**
  * The table as tab-separated text, header first: pasting it into Google Sheets, Excel or
  * Numbers fills one cell per value.
  */
 export function tableToTsv(table: Pick<MarkdownTable, "header" | "rows">): string {
-  return [table.header, ...table.rows].map((row) => row.map(plainCell).join("\t")).join("\n");
+  return [table.header, ...table.rows].map((row) => row.map(spreadsheetCell).join("\t")).join("\n");
 }

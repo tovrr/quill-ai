@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 
@@ -90,4 +91,10 @@ export const auth = betterAuth({
   secret,
   baseURL,
   trustedOrigins,
+  plugins: [
+    // Hands a session from the system browser to the Android app (src/lib/mobile-auth.ts).
+    // Tokens are minted only by /api/mobile/auth/finish (server side), live 2 minutes, are
+    // stored hashed in the verification table and work once.
+    oneTimeToken({ expiresIn: 2, storeToken: "hashed", disableClientRequest: true }),
+  ],
 });

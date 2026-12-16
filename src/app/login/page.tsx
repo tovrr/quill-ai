@@ -6,6 +6,7 @@ import { QuillLogo } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
+import { sanitizeReturnPath } from "@/lib/mobile-auth";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import Link from "next/link";
 
@@ -22,21 +23,18 @@ export default function LoginPage() {
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = (() => {
-    const raw = searchParams.get("callbackUrl") ?? "/agent";
-    // Only allow same-origin relative paths (no protocol-relative or external URLs)
-    if (!raw.startsWith("/") || raw.startsWith("//") || raw === "/login") {
-      return "/agent";
-    }
-    return raw;
-  })();
+  // Only same-origin paths (no protocol-relative, external, control-character or /login URLs).
+  const callbackUrl = sanitizeReturnPath(searchParams.get("callbackUrl") ?? "/agent");
 
   const [tab, setTab] = useState<Tab>("signin");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    // Set by NativeSignInListener when Google sign-in from the Android app did not finish.
+    searchParams.get("error") === "google_app" ? "Google sign-in did not finish. Please try again." : "",
+  );
   const [success, setSuccess] = useState("");
 
   useEffect(() => {

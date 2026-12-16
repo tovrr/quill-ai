@@ -37,7 +37,16 @@
     <main>
       <h1>Quill can't be reached</h1>
       <p>Check your connection, then try again.</p>
-      <button type="button" onclick="history.back()">Try again</button>
+      <button type="button" id="retry">Try again</button>
     </main>
+    <script>
+      // This page is shown in place of the site, so "back" has nowhere to go: ask the app to
+      // load the Quill site again (QuillBrowser.reload, MainActivity), else reload.
+      document.getElementById("retry").addEventListener("click", function () {
+        var plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.QuillBrowser;
+        if (plugin && plugin.reload) plugin.reload();
+        else window.location.reload();
+      });
+    </script>
   </body>
 </html>

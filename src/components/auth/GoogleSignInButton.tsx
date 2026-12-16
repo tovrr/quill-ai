@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoogleLogo } from "@/components/ui/GoogleLogo";
 import { authClient } from "@/lib/auth/client";
+import { canUseNativeGoogleSignIn, startNativeGoogleSignIn } from "@/lib/mobile-auth-client";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 
 interface GoogleSignInButtonProps {
@@ -19,6 +20,13 @@ export function GoogleSignInButton({ size = "default", className, redirectPath =
     setIsLoading(true);
 
     try {
+      if (canUseNativeGoogleSignIn()) {
+        // Android app: Google refuses sign-in inside a WebView, so the flow runs in the system
+        // browser and comes back through a deep link (src/lib/mobile-auth.ts).
+        await startNativeGoogleSignIn(redirectPath);
+        setIsLoading(false);
+        return;
+      }
       await authClient.signIn.social({
         provider: "google",
         callbackURL: `${window.location.origin}${redirectPath}`,
