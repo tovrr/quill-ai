@@ -1,16 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/server";
-import { MOBILE_AUTH_STATE_COOKIE, buildMobileAuthCallback, isValidMobileAuthState } from "@/lib/mobile-auth";
+import { MOBILE_AUTH_STATE_COOKIE, buildMobileAuthCallback, decodeStateCookie } from "@/lib/mobile-auth";
+import { sealMobileAuthCode } from "@/lib/mobile-auth-seal";
 
 /**
  * Step 4 of the Android Google sign-in (see src/lib/mobile-auth.ts). Google and better-auth
  * have signed the user in *in the system browser*; this page mints a one-time token for that
- * session and sends the browser back to the app with it and the app's state. No script: a
+ * session, seals it with the app's PKCE challenge into a code, and sends the browser back to
+ * the app with the code and the app's state. The token itself never leaves the server. No script: a
  * meta refresh opens the app, and the button does the same if the browser asks for a tap.
  */
 export async function GET(req: NextRequest) {
-  const state = req.cookies.get(MOBILE_AUTH_STATE_COOKIE)?.value;
-  if (!isValidMobileAuthState(state)) {
+  const kept = decodeStateCookie(req.cookies.get(MOBILE_AUTH_STATE_COOKIE)?.value);
+  if (!kept) {
     return page({
       title: "This sign-in has expired",
       body: "Go back to the Quill app and tap “Continue with Google” again.",
@@ -18,6 +20,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const { state, challenge } = kept;
   let deepLink: string;
   if (req.nextUrl.searchParams.has("error")) {
     deepLink = buildMobileAuthCallback({ state, error: "google" });
@@ -26,7 +29,7 @@ export async function GET(req: NextRequest) {
       const result = (await auth.api.generateOneTimeToken({ headers: req.headers })) as { token?: unknown };
       deepLink =
         typeof result?.token === "string"
-          ? buildMobileAuthCallback({ state, token: result.token })
+          ? buildMobileAuthCallback({ state, code: sealMobileAuthCode(result.token, challenge) })
           : buildMobileAuthCallback({ state, error: "no_session" });
     } catch (error) {
       console.error("[mobile-auth] finish failed:", error instanceof Error ? error.name : "unknown");
@@ -62,7 +65,7 @@ ${link ? `<meta http-equiv="refresh" content="0;url=${href}">` : ""}
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      // The token is in the page; keep it out of referrers and frames.
+      // The sign-in code is in the page; keep it out of referrers and frames.
       "Referrer-Policy": "no-referrer",
       "X-Frame-Options": "DENY",
     },

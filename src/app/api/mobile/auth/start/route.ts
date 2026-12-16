@@ -4,17 +4,20 @@ import {
   MOBILE_AUTH_FINISH_PATH,
   MOBILE_AUTH_MAX_AGE_SECONDS,
   MOBILE_AUTH_STATE_COOKIE,
+  encodeStateCookie,
   isValidMobileAuthState,
+  isValidPkceValue,
 } from "@/lib/mobile-auth";
 
 /**
  * Step 2 of the Android Google sign-in (see src/lib/mobile-auth.ts). Opened by the app in the
- * system browser: keeps the app's state in a short-lived cookie and starts Google sign-in in
+ * system browser: keeps the app's state and PKCE challenge in a short-lived cookie and starts Google sign-in in
  * the browser, so the whole OAuth flow (and better-auth's own state cookie) stays in one place.
  */
 export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get("state");
-  if (!isValidMobileAuthState(state)) {
+  const challenge = req.nextUrl.searchParams.get("challenge");
+  if (!isValidMobileAuthState(state) || !isValidPkceValue(challenge)) {
     return plainText("This sign-in link is not valid. Go back to the Quill app and try again.", 400);
   }
 
@@ -42,7 +45,7 @@ export async function GET(req: NextRequest) {
   }
 
   const out = NextResponse.redirect(url, 302);
-  out.cookies.set(MOBILE_AUTH_STATE_COOKIE, state, {
+  out.cookies.set(MOBILE_AUTH_STATE_COOKIE, encodeStateCookie(state, challenge), {
     httpOnly: true,
     secure: req.nextUrl.protocol === "https:",
     sameSite: "lax",

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  MOBILE_AUTH_EXCHANGE_PATH,
+  MOBILE_AUTH_LAUNCH_HANDLED_KEY,
   MOBILE_AUTH_PENDING_KEY,
   MOBILE_AUTH_START_PATH,
   parseMobileAuthCallback,
@@ -40,25 +42,37 @@ export function canUseNativeGoogleSignIn(): boolean {
   return Boolean(bridge()?.Plugins?.QuillBrowser);
 }
 
-function randomState(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
+function base64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 }
 
+function randomValue(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return base64Url(bytes);
+}
+
+async function challengeFor(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  return base64Url(new Uint8Array(digest));
+}
+
 /** Starts Google sign-in in the system browser; the app comes back through the deep link. */
 export async function startNativeGoogleSignIn(returnPath: string): Promise<void> {
   const browser = bridge()?.Plugins?.QuillBrowser;
   if (!browser) throw new Error("Native browser is not available");
-  const state = randomState();
+  const state = randomValue();
+  const verifier = randomValue();
+  const challenge = await challengeFor(verifier);
   localStorage.setItem(
     MOBILE_AUTH_PENDING_KEY,
-    JSON.stringify({ state, returnPath: sanitizeReturnPath(returnPath), createdAt: Date.now() }),
+    JSON.stringify({ state, verifier, returnPath: sanitizeReturnPath(returnPath), createdAt: Date.now() }),
   );
-  await browser.open({ url: `${window.location.origin}${MOBILE_AUTH_START_PATH}?state=${encodeURIComponent(state)}` });
+  const query = new URLSearchParams({ state, challenge });
+  await browser.open({ url: `${window.location.origin}${MOBILE_AUTH_START_PATH}?${query.toString()}` });
 }
 
 export type NativeSignInOutcome =
@@ -66,23 +80,42 @@ export type NativeSignInOutcome =
   | { kind: "signed-in"; returnPath: string }
   | { kind: "failed"; reason: Exclude<MobileAuthCallback, { ok: true }>["reason"] | "exchange-failed" };
 
-/** Handles one deep link: checks it against the pending sign-in, then trades the token. */
+/**
+ * Links that are not answers to the sign-in this app is waiting for: another link, an old or
+ * replayed return link (no sign-in pending any more), or one for a different sign-in. They are
+ * ignored and do not cancel a sign-in in progress.
+ */
+const IGNORED_REASONS = new Set(["not-our-link", "no-pending-sign-in", "state-mismatch"]);
+
+/** Handles one deep link: checks it against the pending sign-in, then trades the code. */
 export async function completeNativeGoogleSignIn(url: string): Promise<NativeSignInOutcome> {
   const pending = readPendingMobileSignIn(localStorage.getItem(MOBILE_AUTH_PENDING_KEY), Date.now());
   const result = parseMobileAuthCallback(url, pending?.state);
-  // Links that are not ours are left alone and do not cancel a sign-in in progress.
-  if (!result.ok && result.reason === "not-our-link") return { kind: "ignored" };
+  if (!result.ok && IGNORED_REASONS.has(result.reason)) return { kind: "ignored" };
+  // From here the link answers our pending sign-in: it is used up whatever happens next.
   localStorage.removeItem(MOBILE_AUTH_PENDING_KEY);
   if (!result.ok) return { kind: "failed", reason: result.reason };
+  if (!pending) return { kind: "ignored" };
 
-  const response = await fetch("/api/auth/one-time-token/verify", {
+  const response = await fetch(MOBILE_AUTH_EXCHANGE_PATH, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token: result.token }),
+    body: JSON.stringify({ code: result.code, verifier: pending.verifier }),
   });
   if (!response.ok) return { kind: "failed", reason: "exchange-failed" };
-  return { kind: "signed-in", returnPath: pending?.returnPath ?? "/agent" };
+  return { kind: "signed-in", returnPath: pending.returnPath };
+}
+
+/** The launch link stays the same for the life of the activity: handle it once per page session. */
+function launchUrlAlreadyHandled(url: string): boolean {
+  try {
+    if (sessionStorage.getItem(MOBILE_AUTH_LAUNCH_HANDLED_KEY) === url) return true;
+    sessionStorage.setItem(MOBILE_AUTH_LAUNCH_HANDLED_KEY, url);
+  } catch {
+    // No sessionStorage: the pending sign-in is gone after one use, so a replay is ignored anyway.
+  }
+  return false;
 }
 
 /** Listens for the deep link (app running) and checks the launch link (app started by it). */
@@ -91,7 +124,7 @@ export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) 
   if (!app || !bridge()?.Plugins?.QuillBrowser) return () => {};
   let handle: PluginListenerHandle | undefined;
   let stopped = false;
-  const handle_url = (url: string) => {
+  const handleUrl = (url: string) => {
     void completeNativeGoogleSignIn(url)
       .then((outcome) => {
         if (!stopped && outcome.kind !== "ignored") onOutcome(outcome);
@@ -101,13 +134,13 @@ export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) 
       });
   };
   void app
-    .addListener("appUrlOpen", (data) => handle_url(data.url))
+    .addListener("appUrlOpen", (data) => handleUrl(data.url))
     .then((h) => {
       if (stopped) void h.remove();
       else handle = h;
     });
   void app.getLaunchUrl().then((launch) => {
-    if (launch?.url) handle_url(launch.url);
+    if (launch?.url && !launchUrlAlreadyHandled(launch.url)) handleUrl(launch.url);
   });
   return () => {
     stopped = true;

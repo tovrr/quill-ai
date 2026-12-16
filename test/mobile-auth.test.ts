@@ -1,44 +1,58 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
+  MOBILE_AUTH_LAUNCH_HANDLED_KEY,
   MOBILE_AUTH_MAX_AGE_SECONDS,
+  MOBILE_AUTH_PENDING_KEY,
   MOBILE_AUTH_STATE_COOKIE,
   buildMobileAuthCallback,
+  decodeStateCookie,
+  encodeStateCookie,
   isValidMobileAuthState,
   parseMobileAuthCallback,
   readPendingMobileSignIn,
   sanitizeReturnPath,
 } from "@/lib/mobile-auth";
+import { MOBILE_AUTH_CODE_TTL_MS, openMobileAuthCode, pkceChallenge, sealMobileAuthCode } from "@/lib/mobile-auth-seal";
 
 const signInSocial = vi.fn();
 const generateOneTimeToken = vi.fn();
+const verifyOneTimeToken = vi.fn();
 vi.mock("@/lib/auth/server", () => ({
   auth: {
     api: {
       signInSocial: (...a: unknown[]) => signInSocial(...a),
       generateOneTimeToken: (...a: unknown[]) => generateOneTimeToken(...a),
+      verifyOneTimeToken: (...a: unknown[]) => verifyOneTimeToken(...a),
     },
   },
 }));
 
 const STATE = "s".repeat(43);
-const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+const VERIFIER = "v".repeat(43);
+const CHALLENGE = pkceChallenge(VERIFIER);
+const OTT = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+const CODE = "C0dE".repeat(10);
+
+beforeAll(() => {
+  vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-for-mobile-auth");
+});
 
 describe("parseMobileAuthCallback (deep link checks)", () => {
-  const good = buildMobileAuthCallback({ state: STATE, token: TOKEN });
+  const good = buildMobileAuthCallback({ state: STATE, code: CODE });
 
   it("accepts our exact link with the kept state", () => {
-    expect(good).toBe(`ai.quill.app://auth/callback?state=${STATE}&token=${TOKEN}`);
-    expect(parseMobileAuthCallback(good, STATE)).toEqual({ ok: true, token: TOKEN });
+    expect(good).toBe(`ai.quill.app://auth/callback?state=${STATE}&code=${CODE}`);
+    expect(parseMobileAuthCallback(good, STATE)).toEqual({ ok: true, code: CODE });
   });
 
   it.each([
-    ["another site", `https://evil.example/callback?state=${STATE}&token=${TOKEN}`],
-    ["our domain over https", `https://quill-ai-xi.vercel.app/auth/callback?state=${STATE}&token=${TOKEN}`],
-    ["another scheme", `evil.app://auth/callback?state=${STATE}&token=${TOKEN}`],
-    ["another host", `ai.quill.app://evil/callback?state=${STATE}&token=${TOKEN}`],
-    ["another path", `ai.quill.app://auth/other?state=${STATE}&token=${TOKEN}`],
-    ["user info", `ai.quill.app://x@auth/callback?state=${STATE}&token=${TOKEN}`],
+    ["another site", `https://evil.example/callback?state=${STATE}&code=${CODE}`],
+    ["our domain over https", `https://quill-ai-xi.vercel.app/auth/callback?state=${STATE}&code=${CODE}`],
+    ["another scheme", `evil.app://auth/callback?state=${STATE}&code=${CODE}`],
+    ["another host", `ai.quill.app://evil/callback?state=${STATE}&code=${CODE}`],
+    ["another path", `ai.quill.app://auth/other?state=${STATE}&code=${CODE}`],
+    ["user info", `ai.quill.app://x@auth/callback?state=${STATE}&code=${CODE}`],
     ["not a URL", "not a url"],
   ])("refuses a link from %s", (_label, url) => {
     expect(parseMobileAuthCallback(url, STATE)).toEqual({ ok: false, reason: "not-our-link" });
@@ -51,27 +65,27 @@ describe("parseMobileAuthCallback (deep link checks)", () => {
   it("refuses a different, missing or repeated state", () => {
     const other = "t".repeat(43);
     expect(parseMobileAuthCallback(good, other)).toEqual({ ok: false, reason: "state-mismatch" });
-    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?token=${TOKEN}`, STATE)).toEqual({
+    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?code=${CODE}`, STATE)).toEqual({
       ok: false,
       reason: "state-mismatch",
     });
     expect(
-      parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${other}&state=${STATE}&token=${TOKEN}`, STATE),
+      parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${other}&state=${STATE}&code=${CODE}`, STATE),
     ).toEqual({ ok: false, reason: "state-mismatch" });
   });
 
-  it("reports a failed Google sign-in and refuses a bad token", () => {
+  it("reports a failed Google sign-in and refuses a bad code", () => {
     expect(parseMobileAuthCallback(buildMobileAuthCallback({ state: STATE, error: "google" }), STATE)).toEqual({
       ok: false,
       reason: "sign-in-failed",
     });
-    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${STATE}&token=a<b`, STATE)).toEqual({
+    expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${STATE}&code=a<b`, STATE)).toEqual({
       ok: false,
-      reason: "bad-token",
+      reason: "bad-code",
     });
     expect(parseMobileAuthCallback(`ai.quill.app://auth/callback?state=${STATE}`, STATE)).toEqual({
       ok: false,
-      reason: "bad-token",
+      reason: "bad-code",
     });
   });
 });
@@ -87,23 +101,64 @@ describe("pending sign-in kept by the app", () => {
   });
 
   it("expires after the sign-in window and rejects junk", () => {
-    const raw = (createdAt: number, returnPath = "/agent") => JSON.stringify({ state: STATE, returnPath, createdAt });
+    const raw = (createdAt: number, extra: Record<string, unknown> = {}) =>
+      JSON.stringify({ state: STATE, verifier: VERIFIER, returnPath: "/agent", createdAt, ...extra });
     expect(readPendingMobileSignIn(raw(now - 1000), now)).toEqual({
       state: STATE,
+      verifier: VERIFIER,
       returnPath: "/agent",
       createdAt: now - 1000,
     });
     expect(readPendingMobileSignIn(raw(now - MOBILE_AUTH_MAX_AGE_SECONDS * 1000 - 1), now)).toBeNull();
     expect(readPendingMobileSignIn(raw(now + 60_000), now)).toBeNull();
+    expect(readPendingMobileSignIn(raw(now, { verifier: "short" }), now)).toBeNull();
     expect(readPendingMobileSignIn("{", now)).toBeNull();
     expect(readPendingMobileSignIn(null, now)).toBeNull();
   });
 
   it("only returns to a same-origin path", () => {
     expect(sanitizeReturnPath("/agent?chat=1")).toBe("/agent?chat=1");
-    for (const bad of ["//evil.example", "https://evil.example", "/\\evil.example", "/login", "agent", 42]) {
+    for (const bad of [
+      "//evil.example",
+      "https://evil.example",
+      "/\\evil.example",
+      // /login?callbackUrl=/%09/evil.example decodes to this; a browser drops the tab.
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\u007f/evil.example",
+      "/login",
+      "/login?x=1",
+      "agent",
+      42,
+    ]) {
       expect(sanitizeReturnPath(bad)).toBe("/agent");
     }
+  });
+
+  it("keeps state and challenge together in the browser cookie", () => {
+    expect(decodeStateCookie(encodeStateCookie(STATE, CHALLENGE))).toEqual({ state: STATE, challenge: CHALLENGE });
+    expect(decodeStateCookie(STATE)).toBeNull();
+    expect(decodeStateCookie(`${STATE}.${CHALLENGE}.x`)).toBeNull();
+    expect(decodeStateCookie(undefined)).toBeNull();
+  });
+});
+
+describe("sealed sign-in code (PKCE-style)", () => {
+  it("gives the one-time token back only with the right verifier", () => {
+    const code = sealMobileAuthCode(OTT, CHALLENGE);
+    expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(code).not.toContain(OTT);
+    expect(openMobileAuthCode(code, VERIFIER)).toBe(OTT);
+    expect(openMobileAuthCode(code, "w".repeat(43))).toBeNull();
+  });
+
+  it("refuses an expired, altered or forged code", () => {
+    const now = 1_800_000_000_000;
+    const code = sealMobileAuthCode(OTT, CHALLENGE, now);
+    expect(openMobileAuthCode(code, VERIFIER, now + MOBILE_AUTH_CODE_TTL_MS + 1)).toBeNull();
+    const altered = `${code.slice(0, -2)}${code.endsWith("AA") ? "BB" : "AA"}`;
+    expect(openMobileAuthCode(altered, VERIFIER, now)).toBeNull();
+    expect(openMobileAuthCode(CODE, VERIFIER, now)).toBeNull();
   });
 });
 
@@ -112,16 +167,24 @@ describe("GET /api/mobile/auth/start", () => {
     signInSocial.mockReset();
   });
 
-  it("refuses a missing or malformed state without starting Google sign-in", async () => {
+  const start = (query: string) => new NextRequest(`https://quill.test/api/mobile/auth/start${query}`);
+
+  it("refuses a missing or malformed state or challenge without starting Google sign-in", async () => {
     const { GET } = await import("@/app/api/mobile/auth/start/route");
-    for (const q of ["", "?state=short", `?state=${STATE}%3Cscript`]) {
-      const res = await GET(new NextRequest(`https://quill.test/api/mobile/auth/start${q}`));
+    for (const q of [
+      "",
+      `?state=short&challenge=${CHALLENGE}`,
+      `?state=${STATE}%3Cscript&challenge=${CHALLENGE}`,
+      `?state=${STATE}`,
+      `?state=${STATE}&challenge=short`,
+    ]) {
+      const res = await GET(start(q));
       expect(res.status).toBe(400);
     }
     expect(signInSocial).not.toHaveBeenCalled();
   });
 
-  it("starts Google sign-in in the browser and keeps the state in a short cookie", async () => {
+  it("starts Google sign-in in the browser and keeps state and challenge in a short cookie", async () => {
     const headers = new Headers({ "content-type": "application/json" });
     headers.append("set-cookie", "better-auth.state=abc; Path=/; HttpOnly");
     signInSocial.mockResolvedValue(
@@ -131,13 +194,14 @@ describe("GET /api/mobile/auth/start", () => {
       }),
     );
     const { GET } = await import("@/app/api/mobile/auth/start/route");
-    const res = await GET(new NextRequest(`https://quill.test/api/mobile/auth/start?state=${STATE}`));
+    const res = await GET(start(`?state=${STATE}&challenge=${CHALLENGE}`));
 
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("https://accounts.google.com/o/oauth2/auth?x=1");
     const cookies = res.headers.getSetCookie().join("\n");
     expect(cookies).toContain("better-auth.state=abc");
-    expect(cookies).toMatch(new RegExp(`${MOBILE_AUTH_STATE_COOKIE}=${STATE};.*Path=/api/mobile/auth`));
+    expect(cookies).toContain(`${MOBILE_AUTH_STATE_COOKIE}=${STATE}.${CHALLENGE};`);
+    expect(cookies).toMatch(/Path=\/api\/mobile\/auth/);
     expect(cookies).toMatch(/HttpOnly/i);
     expect(cookies).toMatch(/Max-Age=600/i);
     const body = signInSocial.mock.calls[0][0].body;
@@ -147,7 +211,7 @@ describe("GET /api/mobile/auth/start", () => {
   it("does not redirect anywhere but https", async () => {
     signInSocial.mockResolvedValue(new Response(JSON.stringify({ url: "javascript:alert(1)" }), { status: 200 }));
     const { GET } = await import("@/app/api/mobile/auth/start/route");
-    const res = await GET(new NextRequest(`https://quill.test/api/mobile/auth/start?state=${STATE}`));
+    const res = await GET(start(`?state=${STATE}&challenge=${CHALLENGE}`));
     expect(res.status).toBe(502);
   });
 });
@@ -157,29 +221,34 @@ describe("GET /api/mobile/auth/finish", () => {
     generateOneTimeToken.mockReset();
   });
 
-  const request = (query = "", withState = true) =>
+  const request = (query = "", cookie: string | null = encodeStateCookie(STATE, CHALLENGE)) =>
     new NextRequest(`https://quill.test/api/mobile/auth/finish${query}`, {
-      headers: withState ? { cookie: `${MOBILE_AUTH_STATE_COOKIE}=${STATE}` } : {},
+      headers: cookie ? { cookie: `${MOBILE_AUTH_STATE_COOKIE}=${cookie}` } : {},
     });
 
-  it("refuses without the state cookie and mints no token", async () => {
+  it("refuses without a valid state cookie and mints no token", async () => {
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
-    const res = await GET(request("", false));
-    expect(res.status).toBe(400);
-    expect(await res.text()).not.toContain("ai.quill.app://");
+    for (const cookie of [null, STATE]) {
+      const res = await GET(request("", cookie));
+      expect(res.status).toBe(400);
+      expect(await res.text()).not.toContain("ai.quill.app://");
+    }
     expect(generateOneTimeToken).not.toHaveBeenCalled();
   });
 
-  it("sends the browser back to the app with a one-time token and the state", async () => {
-    generateOneTimeToken.mockResolvedValue({ token: TOKEN });
+  it("sends the browser back to the app with a sealed code, never the one-time token", async () => {
+    generateOneTimeToken.mockResolvedValue({ token: OTT });
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
     const res = await GET(request());
     const html = await res.text();
-    const link = buildMobileAuthCallback({ state: STATE, token: TOKEN }).replace(/&/g, "&#38;");
     expect(res.status).toBe(200);
-    expect(html).toContain(`content="0;url=${link}"`);
-    expect(html).toContain(`href="${link}"`);
+    expect(html).not.toContain(OTT);
     expect(html).not.toContain("<script");
+    const escaped = html.match(/content="0;url=([^"]+)"/)?.[1] ?? "";
+    expect(html).toContain(`href="${escaped}"`);
+    const parsed = parseMobileAuthCallback(escaped.replace(/&#38;/g, "&"), STATE);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(openMobileAuthCode(parsed.code, VERIFIER)).toBe(OTT);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(res.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${MOBILE_AUTH_STATE_COOKIE}=;.*Max-Age=0`));
@@ -189,13 +258,13 @@ describe("GET /api/mobile/auth/finish", () => {
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
     const failed = await (await GET(request("?error=access_denied"))).text();
     expect(failed).toContain("error=google");
-    expect(failed).not.toContain("token=");
+    expect(failed).not.toContain("code=");
     expect(generateOneTimeToken).not.toHaveBeenCalled();
 
     generateOneTimeToken.mockResolvedValue({});
     const noSession = await (await GET(request())).text();
     expect(noSession).toContain("error=no_session");
-    expect(noSession).not.toContain("token=");
+    expect(noSession).not.toContain("code=");
   });
 
   it("returns an error to the app when issuing the token fails", async () => {
@@ -203,6 +272,202 @@ describe("GET /api/mobile/auth/finish", () => {
     const { GET } = await import("@/app/api/mobile/auth/finish/route");
     const html = await (await GET(request())).text();
     expect(html).toContain("error=no_session");
-    expect(html).not.toContain("token=");
+    expect(html).not.toContain("code=");
+  });
+});
+
+describe("POST /api/mobile/auth/exchange", () => {
+  beforeEach(() => {
+    verifyOneTimeToken.mockReset();
+  });
+
+  const exchange = (body: unknown) =>
+    new NextRequest("https://quill.test/api/mobile/auth/exchange", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+
+  it("signs the app in when the verifier matches the sealed challenge", async () => {
+    const headers = new Headers();
+    headers.append("set-cookie", "better-auth.session_token=xyz; Path=/; HttpOnly");
+    verifyOneTimeToken.mockResolvedValue(new Response("{}", { status: 200, headers }));
+    const { POST } = await import("@/app/api/mobile/auth/exchange/route");
+    const res = await POST(exchange({ code: sealMobileAuthCode(OTT, CHALLENGE), verifier: VERIFIER }));
+    expect(res.status).toBe(200);
+    expect(verifyOneTimeToken.mock.calls[0][0].body).toEqual({ token: OTT });
+    expect(res.headers.getSetCookie().join("\n")).toContain("better-auth.session_token=xyz");
+  });
+
+  it("refuses a caught code without the app's verifier, and junk, without using the token", async () => {
+    const { POST } = await import("@/app/api/mobile/auth/exchange/route");
+    const code = sealMobileAuthCode(OTT, CHALLENGE);
+    for (const body of [
+      { code, verifier: "w".repeat(43) },
+      { code },
+      { code: CODE, verifier: VERIFIER },
+      { code: "a<b", verifier: VERIFIER },
+      "not json",
+    ]) {
+      const res = await POST(exchange(body));
+      expect(res.status).toBe(400);
+    }
+    expect(verifyOneTimeToken).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the one-time token is already used", async () => {
+    verifyOneTimeToken.mockResolvedValue(new Response("{}", { status: 400 }));
+    const { POST } = await import("@/app/api/mobile/auth/exchange/route");
+    const res = await POST(exchange({ code: sealMobileAuthCode(OTT, CHALLENGE), verifier: VERIFIER }));
+    expect(res.status).toBe(400);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+});
+
+describe("app side (mobile-auth-client)", () => {
+  type Listener = (data: { url: string }) => void;
+  let store: Map<string, string>;
+  let session: Map<string, string>;
+  let appUrlListener: Listener | undefined;
+  let launchUrl: string | undefined;
+  const opened: string[] = [];
+  const fetchMock = vi.fn();
+
+  const storage = (map: Map<string, string>) => ({
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  });
+
+  beforeEach(() => {
+    store = new Map();
+    session = new Map();
+    appUrlListener = undefined;
+    launchUrl = undefined;
+    opened.length = 0;
+    fetchMock.mockReset();
+    vi.stubGlobal("localStorage", storage(store));
+    vi.stubGlobal("sessionStorage", storage(session));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", {
+      location: { origin: "https://quill.test" },
+      Capacitor: {
+        isNativePlatform: () => true,
+        getPlatform: () => "android",
+        Plugins: {
+          QuillBrowser: { open: async ({ url }: { url: string }) => void opened.push(url) },
+          App: {
+            addListener: async (_event: string, cb: Listener) => {
+              appUrlListener = cb;
+              return { remove: async () => {} };
+            },
+            getLaunchUrl: async () => (launchUrl ? { url: launchUrl } : undefined),
+          },
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const flush = async () => {
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const keepPending = (returnPath = "/agent?chat=1") =>
+    store.set(
+      MOBILE_AUTH_PENDING_KEY,
+      JSON.stringify({ state: STATE, verifier: VERIFIER, returnPath, createdAt: Date.now() }),
+    );
+  const goodLink = () => buildMobileAuthCallback({ state: STATE, code: sealMobileAuthCode(OTT, CHALLENGE) });
+
+  it("opens the browser with the state and the verifier's challenge, and keeps both", async () => {
+    const { startNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    await startNativeGoogleSignIn("/agent?chat=1");
+    const kept = JSON.parse(store.get(MOBILE_AUTH_PENDING_KEY) ?? "{}");
+    const url = new URL(opened[0]);
+    expect(url.origin + url.pathname).toBe("https://quill.test/api/mobile/auth/start");
+    expect(url.searchParams.get("state")).toBe(kept.state);
+    expect(url.searchParams.get("challenge")).toBe(pkceChallenge(kept.verifier));
+    expect(url.searchParams.has("verifier")).toBe(false);
+    expect(kept.returnPath).toBe("/agent?chat=1");
+  });
+
+  it("trades a good link with the verifier, then forgets the pending sign-in", async () => {
+    keepPending();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const outcome = await completeNativeGoogleSignIn(goodLink());
+    expect(outcome).toEqual({ kind: "signed-in", returnPath: "/agent?chat=1" });
+    const [path, init] = fetchMock.mock.calls[0];
+    expect(path).toBe("/api/mobile/auth/exchange");
+    expect(JSON.parse(init.body).verifier).toBe(VERIFIER);
+    expect(store.has(MOBILE_AUTH_PENDING_KEY)).toBe(false);
+  });
+
+  it("ignores an old, replayed or foreign link and keeps a sign-in in progress", async () => {
+    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    // Replay after use: nothing pending any more.
+    expect(await completeNativeGoogleSignIn(goodLink())).toEqual({ kind: "ignored" });
+    keepPending();
+    // Link for another sign-in, and a link that is not ours.
+    const other = buildMobileAuthCallback({ state: "t".repeat(43), code: CODE });
+    expect(await completeNativeGoogleSignIn(other)).toEqual({ kind: "ignored" });
+    expect(await completeNativeGoogleSignIn("https://evil.example/x")).toEqual({ kind: "ignored" });
+    expect(store.has(MOBILE_AUTH_PENDING_KEY)).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed sign-in or a refused exchange for our pending sign-in", async () => {
+    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    keepPending();
+    expect(await completeNativeGoogleSignIn(buildMobileAuthCallback({ state: STATE, error: "google" }))).toEqual({
+      kind: "failed",
+      reason: "sign-in-failed",
+    });
+    expect(store.has(MOBILE_AUTH_PENDING_KEY)).toBe(false);
+    keepPending();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 400 }));
+    expect(await completeNativeGoogleSignIn(goodLink())).toEqual({ kind: "failed", reason: "exchange-failed" });
+  });
+
+  it("handles the launch link once, so a reload after sign-in does not replay it", async () => {
+    keepPending();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    launchUrl = goodLink();
+    const { listenForNativeSignIn } = await import("@/lib/mobile-auth-client");
+    const outcomes: unknown[] = [];
+    const stop = listenForNativeSignIn((o) => outcomes.push(o));
+    await flush();
+    stop();
+    expect(outcomes).toEqual([{ kind: "signed-in", returnPath: "/agent?chat=1" }]);
+    expect(session.get(MOBILE_AUTH_LAUNCH_HANDLED_KEY)).toBe(launchUrl);
+
+    // Full page load after window.location.assign: same launch URL, listener mounted again.
+    const again: unknown[] = [];
+    const stopAgain = listenForNativeSignIn((o) => again.push(o));
+    await flush();
+    stopAgain();
+    expect(again).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a deep link received while running to the page, and ignores the used one", async () => {
+    keepPending();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const { listenForNativeSignIn } = await import("@/lib/mobile-auth-client");
+    const outcomes: unknown[] = [];
+    const stop = listenForNativeSignIn((o) => outcomes.push(o));
+    await flush();
+    const link = goodLink();
+    appUrlListener?.({ url: link });
+    await flush();
+    // The used return page opened again from Chrome: nothing happens.
+    appUrlListener?.({ url: link });
+    await flush();
+    stop();
+    expect(outcomes).toEqual([{ kind: "signed-in", returnPath: "/agent?chat=1" }]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

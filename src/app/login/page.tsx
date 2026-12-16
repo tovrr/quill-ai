@@ -6,6 +6,7 @@ import { QuillLogo } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
+import { sanitizeReturnPath } from "@/lib/mobile-auth";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import Link from "next/link";
 
@@ -22,14 +23,8 @@ export default function LoginPage() {
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = (() => {
-    const raw = searchParams.get("callbackUrl") ?? "/agent";
-    // Only allow same-origin relative paths (no protocol-relative or external URLs)
-    if (!raw.startsWith("/") || raw.startsWith("//") || raw === "/login") {
-      return "/agent";
-    }
-    return raw;
-  })();
+  // Only same-origin paths (no protocol-relative, external, control-character or /login URLs).
+  const callbackUrl = sanitizeReturnPath(searchParams.get("callbackUrl") ?? "/agent");
 
   const [tab, setTab] = useState<Tab>("signin");
   const [email, setEmail] = useState("");
@@ -112,7 +107,10 @@ function LoginContent() {
       {/* Background glow */}
       <div
         className="fixed top-0 left-1/2 -translate-x-1/2 w-150 h-100 rounded-full opacity-15 pointer-events-none"
-        style={{ background: "radial-gradient(ellipse at center, rgba(239,68,68,0.8) 0%, transparent 70%)", filter: "blur(60px)" }}
+        style={{
+          background: "radial-gradient(ellipse at center, rgba(239,68,68,0.8) 0%, transparent 70%)",
+          filter: "blur(60px)",
+        }}
       />
 
       <div className="relative w-full max-w-sm">
@@ -196,10 +194,7 @@ function LoginContent() {
                   <span className="bg-quill-bg px-2 text-quill-muted">Or continue with</span>
                 </div>
               </div>
-              <GoogleSignInButton 
-                className="mt-4" 
-                redirectPath={callbackUrl}
-              />
+              <GoogleSignInButton className="mt-4" redirectPath={callbackUrl} />
             </div>
 
             {error && (
@@ -219,15 +214,17 @@ function LoginContent() {
               className="h-auto w-full rounded-xl bg-quill-accent py-2.5 text-sm font-semibold text-white shadow-lg shadow-[var(--color-quill-glow-22)] hover:bg-quill-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {loading
-                ? tab === "signup" ? "Creating account…" : "Signing in…"
-                : tab === "signup" ? "Create account" : "Continue with email"}
+                ? tab === "signup"
+                  ? "Creating account…"
+                  : "Signing in…"
+                : tab === "signup"
+                  ? "Create account"
+                  : "Continue with email"}
             </Button>
           </form>
 
           <p className="text-xs text-quill-muted text-center mt-4">
-            {tab === "signin"
-              ? "Enter your email and password to sign in."
-              : "Free to use. No credit card required."}
+            {tab === "signin" ? "Enter your email and password to sign in." : "Free to use. No credit card required."}
           </p>
         </div>
 
