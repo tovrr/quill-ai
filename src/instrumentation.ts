@@ -1,0 +1,17 @@
+import type { Instrumentation } from "next";
+
+/**
+ * Next.js calls this for every error it catches on the server (render, route handler, server
+ * action, proxy). The report holds no headers and no request body: see
+ * `src/lib/observability/error-reporting.ts`.
+ */
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
+  const { reportServerError } = await import("@/lib/observability/error-reporting");
+  await reportServerError({
+    source: "request",
+    route: request.path,
+    method: request.method,
+    routeType: context.routeType,
+    error,
+  });
+};

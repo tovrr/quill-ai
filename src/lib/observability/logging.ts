@@ -1,5 +1,6 @@
 import { recordApiMetric } from "@/lib/builder/metrics";
 import { persistentMetricsService } from "@/lib/observability/persistent-metrics";
+import { reportServerError } from "@/lib/observability/error-reporting";
 
 type ApiRequestContext = {
   route: string;
@@ -153,6 +154,16 @@ export function logApiStart(context: ApiRequestContext): void {
 }
 
 export function logApiCompletion(context: ApiRequestContext, completion: ApiCompletion): void {
+  if (completion.status >= 500) {
+    void reportServerError({
+      source: "api",
+      route: context.route,
+      status: completion.status,
+      requestId: context.requestId,
+      error: completion.error ?? `HTTP ${completion.status}`,
+    });
+  }
+
   recordApiMetric({
     route: context.route,
     status: completion.status,
