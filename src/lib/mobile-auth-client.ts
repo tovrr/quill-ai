@@ -24,8 +24,11 @@ type CapacitorBridge = {
   Plugins?: {
     QuillBrowser?: { open: (options: { url: string }) => Promise<void> };
     App?: {
-      addListener: (event: "appUrlOpen", cb: (data: { url: string }) => void) => Promise<PluginListenerHandle>;
-      getLaunchUrl: () => Promise<{ url: string } | undefined>;
+      addListener: (
+        event: "appUrlOpen",
+        cb: (data: { url: string }) => void,
+      ) => Promise<PluginListenerHandle> | PluginListenerHandle;
+      getLaunchUrl: () => Promise<{ url: string } | undefined> | { url: string } | undefined;
     };
   };
 };
@@ -133,17 +136,26 @@ export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) 
         if (!stopped) onOutcome({ kind: "failed", reason: "exchange-failed" });
       });
   };
-  void app
-    .addListener("appUrlOpen", (data) => handleUrl(data.url))
+  // The native bridge does not always hand back a Promise (on a real phone addListener returns
+  // the handle itself), and a throw here runs inside a React effect, where it takes the whole page
+  // down. So every bridge call is wrapped: sign-in may fail, the page never does.
+  void Promise.resolve()
+    .then(() => app.addListener("appUrlOpen", (data) => handleUrl(data.url)))
     .then((h) => {
-      if (stopped) void h.remove();
+      if (stopped) void h?.remove?.();
       else handle = h;
-    });
-  void app.getLaunchUrl().then((launch) => {
-    if (launch?.url && !launchUrlAlreadyHandled(launch.url)) handleUrl(launch.url);
-  });
+    })
+    .catch(() => {});
+  void Promise.resolve()
+    .then(() => app.getLaunchUrl())
+    .then((launch) => {
+      if (launch?.url && !launchUrlAlreadyHandled(launch.url)) handleUrl(launch.url);
+    })
+    .catch(() => {});
   return () => {
     stopped = true;
-    void handle?.remove();
+    void Promise.resolve()
+      .then(() => handle?.remove?.())
+      .catch(() => {});
   };
 }

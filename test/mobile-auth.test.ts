@@ -518,4 +518,44 @@ describe("app side (mobile-auth-client)", () => {
     expect(outcomes).toEqual([{ kind: "signed-in", returnPath: "/agent?chat=1" }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it("never throws when the native bridge returns plain values or fails (real phone behaviour)", async () => {
+    keepPending();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const link = goodLink();
+    const removed: string[] = [];
+    const cap = (window as unknown as { Capacitor: { Plugins: Record<string, unknown> } }).Capacitor;
+    // On a real phone, addListener hands back the handle itself, not a Promise.
+    cap.Plugins.App = {
+      addListener: (_event: string, cb: Listener) => {
+        appUrlListener = cb;
+        return { remove: () => void removed.push("x") };
+      },
+      getLaunchUrl: () => undefined,
+    };
+    const { listenForNativeSignIn } = await import("@/lib/mobile-auth-client");
+    const outcomes: unknown[] = [];
+    let stop: () => void = () => {};
+    expect(() => {
+      stop = listenForNativeSignIn((o) => outcomes.push(o));
+    }).not.toThrow();
+    await flush();
+    appUrlListener?.({ url: link });
+    await flush();
+    stop();
+    await flush();
+    expect(outcomes).toEqual([{ kind: "signed-in", returnPath: "/agent?chat=1" }]);
+    expect(removed).toEqual(["x"]);
+
+    // A bridge whose calls throw synchronously: sign-in is off, the page keeps working.
+    cap.Plugins.App = {
+      addListener: () => {
+        throw new Error("not implemented");
+      },
+      getLaunchUrl: () => {
+        throw new Error("not implemented");
+      },
+    };
+    expect(() => listenForNativeSignIn(() => {})()).not.toThrow();
+    await flush();
+  });
 });
