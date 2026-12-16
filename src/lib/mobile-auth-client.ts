@@ -121,6 +121,16 @@ function launchUrlAlreadyHandled(url: string): boolean {
   return false;
 }
 
+/**
+ * A failed bridge call must never take the page down, but it must stay visible: without this
+ * warning the launch crash fixed in #163 could only be found with a special diagnostic build.
+ */
+function warnBridge(step: string): (error: unknown) => void {
+  return (error) => {
+    console.warn(`[quill-app] native sign-in: ${step} failed`, error);
+  };
+}
+
 /** Listens for the deep link (app running) and checks the launch link (app started by it). */
 export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) => void): () => void {
   const app = bridge()?.Plugins?.App;
@@ -145,17 +155,17 @@ export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) 
       if (stopped) void h?.remove?.();
       else handle = h;
     })
-    .catch(() => {});
+    .catch(warnBridge("appUrlOpen listener"));
   void Promise.resolve()
     .then(() => app.getLaunchUrl())
     .then((launch) => {
       if (launch?.url && !launchUrlAlreadyHandled(launch.url)) handleUrl(launch.url);
     })
-    .catch(() => {});
+    .catch(warnBridge("launch URL"));
   return () => {
     stopped = true;
     void Promise.resolve()
       .then(() => handle?.remove?.())
-      .catch(() => {});
+      .catch(warnBridge("listener removal"));
   };
 }
