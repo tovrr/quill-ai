@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Quill AI</string>
-    <string name="title_activity_main">Quill AI</string>
-    <string name="package_name">ai.quill.app</string>
-    <string name="custom_url_scheme">ai.quill.app</string>
+    <string name="app_name">Nirlo</string>
+    <string name="title_activity_main">Nirlo</string>
+    <string name="package_name">app.nirlo</string>
+    <string name="custom_url_scheme">app.nirlo</string>
 </resources>

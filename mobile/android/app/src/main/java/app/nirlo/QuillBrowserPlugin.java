@@ -1,4 +1,4 @@
-package ai.quill.app;
+package app.nirlo;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -15,7 +15,7 @@ import java.util.Locale;
  * Small native helpers for the Quill web app running in this shell.
  *
  * open(url): opens a page of the Quill site in the system browser. Google refuses sign-in in a
- * WebView, so Google sign-in starts there and comes back through the ai.quill.app://auth deep
+ * WebView, so Google sign-in starts there and comes back through the app.nirlo://auth deep
  * link (src/lib/mobile-auth.ts). Only URLs on the app's own server are accepted, so a page
  * cannot use this to open arbitrary sites.
  *
