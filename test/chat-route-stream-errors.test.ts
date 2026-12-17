@@ -226,6 +226,15 @@ describe("chat route: which stream errors are reported", () => {
     expect(reports.length).toBeGreaterThan(0);
   });
 
+  it("answers 499, not 400, when the client aborts while the body is read", async () => {
+    const req = chatRequest();
+    Object.defineProperty(req, "json", {
+      value: () => Promise.reject(new DOMException("This operation was aborted", "AbortError")),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(499);
+  });
+
   it("answers malformed JSON with 400 and reports nothing", async () => {
     const { res, body, reports, raw } = await run('{"messages": [secret body');
     expect(res.status).toBe(400);

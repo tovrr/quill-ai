@@ -81,19 +81,25 @@ const REDACTIONS: Array<[RegExp, string]> = [
   [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}/g, "[email]"],
   // bearer and basic credentials, and common key prefixes (sk_, whsec_, ghp_, gsk_, npg_, …)
   [/\b(Bearer|Basic)\s{1,8}[A-Za-z0-9._~+/=-]{1,2048}/gi, "$1 [redacted]"],
-  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|gsk|npg|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
+  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|ghu|gsk|npg|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
+  // Google OAuth access tokens and client secrets, AWS access key ids
+  [/\bya29\.[A-Za-z0-9._-]{8,2048}/g, "[secret]"],
+  [/\bGOCSPX-[A-Za-z0-9_-]{8,256}/g, "[secret]"],
+  [/\bAKIA[0-9A-Z]{16}\b/g, "[secret]"],
   // Google API keys
   [/\bAIza[0-9A-Za-z_-]{20,256}/g, "[secret]"],
-  // password=…, token: …, api_key=… pairs
+  // password=…, token: …, api_key=… pairs, also with a prefix (DATABASE_PASSWORD=, session_token=)
   [
-    /\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(\s{0,8}[=:]\s{0,8})("[^"]{0,512}"|'[^']{0,512}'|[^\s&,;]{1,512})/gi,
+    /\b([A-Za-z0-9_]{0,40}?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret))(\s{0,8}[=:]\s{0,8})("[^"]{0,512}"|'[^']{0,512}'|[^\s&,;]{1,512})/gi,
     "$1$2[redacted]",
   ],
   // query strings in URLs
   [/(https?:\/\/[^\s?#]{1,2048})\?[^\s#]{0,4096}/gi, "$1?[query]"],
   // long opaque tokens (JWTs, hex or base64 blobs)
-  [/\b[A-Za-z0-9_-]{20,512}\.[A-Za-z0-9_-]{20,512}\.[A-Za-z0-9_-]{10,512}\b/g, "[token]"],
-  [/\b[A-Fa-f0-9]{32,512}\b/g, "[hex]"],
+  // (bounded by MAX_SCAN_LENGTH, so a payload of any length is caught)
+  [/\beyJ[A-Za-z0-9_-]{2,2000}\.[A-Za-z0-9_-]{2,2000}(?:\.[A-Za-z0-9_-]{0,2000})?/g, "[token]"],
+  [/\b[A-Za-z0-9_-]{20,2000}\.[A-Za-z0-9_-]{20,2000}\.[A-Za-z0-9_-]{10,2000}\b/g, "[token]"],
+  [/\b[A-Fa-f0-9]{32,2000}\b/g, "[hex]"],
 ];
 
 /** Only this much of a message is scanned; the rest is dropped before any pattern runs. */
@@ -119,7 +125,8 @@ export function normalizeRoute(route: string): string {
   return path.length > 200 ? path.slice(0, 200) : path;
 }
 
-const FAILED_QUERY = /^\s*Failed query\b/i;
+// Not anchored: "Error: Failed query: …" must lose its SQL text too.
+const FAILED_QUERY = /\bFailed query\b/i;
 
 /** A database error keeps only its cause's name and SQL state code, never the query or values. */
 function describeFailedQuery(cause: unknown): string {
@@ -147,12 +154,23 @@ function describeError(error: unknown): { name: string; message: string; digest?
   return { name: "UnknownError", message: "" };
 }
 
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+// A run of 12+ id characters that holds at least three digits (nanoid, cuid, base64 ids); a
+// name with one or two digits, such as user_2fa_enabled, is kept.
+const MIXED_ID = /\b(?=(?:[A-Za-z_-]{0,64}\d){3})[A-Za-z0-9_-]{12,64}\b/g;
+
+/** The message with ids and numbers replaced by "#", cut to 120 characters. */
+export function fingerprintText(message: string): string {
+  return message.replace(UUID, "#").replace(MIXED_ID, "#").replace(/\d+/g, "#").slice(0, 120);
+}
+
 export function buildServerErrorRecord(input: ServerErrorInput, now = new Date()): ServerErrorRecord {
   const { name, message, digest } = describeError(input.error);
   const route = normalizeRoute(input.route);
   const safeMessage = redactErrorMessage(message);
-  // Numbers and ids change from one occurrence to the next; the fingerprint ignores them.
-  const stable = safeMessage.replace(/\d+/g, "#").slice(0, 120);
+  // Numbers and ids (UUIDs, nanoid/cuid-like ids) change from one occurrence to the next; the
+  // fingerprint ignores them, so one bug gives one fingerprint.
+  const stable = fingerprintText(safeMessage);
   return {
     event: "server.error",
     source: input.source,

@@ -31,4 +31,16 @@ describe("POST /api/skills", () => {
     const lines = vi.mocked(console.error).mock.calls.map((call) => String(call[0]));
     expect(lines.some((line) => line.includes("server.error"))).toBe(false);
   });
+
+  it("answers a client abort with 499 and reports no server error", async () => {
+    const req = new NextRequest("http://localhost/api/skills", { method: "POST", body: "{}" });
+    Object.defineProperty(req, "json", {
+      value: () => Promise.reject(new DOMException("This operation was aborted", "AbortError")),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(499);
+    await Promise.resolve();
+    const lines = vi.mocked(console.error).mock.calls.map((call) => String(call[0]));
+    expect(lines.some((line) => line.includes("server.error"))).toBe(false);
+  });
 });

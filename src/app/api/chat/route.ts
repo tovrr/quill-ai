@@ -16,6 +16,7 @@ import {
   reportStreamError,
   withRequestHeaders,
 } from "@/lib/observability/logging";
+import { readJsonBody } from "@/lib/observability/read-json-body";
 import { trackChatEvent, trackArtifactEvent, trackFeatureUsage, trackError } from "@/lib/observability/analytics";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
@@ -394,15 +395,14 @@ export async function POST(req: Request) {
       return jsonResponse({ error: "Too many requests. Please retry shortly." }, 429, headers);
     }
 
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      // A client mistake, not a server failure: answer 400 and never report the body.
-      logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
-      return jsonResponse({ error: "Invalid JSON" }, 400, { "x-request-id": requestContext.requestId });
+    // A malformed body (400) or a client abort while it is read (499) is the client's, not a
+    // server failure: answer it and never report it.
+    const bodyRead = await readJsonBody(req);
+    if (!bodyRead.ok) {
+      logApiCompletion(requestContext, { status: bodyRead.status, error: bodyRead.error });
+      return jsonResponse({ error: bodyRead.message }, bodyRead.status, { "x-request-id": requestContext.requestId });
     }
-    const parsedBody = parseChatRequestBody(rawBody);
+    const parsedBody = parseChatRequestBody(bodyRead.body);
     if (!parsedBody.success) {
       logApiCompletion(requestContext, { status: 400, error: "invalid_request_body" });
       return jsonResponse({ error: `Invalid request body at ${parsedBody.issuePath}: ${parsedBody.message}` }, 400, {

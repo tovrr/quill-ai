@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { isProviderOnlyReadinessFailure } from "@/lib/observability/readiness";
 import { db } from "@/db";
 import {
   createApiRequestContext,
@@ -284,8 +285,8 @@ export async function GET(req: Request) {
       strictReadiness && readiness.status !== "ok"
         ? `health_${readiness.status}`
         : undefined,
-    // A readiness 503 reports a provider's state; it is not a server failure to alert on.
-    expected: statusCode === 503,
+    // Only a provider outage is expected; a database or auth failure is ours and is reported.
+    expected: statusCode === 503 && isProviderOnlyReadinessFailure(readiness.checks),
   });
 
   return withRequestHeaders(response, context.requestId);
