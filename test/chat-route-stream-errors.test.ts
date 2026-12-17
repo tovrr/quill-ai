@@ -149,7 +149,9 @@ describe("chat route: which stream errors are reported", () => {
     ]);
     const { res, body, reports } = await run();
     expect(res.status).toBe(200);
-    expect(body).toContain("lookup service is down");
+    // The tool's own message stays on the server: the browser gets the generic text.
+    expect(body).not.toContain("lookup service is down");
+    expect(body).toContain("An error occurred.");
     expect(body).toContain("Sorry, the lookup failed.");
     expect(reports).toEqual([]);
   });

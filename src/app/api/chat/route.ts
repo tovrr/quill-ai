@@ -863,9 +863,9 @@ export async function POST(req: Request) {
           result.toUIMessageStream({
             originalMessages,
             // Also called for tool errors and invalid tool calls, which are not server failures:
-            // real stream errors are reported by streamText's onError above.
-            onError: (error) =>
-              toolApprovalErrorMessage(error) ?? (error instanceof Error ? error.message : "Chat stream failed"),
+            // real stream errors are reported by streamText's onError above. The text goes to the
+            // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
+            onError: (error) => toolApprovalErrorMessage(error) ?? "An error occurred.",
           }),
           loopGuard.notice,
         ),
