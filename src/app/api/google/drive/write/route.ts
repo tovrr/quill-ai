@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/observability/read-json-body";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { getGoogleConnectionByUserId, createGoogleWorkspaceSnapshot } from "@/lib/data/db-helpers";
@@ -54,7 +55,12 @@ export async function POST(req: NextRequest) {
       return withRequestHeaders(NextResponse.json({ error: "not_connected" }, { status: 403 }), context.requestId);
     }
 
-    const body = (await req.json()) as { name?: string; parentId?: string };
+    const parsed = await readJsonBody<{ name?: string; parentId?: string }>(req);
+    if (!parsed.ok) {
+      logApiCompletion(context, { status: 400, error: "invalid_json" });
+      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+    }
+    const body = parsed.body;
     const name = body.name?.trim();
     if (!name) {
       logApiCompletion(context, { status: 400, error: "name_required" });
@@ -123,13 +129,18 @@ export async function PATCH(req: NextRequest) {
       return withRequestHeaders(NextResponse.json({ error: "not_connected" }, { status: 403 }), context.requestId);
     }
 
-    const body = (await req.json()) as {
+    const parsed = await readJsonBody<{
       fileId?: string;
       name?: string;
       addParentId?: string;
       removeParentId?: string;
       expectedModifiedTime?: string;
-    };
+    }>(req);
+    if (!parsed.ok) {
+      logApiCompletion(context, { status: 400, error: "invalid_json" });
+      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+    }
+    const body = parsed.body;
 
     if (!body.fileId) {
       logApiCompletion(context, { status: 400, error: "file_id_required" });

@@ -105,7 +105,8 @@ export async function POST(
         );
       }
       const msg = err instanceof Error ? err.message : "Unknown error";
-      logApiCompletion(context, { status: 502, error: "mcp_connect_failed" });
+      // The user's own MCP server being down is not our failure: log it, do not alert.
+      logApiCompletion(context, { status: 502, error: "mcp_connect_failed", expected: true });
       return withRequestHeaders(NextResponse.json({ error: msg, status: "error" }, { status: 502 }), context.requestId);
     }
 

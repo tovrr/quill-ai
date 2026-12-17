@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/observability/read-json-body";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { getUserSkills, installUserSkill } from "@/lib/data/db-helpers";
@@ -60,13 +61,12 @@ export async function POST(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
-    let body: { skillId?: unknown; config?: unknown };
-    try {
-      body = (await req.json()) as { skillId?: unknown; config?: unknown };
-    } catch {
+    const parsed = await readJsonBody<{ skillId?: unknown; config?: unknown }>(req);
+    if (!parsed.ok) {
       logApiCompletion(context, { status: 400, error: "invalid_json" });
       return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
     }
+    const body = parsed.body;
     const skillId = typeof body.skillId === "string" ? body.skillId.trim() : null;
 
     if (!skillId) {

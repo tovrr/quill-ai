@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/observability/read-json-body";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { getUserSkillById, uninstallUserSkill, updateUserSkillConfig } from "@/lib/data/db-helpers";
@@ -77,7 +78,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       return withRequestHeaders(NextResponse.json({ error: "skill_not_installed" }, { status: 404 }), context.requestId);
     }
 
-    const body = await req.json() as { config?: unknown };
+    const parsed = await readJsonBody<{ config?: unknown }>(req);
+    if (!parsed.ok) {
+      logApiCompletion(context, { status: 400, error: "invalid_json" });
+      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+    }
+    const body = parsed.body;
     if (!body.config || typeof body.config !== "object") {
       logApiCompletion(context, { status: 400, error: "missing_config" });
       return withRequestHeaders(NextResponse.json({ error: "missing_config" }, { status: 400 }), context.requestId);

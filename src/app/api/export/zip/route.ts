@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/observability/read-json-body";
 import { createApiRequestContext, logApiCompletion, logApiStart } from "@/lib/observability/logging";
 
 export const runtime = "nodejs";
@@ -22,7 +23,12 @@ export async function POST(req: NextRequest) {
   logApiStart(requestContext);
 
   try {
-    const body: ExportRequest = await req.json();
+    const parsed = await readJsonBody<ExportRequest>(req);
+    if (!parsed.ok) {
+      logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+    const body = parsed.body;
 
     if (!body.artifactType || !body.files || Object.keys(body.files).length === 0) {
       logApiCompletion(requestContext, {

@@ -10,6 +10,7 @@ import {
   logApiStart,
 } from "@/lib/observability/logging";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { readJsonBody } from "@/lib/observability/read-json-body";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
@@ -97,7 +98,12 @@ export async function POST(req: Request) {
     return jsonResponse({ error: "Too many image requests. Please retry shortly." }, 429, headers);
   }
 
-  const { prompt } = await req.json();
+  const parsed = await readJsonBody<{ prompt?: unknown }>(req);
+  if (!parsed.ok) {
+    logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
+    return jsonResponse({ error: "Invalid JSON" }, 400, { "x-request-id": requestContext.requestId });
+  }
+  const { prompt } = parsed.body;
 
   if (!prompt || typeof prompt !== "string") {
     logApiCompletion(requestContext, { status: 400, error: "prompt_required" });
