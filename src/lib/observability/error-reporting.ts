@@ -79,13 +79,13 @@ const REDACTIONS: Array<[RegExp, string]> = [
   [/\b([a-z][a-z0-9+.-]{0,30}):\/\/[^\s/?#]{0,512}@/gi, "$1://[credentials]@"],
   // e-mail addresses
   [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}/g, "[email]"],
-  // bearer and basic credentials, and common key prefixes (sk_, whsec_, ghp_, gsk_, npg_, …)
+  // bearer and basic credentials, and common key prefixes (sk_, whsec_, ghp_, ghr_, gsk_, npg_, …)
   [/\b(Bearer|Basic)\s{1,8}[A-Za-z0-9._~+/=-]{1,2048}/gi, "$1 [redacted]"],
-  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|ghu|gsk|npg|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
-  // Google OAuth access tokens and client secrets, AWS access key ids
+  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|ghu|ghr|gsk|npg|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
+  // Google OAuth access tokens and client secrets, AWS access key ids (long-term and temporary)
   [/\bya29\.[A-Za-z0-9._-]{8,2048}/g, "[secret]"],
   [/\bGOCSPX-[A-Za-z0-9_-]{8,256}/g, "[secret]"],
-  [/\bAKIA[0-9A-Z]{16}\b/g, "[secret]"],
+  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, "[secret]"],
   // Google API keys
   [/\bAIza[0-9A-Za-z_-]{20,256}/g, "[secret]"],
   // password=…, token: …, api_key=… pairs, also with a prefix (DATABASE_PASSWORD=, session_token=)
@@ -159,9 +159,25 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g
 // name with one or two digits, such as user_2fa_enabled, is kept.
 const MIXED_ID = /\b(?=(?:[A-Za-z_-]{0,64}\d){3})[A-Za-z0-9_-]{12,64}\b/g;
 
-/** The message with ids and numbers replaced by "#", cut to 120 characters. */
+// A model name, dated or versioned (gpt-4o-2024-08-06, claude-3-5-sonnet-20241022,
+// gemini-2.5-flash-preview-05-20): two models must not share one fingerprint.
+const MODEL_NAME =
+  /\b(?:gpt|o[1-9]|claude|gemini|gemma|llama|mistral|mixtral|ministral|codestral|deepseek|qwen|grok|kimi|glm)[-.:][A-Za-z0-9._:-]{1,80}/gi;
+// Private-use characters stand in for the kept model names while ids and numbers are replaced.
+const PLACEHOLDER = /[\uE000-\uF8FF]/g;
+
+/** The message with ids and numbers replaced by "#" (model names kept), cut to 120 characters. */
 export function fingerprintText(message: string): string {
-  return message.replace(UUID, "#").replace(MIXED_ID, "#").replace(/\d+/g, "#").slice(0, 120);
+  const models: string[] = [];
+  const masked = message
+    .replace(PLACEHOLDER, "")
+    .replace(MODEL_NAME, (name) => String.fromCharCode(0xe000 + models.push(name) - 1));
+  return masked
+    .replace(UUID, "#")
+    .replace(MIXED_ID, "#")
+    .replace(/\d+/g, "#")
+    .replace(PLACEHOLDER, (ch) => models[ch.charCodeAt(0) - 0xe000] ?? "")
+    .slice(0, 120);
 }
 
 export function buildServerErrorRecord(input: ServerErrorInput, now = new Date()): ServerErrorRecord {

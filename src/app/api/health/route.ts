@@ -34,6 +34,9 @@ type ProviderProbeSnapshot = {
   measuredAt: number;
 };
 
+/** An OpenRouter endpoint that requires the key, so a rejected key is seen. */
+const OPENROUTER_KEY_PROBE_URL = "https://openrouter.ai/api/v1/key";
+
 const providerProbeCache = new Map<string, { expiresAt: number; snapshot: ProviderProbeSnapshot }>();
 
 function getCheckTimeoutMs(): number {
@@ -189,7 +192,8 @@ async function runProviderCheck(): Promise<DependencyCheck> {
         : Promise.resolve(null),
       openrouterKey
         ? probeUrl({
-            url: "https://openrouter.ai/api/v1/models",
+            // /models answers 200 without a valid key; /key needs one and answers 401 otherwise.
+            url: OPENROUTER_KEY_PROBE_URL,
             headers: {
               Authorization: `Bearer ${openrouterKey}`,
             },
