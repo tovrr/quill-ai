@@ -1,12 +1,17 @@
 type Check = { name: string; status: string; details?: string };
 
 /**
- * True when the provider check failed because of our own configuration: no provider key set, or
- * a probe the provider refused with 401/403 (a missing or rejected key).
+ * True when the provider check failed because of our own configuration: no provider key set, a
+ * probe the provider refused with 401/403 (a missing or rejected key), or a Google probe refused
+ * with 400 (Google answers 400 API_KEY_INVALID to an invalid key).
  */
 function isProviderConfigFailure(check: Check): boolean {
   const details = check.details ?? "";
-  return details === "missing_provider_env" || /_(401|403)(_|$)/.test(details);
+  return (
+    details === "missing_provider_env" ||
+    /_(401|403)(_|$)/.test(details) ||
+    /google_(?:probe_failed_)?400(_|$)/.test(details)
+  );
 }
 
 /**
