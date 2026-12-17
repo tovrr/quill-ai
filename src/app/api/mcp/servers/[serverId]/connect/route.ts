@@ -14,7 +14,7 @@ import {
   updateMcpServerByUserId,
 } from "@/lib/data/db-helpers";
 import { readMcpAuthToken, resolveMcpBearerToken } from "@/lib/extensions/mcp-oauth";
-import { listMcpServerTools } from "@/lib/extensions/mcp-client";
+import { listMcpServerTools, McpDiscoveryError } from "@/lib/extensions/mcp-client";
 import { OutboundUrlRefused } from "@/lib/extensions/mcp-url-guard";
 
 export const dynamic = "force-dynamic";
@@ -105,8 +105,13 @@ export async function POST(
         );
       }
       const msg = err instanceof Error ? err.message : "Unknown error";
-      // The user's own MCP server being down is not our failure: log it, do not alert.
-      logApiCompletion(context, { status: 502, error: "mcp_connect_failed", expected: true });
+      // Only the user's own MCP server failing (McpDiscoveryError) is expected; a failure of our
+      // own writes in this block is still reported.
+      logApiCompletion(context, {
+        status: 502,
+        error: "mcp_connect_failed",
+        expected: err instanceof McpDiscoveryError,
+      });
       return withRequestHeaders(NextResponse.json({ error: msg, status: "error" }, { status: 502 }), context.requestId);
     }
 

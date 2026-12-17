@@ -100,8 +100,8 @@ export async function POST(req: Request) {
 
   const parsed = await readJsonBody<{ prompt?: unknown }>(req);
   if (!parsed.ok) {
-    logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
-    return jsonResponse({ error: "Invalid JSON" }, 400, { "x-request-id": requestContext.requestId });
+    logApiCompletion(requestContext, { status: parsed.status, error: parsed.error });
+    return jsonResponse({ error: parsed.message }, parsed.status, { "x-request-id": requestContext.requestId });
   }
   const { prompt } = parsed.body;
 

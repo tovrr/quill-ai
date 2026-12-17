@@ -37,6 +37,25 @@ describe("health readiness: what counts as expected", () => {
     expect(isProviderOnlyReadinessFailure([down("database"), ok("auth"), down("provider")])).toBe(false);
     expect(isProviderOnlyReadinessFailure([ok("database"), ok("auth"), ok("provider")])).toBe(false);
   });
+
+  it("reports a missing or rejected provider key, which is our configuration", () => {
+    const provider = (details: string) => ({ name: "provider", status: "down", details });
+    expect(isProviderOnlyReadinessFailure([ok("database"), ok("auth"), provider("missing_provider_env")])).toBe(false);
+    expect(
+      isProviderOnlyReadinessFailure([
+        ok("database"),
+        ok("auth"),
+        provider("provider_probes_failed_google_401_openrouter_403"),
+      ]),
+    ).toBe(false);
+    expect(
+      isProviderOnlyReadinessFailure([
+        ok("database"),
+        ok("auth"),
+        provider("provider_probes_failed_google_503_openrouter_unknown"),
+      ]),
+    ).toBe(true);
+  });
 });
 
 describe("malformed request bodies are the client's mistake", () => {
@@ -44,18 +63,37 @@ describe("malformed request bodies are the client's mistake", () => {
     new Request("http://localhost/x", { method: "POST", headers: { "Content-Type": "application/json" }, body });
 
   it("refuses malformed JSON and non-object bodies", async () => {
-    expect(await readJsonBody(request("{not json"))).toEqual({ ok: false });
-    expect(await readJsonBody(request("null"))).toEqual({ ok: false });
-    expect(await readJsonBody(request("[1,2]"))).toEqual({ ok: false });
+    for (const body of ["{not json", "null", "[1,2]"]) {
+      expect(await readJsonBody(request(body))).toMatchObject({ ok: false, status: 400, error: "invalid_json" });
+    }
     expect(await readJsonBody(request('{"a":1}'))).toEqual({ ok: true, body: { a: 1 } });
   });
 
-  it("rethrows a client abort", async () => {
+  it('treats a body that says "aborted" as malformed JSON, not as an abort', async () => {
+    for (const body of ["aborted", '{"a": aborted}']) {
+      expect(await readJsonBody(request(body)), body).toMatchObject({ ok: false, status: 400, error: "invalid_json" });
+    }
+    expect(isClientAbort(new SyntaxError("Unexpected token 'a', \"aborted\" is not valid JSON"))).toBe(false);
+  });
+
+  it("answers a client abort with 499", async () => {
     const req = request("{}");
     Object.defineProperty(req, "json", {
       value: () => Promise.reject(new DOMException("This operation was aborted", "AbortError")),
     });
-    await expect(readJsonBody(req)).rejects.toSatisfy(isClientAbort);
+    expect(await readJsonBody(req)).toMatchObject({ ok: false, status: 499, error: "client_aborted" });
+  });
+
+  it("answers 499 on /api/export/zip when the client aborts, without reporting a server error", async () => {
+    const req = new NextRequest("http://localhost/api/export/zip", { method: "POST", body: "{}" });
+    Object.defineProperty(req, "json", {
+      value: () => Promise.reject(new DOMException("This operation was aborted", "AbortError")),
+    });
+    const res = await exportZip(req);
+    expect(res.status).toBe(499);
+    await Promise.resolve();
+    const lines = vi.mocked(console.error).mock.calls.map((call) => String(call[0]));
+    expect(lines.some((line) => line.includes("server.error"))).toBe(false);
   });
 
   it("answers 400 on /api/export/zip without reporting a server error", async () => {
@@ -88,6 +126,9 @@ describe("fingerprint ignores ids", () => {
     expect(a.fingerprint).toBe(b.fingerprint);
     expect(fingerprintText("Run V1StGXR8_Z5jdHi6B failed")).toBe(fingerprintText("Run k3Lm9QpX2rT7uVw4Y failed"));
     expect(fingerprintText("Chat # not found")).not.toBe(fingerprintText("Skill # not found"));
+    expect(fingerprintText("column user_2fa_enabled missing")).not.toBe(
+      fingerprintText("column api_v2_tokens_x missing"),
+    );
   });
 });
 

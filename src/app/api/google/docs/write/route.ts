@@ -94,8 +94,8 @@ export async function POST(req: NextRequest) {
 
     const parsed = await readJsonBody<{ title?: string; text?: string }>(req);
     if (!parsed.ok) {
-      logApiCompletion(context, { status: 400, error: "invalid_json" });
-      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+      logApiCompletion(context, { status: parsed.status, error: parsed.error });
+      return withRequestHeaders(NextResponse.json({ error: parsed.message }, { status: parsed.status }), context.requestId);
     }
     const body = parsed.body;
     const title = body.title?.trim();
@@ -198,8 +198,8 @@ export async function PATCH(req: NextRequest) {
       requiredRevisionId?: string;
     }>(req);
     if (!parsed.ok) {
-      logApiCompletion(context, { status: 400, error: "invalid_json" });
-      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+      logApiCompletion(context, { status: parsed.status, error: parsed.error });
+      return withRequestHeaders(NextResponse.json({ error: parsed.message }, { status: parsed.status }), context.requestId);
     }
     const body = parsed.body;
 

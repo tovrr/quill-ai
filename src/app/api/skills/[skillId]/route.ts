@@ -80,8 +80,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const parsed = await readJsonBody<{ config?: unknown }>(req);
     if (!parsed.ok) {
-      logApiCompletion(context, { status: 400, error: "invalid_json" });
-      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+      logApiCompletion(context, { status: parsed.status, error: parsed.error });
+      return withRequestHeaders(NextResponse.json({ error: parsed.message }, { status: parsed.status }), context.requestId);
     }
     const body = parsed.body;
     if (!body.config || typeof body.config !== "object") {

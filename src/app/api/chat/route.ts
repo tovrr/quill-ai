@@ -395,12 +395,12 @@ export async function POST(req: Request) {
       return jsonResponse({ error: "Too many requests. Please retry shortly." }, 429, headers);
     }
 
-    // A malformed body is a client mistake, not a server failure: answer 400 and never report it.
-    // A client abort while the body is read is rethrown and reaches the 499 branch below.
+    // A malformed body (400) or a client abort while it is read (499) is the client's, not a
+    // server failure: answer it and never report it.
     const bodyRead = await readJsonBody(req);
     if (!bodyRead.ok) {
-      logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
-      return jsonResponse({ error: "Invalid JSON" }, 400, { "x-request-id": requestContext.requestId });
+      logApiCompletion(requestContext, { status: bodyRead.status, error: bodyRead.error });
+      return jsonResponse({ error: bodyRead.message }, bodyRead.status, { "x-request-id": requestContext.requestId });
     }
     const parsedBody = parseChatRequestBody(bodyRead.body);
     if (!parsedBody.success) {

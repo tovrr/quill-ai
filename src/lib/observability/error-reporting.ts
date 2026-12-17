@@ -155,8 +155,9 @@ function describeError(error: unknown): { name: string; message: string; digest?
 }
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-// A run of 12+ id characters that holds at least one digit (nanoid, cuid, base64 ids)
-const MIXED_ID = /\b(?=[A-Za-z0-9_-]{0,64}\d)[A-Za-z0-9_-]{12,64}\b/g;
+// A run of 12+ id characters that holds at least three digits (nanoid, cuid, base64 ids); a
+// name with one or two digits, such as user_2fa_enabled, is kept.
+const MIXED_ID = /\b(?=(?:[A-Za-z_-]{0,64}\d){3})[A-Za-z0-9_-]{12,64}\b/g;
 
 /** The message with ids and numbers replaced by "#", cut to 120 characters. */
 export function fingerprintText(message: string): string {

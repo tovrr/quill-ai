@@ -25,8 +25,8 @@ export async function POST(req: NextRequest) {
   try {
     const parsed = await readJsonBody<ExportRequest>(req);
     if (!parsed.ok) {
-      logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
-      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+      logApiCompletion(requestContext, { status: parsed.status, error: parsed.error });
+      return NextResponse.json({ error: parsed.message }, { status: parsed.status });
     }
     const body = parsed.body;
 
