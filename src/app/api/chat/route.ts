@@ -394,7 +394,14 @@ export async function POST(req: Request) {
       return jsonResponse({ error: "Too many requests. Please retry shortly." }, 429, headers);
     }
 
-    const rawBody = await req.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      // A client mistake, not a server failure: answer 400 and never report the body.
+      logApiCompletion(requestContext, { status: 400, error: "invalid_json" });
+      return jsonResponse({ error: "Invalid JSON" }, 400, { "x-request-id": requestContext.requestId });
+    }
     const parsedBody = parseChatRequestBody(rawBody);
     if (!parsedBody.success) {
       logApiCompletion(requestContext, { status: 400, error: "invalid_request_body" });
@@ -754,7 +761,8 @@ export async function POST(req: Request) {
         originalMessages,
         onError: (error) => {
           reportStreamError(requestContext, error);
-          return error instanceof Error ? error.message : "Chat stream failed";
+          // Same text the AI SDK sends by default: the raw message can hold SQL, ids or chat text.
+          return "An error occurred.";
         },
         execute: async ({ writer }) => {
           writer.write({ type: "start" });
@@ -804,41 +812,47 @@ export async function POST(req: Request) {
     const result = streamText({
       ...streamParams,
       onFinish: async ({ text, totalUsage, providerMetadata }) => {
-        if (canvasBuildIntent) {
-          const artifact = parseBuilderArtifact(text ?? "");
-          safeRecordBuilderMetric({
-            parseSuccess: Boolean(artifact),
-            artifactType: artifact?.type,
-            requestedTarget: requestedBuilderTarget,
-          });
-          // Track artifact generation
-          if (shouldPersist && artifact?.type) {
-            trackArtifactEvent(userId, id, "generated", artifact.type);
+        // The SDK swallows an error thrown here (it never reaches onError): report it, or a lost
+        // assistant message would go unseen.
+        try {
+          if (canvasBuildIntent) {
+            const artifact = parseBuilderArtifact(text ?? "");
+            safeRecordBuilderMetric({
+              parseSuccess: Boolean(artifact),
+              artifactType: artifact?.type,
+              requestedTarget: requestedBuilderTarget,
+            });
+            // Track artifact generation
+            if (shouldPersist && artifact?.type) {
+              trackArtifactEvent(userId, id, "generated", artifact.type);
+            }
           }
-        }
 
-        const persistedText = withLoopGuardNotice(text ?? "", loopGuard.stopReason());
+          const persistedText = withLoopGuardNotice(text ?? "", loopGuard.stopReason());
 
-        if (persistedText && shouldPersist) {
-          await saveMessage({
-            chatId: id,
-            role: "assistant",
-            content: persistedText,
-            parts: [{ type: "text", text: persistedText }],
+          if (persistedText && shouldPersist) {
+            await saveMessage({
+              chatId: id,
+              role: "assistant",
+              content: persistedText,
+              parts: [{ type: "text", text: persistedText }],
+            });
+          }
+
+          await recordModelUsage({
+            userId: shouldPersist ? userId : undefined,
+            chatId: shouldPersist ? id : undefined,
+            route: "/api/chat",
+            feature: "chat",
+            mode: selectedMode,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            usage: totalUsage,
+            providerMetadata,
           });
+        } catch (error) {
+          reportStreamError(requestContext, error);
         }
-
-        await recordModelUsage({
-          userId: shouldPersist ? userId : undefined,
-          chatId: shouldPersist ? id : undefined,
-          route: "/api/chat",
-          feature: "chat",
-          mode: selectedMode,
-          provider: resolvedModel.provider,
-          model: resolvedModel.modelId,
-          usage: totalUsage,
-          providerMetadata,
-        });
       },
     });
 

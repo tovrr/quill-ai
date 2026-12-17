@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   provider: "google" as string,
   canvasBuildIntent: false,
   tools: {} as Record<string, unknown>,
+  recordModelUsage: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => null } } }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   updateChatTitle: vi.fn(),
   getChatById: vi.fn(),
 }));
-vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
+vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/observability/rate-limit", () => ({
   checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
 }));
@@ -100,19 +101,23 @@ const lookup = tool({
   },
 });
 
-function chatRequest() {
+function chatRequest(rawBody?: string) {
   return new Request("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "hello" }] }],
-      mode: "fast",
-    }),
+    body:
+      rawBody ??
+      JSON.stringify({
+        messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "hello" }] }],
+        mode: "fast",
+      }),
   });
 }
 
-async function run() {
-  const res = await POST(chatRequest());
+const DB_ERROR = 'Failed query: insert into model_usage values ($1, $2)\nparams: user_42,"my private note"';
+
+async function run(rawBody?: string) {
+  const res = await POST(chatRequest(rawBody));
   const body = await res.text();
   // Let after()/fallback reports settle.
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -128,6 +133,7 @@ beforeEach(() => {
   mocks.provider = "google";
   mocks.canvasBuildIntent = false;
   mocks.tools = {};
+  mocks.recordModelUsage.mockReset();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -187,5 +193,44 @@ describe("chat route: which stream errors are reported", () => {
     mocks.model = scriptedModel([[{ type: "error", error: new Error("builder model failed") }]]);
     const { reports } = await run();
     expect(reports.map((r) => r.message)).toContain("builder model failed");
+  });
+
+  it("reports a failure in the main path's onFinish, which the SDK would swallow", async () => {
+    mocks.model = scriptedModel([textParts("Hello!")]);
+    mocks.recordModelUsage.mockRejectedValue(new Error(DB_ERROR));
+    const { res, body, reports, raw } = await run();
+    expect(res.status).toBe(200);
+    expect(body).toContain("Hello!");
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ name: "DrizzleQueryError", message: "Failed query (details removed)" });
+    expect(raw).not.toMatch(/private note|user_42/);
+  });
+
+  it("sends a fixed error text to the browser on the text-only path", async () => {
+    mocks.provider = "apex";
+    mocks.model = scriptedModel([textParts("Hi")]);
+    mocks.recordModelUsage.mockRejectedValue(new Error(DB_ERROR));
+    const { body, reports } = await run();
+    expect(body).toContain("An error occurred.");
+    expect(body).not.toMatch(/Failed query|private note|user_42/);
+    expect(reports.length).toBeGreaterThan(0);
+  });
+
+  it("sends a fixed error text to the browser on the builder path", async () => {
+    mocks.canvasBuildIntent = true;
+    mocks.model = scriptedModel([textParts("<html><body>x</body></html>")]);
+    mocks.recordModelUsage.mockRejectedValue(new Error(DB_ERROR));
+    const { body, reports } = await run();
+    expect(body).toContain("An error occurred.");
+    expect(body).not.toMatch(/Failed query|private note|user_42/);
+    expect(reports.length).toBeGreaterThan(0);
+  });
+
+  it("answers malformed JSON with 400 and reports nothing", async () => {
+    const { res, body, reports, raw } = await run('{"messages": [secret body');
+    expect(res.status).toBe(400);
+    expect(body).not.toContain("secret body");
+    expect(reports).toEqual([]);
+    expect(raw).not.toContain("secret body");
   });
 });

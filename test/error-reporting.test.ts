@@ -95,6 +95,38 @@ describe("redactErrorMessage", () => {
     );
   });
 
+  it("stays fast on a huge unbroken message", () => {
+    const inputs = [
+      "a".repeat(100_000),
+      "Failed to download https://example.com/" + "a".repeat(100_000),
+      "x".repeat(50_000) + "@" + "y".repeat(50_000),
+      "redis://" + ":".repeat(100_000),
+    ];
+    for (const input of inputs) {
+      const started = performance.now();
+      const out = redactErrorMessage(input);
+      expect(performance.now() - started).toBeLessThan(200);
+      expect(out.length).toBeLessThanOrEqual(300);
+    }
+  });
+
+  it("removes camelCase JSON secrets, x-api-key, Cookie headers, npg_ keys and URL passwords", () => {
+    const out = redactErrorMessage(
+      [
+        '{"accessToken":"at-123","x-api-key": "k-456","clientSecret":"cs-789"}',
+        "x-api-key: hdr-321",
+        "redis://:redispw@cache.internal:6379",
+        "postgres://user:p@ss@db.internal/app",
+        "npg_" + "Q".repeat(20),
+        "Cookie: session=abc; theme=dark",
+      ].join(" | "),
+    );
+    expect(out).not.toMatch(/at-123|k-456|cs-789|hdr-321|redispw|p@ss|ss@db|QQQQ|session=abc/);
+    expect(out).toContain("redis://[credentials]@cache.internal:6379");
+    expect(out).toContain("postgres://[credentials]@db.internal/app");
+    expect(out).toContain("Cookie: [redacted]");
+  });
+
   it("caps the length and strips control characters", () => {
     const out = redactErrorMessage("line1\nline2\u0000" + "x".repeat(1000));
     expect(out.length).toBeLessThanOrEqual(300);
@@ -354,6 +386,13 @@ describe("wiring", () => {
     await Promise.resolve();
     const logged = JSON.parse(String((console.error as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]));
     expect(logged).toMatchObject({ source: "api", route: "/api/chat", status: 500, message: "model stream broke" });
+  });
+
+  it("logApiCompletion does not report an expected 5xx (readiness probe)", async () => {
+    const ctx = createApiRequestContext(new Request("https://nirlo.app/api/health"), "/api/health");
+    logApiCompletion(ctx, { status: 503, error: "health_degraded", expected: true });
+    await Promise.resolve();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it("logApiCompletion reports 5xx answers only", async () => {

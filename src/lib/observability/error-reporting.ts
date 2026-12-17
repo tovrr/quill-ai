@@ -57,41 +57,51 @@ export const ALERT_DEDUPE_MS = 10 * 60 * 1000;
 export const ALERT_MAX_PER_HOUR = 20;
 const ALERT_TIMEOUT_MS = 3_000;
 
+// Every quantifier is bounded and the message is cut to MAX_SCAN_LENGTH before these run, so a
+// huge message (a user can make one, e.g. a long file URL in "Failed to download <url>") cannot
+// stall the event loop.
 const REDACTIONS: Array<[RegExp, string]> = [
   // Drizzle query errors end with "params: <values>", which can be a user's text or ids
   [/\bparams:[\s\S]*$/i, "params: [redacted]"],
   // AI SDK validation and JSON parse errors quote the model's or the body's text after
   // "Value:" or "Text:"
   [/\b(Value|Text):[\s\S]*$/, "$1: [redacted]"],
-  // JSON-quoted secrets, the usual shape of an upstream error body
+  // JSON-quoted secrets, the usual shape of an upstream error body (snake_case and camelCase)
   [
-    /("(?:password|passwd|secret|token|access_token|refresh_token|id_token|api_?key|client_secret|authorization)"\s*:\s*)"(?:[^"\\]|\\.)*"/gi,
+    /("(?:password|passwd|secret|token|access_?token|refresh_?token|id_?token|api_?key|x-api-key|client_?secret|authorization|cookie)"\s{0,8}:\s{0,8})"(?:[^"\\]|\\.){0,2048}"/gi,
     '$1"[redacted]"',
   ],
-  // connection strings with credentials
-  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/gi, "[credentials]@"],
+  // Cookie and API key headers
+  [/\b((?:set-)?cookie)\s{0,8}:[^\n]{0,2048}/gi, "$1: [redacted]"],
+  [/\b(x-api-key|api-key)\s{0,8}:\s{0,8}\S{1,512}/gi, "$1: [redacted]"],
+  // connection strings with credentials, up to the last "@" of the authority
+  // (redis://:pw@host, postgres://user:p@ss@host)
+  [/\b([a-z][a-z0-9+.-]{0,30}):\/\/[^\s/?#]{0,512}@/gi, "$1://[credentials]@"],
   // e-mail addresses
-  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]"],
-  // bearer tokens and common key prefixes (sk_, pk_, rk_, whsec_, ghp_, xox…)
-  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [redacted]"],
-  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|gsk|xox[abprs])[-_][A-Za-z0-9_-]{8,}/g, "[secret]"],
+  [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}/g, "[email]"],
+  // bearer and basic credentials, and common key prefixes (sk_, whsec_, ghp_, gsk_, npg_, …)
+  [/\b(Bearer|Basic)\s{1,8}[A-Za-z0-9._~+/=-]{1,2048}/gi, "$1 [redacted]"],
+  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|gsk|npg|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
   // Google API keys
-  [/\bAIza[0-9A-Za-z_-]{20,}/g, "[secret]"],
+  [/\bAIza[0-9A-Za-z_-]{20,256}/g, "[secret]"],
   // password=…, token: …, api_key=… pairs
   [
-    /\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&,;]+)/gi,
+    /\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(\s{0,8}[=:]\s{0,8})("[^"]{0,512}"|'[^']{0,512}'|[^\s&,;]{1,512})/gi,
     "$1$2[redacted]",
   ],
   // query strings in URLs
-  [/(https?:\/\/[^\s?#]+)\?[^\s#]*/gi, "$1?[query]"],
+  [/(https?:\/\/[^\s?#]{1,2048})\?[^\s#]{0,4096}/gi, "$1?[query]"],
   // long opaque tokens (JWTs, hex or base64 blobs)
-  [/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\b/g, "[token]"],
-  [/\b[A-Fa-f0-9]{32,}\b/g, "[hex]"],
+  [/\b[A-Za-z0-9_-]{20,512}\.[A-Za-z0-9_-]{20,512}\.[A-Za-z0-9_-]{10,512}\b/g, "[token]"],
+  [/\b[A-Fa-f0-9]{32,512}\b/g, "[hex]"],
 ];
+
+/** Only this much of a message is scanned; the rest is dropped before any pattern runs. */
+export const MAX_SCAN_LENGTH = 2000;
 
 /** Removes e-mails, secrets, credentials and query strings, and caps the length. */
 export function redactErrorMessage(message: string): string {
-  let out = message.replace(/[\u0000-\u001f\u007f]+/g, " ");
+  let out = message.slice(0, MAX_SCAN_LENGTH).replace(/[\u0000-\u001f\u007f]+/g, " ");
   for (const [pattern, replacement] of REDACTIONS) out = out.replace(pattern, replacement);
   out = out.trim();
   return out.length > MAX_MESSAGE_LENGTH ? `${out.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : out;

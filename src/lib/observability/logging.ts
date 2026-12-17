@@ -14,6 +14,8 @@ type ApiRequestContext = {
 type ApiCompletion = {
   status: number;
   error?: string;
+  /** A 5xx that is a normal answer, not a failure (e.g. a readiness probe saying "degraded"). */
+  expected?: boolean;
 };
 
 /**
@@ -179,7 +181,7 @@ export function reportStreamError(context: ApiRequestContext, error: unknown): v
 }
 
 export function logApiCompletion(context: ApiRequestContext, completion: ApiCompletion): void {
-  if (completion.status >= 500) {
+  if (completion.status >= 500 && !completion.expected) {
     scheduleErrorReport({
       source: "api",
       route: context.route,

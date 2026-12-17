@@ -322,7 +322,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     originalMessages,
     onError: (error) => {
       onStreamError?.(error);
-      return error instanceof Error ? error.message : "Builder stream failed";
+      // Same text the AI SDK sends by default: the raw message can hold SQL, ids or chat text.
+      return "An error occurred.";
     },
     execute: async ({ writer }) => {
       writer.write({ type: "start" });

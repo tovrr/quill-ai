@@ -60,7 +60,13 @@ export async function POST(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
-    const body = await req.json() as { skillId?: unknown; config?: unknown };
+    let body: { skillId?: unknown; config?: unknown };
+    try {
+      body = (await req.json()) as { skillId?: unknown; config?: unknown };
+    } catch {
+      logApiCompletion(context, { status: 400, error: "invalid_json" });
+      return withRequestHeaders(NextResponse.json({ error: "Invalid JSON" }, { status: 400 }), context.requestId);
+    }
     const skillId = typeof body.skillId === "string" ? body.skillId.trim() : null;
 
     if (!skillId) {
