@@ -37,6 +37,8 @@ type TwoPassBuilderParams = {
   userId?: string;
   chatId?: string;
   selectedMode: ChatMode;
+  /** Called for a model stream error or a failure of the builder itself (for error reports). */
+  onStreamError?: (error: unknown) => void;
 };
 
 function safeRecordBuilderMetric(input: {
@@ -304,7 +306,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     userId,
     chatId,
     selectedMode,
+    onStreamError,
   } = params;
+  const reportModelError = ({ error }: { error: unknown }) => onStreamError?.(error);
 
   const safeUserInput = userInput ? sanitizeForPrompt(userInput) : null;
   // The compaction summary keeps its tags, role labels and line breaks; its text is sanitized.
@@ -316,11 +320,16 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
   return createUIMessageStream({
     originalMessages,
+    onError: (error) => {
+      onStreamError?.(error);
+      return error instanceof Error ? error.message : "Builder stream failed";
+    },
     execute: async ({ writer }) => {
       writer.write({ type: "start" });
       writer.write({ type: "start-step" });
 
       const draftResult = streamText({
+        onError: reportModelError,
         model,
         system: systemPrompt,
         messages: safeModelMessages,
@@ -333,6 +342,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       let aggregatedUsage = mergeUsage(undefined, await draftResult.usage);
 
       const criticResult = streamText({
+        onError: reportModelError,
         model,
         prompt: buildBuilderCriticPrompt(safeUserInput, requestedBuilderTarget, draftText),
       });
@@ -344,6 +354,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       aggregatedUsage = mergeUsage(aggregatedUsage, await criticResult.usage);
 
       const rewriteResult = streamText({
+        onError: reportModelError,
         model,
         system: systemPrompt,
         prompt: buildBuilderRewritePrompt(safeUserInput, criticText, draftText),
@@ -368,6 +379,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       if (!artifact && !rewriteStop) {
         const repairResult = streamText({
+          onError: reportModelError,
           model,
           system: systemPrompt,
           prompt: buildArtifactRepairPrompt(safeUserInput, requestedBuilderTarget, finalText),
@@ -406,6 +418,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             .join("\n");
 
           const retryResult = streamText({
+            onError: reportModelError,
             model,
             system: systemPrompt,
             prompt: qualityRetryPrompt,
@@ -458,6 +471,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         let repairResult: ReturnType<typeof streamText> | undefined;
         try {
           repairResult = streamText({
+            onError: reportModelError,
             model,
             system: systemPrompt,
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? [], issueCount(before)),

@@ -1,24 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModelMessage } from "ai";
+import { jsonSchema, simulateReadableStream, tool } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+
+// Runs the AI SDK's real streamText with a scripted model, so the test sees which callbacks the
+// SDK really calls for tool errors, invalid tool calls and stream errors.
 
 const mocks = vi.hoisted(() => ({
-  streamText: vi.fn(),
-  buildTwoPassBuilderStream: vi.fn(),
+  model: null as unknown,
+  provider: "google" as string,
   canvasBuildIntent: false,
+  tools: {} as Record<string, unknown>,
 }));
 
-function emptyStream() {
-  return new ReadableStream({
-    start(controller) {
-      controller.close();
-    },
-  });
-}
-
-vi.mock("ai", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("ai")>()),
-  streamText: mocks.streamText,
-}));
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => null } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({
@@ -60,16 +53,52 @@ vi.mock("@/lib/chat/token-budgets", () => ({
   getContextTokenBudget: () => 2_500,
 }));
 vi.mock("@/lib/chat/model-selection", () => ({
-  resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
+  resolveModelForMode: async () => ({ model: mocks.model, modelId: "fake-model", provider: mocks.provider }),
 }));
-vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
 vi.mock("@/lib/tools/registry", () => ({
-  buildToolsForRequest: () => ({}),
+  buildToolsForRequest: () => mocks.tools,
   selectToolSpecs: () => [],
   GUEST_USER_ID: "guest",
 }));
 
 import { POST } from "@/app/api/chat/route";
+
+const usage = {
+  inputTokens: { total: 3, noCache: 3, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 5, text: 5, reasoning: 0 },
+};
+const finishStop = { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage };
+const finishTools = { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_calls" }, usage };
+const textParts = (text: string) => [
+  { type: "text-start", id: "t" },
+  { type: "text-delta", id: "t", delta: text },
+  { type: "text-end", id: "t" },
+  finishStop,
+];
+
+/** One scripted response per model call; the last one repeats. */
+function scriptedModel(script: unknown[][]) {
+  let n = 0;
+  return new MockLanguageModelV4({
+    doStream: async () => {
+      const parts = script[Math.min(n, script.length - 1)];
+      n += 1;
+      return {
+        stream: simulateReadableStream({ chunks: [{ type: "stream-start", warnings: [] }, ...parts] as never[] }),
+      };
+    },
+  });
+}
+
+const PRIVATE_TEXT = "my private note about the contract";
+
+const lookup = tool({
+  description: "Looks one thing up.",
+  inputSchema: jsonSchema<{ q: string }>({ type: "object", properties: { q: { type: "string" } }, required: ["q"] }),
+  execute: async () => {
+    throw new Error("lookup service is down");
+  },
+});
 
 function chatRequest() {
   return new Request("http://localhost/api/chat", {
@@ -82,40 +111,81 @@ function chatRequest() {
   });
 }
 
+async function run() {
+  const res = await POST(chatRequest());
+  const body = await res.text();
+  // Let after()/fallback reports settle.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const lines = vi
+    .mocked(console.error)
+    .mock.calls.map((call) => String(call[0]))
+    .filter((line) => line.includes('"event":"server.error"'));
+  return { res, body, reports: lines.map((line) => JSON.parse(line)), raw: lines.join("\n") };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.provider = "google";
+  mocks.canvasBuildIntent = false;
+  mocks.tools = {};
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("chat route: errors raised while streaming", () => {
-  it("reports a stream failure even though the 200 was already logged", async () => {
-    let streamMessage: string | undefined;
-    mocks.streamText.mockImplementation(() => ({
-      toUIMessageStream: (options: { onError: (error: unknown) => string }) => {
-        streamMessage = options.onError(new Error("model provider dropped the stream"));
-        return emptyStream();
-      },
-    }));
-
-    const res = await POST(chatRequest());
+describe("chat route: which stream errors are reported", () => {
+  it("does not report a tool that throws when the model then answers", async () => {
+    mocks.tools = { lookup };
+    mocks.model = scriptedModel([
+      [{ type: "tool-call", toolCallId: "c1", toolName: "lookup", input: JSON.stringify({ q: "x" }) }, finishTools],
+      textParts("Sorry, the lookup failed."),
+    ]);
+    const { res, body, reports } = await run();
     expect(res.status).toBe(200);
-    expect(streamMessage).toBe("model provider dropped the stream");
-    await Promise.resolve();
+    expect(body).toContain("lookup service is down");
+    expect(body).toContain("Sorry, the lookup failed.");
+    expect(reports).toEqual([]);
+  });
 
-    const reports = vi
-      .mocked(console.error)
-      .mock.calls.map((call) => String(call[0]))
-      .filter((line) => line.includes('"event":"server.error"'))
-      .map((line) => JSON.parse(line));
+  it("does not report an invalid tool input, and keeps the model's arguments out of the logs", async () => {
+    mocks.tools = { lookup };
+    mocks.model = scriptedModel([
+      [
+        {
+          type: "tool-call",
+          toolCallId: "c1",
+          toolName: "lookup",
+          input: JSON.stringify({ wrong: PRIVATE_TEXT }),
+        },
+        finishTools,
+      ],
+      textParts("Let me try again."),
+    ]);
+    const { res, reports, raw } = await run();
+    expect(res.status).toBe(200);
+    expect(reports).toEqual([]);
+    expect(raw).not.toContain(PRIVATE_TEXT);
+  });
+
+  it("reports a real stream error once", async () => {
+    mocks.model = scriptedModel([[{ type: "error", error: new Error("provider exploded") }]]);
+    const { reports } = await run();
     expect(reports).toHaveLength(1);
-    expect(reports[0]).toMatchObject({
-      source: "api",
-      route: "/api/chat",
-      status: 500,
-      message: "model provider dropped the stream",
-    });
+    expect(reports[0]).toMatchObject({ source: "api", route: "/api/chat", status: 500, message: "provider exploded" });
+  });
+
+  it("reports a stream error on the text-only path (Apex, Hermes)", async () => {
+    mocks.provider = "apex";
+    mocks.model = scriptedModel([[{ type: "error", error: new Error("apex upstream failed") }]]);
+    const { reports } = await run();
+    expect(reports.map((r) => r.message)).toContain("apex upstream failed");
+  });
+
+  it("reports a stream error on the two-pass builder path", async () => {
+    mocks.canvasBuildIntent = true;
+    mocks.model = scriptedModel([[{ type: "error", error: new Error("builder model failed") }]]);
+    const { reports } = await run();
+    expect(reports.map((r) => r.message)).toContain("builder model failed");
   });
 });

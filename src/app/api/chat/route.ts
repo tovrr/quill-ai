@@ -723,6 +723,7 @@ export async function POST(req: Request) {
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
         selectedMode,
+        onStreamError: (error) => reportStreamError(requestContext, error),
       });
 
       logApiCompletion(requestContext, { status: 200 });
@@ -742,12 +743,19 @@ export async function POST(req: Request) {
       experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
       stopWhen: [stepCountIs(canRunCode ? 10 : 5), loopGuard.stopWhen],
       onStepFinish: loopGuard.onStepFinish,
+      // Only real stream errors: tool errors and invalid tool calls go to toUIMessageStream's
+      // onError instead, and the model usually carries on after them.
+      onError: ({ error }: { error: unknown }) => reportStreamError(requestContext, error),
     };
 
     if (textOnlyStream) {
       const result = streamText(streamParams);
       const stream = createUIMessageStream({
         originalMessages,
+        onError: (error) => {
+          reportStreamError(requestContext, error);
+          return error instanceof Error ? error.message : "Chat stream failed";
+        },
         execute: async ({ writer }) => {
           writer.write({ type: "start" });
           writer.write({ type: "start-step" });
@@ -840,13 +848,10 @@ export async function POST(req: Request) {
         stream: appendNoticeBeforeFinish(
           result.toUIMessageStream({
             originalMessages,
-            onError: (error) => {
-              const approvalMessage = toolApprovalErrorMessage(error);
-              if (approvalMessage) return approvalMessage;
-              // The 200 is already logged: report the failure here, or it would go unseen.
-              reportStreamError(requestContext, error);
-              return error instanceof Error ? error.message : "Chat stream failed";
-            },
+            // Also called for tool errors and invalid tool calls, which are not server failures:
+            // real stream errors are reported by streamText's onError above.
+            onError: (error) =>
+              toolApprovalErrorMessage(error) ?? (error instanceof Error ? error.message : "Chat stream failed"),
           }),
           loopGuard.notice,
         ),

@@ -18,6 +18,7 @@ import {
   ALERT_DEDUPE_MS,
   AlertDeliveryFailed,
   ALERT_MAX_PER_HOUR,
+  ALERT_RETRY_DELAY_MS,
   buildServerErrorRecord,
   formatAlertText,
   normalizeRoute,
@@ -72,6 +73,26 @@ describe("redactErrorMessage", () => {
     expect(out).toContain("password=[redacted]");
     expect(out).toContain("token: [redacted]");
     expect(out).toContain("API_KEY=[redacted]");
+  });
+
+  it("removes JSON-quoted secrets, Basic auth and gsk_ / github_pat_ tokens", () => {
+    const body = '{"error":"bad","password": "hunter2", "access_token":"tok\\"en", "refresh_token": "r1"}';
+    const out = redactErrorMessage(
+      `upstream said ${body} Authorization: Basic dXNlcjpwYXNz gsk_${"a1".repeat(10)} github_pat_${"B2".repeat(12)}`,
+    );
+    expect(out).not.toMatch(/hunter2|tok\\"en|"r1"|dXNlcjpwYXNz|gsk_a1|github_pat_B2/);
+    expect(out).toContain('"password": "[redacted]"');
+    expect(out).toContain('"access_token":"[redacted]"');
+    expect(out).toContain("Basic [redacted]");
+  });
+
+  it("drops the text quoted by AI SDK validation and JSON parse errors", () => {
+    expect(
+      redactErrorMessage('Invalid input for tool lookup: Type validation failed: Value: {"wrong":"secret note"}'),
+    ).toBe("Invalid input for tool lookup: Type validation failed: Value: [redacted]");
+    expect(redactErrorMessage('JSON parsing failed: Text: {"note":"secret".\nError message: x')).toBe(
+      "JSON parsing failed: Text: [redacted]",
+    );
   });
 
   it("caps the length and strips control characters", () => {
@@ -218,14 +239,41 @@ describe("reportServerError", () => {
     );
   });
 
-  it("logs a webhook that answers 404 and lets the next occurrence retry", async () => {
+  it("logs a webhook that answers 404 and retries the same error only after a delay", async () => {
     const sender = vi.fn().mockRejectedValueOnce(new AlertDeliveryFailed(404)).mockResolvedValue(undefined);
     const input = { source: "api" as const, route: "/a", error: new Error("e") };
-    await reportServerError(input, { sender, webhookUrl: WEBHOOK });
+    const t0 = new Date("2026-12-17T10:00:00Z");
+    await reportServerError(input, { sender, webhookUrl: WEBHOOK, now: t0 });
     const warned = JSON.parse(String((console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]));
     expect(warned).toEqual({ event: "server.error.alert_failed", reason: "AlertDeliveryFailed", status: 404 });
-    await reportServerError(input, { sender, webhookUrl: WEBHOOK });
+    await reportServerError(input, { sender, webhookUrl: WEBHOOK, now: new Date(t0.getTime() + 1000) });
+    expect(sender).toHaveBeenCalledTimes(1);
+    await reportServerError(input, { sender, webhookUrl: WEBHOOK, now: new Date(t0.getTime() + ALERT_RETRY_DELAY_MS) });
     expect(sender).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not hammer a failing webhook: 50 identical errors make one POST", async () => {
+    const sender = vi.fn().mockRejectedValue(new AlertDeliveryFailed(500));
+    const t0 = new Date("2026-12-17T11:00:00Z").getTime();
+    for (let i = 0; i < 50; i++) {
+      await reportServerError(
+        { source: "api", route: "/a", error: new Error("same") },
+        { sender, webhookUrl: WEBHOOK, now: new Date(t0 + i * 100) },
+      );
+    }
+    expect(sender).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the hourly slot used after a failure", async () => {
+    const sender = vi.fn().mockRejectedValue(new AlertDeliveryFailed(500));
+    const t0 = new Date("2026-12-17T12:00:00Z").getTime();
+    for (let i = 0; i < ALERT_MAX_PER_HOUR + 5; i++) {
+      await reportServerError(
+        { source: "api", route: `/r${i}`, error: new Error("e") },
+        { sender, webhookUrl: WEBHOOK, now: new Date(t0 + i) },
+      );
+    }
+    expect(sender).toHaveBeenCalledTimes(ALERT_MAX_PER_HOUR);
   });
 
   it("treats a non-2xx answer from the real sender as a failure", async () => {

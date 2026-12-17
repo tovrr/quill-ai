@@ -60,13 +60,21 @@ const ALERT_TIMEOUT_MS = 3_000;
 const REDACTIONS: Array<[RegExp, string]> = [
   // Drizzle query errors end with "params: <values>", which can be a user's text or ids
   [/\bparams:[\s\S]*$/i, "params: [redacted]"],
+  // AI SDK validation and JSON parse errors quote the model's or the body's text after
+  // "Value:" or "Text:"
+  [/\b(Value|Text):[\s\S]*$/, "$1: [redacted]"],
+  // JSON-quoted secrets, the usual shape of an upstream error body
+  [
+    /("(?:password|passwd|secret|token|access_token|refresh_token|id_token|api_?key|client_secret|authorization)"\s*:\s*)"(?:[^"\\]|\\.)*"/gi,
+    '$1"[redacted]"',
+  ],
   // connection strings with credentials
   [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/gi, "[credentials]@"],
   // e-mail addresses
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]"],
   // bearer tokens and common key prefixes (sk_, pk_, rk_, whsec_, ghp_, xox…)
-  [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]"],
-  [/\b(?:sk|pk|rk|whsec|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}/g, "[secret]"],
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [redacted]"],
+  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|gsk|xox[abprs])[-_][A-Za-z0-9_-]{8,}/g, "[secret]"],
   // Google API keys
   [/\bAIza[0-9A-Za-z_-]{20,}/g, "[secret]"],
   // password=…, token: …, api_key=… pairs
@@ -180,12 +188,17 @@ export function shouldSendAlert(fingerprint: string, nowMs = Date.now()): boolea
   return true;
 }
 
-/** Gives the slot back when an alert could not be delivered, so the next occurrence can retry. */
-export function releaseAlert(fingerprint: string, sentAtMs: number): void {
+export const ALERT_RETRY_DELAY_MS = 60 * 1000;
+
+/**
+ * After a failed delivery, lets the same error retry after `ALERT_RETRY_DELAY_MS` instead of the
+ * full dedupe window. The hourly slot stays used, so a failing webhook cannot be hammered.
+ */
+export function deferAlertRetry(fingerprint: string, sentAtMs: number): void {
   const state = alertState();
-  if (state.lastSent.get(fingerprint) === sentAtMs) state.lastSent.delete(fingerprint);
-  const i = state.sentTimes.lastIndexOf(sentAtMs);
-  if (i >= 0) state.sentTimes.splice(i, 1);
+  if (state.lastSent.get(fingerprint) === sentAtMs) {
+    state.lastSent.set(fingerprint, sentAtMs - ALERT_DEDUPE_MS + ALERT_RETRY_DELAY_MS);
+  }
 }
 
 /** The webhook answered, but not with a 2xx status. */
@@ -230,8 +243,8 @@ function failureReason(err: unknown): { reason: string; code?: string; status?: 
 }
 
 /**
- * Logs the error and, if configured, sends the alert. Never throws; the returned promise is only
- * awaited by tests.
+ * Logs the error and, if configured, sends the alert. Never throws. `onRequestError` awaits
+ * it; API routes run it through `after()`.
  */
 export async function reportServerError(
   input: ServerErrorInput,
@@ -256,7 +269,7 @@ export async function reportServerError(
   try {
     await (options.sender ?? defaultSender)(webhookUrl, body);
   } catch (err) {
-    releaseAlert(record.fingerprint, sentAt);
+    deferAlertRetry(record.fingerprint, sentAt);
     console.warn(JSON.stringify({ event: "server.error.alert_failed", ...failureReason(err) }));
   }
   return record;
