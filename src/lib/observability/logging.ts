@@ -1,6 +1,7 @@
 import { recordApiMetric } from "@/lib/builder/metrics";
 import { persistentMetricsService } from "@/lib/observability/persistent-metrics";
-import { reportServerError } from "@/lib/observability/error-reporting";
+import { after } from "next/server";
+import { reportServerError, type ServerErrorInput } from "@/lib/observability/error-reporting";
 
 type ApiRequestContext = {
   route: string;
@@ -82,7 +83,7 @@ export const ERROR_MESSAGES: Record<string, { message: string; suggestion: strin
 export function getErrorResponse(
   errorCode: string,
   requestId: string,
-  additionalDetails?: Record<string, unknown>
+  additionalDetails?: Record<string, unknown>,
 ): { error: string; code: string; suggestion: string | null; requestId: string; details?: Record<string, unknown> } {
   const errorInfo = ERROR_MESSAGES[errorCode] || ERROR_MESSAGES.internal_error;
 
@@ -149,13 +150,37 @@ export function logApiStart(context: ApiRequestContext): void {
       requestId: context.requestId,
       ip: context.ip,
       userId: context.userId ?? "guest",
-    })
+    }),
   );
+}
+
+/**
+ * Runs the report after the response is sent, with `after()`, so Vercel keeps the function alive
+ * until the alert is delivered. Outside a request scope (scripts, tests) it runs right away.
+ */
+export function scheduleErrorReport(input: ServerErrorInput): void {
+  const task = () => reportServerError(input).then(() => undefined);
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
+}
+
+/** An error raised while a response is already streaming (its status was logged as 200). */
+export function reportStreamError(context: ApiRequestContext, error: unknown): void {
+  scheduleErrorReport({
+    source: "api",
+    route: context.route,
+    status: 500,
+    requestId: context.requestId,
+    error,
+  });
 }
 
 export function logApiCompletion(context: ApiRequestContext, completion: ApiCompletion): void {
   if (completion.status >= 500) {
-    void reportServerError({
+    scheduleErrorReport({
       source: "api",
       route: context.route,
       status: completion.status,
@@ -194,7 +219,7 @@ export function logApiCompletion(context: ApiRequestContext, completion: ApiComp
       status: completion.status,
       durationMs: Date.now() - context.startedAt,
       error: completion.error,
-    })
+    }),
   );
 }
 
@@ -239,7 +264,7 @@ export function createJsonErrorResponse(
   errorCode: string,
   status: number,
   requestId: string,
-  additionalDetails?: Record<string, unknown>
+  additionalDetails?: Record<string, unknown>,
 ): Response {
   const errorResponse = getErrorResponse(errorCode, requestId, additionalDetails);
 

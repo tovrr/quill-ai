@@ -13,6 +13,7 @@ import {
   createApiRequestContext,
   logApiCompletion,
   logApiStart,
+  reportStreamError,
   withRequestHeaders,
 } from "@/lib/observability/logging";
 import { trackChatEvent, trackArtifactEvent, trackFeatureUsage, trackError } from "@/lib/observability/analytics";
@@ -839,8 +840,13 @@ export async function POST(req: Request) {
         stream: appendNoticeBeforeFinish(
           result.toUIMessageStream({
             originalMessages,
-            onError: (error) =>
-              toolApprovalErrorMessage(error) ?? (error instanceof Error ? error.message : "Chat stream failed"),
+            onError: (error) => {
+              const approvalMessage = toolApprovalErrorMessage(error);
+              if (approvalMessage) return approvalMessage;
+              // The 200 is already logged: report the failure here, or it would go unseen.
+              reportStreamError(requestContext, error);
+              return error instanceof Error ? error.message : "Chat stream failed";
+            },
           }),
           loopGuard.notice,
         ),

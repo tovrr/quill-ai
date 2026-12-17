@@ -9,7 +9,8 @@ export const onRequestError: Instrumentation.onRequestError = async (error, requ
   const { reportServerError } = await import("@/lib/observability/error-reporting");
   await reportServerError({
     source: "request",
-    route: request.path,
+    // The route pattern (/chat/[id]), not the real path: ids would make every hit a new error.
+    route: context.routePath || request.path,
     method: request.method,
     routeType: context.routeType,
     error,

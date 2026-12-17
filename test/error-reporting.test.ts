@@ -1,6 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+
+const nextServer = vi.hoisted(() => ({ afterTasks: [] as Array<() => unknown>, inRequest: false }));
+
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    if (!nextServer.inRequest) throw new Error("`after` was called outside a request scope");
+    nextServer.afterTasks.push(task);
+  },
+}));
 import {
   ALERT_DEDUPE_MS,
+  AlertDeliveryFailed,
   ALERT_MAX_PER_HOUR,
   buildServerErrorRecord,
   formatAlertText,
@@ -10,13 +26,15 @@ import {
   resetErrorAlertState,
   shouldSendAlert,
 } from "@/lib/observability/error-reporting";
-import { createApiRequestContext, logApiCompletion } from "@/lib/observability/logging";
+import { createApiRequestContext, logApiCompletion, reportStreamError } from "@/lib/observability/logging";
 import { onRequestError } from "@/instrumentation";
 
 const WEBHOOK = "https://hooks.example.com/alert";
 
 beforeEach(() => {
   resetErrorAlertState();
+  nextServer.afterTasks = [];
+  nextServer.inRequest = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -47,10 +65,56 @@ describe("redactErrorMessage", () => {
     expect(out).toContain("https://api.example.com/v1/items?[query]");
   });
 
+  it("removes Google API keys and password or token pairs", () => {
+    const key = "AIza" + "B".repeat(35);
+    const out = redactErrorMessage(`gemini ${key} failed; password=hunter2&user=x; token: "abc def"; API_KEY=zzz`);
+    expect(out).not.toMatch(/AIzaB|hunter2|abc def|zzz/);
+    expect(out).toContain("password=[redacted]");
+    expect(out).toContain("token: [redacted]");
+    expect(out).toContain("API_KEY=[redacted]");
+  });
+
   it("caps the length and strips control characters", () => {
     const out = redactErrorMessage("line1\nline2\u0000" + "x".repeat(1000));
     expect(out.length).toBeLessThanOrEqual(300);
     expect(out).not.toMatch(/[\n\u0000]/);
+  });
+});
+
+describe("database errors (blocking finding)", () => {
+  const USER_TEXT = "my private chat message";
+  const USER_ID = "user_42";
+
+  it("drops the query and the params of a DrizzleQueryError, keeping only the cause code", () => {
+    const cause = Object.assign(new Error("duplicate key value"), { code: "23505" });
+    const err = new DrizzleQueryError(
+      "insert into messages (user_id, content) values ($1, $2)",
+      [USER_ID, USER_TEXT],
+      cause,
+    );
+    const r = buildServerErrorRecord({ source: "api", route: "/api/chat", error: err });
+    expect(r.name).toBe("DrizzleQueryError");
+    expect(r.message).toBe("Failed query (cause: Error 23505)");
+    expect(JSON.stringify(r)).not.toMatch(/private chat|user_42|insert into/);
+  });
+
+  it("drops them too when the route passes only error.message", () => {
+    const err = new DrizzleQueryError("select * from chats where id = $1", [USER_ID, USER_TEXT]);
+    const r = buildServerErrorRecord({ source: "api", route: "/api/chat", error: err.message });
+    expect(r).toMatchObject({ name: "DrizzleQueryError", message: "Failed query (details removed)" });
+    expect(JSON.stringify(r)).not.toMatch(/private chat|user_42/);
+  });
+
+  it("cuts any other message at params:", () => {
+    expect(redactErrorMessage(`write failed params: ${USER_ID},${USER_TEXT}`)).toBe("write failed params: [redacted]");
+  });
+
+  it("keeps user text out of the webhook body", async () => {
+    const sender = vi.fn().mockResolvedValue(undefined);
+    const err = new DrizzleQueryError("insert into messages values ($1, $2)", [USER_ID, USER_TEXT]);
+    await reportServerError({ source: "api", route: "/api/chat", error: err.message }, { sender, webhookUrl: WEBHOOK });
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sender.mock.calls[0][1]).not.toMatch(/private chat|user_42/);
   });
 });
 
@@ -105,7 +169,10 @@ describe("shouldSendAlert", () => {
 describe("reportServerError", () => {
   it("logs one structured line and sends nothing without a webhook", async () => {
     const sender = vi.fn();
-    const r = await reportServerError({ source: "api", route: "/api/x", error: new Error("x") }, { sender, webhookUrl: "" });
+    const r = await reportServerError(
+      { source: "api", route: "/api/x", error: new Error("x") },
+      { sender, webhookUrl: "" },
+    );
     expect(sender).not.toHaveBeenCalled();
     const logged = JSON.parse((console.error as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]);
     expect(logged).toMatchObject({ event: "server.error", route: "/api/x", message: "x" });
@@ -134,14 +201,50 @@ describe("reportServerError", () => {
     expect(console.warn).toHaveBeenCalled();
   });
 
-  it("refuses a private webhook address through the URL guard", async () => {
+  it("refuses a private webhook address through the URL guard in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const r = await reportServerError(
       { source: "api", route: "/a", error: new Error("e") },
-      { webhookUrl: "http://127.0.0.1:9999/hook" },
+      { webhookUrl: "https://127.0.0.1/hook" },
     );
     expect(r).not.toBeNull();
-    const warned = (console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
-    expect(warned.some((w) => w.includes("server.error.alert_failed"))).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const warned = (console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) =>
+      JSON.parse(String(c[0])),
+    );
+    expect(warned).toContainEqual(
+      expect.objectContaining({ event: "server.error.alert_failed", reason: "OutboundUrlRefused" }),
+    );
+  });
+
+  it("logs a webhook that answers 404 and lets the next occurrence retry", async () => {
+    const sender = vi.fn().mockRejectedValueOnce(new AlertDeliveryFailed(404)).mockResolvedValue(undefined);
+    const input = { source: "api" as const, route: "/a", error: new Error("e") };
+    await reportServerError(input, { sender, webhookUrl: WEBHOOK });
+    const warned = JSON.parse(String((console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]));
+    expect(warned).toEqual({ event: "server.error.alert_failed", reason: "AlertDeliveryFailed", status: 404 });
+    await reportServerError(input, { sender, webhookUrl: WEBHOOK });
+    expect(sender).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats a non-2xx answer from the real sender as a failure", async () => {
+    // hooks.example.com resolves to a public address (DNS stub above), so the guard lets it through.
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("gone", { status: 404 }));
+    await reportServerError({ source: "api", route: "/b", error: new Error("e") }, { webhookUrl: WEBHOOK });
+    const warned = (console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) =>
+      JSON.parse(String(c[0])),
+    );
+    expect(warned).toContainEqual({ event: "server.error.alert_failed", reason: "AlertDeliveryFailed", status: 404 });
+  });
+
+  it("asks Discord not to ping anyone", async () => {
+    const sender = vi.fn().mockResolvedValue(undefined);
+    await reportServerError(
+      { source: "api", route: "/a", error: new Error("@everyone") },
+      { sender, webhookUrl: WEBHOOK },
+    );
+    expect(JSON.parse(sender.mock.calls[0][1]).allowed_mentions).toEqual({ parse: [] });
   });
 });
 
@@ -159,6 +262,21 @@ describe("formatAlertText", () => {
 });
 
 describe("wiring", () => {
+  it("onRequestError uses the route pattern, so ids do not create new errors", async () => {
+    for (const id of ["abc", "def"]) {
+      await onRequestError(
+        new Error("render failed"),
+        { path: `/chat/${id}`, method: "GET", headers: {} },
+        { routerKind: "App Router", routePath: "/chat/[id]", routeType: "render", revalidateReason: undefined },
+      );
+    }
+    const lines = (console.error as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) =>
+      JSON.parse(String(c[0])),
+    );
+    expect(lines.map((l) => l.route)).toEqual(["/chat/[id]", "/chat/[id]"]);
+    expect(new Set(lines.map((l) => l.fingerprint)).size).toBe(1);
+  });
+
   it("onRequestError reports the uncaught error with its route type", async () => {
     await onRequestError(
       new Error("render failed"),
@@ -169,6 +287,25 @@ describe("wiring", () => {
     const logged = JSON.parse(line);
     expect(logged).toMatchObject({ source: "request", route: "/pricing", method: "GET", routeType: "render" });
     expect(line).not.toContain("session=secret");
+  });
+
+  it("logApiCompletion hands the report to after() inside a request", async () => {
+    nextServer.inRequest = true;
+    const ctx = createApiRequestContext(new Request("https://nirlo.app/api/chat"), "/api/chat");
+    logApiCompletion(ctx, { status: 503, error: "upstream down" });
+    expect(nextServer.afterTasks).toHaveLength(1);
+    expect(console.error).not.toHaveBeenCalled();
+    await nextServer.afterTasks[0]();
+    const logged = JSON.parse(String((console.error as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]));
+    expect(logged).toMatchObject({ route: "/api/chat", status: 503 });
+  });
+
+  it("reportStreamError reports a failure raised while streaming", async () => {
+    const ctx = createApiRequestContext(new Request("https://nirlo.app/api/chat"), "/api/chat");
+    reportStreamError(ctx, new Error("model stream broke"));
+    await Promise.resolve();
+    const logged = JSON.parse(String((console.error as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]));
+    expect(logged).toMatchObject({ source: "api", route: "/api/chat", status: 500, message: "model stream broke" });
   });
 
   it("logApiCompletion reports 5xx answers only", async () => {

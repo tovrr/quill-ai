@@ -11,8 +11,16 @@
  *    alerts an hour.
  *
  * The record holds no request body, no query string, no headers, no user id and no stack: only
- * the route, the error's name, a short redacted message and the Next.js digest. Reporting never
- * throws and never delays the response it reports on.
+ * the route, the error's name, a short redacted message and the Next.js digest. A database error
+ * ("Failed query: … params: …") is reported without its query or its parameters, which can hold
+ * a user's chat text or ids.
+ *
+ * Reporting never throws. API routes schedule it with `after()` so it does not delay the response;
+ * for an uncaught error, Next.js awaits `onRequestError`, so the alert can add up to
+ * `ALERT_TIMEOUT_MS` plus a DNS lookup there.
+ *
+ * The dedupe window and the hourly cap are kept in memory, per server instance: on Vercel each
+ * running function instance has its own count, so the real total can be higher.
  */
 
 export type ServerErrorSource = "request" | "api";
@@ -50,6 +58,8 @@ export const ALERT_MAX_PER_HOUR = 20;
 const ALERT_TIMEOUT_MS = 3_000;
 
 const REDACTIONS: Array<[RegExp, string]> = [
+  // Drizzle query errors end with "params: <values>", which can be a user's text or ids
+  [/\bparams:[\s\S]*$/i, "params: [redacted]"],
   // connection strings with credentials
   [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/gi, "[credentials]@"],
   // e-mail addresses
@@ -57,6 +67,13 @@ const REDACTIONS: Array<[RegExp, string]> = [
   // bearer tokens and common key prefixes (sk_, pk_, rk_, whsec_, ghp_, xox…)
   [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]"],
   [/\b(?:sk|pk|rk|whsec|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}/g, "[secret]"],
+  // Google API keys
+  [/\bAIza[0-9A-Za-z_-]{20,}/g, "[secret]"],
+  // password=…, token: …, api_key=… pairs
+  [
+    /\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&,;]+)/gi,
+    "$1$2[redacted]",
+  ],
   // query strings in URLs
   [/(https?:\/\/[^\s?#]+)\?[^\s#]*/gi, "$1?[query]"],
   // long opaque tokens (JWTs, hex or base64 blobs)
@@ -84,16 +101,31 @@ export function normalizeRoute(route: string): string {
   return path.length > 200 ? path.slice(0, 200) : path;
 }
 
+const FAILED_QUERY = /^\s*Failed query\b/i;
+
+/** A database error keeps only its cause's name and SQL state code, never the query or values. */
+function describeFailedQuery(cause: unknown): string {
+  if (!(cause instanceof Error)) return "Failed query (details removed)";
+  const code = (cause as Error & { code?: unknown }).code;
+  const safeCode = typeof code === "string" && /^[A-Za-z0-9_]{1,10}$/.test(code) ? ` ${code}` : "";
+  return `Failed query (cause: ${cause.name || "Error"}${safeCode})`;
+}
+
 function describeError(error: unknown): { name: string; message: string; digest?: string } {
   if (error instanceof Error) {
     const digest = (error as Error & { digest?: unknown }).digest;
+    const isQuery = FAILED_QUERY.test(error.message || "");
     return {
-      name: error.name || "Error",
-      message: error.message || "",
+      name: isQuery ? "DrizzleQueryError" : error.name || "Error",
+      message: isQuery ? describeFailedQuery(error.cause) : error.message || "",
       digest: typeof digest === "string" ? digest.slice(0, 64) : undefined,
     };
   }
-  if (typeof error === "string") return { name: "Error", message: error };
+  if (typeof error === "string") {
+    return FAILED_QUERY.test(error)
+      ? { name: "DrizzleQueryError", message: "Failed query (details removed)" }
+      : { name: "Error", message: error };
+  }
   return { name: "UnknownError", message: "" };
 }
 
@@ -148,6 +180,22 @@ export function shouldSendAlert(fingerprint: string, nowMs = Date.now()): boolea
   return true;
 }
 
+/** Gives the slot back when an alert could not be delivered, so the next occurrence can retry. */
+export function releaseAlert(fingerprint: string, sentAtMs: number): void {
+  const state = alertState();
+  if (state.lastSent.get(fingerprint) === sentAtMs) state.lastSent.delete(fingerprint);
+  const i = state.sentTimes.lastIndexOf(sentAtMs);
+  if (i >= 0) state.sentTimes.splice(i, 1);
+}
+
+/** The webhook answered, but not with a 2xx status. */
+export class AlertDeliveryFailed extends Error {
+  constructor(public readonly status: number) {
+    super(`webhook answered ${status}`);
+    this.name = "AlertDeliveryFailed";
+  }
+}
+
 /** One line of text, readable in Slack, Discord or an n8n workflow. */
 export function formatAlertText(record: ServerErrorRecord): string {
   const where = [record.method, record.route].filter(Boolean).join(" ");
@@ -163,11 +211,22 @@ async function defaultSender(url: string, body: string): Promise<unknown> {
   // The URL guard resolves DNS, which needs Node.js; skip the alert elsewhere.
   if (process.env.NEXT_RUNTIME && process.env.NEXT_RUNTIME !== "nodejs") return;
   const { guardedFetch } = await import("@/lib/extensions/mcp-url-guard");
-  return guardedFetch(
+  const res = await guardedFetch(
     url,
     { method: "POST", headers: { "content-type": "application/json" }, body },
     { timeoutMs: ALERT_TIMEOUT_MS, maxBytes: 16 * 1024 },
   );
+  if (!res.ok) throw new AlertDeliveryFailed(res.status);
+  return res;
+}
+
+function failureReason(err: unknown): { reason: string; code?: string; status?: number } {
+  if (err instanceof AlertDeliveryFailed) return { reason: err.name, status: err.status };
+  if (err instanceof Error) {
+    const code = (err as Error & { code?: unknown }).code;
+    return { reason: err.name, code: typeof code === "string" ? code.slice(0, 60) : undefined };
+  }
+  return { reason: "unknown" };
 }
 
 /**
@@ -188,20 +247,17 @@ export async function reportServerError(
 
   const webhookUrl = (options.webhookUrl ?? process.env.ERROR_ALERT_WEBHOOK_URL ?? "").trim();
   if (!webhookUrl) return record;
-  if (!shouldSendAlert(record.fingerprint, (options.now ?? new Date()).getTime())) return record;
+  const sentAt = (options.now ?? new Date()).getTime();
+  if (!shouldSendAlert(record.fingerprint, sentAt)) return record;
 
   const text = formatAlertText(record);
-  // `text` for Slack and most webhooks, `content` for Discord.
-  const body = JSON.stringify({ text, content: text, error: record });
+  // `text` for Slack and most webhooks, `content` for Discord; Discord must not ping anyone.
+  const body = JSON.stringify({ text, content: text, allowed_mentions: { parse: [] }, error: record });
   try {
     await (options.sender ?? defaultSender)(webhookUrl, body);
   } catch (err) {
-    console.warn(
-      JSON.stringify({
-        event: "server.error.alert_failed",
-        reason: err instanceof Error ? err.name : "unknown",
-      }),
-    );
+    releaseAlert(record.fingerprint, sentAt);
+    console.warn(JSON.stringify({ event: "server.error.alert_failed", ...failureReason(err) }));
   }
   return record;
 }
