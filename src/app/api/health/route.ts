@@ -284,6 +284,8 @@ export async function GET(req: Request) {
       strictReadiness && readiness.status !== "ok"
         ? `health_${readiness.status}`
         : undefined,
+    // A readiness 503 reports a provider's state; it is not a server failure to alert on.
+    expected: statusCode === 503,
   });
 
   return withRequestHeaders(response, context.requestId);
