@@ -32,7 +32,8 @@ export const IMAGE_MODEL_PRICES: Readonly<Record<string, number>> = {
 export const UNPRICED_IMAGE_PRICE_USD = 0.02;
 
 /** Providers that run on our own or the customer's hardware: no per-token bill. */
-const SELF_HOSTED_PROVIDERS = new Set(["apex", "hermes"]);
+export const SELF_HOSTED_PROVIDERS: readonly string[] = ["apex", "hermes"];
+const SELF_HOSTED = new Set(SELF_HOSTED_PROVIDERS);
 
 const ZERO_PRICE: TextPrice = { inputPerMillionUsd: 0, outputPerMillionUsd: 0 };
 
@@ -67,7 +68,7 @@ function envTextPrice(key: string, provider: string): TextPrice | undefined {
 }
 
 export function resolveTextPrice(provider: string, model: string): { price: TextPrice; source: PriceSource } {
-  if (SELF_HOSTED_PROVIDERS.has(provider)) return { price: ZERO_PRICE, source: "self-hosted" };
+  if (SELF_HOSTED.has(provider)) return { price: ZERO_PRICE, source: "self-hosted" };
   if (provider === "openrouter" && model.endsWith(":free")) return { price: ZERO_PRICE, source: "free-model" };
 
   const key = `${provider}:${model}`;
@@ -97,4 +98,41 @@ export function estimateImageCostUsd(input: { provider: string; model: string; i
   const envPrice = key === "google:imagen-4.0-fast-generate-001" ? parseUsdEnv("PRICE_IMAGEN_4_FAST_PER_IMAGE_USD") : undefined;
   const perImage = envPrice ?? IMAGE_MODEL_PRICES[key] ?? UNPRICED_IMAGE_PRICE_USD;
   return Math.max(0, input.imageCount) * perImage;
+}
+
+export type TextPriceRule =
+  | { kind: "zero-provider"; providers: readonly string[] }
+  | { kind: "zero-suffix"; provider: string; suffix: string }
+  | { kind: "model"; provider: string; model: string; price: TextPrice }
+  | { kind: "provider"; provider: string; price: TextPrice };
+
+/**
+ * resolveTextPrice as an ordered list of rules, for pricing saved rows in SQL. Rows that do not
+ * match a rule fall back to UNPRICED_TEXT_PRICE, as in resolveTextPrice.
+ */
+export function textPriceRules(): TextPriceRule[] {
+  const rules: TextPriceRule[] = [
+    { kind: "zero-provider", providers: SELF_HOSTED_PROVIDERS },
+    { kind: "zero-suffix", provider: "openrouter", suffix: ":free" },
+  ];
+  for (const key of new Set([...Object.keys(ENV_TEXT_PRICES), ...Object.keys(TEXT_MODEL_PRICES)])) {
+    const sep = key.indexOf(":");
+    const provider = key.slice(0, sep);
+    const model = key.slice(sep + 1);
+    const { price, source } = resolveTextPrice(provider, model);
+    if (source === "env" || source === "table") rules.push({ kind: "model", provider, model, price });
+  }
+  const openrouter = envTextPrice("openrouter:*", "openrouter");
+  if (openrouter) rules.push({ kind: "provider", provider: "openrouter", price: openrouter });
+  return rules;
+}
+
+/** Image price per `${provider}:${model}` key, env override included. */
+export function imagePriceEntries(): Array<{ provider: string; model: string; perImageUsd: number }> {
+  return Object.keys(IMAGE_MODEL_PRICES).map((key) => {
+    const sep = key.indexOf(":");
+    const provider = key.slice(0, sep);
+    const model = key.slice(sep + 1);
+    return { provider, model, perImageUsd: estimateImageCostUsd({ provider, model, imageCount: 1 }) };
+  });
 }

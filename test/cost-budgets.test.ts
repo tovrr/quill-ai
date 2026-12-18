@@ -17,8 +17,10 @@ vi.mock("@/db", () => ({
   },
 }));
 
+import { PgDialect } from "drizzle-orm/pg-core";
 import {
   MONTHLY_BUDGET_USD,
+  savedRowCostSql,
   checkDollarBudget,
   crossesAlertThreshold,
   describeDollarBudget,
@@ -121,6 +123,26 @@ describe("dollar budget", () => {
     expect(describeDollarBudget("pro", 11.99).alert).toBe(false);
     expect(describeDollarBudget("pro", 12)).toMatchObject({ alert: true, exhausted: false, percent: 80 });
     expect(describeDollarBudget("pro", 30)).toMatchObject({ exhausted: true, percent: 100 });
+  });
+});
+
+describe("rows saved without a cost", () => {
+  it("are priced from their provider and model, not all at the highest price", () => {
+    const { sql, params } = new PgDialect().sqlToQuery(savedRowCostSql());
+    // Self-hosted and free models: zero. Known models: their own price. Anything else: the highest.
+    expect(params).toEqual(expect.arrayContaining(["apex", "hermes", "openrouter", "%:free"]));
+    expect(params).toEqual(expect.arrayContaining(["google", "gemini-2.5-flash-lite", 0.1, 0.4]));
+    expect(params).toEqual(expect.arrayContaining(["gemini-2.5-pro", 1.25, 10]));
+    expect(params).toEqual(expect.arrayContaining([UNPRICED_TEXT_PRICE.inputPerMillionUsd, UNPRICED_TEXT_PRICE.outputPerMillionUsd]));
+    expect(sql).toContain('"model_usage_event"."provider" in (');
+    expect(sql.indexOf("in (")).toBeLessThan(sql.lastIndexOf("ELSE"));
+  });
+
+  it("follow the price variables when they are set", () => {
+    vi.stubEnv("PRICE_OPENROUTER_INPUT_PER_1M_USD", "0.7");
+    vi.stubEnv("PRICE_OPENROUTER_OUTPUT_PER_1M_USD", "0.9");
+    const { params } = new PgDialect().sqlToQuery(savedRowCostSql());
+    expect(params).toEqual(expect.arrayContaining([0.7, 0.9]));
   });
 });
 

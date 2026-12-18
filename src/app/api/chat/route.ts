@@ -555,8 +555,11 @@ export async function POST(req: Request) {
     }
 
     // Monthly dollar budget (cost-budgets.ts), checked on the same estimate as the token budget.
-    const costCheck = await checkDollarBudget(userId, userTier, estimateRequestCostUsd(estimatedTokens));
-    if (!costCheck.allowed) {
+    // Guests save no usage under an id, so they have no spend to check.
+    const costCheck = shouldPersist
+      ? await checkDollarBudget(userId, userTier, estimateRequestCostUsd(estimatedTokens))
+      : null;
+    if (costCheck && !costCheck.allowed) {
       logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
       return jsonResponse(
         { error: costCheck.reason ?? "Monthly spending limit reached", usage: { spentUsd: costCheck.spentUsd, limitUsd: costCheck.limitUsd } },

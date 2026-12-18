@@ -1,7 +1,13 @@
 import { db } from "@/db";
 import { modelUsageEvents } from "@/db/schema";
-import { and, eq, gte, sql } from "drizzle-orm";
-import { UNPRICED_IMAGE_PRICE_USD, UNPRICED_TEXT_PRICE } from "@/lib/observability/model-prices";
+import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  UNPRICED_IMAGE_PRICE_USD,
+  UNPRICED_TEXT_PRICE,
+  imagePriceEntries,
+  textPriceRules,
+  type TextPrice,
+} from "@/lib/observability/model-prices";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 
@@ -96,17 +102,50 @@ export function crossesAlertThreshold(spentBeforeUsd: number, spentAfterUsd: num
   return spentBeforeUsd < line && spentAfterUsd >= line;
 }
 
-export async function getMonthlySpendUsd(userId: string, now: Date = new Date()): Promise<number> {
-  const unpricedTextCost = sql`(COALESCE(${modelUsageEvents.inputTokens}, 0) * ${UNPRICED_TEXT_PRICE.inputPerMillionUsd}::float8 + COALESCE(${modelUsageEvents.outputTokens}, 0) * ${UNPRICED_TEXT_PRICE.outputPerMillionUsd}::float8) / 1000000.0`;
-  const unpricedImageCost = sql`${modelUsageEvents.imageCount} * ${UNPRICED_IMAGE_PRICE_USD}::float8`;
+const usage = modelUsageEvents;
 
-  const [row] = await db
+function textCostSql(price: TextPrice): SQL {
+  return sql`(COALESCE(${usage.inputTokens}, 0) * ${price.inputPerMillionUsd}::float8 + COALESCE(${usage.outputTokens}, 0) * ${price.outputPerMillionUsd}::float8) / 1000000.0`;
+}
+
+/**
+ * The cost of a saved row that has no estimatedCostUsd (rows saved before costs were always
+ * recorded): priced from its provider and model with the same rules as model-prices.ts, so a
+ * known model is not charged at the highest price. Unknown models still are.
+ */
+export function savedRowCostSql(): SQL {
+  const textCases: SQL[] = textPriceRules().map((rule) => {
+    switch (rule.kind) {
+      case "zero-provider":
+        return sql`WHEN ${inArray(usage.provider, [...rule.providers])} THEN 0::float8`;
+      case "zero-suffix":
+        return sql`WHEN ${usage.provider} = ${rule.provider} AND ${usage.model} LIKE ${`%${rule.suffix}`} THEN 0::float8`;
+      case "model":
+        return sql`WHEN ${usage.provider} = ${rule.provider} AND ${usage.model} = ${rule.model} THEN ${textCostSql(rule.price)}`;
+      case "provider":
+        return sql`WHEN ${usage.provider} = ${rule.provider} THEN ${textCostSql(rule.price)}`;
+    }
+  });
+  const imageCases: SQL[] = imagePriceEntries().map(
+    (entry) =>
+      sql`WHEN ${usage.provider} = ${entry.provider} AND ${usage.model} = ${entry.model} THEN ${usage.imageCount} * ${entry.perImageUsd}::float8`,
+  );
+
+  return sql`CASE WHEN ${usage.feature} = 'image' THEN (CASE ${sql.join(imageCases, sql` `)} ELSE ${usage.imageCount} * ${UNPRICED_IMAGE_PRICE_USD}::float8 END) ELSE (CASE ${sql.join(textCases, sql` `)} ELSE ${textCostSql(UNPRICED_TEXT_PRICE)} END) END`;
+}
+
+/** The month's spend: saved costs, and rows without one priced by savedRowCostSql. */
+export function monthlySpendQuery(userId: string, now: Date = new Date()) {
+  return db
     .select({
-      total: sql<number>`COALESCE(SUM(COALESCE(${modelUsageEvents.estimatedCostUsd}, CASE WHEN ${modelUsageEvents.feature} = 'image' THEN ${unpricedImageCost} ELSE ${unpricedTextCost} END)), 0)`,
+      total: sql<number>`COALESCE(SUM(COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})), 0)`,
     })
-    .from(modelUsageEvents)
-    .where(and(eq(modelUsageEvents.userId, userId), gte(modelUsageEvents.createdAt, startOfUtcMonth(now))));
+    .from(usage)
+    .where(and(eq(usage.userId, userId), gte(usage.createdAt, startOfUtcMonth(now))));
+}
 
+export async function getMonthlySpendUsd(userId: string, now: Date = new Date()): Promise<number> {
+  const [row] = await monthlySpendQuery(userId, now);
   return Number(row?.total ?? 0);
 }
 
