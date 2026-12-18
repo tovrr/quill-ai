@@ -143,11 +143,21 @@ type Executable = { execute?: (input: unknown, options: unknown) => unknown };
  * nothing is executed. Returns undefined when the policy offers no tool.
  */
 export function buildAutopilotTools(
-  owner: { userId: string; tier: ToolContext["tier"] },
+  owner: { userId: string; tier: ToolContext["tier"]; workflowId?: string },
   options: { observe: boolean; calls: RecordedToolCall[] },
   source: PolicySource = {},
 ): ToolSet | undefined {
-  const tools = buildToolsForRequest({ ...owner, canRunCode: false }, autopilotToolSpecs(source));
+  // Each executed call is logged in the agent action log. An observed call is not: the
+  // observe wrapper below returns before the logged tool is reached, and nothing runs.
+  const tools = buildToolsForRequest(
+    {
+      userId: owner.userId,
+      tier: owner.tier,
+      canRunCode: false,
+      actionLog: { source: "autopilot", workflowId: owner.workflowId },
+    },
+    autopilotToolSpecs(source),
+  );
   const names = Object.keys(tools);
   if (names.length === 0) return undefined;
 

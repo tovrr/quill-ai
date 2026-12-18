@@ -126,7 +126,7 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
 
     const resolved = await resolveModelForMode("fast", false);
 
-    const tools = buildAutopilotTools({ userId, tier }, { observe, calls: toolCalls }, policy);
+    const tools = buildAutopilotTools({ userId, tier, workflowId: workflow.id }, { observe, calls: toolCalls }, policy);
     const guard = createLoopGuard({ label: "autopilot" });
 
     const result = await generateText({

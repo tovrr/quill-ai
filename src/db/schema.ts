@@ -518,6 +518,45 @@ export const userSkills = pgTable(
   ],
 );
 
+// ─── Agent action log ────────────────────────────────────────────────────────
+
+// One row per action an agent took for a user: a tool call in the chat or in an Autopilot run,
+// an answer to a tool approval, or an audit event (logAuditEvent). A tool call is written as
+// "requested" before the tool runs, then updated to "executed" or "failed". Arguments and errors
+// are stored masked (src/lib/agent/action-log.ts); no chat text is stored here.
+// Migration: src/db/migrations/2026-12-18-agent-action-log.sql
+export const agentActionLogs = pgTable(
+  "agent_action_log",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    source: varchar("source", { enum: ["chat", "autopilot", "audit"] }).notNull(),
+    // No foreign keys: a row must outlive its chat or workflow, and a chat that is not saved
+    // still gets its tool calls logged.
+    chatId: text("chatId"),
+    workflowId: text("workflowId"),
+    requestId: varchar("requestId"),
+    action: varchar("action").notNull(),
+    risk: varchar("risk"),
+    status: varchar("status", { enum: ["requested", "approved", "denied", "executed", "failed"] }).notNull(),
+    argsMasked: jsonb("argsMasked"),
+    error: text("error"),
+    durationMs: integer("durationMs"),
+    costUsd: doublePrecision("costUsd"),
+    createdAt: timestamp("createdAt").default(sql`CURRENT_TIMESTAMP`).notNull(),
+    updatedAt: timestamp("updatedAt").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  },
+  (table) => [
+    index("agent_action_log_user_created_idx").on(table.userId, table.createdAt),
+    index("agent_action_log_chat_idx").on(table.chatId),
+    index("agent_action_log_workflow_idx").on(table.workflowId),
+  ],
+);
+
 // ─── Analytics Events ────────────────────────────────────────────────────────
 
 export const analyticsEvents = pgTable(

@@ -1,3 +1,6 @@
+import { after } from "next/server";
+import { recordAction } from "@/lib/agent/action-log";
+
 type AuditAction =
   | "artifact.version.created"
   | "artifact.version.deleted"
@@ -41,4 +44,21 @@ export function logAuditEvent(input: {
       at: new Date().toISOString(),
     })
   );
+  // Also kept in the user's agent action log. Scheduled with `after()` so Vercel keeps the
+  // function alive until the row is written; outside a request scope (scripts, tests) it runs
+  // right away. Best effort: recordAction never throws.
+  const task = () =>
+    recordAction({
+      userId: input.userId,
+      source: "audit",
+      requestId: input.requestId ?? null,
+      action: input.action,
+      status: "executed",
+      argsMasked: input.metadata ?? null,
+    }).then(() => undefined);
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
 }

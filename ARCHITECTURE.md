@@ -143,6 +143,7 @@ MCP Servers (1:N)
 - **Skills**: Extensibility and third-party integrations
 - **Autopilot**: Automated workflow execution
 - **MCP**: External tool and service integrations
+- **AgentActionLog**: One row per agent action (chat and Autopilot tool calls, approval answers, audit events), with masked arguments; written by `src/lib/agent/action-log.ts` (wired in `buildToolsForRequest`), shown read only in `/settings` with a CSV export (`/api/me/agent-actions`)
 
 ---
 

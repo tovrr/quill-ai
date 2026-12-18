@@ -47,6 +47,7 @@ import { budgetRefusalMessage, checkDollarBudget, estimateRequestCostUsd } from 
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
+import { recordApprovalAnswers } from "@/lib/agent/action-log";
 import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
 import {
   buildToolApprovalConfig,
@@ -655,6 +656,8 @@ export async function POST(req: Request) {
         : undefined,
       // No approval tool where the answer streams plain text only: it could never be answered.
       approvals: toolApprovalsAvailable() && !textOnlyStream,
+      // Every tool call is logged in the agent action log (guests are not).
+      actionLog: { source: "chat" as const, chatId: shouldPersist ? id : undefined, requestId: requestContext.requestId },
     };
     const toolSpecs = selectToolSpecs(toolContext);
     const toolApproval = buildToolApprovalConfig(toolSpecs);
@@ -709,6 +712,15 @@ export async function POST(req: Request) {
             });
           }
           alreadyAnswered = await spendToolApprovals({ userId, chatId: id, answers: checked.valid });
+          if (alreadyAnswered.length === 0) {
+            await recordApprovalAnswers({
+              userId,
+              chatId: id,
+              requestId: requestContext.requestId,
+              answers: checked.valid,
+              messages: modelMessages,
+            });
+          }
         }
         if (alreadyAnswered.length > 0) {
           logApiCompletion(requestContext, { status: 409, error: "tool_approval_already_answered" });

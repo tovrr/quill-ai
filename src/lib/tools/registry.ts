@@ -2,6 +2,7 @@ import type { Schema, ToolSet } from "ai";
 import type { ChatAccessEvaluationResult } from "@/lib/chat/access-gates";
 import { buildSearchKnowledgeBaseTool, SEARCH_KNOWLEDGE_BASE_DESCRIPTION, searchKnowledgeBaseInputSchema } from "./knowledge-base";
 import { buildRunCodeTool, RUN_CODE_DESCRIPTION, runCodeInputSchema } from "./run-code";
+import { type ActionLogScope, withActionLog } from "@/lib/agent/action-log";
 import { buildWebSearchTool, WEB_SEARCH_DESCRIPTION, webSearchInputSchema } from "./web-search";
 
 /**
@@ -41,6 +42,11 @@ export type ToolContext = {
    * tool that needs an approval is then left out rather than run without one.
    */
   approvals?: boolean;
+  /**
+   * Log every tool call of this request in the agent action log (src/lib/agent/action-log.ts).
+   * Absent means no log: the policy hash and the tests that only list tools use none.
+   */
+  actionLog?: ActionLogScope;
 };
 
 export type ToolSpec = {
@@ -114,8 +120,10 @@ export function selectToolSpecs(ctx: ToolContext, registry: readonly ToolSpec[] 
  */
 export function buildToolsForRequest(ctx: ToolContext, registry: readonly ToolSpec[] = TOOL_REGISTRY): ToolSet {
   const tools: ToolSet = {};
+  const risks: Record<string, string> = {};
   for (const spec of selectToolSpecs(ctx, registry)) {
     tools[spec.name] = spec.build(ctx);
+    risks[spec.name] = spec.risk;
   }
-  return tools;
+  return ctx.actionLog ? withActionLog(tools, { userId: ctx.userId, risks }, ctx.actionLog) : tools;
 }
