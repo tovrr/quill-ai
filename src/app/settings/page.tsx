@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { userApiKeys, userSkills } from "@/db/schema";
-import { getGoogleConnectionByUserId, getGithubConnectionByUserId, getMcpServersByUserId, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { githubConnections, userApiKeys, userSkills } from "@/db/schema";
+import { getGoogleConnectionByUserId, getMcpServersByUserId, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { scheduleErrorReport } from "@/lib/observability/logging";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
@@ -29,6 +30,19 @@ function formatDate(value: Date | null | undefined): string {
     day: "numeric",
     year: "numeric",
   });
+}
+
+/**
+ * Loads one section of the page. A failed read is reported (masked, see error-reporting.ts) and
+ * replaced by the fallback, so one broken section does not turn the whole page into a 500.
+ */
+async function loadSection<T>(section: string, task: () => Promise<T>, fallback: T): Promise<{ value: T; failed: boolean }> {
+  try {
+    return { value: await task(), failed: false };
+  } catch (error) {
+    scheduleErrorReport({ source: "request", route: `/settings#${section}`, routeType: "render", error });
+    return { value: fallback, failed: true };
+  }
 }
 
 /** Actions shown on this page; the CSV export holds more. */
@@ -115,27 +129,39 @@ export default async function SettingsPage() {
 
   const userId = sessionData.user.id;
 
-  const [
-    entitlement,
-    googleConnection,
-    githubConnection,
-    mcpServers,
-    installedSkills,
-    apiKeys,
-    budgetStatus,
-    agentActions,
-  ] = await Promise.all([
-    getUserEntitlementByUserId(userId),
-    getGoogleConnectionByUserId(userId),
-    getGithubConnectionByUserId(userId),
-    getMcpServersByUserId(userId),
-    db.query.userSkills.findMany({ where: eq(userSkills.userId, userId) }),
-    db.query.userApiKeys.findMany({ where: eq(userApiKeys.userId, userId) }),
-    resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" })
-      .then((resolved) => getDollarBudgetStatus(userId, resolved.canUsePaidModes ? "pro" : "free"))
-      .catch(() => null),
-    listAgentActions(userId, AGENT_ACTIONS_SHOWN),
+  const sections = await Promise.all([
+    loadSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
+    loadSection("google", () => getGoogleConnectionByUserId(userId), undefined),
+    // Only whether a connection exists: the page never needs the decrypted token.
+    loadSection(
+      "github",
+      () => db.query.githubConnections.findFirst({ columns: { id: true }, where: eq(githubConnections.userId, userId) }),
+      undefined,
+    ),
+    loadSection("mcp", () => getMcpServersByUserId(userId), []),
+    loadSection("skills", () => db.query.userSkills.findMany({ where: eq(userSkills.userId, userId) }), []),
+    loadSection("api-keys", () => db.query.userApiKeys.findMany({ where: eq(userApiKeys.userId, userId) }), []),
+    loadSection(
+      "budget",
+      () =>
+        resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" }).then((resolved) =>
+          getDollarBudgetStatus(userId, resolved.canUsePaidModes ? "pro" : "free"),
+        ),
+      null,
+    ),
+    loadSection("agent-activity", () => listAgentActions(userId, AGENT_ACTIONS_SHOWN), null),
   ]);
+  const [
+    { value: entitlement },
+    { value: googleConnection },
+    { value: githubConnection },
+    { value: mcpServers },
+    { value: installedSkills },
+    { value: apiKeys },
+    { value: budgetStatus },
+    { value: agentActions },
+  ] = sections;
+  const someSectionFailed = sections.some((section) => section.failed);
 
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
@@ -169,6 +195,12 @@ export default async function SettingsPage() {
       </nav>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+        {someSectionFailed && (
+          <p role="status" className="mb-8 rounded-xl border border-quill-border bg-quill-surface-2 px-4 py-3 text-sm text-quill-muted">
+            Some settings could not be loaded. What you see may be incomplete: reload the page in a moment.
+          </p>
+        )}
+
         {/* Billing Section */}
         <div className="mb-12">
           <h2 className="text-2xl font-bold mb-6">Billing & Subscription</h2>
