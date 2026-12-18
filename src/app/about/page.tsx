@@ -85,7 +85,7 @@ const exampleTasks = [
 ];
 
 const stats = [
-  { value: "6+", label: "Specialist Coworkers" },
+  { value: "5", label: "Specialist Coworkers" },
   { value: "Cloud + Local", label: "Unified Providers" },
   { value: "Policy-First", label: "Control Layer" },
 ];

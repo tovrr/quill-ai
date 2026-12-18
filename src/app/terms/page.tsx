@@ -11,7 +11,7 @@ export default function TermsPage() {
     <LegalLayout
       title="Terms of Service"
       subtitle="The rules of the road for using Nirlo."
-      lastUpdated="March 29, 2026"
+      lastUpdated="December 18, 2026"
       sections={[
         {
           title: "Acceptance of Terms",
@@ -19,7 +19,7 @@ export default function TermsPage() {
         },
         {
           title: "Description of Service",
-          content: "Nirlo is a personal AI agent platform that allows users to research, write, code, analyze data, and generate images using large language models. The service is provided on a subscription basis with a free tier and paid plans.",
+          content: "Nirlo is a secure control center for AI agents. It lets you run AI agents on cloud and local models to research, write, code, analyze data and build pages and apps, with usage policies, model routing, identity and cost control. The service is offered with a free tier and paid monthly plans.",
         },
         {
           title: "Account Registration",
@@ -53,7 +53,7 @@ export default function TermsPage() {
         {
           title: "Subscriptions and Billing",
           content: [
-            "Paid plans are billed monthly or annually in advance via Stripe.",
+            "Paid plans are billed monthly in advance via Stripe. Annual billing is not offered at this time.",
             "You may cancel your subscription at any time. Cancellation takes effect at the end of the current billing period — no partial refunds.",
             "We reserve the right to change pricing with 30 days' notice. Existing subscribers will not be affected until their next renewal.",
             "If payment fails, your account will be downgraded to the Free plan after a 7-day grace period.",
@@ -65,7 +65,7 @@ export default function TermsPage() {
             "Nirlo is provided 'as is' without guarantees of uptime or availability.",
             "AI responses may be inaccurate, incomplete, or inappropriate. Always review outputs before acting on them.",
             "We do not guarantee that the service will always be available. Planned maintenance will be announced in advance where possible.",
-            "Usage limits (messages, storage) are enforced per plan. Exceeding limits will result in requests being paused until the next billing cycle.",
+            "Daily message limits are enforced per plan. Once you reach a limit, new requests are paused until the limit resets the next day.",
           ],
         },
         {

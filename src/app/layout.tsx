@@ -67,9 +67,9 @@ const baseViewport: Viewport = {
 
 // ── App metadata + PWA ────────────────────────────────────────────────────────
 export const metadata: Metadata = {
-  title: "Nirlo — Your Personal AI Agent",
+  title: "Nirlo — Secure Control Center for AI Agents",
   description:
-    "Nirlo is your personal AI agent. Research, write, code, build pages, and execute complex tasks autonomously.",
+    "Nirlo is a secure control center for AI agents: cloud and local models, with usage policies, routing, identity and cost control.",
   keywords: ["AI agent", "personal assistant", "Nirlo", "autonomous AI"],
   metadataBase: resolveMetadataBase(),
 
@@ -94,7 +94,7 @@ export const metadata: Metadata = {
   // Open Graph (for sharing)
   openGraph: {
     title: "Nirlo",
-    description: "Your personal AI agent",
+    description: "Secure control center for AI agents",
     type: "website",
     url: "https://nirlo.app",
     images: [
@@ -110,7 +110,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Nirlo",
-    description: "Your personal AI agent",
+    description: "Secure control center for AI agents",
     images: ["/twitter-image"],
   },
 

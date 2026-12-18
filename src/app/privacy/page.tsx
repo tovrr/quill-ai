@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="March 29, 2026"
+      lastUpdated="December 18, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -47,17 +47,20 @@ export default function PrivacyPage() {
         {
           title: "Third-Party Services",
           content: [
-            "Google Gemini API: your prompts are sent to Google's AI infrastructure to generate responses. Google's data processing terms apply. We do not share your account identity with Google.",
+            "AI model providers: your prompts are sent to the provider that serves the model chosen for your message. This is Google (Gemini API), or OpenRouter or the Vercel AI Gateway, which pass the request to the model's own vendor. Each provider's data processing terms apply.",
+            "OpenAI: if you use the knowledge base, your documents and search queries are sent to OpenAI to create embeddings.",
+            "Tavily: when web search is on, your search queries are sent to Tavily to fetch results.",
+            "E2B: when Nirlo runs code for you, the code and the files it needs are sent to an E2B cloud sandbox.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
-            "Vercel / hosting provider: serves the application. Standard infrastructure logging applies.",
+            "Vercel: hosts the application. Standard infrastructure logging applies.",
           ],
         },
         {
           title: "Cookies and Tracking",
           content: [
             "We use a session cookie set by Better Auth to keep you signed in. No advertising cookies.",
-            "We do not use third-party analytics trackers (Google Analytics, Meta Pixel, etc.).",
+            "We use Vercel Web Analytics and Vercel Speed Insights to count page views and measure page performance. They do not use cookies. We do not use advertising trackers (Google Analytics, Meta Pixel, etc.).",
             "We collect minimal server-side logs for security and error monitoring.",
           ],
         },

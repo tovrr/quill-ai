@@ -117,7 +117,7 @@ function LoginContent() {
             <QuillLogo size={28} />
           </div>
           <h1 className="text-2xl font-bold gradient-text">Welcome to Nirlo</h1>
-          <p className="text-sm text-quill-muted mt-1 text-center">Your personal AI agent</p>
+          <p className="text-sm text-quill-muted mt-1 text-center">Secure control center for AI agents</p>
         </div>
 
         {/* Card */}

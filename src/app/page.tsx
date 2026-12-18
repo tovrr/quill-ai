@@ -5,7 +5,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 
 export const metadata: Metadata = {
-  title: "Nirlo — Your Personal AI Agent",
+  title: "Nirlo — Secure Control Center for AI Agents",
   description:
     "Research with cited sources, write, and build pages and apps you can preview, all in one chat. Nirlo picks the right model for each message.",
   keywords: [
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Nirlo — Your Personal AI Agent",
+    title: "Nirlo — Secure Control Center for AI Agents",
     description: "Research with sources, write, and build apps you can preview.",
     images: ["/twitter-image"],
   },
@@ -110,7 +110,7 @@ export default function HomePage() {
       {/* Minimal footer */}
       <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 sm:flex-row">
-          <p className="text-xs text-quill-muted">© 2026 Nirlo. Your personal AI agent.</p>
+          <p className="text-xs text-quill-muted">© 2026 Nirlo. Secure control center for AI agents.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/about" className="hover:text-quill-text transition-colors">
               About
