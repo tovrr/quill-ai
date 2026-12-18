@@ -14,6 +14,8 @@ import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
+import { listAgentActions } from "@/lib/data/agent-actions";
+import type { ActionLogRow } from "@/lib/agent/action-log";
 
 export const metadata: Metadata = {
   title: "Settings — Nirlo",
@@ -26,6 +28,32 @@ function formatDate(value: Date | null | undefined): string {
     month: "long",
     day: "numeric",
     year: "numeric",
+  });
+}
+
+/** Actions shown on this page; the CSV export holds more. */
+const AGENT_ACTIONS_SHOWN = 20;
+
+const ACTION_STATUS_LABELS: Record<ActionLogRow["status"], string> = {
+  requested: "Requested",
+  approved: "Approved",
+  denied: "Denied",
+  executed: "Done",
+  failed: "Failed",
+};
+
+const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], string> = {
+  chat: "Chat",
+  autopilot: "Autopilot",
+  audit: "Account",
+};
+
+function formatDateTime(value: Date): string {
+  return value.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }
 
@@ -95,6 +123,7 @@ export default async function SettingsPage() {
     installedSkills,
     apiKeys,
     budgetStatus,
+    agentActions,
   ] = await Promise.all([
     getUserEntitlementByUserId(userId),
     getGoogleConnectionByUserId(userId),
@@ -105,6 +134,7 @@ export default async function SettingsPage() {
     resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" })
       .then((resolved) => getDollarBudgetStatus(userId, resolved.canUsePaidModes ? "pro" : "free"))
       .catch(() => null),
+    listAgentActions(userId, AGENT_ACTIONS_SHOWN),
   ]);
 
   const activePlan = entitlement?.plan ?? "free";
@@ -240,6 +270,62 @@ export default async function SettingsPage() {
                 {planLabel(activePlan)} plan {activeStatus}
               </p>
             </div>
+          </div>
+        </div>
+
+        {/* Agent Activity Section */}
+        <div className="mb-12">
+          <h2 className="text-2xl font-bold mb-2">Agent activity</h2>
+          <p className="text-sm text-quill-muted mb-6">
+            What your agents did for you: tool calls in chats and Autopilot, approvals and account changes. Read only.
+          </p>
+
+          <div className="bg-quill-surface-2 rounded-2xl border border-quill-border p-6">
+            {agentActions === null ? (
+              <p className="text-sm text-quill-muted">The activity log is not available right now.</p>
+            ) : agentActions.length === 0 ? (
+              <p className="text-sm text-quill-muted">No agent activity yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">Your {AGENT_ACTIONS_SHOWN} most recent agent actions</caption>
+                  <thead>
+                    <tr className="text-left text-quill-muted border-b border-quill-border">
+                      <th scope="col" className="py-2 pr-4 font-medium">When</th>
+                      <th scope="col" className="py-2 pr-4 font-medium">Where</th>
+                      <th scope="col" className="py-2 pr-4 font-medium">Action</th>
+                      <th scope="col" className="py-2 pr-4 font-medium">Status</th>
+                      <th scope="col" className="py-2 font-medium text-right">Duration</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agentActions.map((row) => (
+                      <tr key={row.id} className="border-b border-quill-border last:border-0">
+                        <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(row.createdAt)}</td>
+                        <td className="py-2 pr-4">{ACTION_SOURCE_LABELS[row.source] ?? row.source}</td>
+                        <td className="py-2 pr-4 font-mono text-xs">{row.action}</td>
+                        <td className={`py-2 pr-4 ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : ""}`}>
+                          {ACTION_STATUS_LABELS[row.status] ?? row.status}
+                        </td>
+                        <td className="py-2 text-right whitespace-nowrap">
+                          {row.durationMs == null ? "—" : `${(row.durationMs / 1000).toFixed(1)} s`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {agentActions !== null && (
+              <div className="mt-4">
+                <Button asChild variant="outline" size="sm">
+                  <a href="/api/me/agent-actions" download>
+                    Download CSV
+                  </a>
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 

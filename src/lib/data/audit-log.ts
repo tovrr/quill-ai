@@ -1,3 +1,5 @@
+import { recordAction } from "@/lib/agent/action-log";
+
 type AuditAction =
   | "artifact.version.created"
   | "artifact.version.deleted"
@@ -41,4 +43,13 @@ export function logAuditEvent(input: {
       at: new Date().toISOString(),
     })
   );
+  // Also kept in the user's agent action log. Best effort: recordAction never throws.
+  void recordAction({
+    userId: input.userId,
+    source: "audit",
+    requestId: input.requestId ?? null,
+    action: input.action,
+    status: "executed",
+    argsMasked: input.metadata ?? null,
+  });
 }
