@@ -21,6 +21,10 @@
  * the due-workflows query fails: the route answers 503 and names the migration file
  * instead of a bare 500 (see src/lib/autopilot/schema-guard.ts).
  *
+ * Before the workflows, the same daily run deletes the agent actions older than
+ * AGENT_ACTIONS_RETENTION_DAYS (90 days, src/lib/data/agent-actions.ts). The purge is best
+ * effort: when it fails, the workflows still run.
+ *
  * Protected by CRON_SECRET — Vercel injects Authorization: Bearer <secret>
  * automatically for cron invocations.
  */
@@ -41,6 +45,7 @@ import {
   isMissingAutopilotColumn,
 } from "@/lib/autopilot/errors";
 import { AUTOPILOT_MIGRATION_FILE, guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
+import { purgeOldAgentActions } from "@/lib/data/agent-actions";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -72,6 +77,10 @@ async function handleCron(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Never throws; a failure is logged by purgeOldAgentActions itself.
+  const purged = await purgeOldAgentActions();
+  if (purged !== null) console.info(JSON.stringify({ event: "agent_action_log.purged", rows: purged }));
 
   return guardAutopilotSchema(runDueWorkflows);
 }
