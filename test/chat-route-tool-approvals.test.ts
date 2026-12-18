@@ -342,6 +342,23 @@ describe("chat route: tool approvals", () => {
     }
   });
 
+  it("sends the browser a generic error text on the regular path, never the raw message", async () => {
+    let onError: ((error: unknown) => string) | undefined;
+    mocks.streamText.mockImplementation(() => ({
+      toUIMessageStream: (options: { onError: (error: unknown) => string }) => {
+        onError = options.onError;
+        return emptyStream();
+      },
+    }));
+    await POST(chatRequest([userMessage]));
+
+    expect(onError).toBeDefined();
+    expect(onError?.(new Error('relation "secret_table" does not exist'))).toBe("An error occurred.");
+    expect(onError?.("plain string failure")).toBe("An error occurred.");
+    const refused = Object.assign(new Error("bad signature"), { name: "AI_InvalidToolApprovalSignatureError" });
+    expect(onError?.(refused)).toBe(TOOL_APPROVAL_REFUSED_MESSAGE);
+  });
+
   it("keeps approval tools on the regular path", async () => {
     mocks.registry = [spec("plain", "none"), spec("send_email", "required")];
     await POST(chatRequest([userMessage]));
