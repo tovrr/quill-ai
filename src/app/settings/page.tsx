@@ -10,6 +10,8 @@ import { db } from "@/db";
 import { githubConnections, userApiKeys, userSkills } from "@/db/schema";
 import { getGoogleConnectionByUserId, getMcpServersByUserId, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { scheduleErrorReport } from "@/lib/observability/logging";
+import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
+import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
@@ -32,17 +34,8 @@ function formatDate(value: Date | null | undefined): string {
   });
 }
 
-/**
- * Loads one section of the page. A failed read is reported (masked, see error-reporting.ts) and
- * replaced by the fallback, so one broken section does not turn the whole page into a 500.
- */
-async function loadSection<T>(section: string, task: () => Promise<T>, fallback: T): Promise<{ value: T; failed: boolean }> {
-  try {
-    return { value: await task(), failed: false };
-  } catch (error) {
-    scheduleErrorReport({ source: "request", route: `/settings#${section}`, routeType: "render", error });
-    return { value: fallback, failed: true };
-  }
+function loadSettingsSection<T>(section: string, task: () => Promise<T>, fallback: T) {
+  return loadSection(section, task, fallback, scheduleErrorReport);
 }
 
 /** Actions shown on this page; the CSV export holds more. */
@@ -130,18 +123,18 @@ export default async function SettingsPage() {
   const userId = sessionData.user.id;
 
   const sections = await Promise.all([
-    loadSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
-    loadSection("google", () => getGoogleConnectionByUserId(userId), undefined),
+    loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
+    loadSettingsSection("google", () => getGoogleConnectionByUserId(userId), undefined),
     // Only whether a connection exists: the page never needs the decrypted token.
-    loadSection(
+    loadSettingsSection(
       "github",
       () => db.query.githubConnections.findFirst({ columns: { id: true }, where: eq(githubConnections.userId, userId) }),
       undefined,
     ),
-    loadSection("mcp", () => getMcpServersByUserId(userId), []),
-    loadSection("skills", () => db.query.userSkills.findMany({ where: eq(userSkills.userId, userId) }), []),
-    loadSection("api-keys", () => db.query.userApiKeys.findMany({ where: eq(userApiKeys.userId, userId) }), []),
-    loadSection(
+    loadSettingsSection("mcp", () => getMcpServersByUserId(userId), []),
+    loadSettingsSection("skills", () => db.query.userSkills.findMany({ where: eq(userSkills.userId, userId) }), []),
+    loadSettingsSection("api-keys", () => db.query.userApiKeys.findMany({ where: eq(userApiKeys.userId, userId) }), []),
+    loadSettingsSection(
       "budget",
       () =>
         resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" }).then((resolved) =>
@@ -149,7 +142,7 @@ export default async function SettingsPage() {
         ),
       null,
     ),
-    loadSection("agent-activity", () => listAgentActions(userId, AGENT_ACTIONS_SHOWN), null),
+    loadSettingsSection("agent-activity", () => listAgentActions(userId, AGENT_ACTIONS_SHOWN), null),
   ]);
   const [
     { value: entitlement },
@@ -161,7 +154,7 @@ export default async function SettingsPage() {
     { value: budgetStatus },
     { value: agentActions },
   ] = sections;
-  const someSectionFailed = sections.some((section) => section.failed);
+  const someSectionFailed = anySectionFailed(sections);
 
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
@@ -195,11 +188,7 @@ export default async function SettingsPage() {
       </nav>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
-        {someSectionFailed && (
-          <p role="status" className="mb-8 rounded-xl border border-quill-border bg-quill-surface-2 px-4 py-3 text-sm text-quill-muted">
-            Some settings could not be loaded. What you see may be incomplete: reload the page in a moment.
-          </p>
-        )}
+        <SettingsLoadNotice show={someSectionFailed} />
 
         {/* Billing Section */}
         <div className="mb-12">
