@@ -150,6 +150,10 @@ export default function PricingPage() {
                 a: "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.",
               },
               {
+                q: "Is there a monthly limit too?",
+                a: "Yes. On top of the daily limits, each plan has a fair-use monthly usage limit. You can see your usage this month in Settings. It resets on the 1st of each month (UTC).",
+              },
+              {
                 q: "Is there an annual discount?",
                 a: "Annual billing with savings is on the roadmap. Join now and we will notify you when annual plans launch.",
               },

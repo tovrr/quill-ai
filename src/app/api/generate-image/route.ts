@@ -123,11 +123,8 @@ export async function POST(req: Request) {
   if (!costCheck.allowed) {
     logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
     return jsonResponse(
-      {
-        error: "Monthly spending limit reached",
-        message: costCheck.reason,
-        usage: { spentUsd: costCheck.spentUsd, limitUsd: costCheck.limitUsd },
-      },
+      // No amounts: the caps are internal.
+      { error: "Monthly usage limit reached", message: costCheck.reason },
       429,
       { "x-request-id": requestContext.requestId },
     );

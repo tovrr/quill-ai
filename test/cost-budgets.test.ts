@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn() }));
+const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn(), entitlement: vi.fn() }));
+
+vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: mocks.entitlement }));
 
 // A minimal stand-in for the Drizzle query chains these modules use.
 vi.mock("@/db", () => ({
@@ -41,6 +43,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   mocks.insert.mockReset();
+  mocks.entitlement.mockReset();
 });
 
 describe("model prices", () => {
@@ -88,15 +91,27 @@ describe("model prices", () => {
 });
 
 describe("dollar budget", () => {
-  it("refuses a request once the monthly budget is spent, with a clear message", () => {
+  it("refuses a request once the monthly budget is spent, with a message that shows no amount", () => {
     const pro = evaluateDollarBudget({ tier: "pro", spentUsd: MONTHLY_BUDGET_USD.pro, estimatedCostUsd: 0.01 });
     expect(pro.allowed).toBe(false);
-    expect(pro.reason).toBe(
-      `Monthly spending limit reached ($${MONTHLY_BUDGET_USD.pro.toFixed(2)} of $${MONTHLY_BUDGET_USD.pro.toFixed(2)}). It resets on the 1st of next month (UTC).`,
-    );
+    expect(pro.reason).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
     const free = evaluateDollarBudget({ tier: "free", spentUsd: 0.995, estimatedCostUsd: 0.01 });
     expect(free.allowed).toBe(false);
-    expect(free.reason).toContain("Upgrade to Pro");
+    expect(free.reason).toBe(
+      "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+    );
+    expect(`${pro.reason} ${free.reason}`).not.toMatch(/[$%]|\d\.\d/);
+  });
+
+  it("leaves an active Team plan without a cap, and never reads the plan for a free user", async () => {
+    mocks.total = 1000;
+    mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
+    expect((await checkDollarBudget("u1", "pro", 1)).allowed).toBe(true);
+    mocks.entitlement.mockResolvedValue({ plan: "pro", status: "active" });
+    expect((await checkDollarBudget("u1", "pro", 1)).allowed).toBe(false);
+    mocks.entitlement.mockClear();
+    expect((await checkDollarBudget("u1", "free", 1)).allowed).toBe(false);
+    expect(mocks.entitlement).not.toHaveBeenCalled();
   });
 
   it("allows a request that fits in what is left", () => {

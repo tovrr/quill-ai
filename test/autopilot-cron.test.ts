@@ -272,7 +272,7 @@ describe("autopilot cron: failures", () => {
     mocks.dueRows = [workflow(1)];
     mocks.checkDollarBudget.mockResolvedValue({
       allowed: false,
-      reason: "Monthly spending limit reached ($1.00 of $1.00).",
+      reason: "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
       spentUsd: 1,
       limitUsd: 1,
     });
@@ -281,8 +281,8 @@ describe("autopilot cron: failures", () => {
     expect(await res.json()).toMatchObject({ ran: 1, results: [{ id: "wf-1", status: "failed" }] });
     expect(mocks.generateText).not.toHaveBeenCalled();
     const run = mocks.createAutopilotRun.mock.calls[0][0];
-    expect(run.summary).toContain("Spending limit reached");
-    expect(run.summary).toContain("Monthly spending limit reached");
+    expect(run.summary).toContain("Usage limit reached");
+    expect(run.summary).toContain("Monthly usage limit reached");
   });
 
   it("records a failed run with an explicit reason when the token budget is exhausted, and does not call the model", async () => {

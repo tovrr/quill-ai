@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
-import { formatUsd, getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
+import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
 
 export const metadata: Metadata = {
   title: "Settings — Nirlo",
@@ -188,16 +188,14 @@ export default async function SettingsPage() {
 
             {budgetStatus && (
               <div className="mt-6 border-t border-quill-border pt-4">
+                {/* A percentage only: the dollar caps are internal. */}
                 <div className="flex justify-between">
-                  <span className="text-sm text-quill-muted">Model spending this month</span>
-                  <span className="text-sm">
-                    {formatUsd(budgetStatus.spentUsd)} of {formatUsd(budgetStatus.limitUsd)}
-                  </span>
+                  <span className="text-sm text-quill-muted">Usage this month: {budgetStatus.percent}%</span>
                 </div>
                 <div
                   className="mt-2 h-2 w-full overflow-hidden rounded-full bg-quill-surface"
                   role="progressbar"
-                  aria-label="Model spending this month"
+                  aria-label="Usage this month"
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={budgetStatus.percent}
@@ -209,10 +207,10 @@ export default async function SettingsPage() {
                 </div>
                 <p className={`mt-2 text-xs ${budgetStatus.alert ? "text-quill-yellow" : "text-quill-muted"}`}>
                   {budgetStatus.exhausted
-                    ? "You have reached this month's limit. Chat and images resume on the 1st of next month (UTC)."
+                    ? "You have reached this month's usage limit. Chat and images resume on the 1st of next month (UTC)."
                     : budgetStatus.alert
-                      ? `You have used ${budgetStatus.percent}% of this month's limit.`
-                      : "Estimated cost of your model calls. The limit resets on the 1st of each month (UTC)."}
+                      ? `You have used ${budgetStatus.percent}% of this month's usage.`
+                      : "The limit resets on the 1st of each month (UTC)."}
                 </p>
               </div>
             )}

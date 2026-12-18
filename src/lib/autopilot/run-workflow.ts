@@ -121,7 +121,7 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
     }
     const costBudget = await checkDollarBudget(userId, tier, estimateRequestCostUsd(estimateTokens(workflow.prompt)));
     if (!costBudget.allowed) {
-      return failed(`Spending limit reached: ${costBudget.reason ?? "limit reached"}`, mode);
+      return failed(`Usage limit reached: ${costBudget.reason ?? "limit reached"}`, mode);
     }
 
     const resolved = await resolveModelForMode("fast", false);

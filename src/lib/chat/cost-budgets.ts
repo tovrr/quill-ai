@@ -10,13 +10,16 @@ import {
 } from "@/lib/observability/model-prices";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
+import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 
 /**
  * Dollar budgets: the most a user's model calls may cost in one calendar month (UTC).
  *
  * The spend is the sum of model_usage_event.estimatedCostUsd for the month. Older rows saved
  * without a cost are counted at the highest price (model-prices.ts), never at zero.
- * Every paid plan (Pro, Team, trial) has the 'pro' budget, like the token budgets.
+ * The caps are internal: the user sees a percentage, never an amount. Pro and the trial have
+ * the 'pro' cap. Team is left out until it is sold: it gets no cap here and will get its own,
+ * not Pro's (PR 2.2).
  */
 export const MONTHLY_BUDGET_USD: Readonly<Record<UserTier, number>> = {
   free: 1,
@@ -55,10 +58,6 @@ export function startOfUtcMonth(now: Date = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
-export function formatUsd(value: number): string {
-  return `$${value.toFixed(2)}`;
-}
-
 /** Conservative cost of the prompt alone, before the call: highest input price in the table. */
 export function estimateRequestCostUsd(estimatedInputTokens: number): number {
   return (Math.max(0, estimatedInputTokens) / 1_000_000) * UNPRICED_TEXT_PRICE.inputPerMillionUsd;
@@ -75,12 +74,15 @@ export function evaluateDollarBudget(input: {
     return { allowed: true, spentUsd, limitUsd };
   }
 
-  const amounts = `${formatUsd(Math.min(spentUsd, limitUsd))} of ${formatUsd(limitUsd)}`;
-  const reason =
-    input.tier === "free"
-      ? `Monthly spending limit reached (${amounts}). Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).`
-      : `Monthly spending limit reached (${amounts}). It resets on the 1st of next month (UTC).`;
-  return { allowed: false, reason, spentUsd, limitUsd };
+  return { allowed: false, reason: budgetRefusalMessage(input.tier), spentUsd, limitUsd };
+}
+
+/** Shown to the user. The caps are internal: no dollar amount here (Omer, 18/12). */
+export function budgetRefusalMessage(tier: UserTier): string {
+  return tier === "free"
+    ? "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC)."
+    : "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
+
 }
 
 export function describeDollarBudget(tier: UserTier, spentUsd: number): DollarBudgetStatus {
@@ -149,6 +151,13 @@ export async function getMonthlySpendUsd(userId: string, now: Date = new Date())
   return Number(row?.total ?? 0);
 }
 
+/** Team has no cap yet (see the top of this file). Only paid tiers can be Team. */
+export async function isUncappedTeam(userId: string, tier: UserTier): Promise<boolean> {
+  if (tier !== "pro") return false;
+  const entitlement = await getUserEntitlementByUserId(userId);
+  return entitlement?.plan === "team" && entitlement.status === "active";
+}
+
 /**
  * Checked before each model call, next to checkTokenBudget. Like it, it lets the request
  * through when the database cannot be read, so an outage does not stop the chat.
@@ -159,6 +168,7 @@ export async function checkDollarBudget(
   estimatedCostUsd: number,
 ): Promise<DollarBudgetCheck> {
   try {
+    if (await isUncappedTeam(userId, tier)) return { allowed: true, spentUsd: 0, limitUsd: Infinity };
     const spentUsd = await getMonthlySpendUsd(userId);
     return evaluateDollarBudget({ tier, spentUsd, estimatedCostUsd });
   } catch (error) {
@@ -169,6 +179,7 @@ export async function checkDollarBudget(
 
 export async function getDollarBudgetStatus(userId: string, tier: UserTier): Promise<DollarBudgetStatus | null> {
   try {
+    if (await isUncappedTeam(userId, tier)) return null;
     return describeDollarBudget(tier, await getMonthlySpendUsd(userId));
   } catch (error) {
     logBudgetError("cost_budget.read_failed", error);
@@ -182,6 +193,7 @@ export async function getDollarBudgetStatus(userId: string, tier: UserTier): Pro
  */
 export async function reportBudgetAlertIfCrossed(userId: string, tier: UserTier, addedCostUsd: number): Promise<boolean> {
   try {
+    if (await isUncappedTeam(userId, tier)) return false;
     const spentAfterUsd = await getMonthlySpendUsd(userId);
     const limitUsd = getMonthlyBudgetUsd(tier);
     if (!crossesAlertThreshold(spentAfterUsd - Math.max(0, addedCostUsd), spentAfterUsd, limitUsd)) return false;

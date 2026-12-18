@@ -43,7 +43,7 @@ import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
-import { checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import { budgetRefusalMessage, checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
@@ -562,7 +562,8 @@ export async function POST(req: Request) {
     if (costCheck && !costCheck.allowed) {
       logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
       return jsonResponse(
-        { error: costCheck.reason ?? "Monthly spending limit reached", usage: { spentUsd: costCheck.spentUsd, limitUsd: costCheck.limitUsd } },
+        // No amounts: the caps are internal.
+        { error: costCheck.reason ?? budgetRefusalMessage(userTier) },
         429,
         { "x-request-id": requestContext.requestId },
       );

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const REASON = "Monthly spending limit reached ($1.00 of $1.00). Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).";
+const REASON = "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).";
 
 const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
@@ -113,7 +113,7 @@ describe("/api/chat: monthly spending limit", () => {
     mocks.checkDollarBudget.mockResolvedValue(refused);
     const res = await chatPOST(chatRequest());
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ error: REASON, usage: { spentUsd: 1, limitUsd: 1 } });
+    expect(await res.json()).toEqual({ error: REASON });
     expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", expect.any(Number));
     expect(mocks.streamText).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
@@ -137,11 +137,7 @@ describe("/api/generate-image: monthly spending limit", () => {
     mocks.checkDollarBudget.mockResolvedValue(refused);
     const res = await imagePOST(imageRequest());
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({
-      error: "Monthly spending limit reached",
-      message: REASON,
-      usage: { spentUsd: 1, limitUsd: 1 },
-    });
+    expect(await res.json()).toEqual({ error: "Monthly usage limit reached", message: REASON });
     expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.02);
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
