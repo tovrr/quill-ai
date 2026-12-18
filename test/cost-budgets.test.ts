@@ -25,6 +25,7 @@ import {
   savedRowCostSql,
   checkDollarBudget,
   crossesAlertThreshold,
+  getDollarBudgetStatus,
   describeDollarBudget,
   evaluateDollarBudget,
   reportBudgetAlertIfCrossed,
@@ -103,15 +104,27 @@ describe("dollar budget", () => {
     expect(`${pro.reason} ${free.reason}`).not.toMatch(/[$%]|\d\.\d/);
   });
 
-  it("leaves an active Team plan without a cap, and never reads the plan for a free user", async () => {
-    mocks.total = 1000;
+  it("caps an active Team plan on its own line, and never reads the plan for a free user", async () => {
+    mocks.total = MONTHLY_BUDGET_USD.team;
     mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
-    expect((await checkDollarBudget("u1", "pro", 1)).allowed).toBe(true);
-    mocks.entitlement.mockResolvedValue({ plan: "pro", status: "active" });
-    expect((await checkDollarBudget("u1", "pro", 1)).allowed).toBe(false);
+    expect(await checkDollarBudget("u1", "pro", 0.01)).toMatchObject({ allowed: false, limitUsd: MONTHLY_BUDGET_USD.team });
     mocks.entitlement.mockClear();
     expect((await checkDollarBudget("u1", "free", 1)).allowed).toBe(false);
     expect(mocks.entitlement).not.toHaveBeenCalled();
+  });
+
+  it("shows a Team member their usage against the Team line", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
+    mocks.total = MONTHLY_BUDGET_USD.team * 0.9;
+    expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 90, alert: true, exhausted: false });
+  });
+
+  it("reports the 80 % alert for a Team member against the Team line", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
+    mocks.total = MONTHLY_BUDGET_USD.team * 0.81;
+    expect(await reportBudgetAlertIfCrossed("u1", "pro", MONTHLY_BUDGET_USD.team * 0.02)).toBe(true);
+    expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ tier: "team", limitUsd: MONTHLY_BUDGET_USD.team });
   });
 
   it("allows a request that fits in what is left", () => {

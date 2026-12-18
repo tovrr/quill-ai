@@ -16,14 +16,20 @@ import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
  * Dollar budgets: the most a user's model calls may cost in one calendar month (UTC).
  *
  * The spend is the sum of model_usage_event.estimatedCostUsd for the month. Older rows saved
- * without a cost are counted at the highest price (model-prices.ts), never at zero.
+ * without a cost are priced from their model (savedRowCostSql); unknown models at the highest price.
  * The caps are internal: the user sees a percentage, never an amount. Pro and the trial have
- * the 'pro' cap. Team is left out until it is sold: it gets no cap here and will get its own,
- * not Pro's (PR 2.2).
+ * the 'pro' line. An active Team plan has its own 'team' line, not Pro's (Omer, 18/12); it
+ * becomes per-member budgets with PR 2.2.
  */
-export const MONTHLY_BUDGET_USD: Readonly<Record<UserTier, number>> = {
+
+/** The budget line a user falls under: their tier, or 'team' for an active Team plan. */
+export type BudgetPlan = UserTier | "team";
+
+export const MONTHLY_BUDGET_USD: Readonly<Record<BudgetPlan, number>> = {
   free: 1,
   pro: 15,
+  // Its own line, not Pro's: set to the Pro value until per-member budgets exist (PR 2.2).
+  team: 15,
 };
 
 /** Share of the budget at which the user is warned, once a month. */
@@ -50,7 +56,7 @@ function logBudgetError(event: string, error: unknown): void {
   console.error(JSON.stringify({ event, ...describeErrorForLog(error) }));
 }
 
-export function getMonthlyBudgetUsd(tier: UserTier): number {
+export function getMonthlyBudgetUsd(tier: BudgetPlan): number {
   return MONTHLY_BUDGET_USD[tier] ?? MONTHLY_BUDGET_USD.free;
 }
 
@@ -64,7 +70,7 @@ export function estimateRequestCostUsd(estimatedInputTokens: number): number {
 }
 
 export function evaluateDollarBudget(input: {
-  tier: UserTier;
+  tier: BudgetPlan;
   spentUsd: number;
   estimatedCostUsd: number;
 }): DollarBudgetCheck {
@@ -78,14 +84,13 @@ export function evaluateDollarBudget(input: {
 }
 
 /** Shown to the user. The caps are internal: no dollar amount here (Omer, 18/12). */
-export function budgetRefusalMessage(tier: UserTier): string {
+export function budgetRefusalMessage(tier: BudgetPlan): string {
   return tier === "free"
     ? "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC)."
     : "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
-
 }
 
-export function describeDollarBudget(tier: UserTier, spentUsd: number): DollarBudgetStatus {
+export function describeDollarBudget(tier: BudgetPlan, spentUsd: number): DollarBudgetStatus {
   const limitUsd = getMonthlyBudgetUsd(tier);
   const spent = Math.max(0, spentUsd);
   const ratio = limitUsd > 0 ? spent / limitUsd : 1;
@@ -151,11 +156,11 @@ export async function getMonthlySpendUsd(userId: string, now: Date = new Date())
   return Number(row?.total ?? 0);
 }
 
-/** Team has no cap yet (see the top of this file). Only paid tiers can be Team. */
-export async function isUncappedTeam(userId: string, tier: UserTier): Promise<boolean> {
-  if (tier !== "pro") return false;
+/** An active Team plan has its own budget line (see the top of this file). Only paid tiers can be Team. */
+export async function resolveBudgetPlan(userId: string, tier: UserTier): Promise<BudgetPlan> {
+  if (tier !== "pro") return tier;
   const entitlement = await getUserEntitlementByUserId(userId);
-  return entitlement?.plan === "team" && entitlement.status === "active";
+  return entitlement?.plan === "team" && entitlement.status === "active" ? "team" : tier;
 }
 
 /**
@@ -168,9 +173,9 @@ export async function checkDollarBudget(
   estimatedCostUsd: number,
 ): Promise<DollarBudgetCheck> {
   try {
-    if (await isUncappedTeam(userId, tier)) return { allowed: true, spentUsd: 0, limitUsd: Infinity };
+    const plan = await resolveBudgetPlan(userId, tier);
     const spentUsd = await getMonthlySpendUsd(userId);
-    return evaluateDollarBudget({ tier, spentUsd, estimatedCostUsd });
+    return evaluateDollarBudget({ tier: plan, spentUsd, estimatedCostUsd });
   } catch (error) {
     logBudgetError("cost_budget.read_failed", error);
     return { allowed: true, spentUsd: 0, limitUsd: getMonthlyBudgetUsd(tier) };
@@ -179,8 +184,8 @@ export async function checkDollarBudget(
 
 export async function getDollarBudgetStatus(userId: string, tier: UserTier): Promise<DollarBudgetStatus | null> {
   try {
-    if (await isUncappedTeam(userId, tier)) return null;
-    return describeDollarBudget(tier, await getMonthlySpendUsd(userId));
+    const plan = await resolveBudgetPlan(userId, tier);
+    return describeDollarBudget(plan, await getMonthlySpendUsd(userId));
   } catch (error) {
     logBudgetError("cost_budget.read_failed", error);
     return null;
@@ -193,15 +198,15 @@ export async function getDollarBudgetStatus(userId: string, tier: UserTier): Pro
  */
 export async function reportBudgetAlertIfCrossed(userId: string, tier: UserTier, addedCostUsd: number): Promise<boolean> {
   try {
-    if (await isUncappedTeam(userId, tier)) return false;
+    const plan = await resolveBudgetPlan(userId, tier);
     const spentAfterUsd = await getMonthlySpendUsd(userId);
-    const limitUsd = getMonthlyBudgetUsd(tier);
+    const limitUsd = getMonthlyBudgetUsd(plan);
     if (!crossesAlertThreshold(spentAfterUsd - Math.max(0, addedCostUsd), spentAfterUsd, limitUsd)) return false;
     console.info(
       JSON.stringify({
         event: "cost_budget.alert",
         userId,
-        tier,
+        tier: plan,
         threshold: BUDGET_ALERT_RATIO,
         spentUsd: Number(spentAfterUsd.toFixed(4)),
         limitUsd,
