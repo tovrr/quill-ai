@@ -89,6 +89,7 @@ The logic lives in `src/lib/chat/`:
 | `policy-runtime.ts` | policy and permission decisions, sandbox status, `canRunCode`, warnings |
 | `two-pass-builder.ts` | two-pass builder orchestration and persistence |
 | `token-budgets.ts` | per-tier token budgets and usage stats (`checkTokenBudget`), context budgets (`getContextTokenBudget`) |
+| `cost-budgets.ts` | monthly dollar budget per tier (`checkDollarBudget`), its 80 % alert; prices in `src/lib/observability/model-prices.ts` |
 | `context-compaction.ts` | deterministic summary of the oldest turns when the history is over the context budget |
 | `auto-mode.ts` | the `auto` mode: picks fast, thinking or advanced per message before the access checks, within the plan and the daily limits |
 

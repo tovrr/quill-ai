@@ -43,6 +43,7 @@ import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
+import { checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
@@ -553,6 +554,17 @@ export async function POST(req: Request) {
       );
     }
 
+    // Monthly dollar budget (cost-budgets.ts), checked on the same estimate as the token budget.
+    const costCheck = await checkDollarBudget(userId, userTier, estimateRequestCostUsd(estimatedTokens));
+    if (!costCheck.allowed) {
+      logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
+      return jsonResponse(
+        { error: costCheck.reason ?? "Monthly spending limit reached", usage: { spentUsd: costCheck.spentUsd, limitUsd: costCheck.limitUsd } },
+        429,
+        { "x-request-id": requestContext.requestId },
+      );
+    }
+
     const isApexProvider = process.env.APEX_CHAT_ENABLED === "true";
     const baseSystemPrompt = killer ? killer.systemPrompt : isApexProvider ? APEX_SYSTEM_PROMPT : SYSTEM_PROMPT;
     const systemPromptParts = [baseSystemPrompt, RESPONSE_STYLE_PROMPT];
@@ -730,6 +742,7 @@ export async function POST(req: Request) {
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
         selectedMode,
+        budgetTier: userTier,
         onStreamError: (error) => reportStreamError(requestContext, error),
       });
 
@@ -797,6 +810,7 @@ export async function POST(req: Request) {
             route: "/api/chat",
             feature: "chat",
             mode: selectedMode,
+            budgetTier: shouldPersist ? userTier : undefined,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
             usage: await result.usage,
@@ -845,6 +859,7 @@ export async function POST(req: Request) {
             route: "/api/chat",
             feature: "chat",
             mode: selectedMode,
+            budgetTier: shouldPersist ? userTier : undefined,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
             usage: totalUsage,
