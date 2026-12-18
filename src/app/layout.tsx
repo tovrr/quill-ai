@@ -70,7 +70,7 @@ export const metadata: Metadata = {
   title: "Nirlo — Secure Control Center for AI Agents",
   description:
     "Nirlo is a secure control center for AI agents: cloud and local models, with usage policies, routing, identity and cost control.",
-  keywords: ["AI agent", "personal assistant", "Nirlo", "autonomous AI"],
+  keywords: ["AI agent control center", "AI agents", "AI governance", "LLM routing", "AI cost control", "local LLM", "Nirlo"],
   metadataBase: resolveMetadataBase(),
 
   // PWA / installable web app

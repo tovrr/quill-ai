@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     "Research with cited sources, write, and build pages and apps you can preview, all in one chat. Nirlo picks the right model for each message.",
   keywords: [
     "AI agent",
-    "personal AI assistant",
+    "AI agent control center",
     "autonomous AI",
     "AI research tool",
     "AI coding assistant",

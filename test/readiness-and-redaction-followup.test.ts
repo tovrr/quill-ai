@@ -85,3 +85,17 @@ describe("fingerprint keeps dated model names", () => {
     );
   });
 });
+
+describe("fingerprint keeps model names with a glued version", () => {
+  it("keeps qwen3-8b and qwen3-14b apart", () => {
+    expect(fingerprintText("Model qwen3-8b failed")).toBe("Model qwen3-8b failed");
+    expect(fingerprintText("Model qwen3-8b failed")).not.toBe(fingerprintText("Model qwen3-14b failed"));
+    expect(fingerprintText("qwen/qwen3-8b timed out")).toContain("qwen3-8b");
+    expect(fingerprintText("llama3.1-8b down")).not.toBe(fingerprintText("llama3.1-70b down"));
+    expect(fingerprintText("gemma2-9b-it down")).toContain("gemma2-9b-it");
+  });
+
+  it("still replaces a number that only follows a family name", () => {
+    expect(fingerprintText("qwen3 retry 4")).toBe("qwen# retry #");
+  });
+});
