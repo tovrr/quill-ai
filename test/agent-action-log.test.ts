@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonSchema, tool, type ModelMessage, type ToolSet } from "ai";
 import {
   actionLogToCsv,
+  isSecretKey,
   databaseActionLogStore,
   maskArgs,
   recordApprovalAnswers,
@@ -343,5 +344,44 @@ describe("review follow-ups", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("secret keys (review round 2)", () => {
+  const SECRET = [
+    "pass",
+    "passphrase",
+    "password",
+    "passwordConfirmation",
+    "dbPassword",
+    "secret",
+    "secrets",
+    "secretKey",
+    "secret_key",
+    "clientSecret",
+    "token",
+    "tokens",
+    "authToken",
+    "refresh_token",
+    "access-token",
+    "apiKey",
+    "api_key",
+    "x-api-key",
+    "API_KEY",
+    "privateKey",
+    "accessKey",
+    "Authorization",
+    "cookies",
+    "credentials",
+  ];
+  const NOT_SECRET = ["maxTokens", "max_tokens", "inputTokens", "passage", "passenger", "tokenizer", "query", "q", "sortKey", "monkey", "keyword"];
+
+  it.each(SECRET)("masks the value of %s", (key) => {
+    expect(isSecretKey(key)).toBe(true);
+    expect(maskArgs({ [key]: "plain value" })).toEqual({ [key]: "[redacted]" });
+  });
+
+  it.each(NOT_SECRET)("keeps the value of %s", (key) => {
+    expect(isSecretKey(key)).toBe(false);
   });
 });

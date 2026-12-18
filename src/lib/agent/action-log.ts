@@ -67,10 +67,74 @@ const GUEST_USER_ID = "guest";
 export const MAX_ARG_STRING_LENGTH = 200;
 const MAX_DEPTH = 4;
 const MAX_ITEMS = 20;
-// A key that names a secret: the whole key, or its last word (`apiKey`, `x-api-key`,
-// `refresh_token`, `dbPassword`). Anchored so `maxTokens` or `passage` keep their value.
-const SECRET_KEY =
-  /(?:^|[-_.]|[a-z0-9](?=[A-Z]))(?:password|passwd|pwd|secret|token|api[-_]?key|apikey|access[-_]?key|authorization|cookies?|credentials?|private[-_]?key)$/i;
+// Whether a key names a secret. The key is split into words (camelCase, `-`, `_`, `.`, spaces).
+// - A word that always names a secret, anywhere in the key: `password`, `pass`, `passphrase`,
+//   `secret(s)`, `credential(s)`, `cookie(s)`, `authorization`, `apikey`… (`passwordConfirmation`,
+//   `secretKey`, `clientSecret`). Whole words only, so `passage` is kept.
+// - `token(s)` and `key(s)`: when they are the last word, except a count such as `maxTokens`.
+const SECRET_WORDS = new Set([
+  "password",
+  "passwords",
+  "passwd",
+  "pwd",
+  "pass",
+  "passphrase",
+  "passcode",
+  "secret",
+  "secrets",
+  "credential",
+  "credentials",
+  "cookie",
+  "cookies",
+  "authorization",
+  "apikey",
+  "apikeys",
+  "bearer",
+  "jwt",
+]);
+const LAST_WORD_SECRETS = new Set(["token", "tokens", "key", "keys"]);
+// `maxTokens`, `inputTokens`, `sortKey`…: counts and settings, not secrets.
+const NOT_SECRET_BEFORE_LAST = new Set([
+  "max",
+  "min",
+  "num",
+  "total",
+  "input",
+  "output",
+  "prompt",
+  "completion",
+  "reasoning",
+  "cached",
+  "sort",
+  "group",
+  "partition",
+  "primary",
+  "foreign",
+  "cache",
+  "idempotency",
+  "dedupe",
+  "row",
+  "map",
+]);
+
+function keyWords(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+export function isSecretKey(key: string): boolean {
+  const words = keyWords(key);
+  if (words.length === 0) return false;
+  if (words.some((word) => SECRET_WORDS.has(word))) return true;
+  const last = words[words.length - 1];
+  if (!LAST_WORD_SECRETS.has(last)) return false;
+  const before = words.length > 1 ? words[words.length - 2] : "";
+  return !NOT_SECRET_BEFORE_LAST.has(before);
+}
 
 function maskString(value: string): string {
   const masked = redactErrorMessage(value);
@@ -96,7 +160,7 @@ export function maskArgs(value: unknown, depth = 0): unknown {
     const out: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>);
     for (const [key, item] of entries.slice(0, MAX_ITEMS)) {
-      out[key] = SECRET_KEY.test(key) ? "[redacted]" : maskArgs(item, depth + 1);
+      out[key] = isSecretKey(key) ? "[redacted]" : maskArgs(item, depth + 1);
     }
     if (entries.length > MAX_ITEMS) out["[truncated]"] = `[+${entries.length - MAX_ITEMS} more]`;
     return out;
