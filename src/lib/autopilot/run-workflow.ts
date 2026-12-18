@@ -15,6 +15,7 @@
 import { generateText, stepCountIs } from "ai";
 import { resolveModelForMode } from "@/lib/chat/model-selection";
 import { checkTokenBudget } from "@/lib/chat/token-budgets";
+import { checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { createChat, saveMessage } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
@@ -118,6 +119,10 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
     if (!budget.allowed) {
       return failed(`Token budget exhausted: ${budget.reason ?? "limit reached"}`, mode);
     }
+    const costBudget = await checkDollarBudget(userId, tier, estimateRequestCostUsd(estimateTokens(workflow.prompt)));
+    if (!costBudget.allowed) {
+      return failed(`Usage limit reached: ${costBudget.reason ?? "limit reached"}`, mode);
+    }
 
     const resolved = await resolveModelForMode("fast", false);
 
@@ -171,6 +176,7 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
       route: "/api/autopilot/cron",
       feature: "chat",
       mode: "fast",
+      budgetTier: tier,
       provider: resolved.provider,
       model: resolved.modelId,
       usage: result.totalUsage,

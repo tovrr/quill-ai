@@ -10,6 +10,8 @@ import {
   logApiStart,
 } from "@/lib/observability/logging";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { checkDollarBudget } from "@/lib/chat/cost-budgets";
+import { estimateImageCostUsd } from "@/lib/observability/model-prices";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { db } from "@/db";
@@ -112,8 +114,23 @@ export async function POST(req: Request) {
     });
   }
 
+  const modelId = "imagen-4.0-fast-generate-001";
+  const costCheck = await checkDollarBudget(
+    sessionData.user.id,
+    userTier,
+    estimateImageCostUsd({ provider: "google", model: modelId, imageCount: 1 }),
+  );
+  if (!costCheck.allowed) {
+    logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
+    return jsonResponse(
+      // No amounts: the caps are internal.
+      { error: "Monthly usage limit reached", message: costCheck.reason },
+      429,
+      { "x-request-id": requestContext.requestId },
+    );
+  }
+
   try {
-    const modelId = "imagen-4.0-fast-generate-001";
     const { image, usage, providerMetadata } = await generateImage({
       model: google.image(modelId),
       prompt,
@@ -124,6 +141,7 @@ export async function POST(req: Request) {
       userId: sessionData.user.id,
       route: "/api/generate-image",
       feature: "image",
+      budgetTier: userTier,
       provider: "google",
       model: modelId,
       imageCount: 1,

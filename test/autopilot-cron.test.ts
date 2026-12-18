@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   generateText: vi.fn(),
   resolveModelForMode: vi.fn(),
   checkTokenBudget: vi.fn(),
+  checkDollarBudget: vi.fn(),
   resolveUserEntitlements: vi.fn(),
   createChat: vi.fn(),
   saveMessage: vi.fn(),
@@ -83,6 +84,10 @@ vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
 vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 vi.mock("@/lib/chat/model-selection", () => ({ resolveModelForMode: mocks.resolveModelForMode }));
 vi.mock("@/lib/chat/token-budgets", () => ({ checkTokenBudget: mocks.checkTokenBudget }));
+vi.mock("@/lib/chat/cost-budgets", () => ({
+  checkDollarBudget: mocks.checkDollarBudget,
+  estimateRequestCostUsd: () => 0.001,
+}));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/data/db-helpers", () => ({
@@ -134,6 +139,7 @@ beforeEach(() => {
   mocks.dueQueryError = undefined;
   mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false });
   mocks.checkTokenBudget.mockResolvedValue({ allowed: true, dailyUsed: 0, monthlyUsed: 0 });
+  mocks.checkDollarBudget.mockResolvedValue({ allowed: true, spentUsd: 0, limitUsd: 1 });
   mocks.resolveModelForMode.mockResolvedValue({ model: { id: "fake-model" }, provider: "google", modelId: "fake-model-id" });
   mocks.generateText.mockResolvedValue({
     text: `  ${MODEL_TEXT}  `,
@@ -262,6 +268,23 @@ describe("autopilot cron: running a due workflow as its owner", () => {
 });
 
 describe("autopilot cron: failures", () => {
+  it("records a failed run without calling the model when the monthly spending limit is reached", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.checkDollarBudget.mockResolvedValue({
+      allowed: false,
+      reason: "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
+      spentUsd: 1,
+      limitUsd: 1,
+    });
+
+    const res = await GET(cronRequest("GET", `Bearer ${SECRET}`));
+    expect(await res.json()).toMatchObject({ ran: 1, results: [{ id: "wf-1", status: "failed" }] });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    const run = mocks.createAutopilotRun.mock.calls[0][0];
+    expect(run.summary).toContain("Usage limit reached");
+    expect(run.summary).toContain("Monthly usage limit reached");
+  });
+
   it("records a failed run with an explicit reason when the token budget is exhausted, and does not call the model", async () => {
     mocks.dueRows = [workflow(1)];
     mocks.checkTokenBudget.mockResolvedValue({

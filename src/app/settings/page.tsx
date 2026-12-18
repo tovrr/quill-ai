@@ -12,6 +12,8 @@ import { getGoogleConnectionByUserId, getGithubConnectionByUserId, getMcpServers
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
+import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
 
 export const metadata: Metadata = {
   title: "Settings — Nirlo",
@@ -92,6 +94,7 @@ export default async function SettingsPage() {
     mcpServers,
     installedSkills,
     apiKeys,
+    budgetStatus,
   ] = await Promise.all([
     getUserEntitlementByUserId(userId),
     getGoogleConnectionByUserId(userId),
@@ -99,6 +102,9 @@ export default async function SettingsPage() {
     getMcpServersByUserId(userId),
     db.query.userSkills.findMany({ where: eq(userSkills.userId, userId) }),
     db.query.userApiKeys.findMany({ where: eq(userApiKeys.userId, userId) }),
+    resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" })
+      .then((resolved) => getDollarBudgetStatus(userId, resolved.canUsePaidModes ? "pro" : "free"))
+      .catch(() => null),
   ]);
 
   const activePlan = entitlement?.plan ?? "free";
@@ -179,6 +185,35 @@ export default async function SettingsPage() {
                 <span className="text-sm">{sessionData.user.email ?? "—"}</span>
               </div>
             </div>
+
+            {budgetStatus && (
+              <div className="mt-6 border-t border-quill-border pt-4">
+                {/* A percentage only: the dollar caps are internal. */}
+                <div className="flex justify-between">
+                  <span className="text-sm text-quill-muted">Usage this month: {budgetStatus.percent}%</span>
+                </div>
+                <div
+                  className="mt-2 h-2 w-full overflow-hidden rounded-full bg-quill-surface"
+                  role="progressbar"
+                  aria-label="Usage this month"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={budgetStatus.percent}
+                >
+                  <div
+                    className={`h-full ${budgetStatus.alert ? "bg-quill-yellow" : "bg-[var(--color-quill-green)]"}`}
+                    style={{ width: `${budgetStatus.percent}%` }}
+                  />
+                </div>
+                <p className={`mt-2 text-xs ${budgetStatus.alert ? "text-quill-yellow" : "text-quill-muted"}`}>
+                  {budgetStatus.exhausted
+                    ? "You have reached this month's usage limit. Chat and images resume on the 1st of next month (UTC)."
+                    : budgetStatus.alert
+                      ? `You have used ${budgetStatus.percent}% of this month's usage.`
+                      : "The limit resets on the 1st of each month (UTC)."}
+                </p>
+              </div>
+            )}
           </div>
         </div>
 

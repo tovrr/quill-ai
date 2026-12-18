@@ -9,6 +9,7 @@ import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } f
 import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
 import { classifyRewrite } from "@/lib/agent/loop-guards";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
+import type { UserTier } from "@/lib/chat/token-budgets";
 
 type ChatMode = "fast" | "thinking" | "advanced";
 
@@ -37,6 +38,8 @@ type TwoPassBuilderParams = {
   userId?: string;
   chatId?: string;
   selectedMode: ChatMode;
+  /** Budget tier of the user, for the monthly dollar budget alert (cost-budgets.ts). */
+  budgetTier?: UserTier;
   /** Called for a model stream error or a failure of the builder itself (for error reports). */
   onStreamError?: (error: unknown) => void;
 };
@@ -306,6 +309,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     userId,
     chatId,
     selectedMode,
+    budgetTier,
     onStreamError,
   } = params;
   const reportModelError = ({ error }: { error: unknown }) => onStreamError?.(error);
@@ -562,6 +566,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         route: "/api/chat",
         feature: "chat",
         mode: selectedMode,
+        budgetTier: shouldPersist ? budgetTier : undefined,
         provider,
         model: modelId,
         usage: aggregatedUsage,
