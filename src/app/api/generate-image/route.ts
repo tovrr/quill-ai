@@ -10,12 +10,12 @@ import {
   logApiStart,
 } from "@/lib/observability/logging";
 import { recordModelUsage } from "@/lib/observability/metrics";
-import { checkDollarBudget } from "@/lib/chat/cost-budgets";
+import { checkDollarBudget, startOfUtcDay } from "@/lib/chat/cost-budgets";
 import { estimateImageCostUsd } from "@/lib/observability/model-prices";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { db } from "@/db";
-import { sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { modelUsageEvents } from "@/db/schema";
 
 export const maxDuration = 60;
@@ -46,7 +46,6 @@ export async function POST(req: Request) {
   logApiStart(requestContext);
 
   // Check daily image limits (cost control)
-  const today = new Date().toISOString().split("T")[0];
   const IMAGE_LIMITS = {
     free: { perDay: 5, perMinute: 2 },
     pro: { perDay: 50, perMinute: 6 },
@@ -62,9 +61,15 @@ export async function POST(req: Request) {
   const [dailyImageCount] = await db
     .select({ count: sql<number>`COUNT(*)` })
     .from(modelUsageEvents)
-    .where(sql`user_id = ${sessionData.user.id} AND feature = 'image' AND DATE(created_at) = ${today}`);
+    .where(
+      and(
+        eq(modelUsageEvents.userId, sessionData.user.id),
+        eq(modelUsageEvents.feature, "image"),
+        gte(modelUsageEvents.createdAt, startOfUtcDay()),
+      ),
+    );
 
-  const imagesToday = dailyImageCount?.count || 0;
+  const imagesToday = Number(dailyImageCount?.count ?? 0);
 
   if (imagesToday >= userLimit.perDay) {
     logApiCompletion(requestContext, { status: 429, error: "daily_image_limit_reached" });

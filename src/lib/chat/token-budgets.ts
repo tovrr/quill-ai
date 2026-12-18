@@ -1,21 +1,35 @@
 import { db } from '@/db';
 import { modelUsageEvents } from '@/db/schema';
-import { sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import type { ChatMode } from '@/lib/chat/model-selection';
+import { describeErrorForLog } from '@/lib/autopilot/errors';
+import { startOfUtcDay, startOfUtcMonth } from '@/lib/chat/cost-budgets';
 
 /**
  * Token Budgets - Prevent abuse and control costs
  * 
- * Free tier: 100k tokens/day, 2M tokens/month
- * Pro tier: 1M tokens/day, 20M tokens/month
- * 
- * These are generous limits that prevent abuse while allowing normal usage.
+ * Free tier: 1M tokens/day, 10M tokens/month
+ * Pro tier: 5M tokens/day, 60M tokens/month
+ *
+ * A safety net against abuse: the everyday limits are the daily message counts
+ * (model-selection.ts) and the monthly dollar budget (cost-budgets.ts). Days and months are UTC.
  */
 
 export const TOKEN_BUDGETS = {
-  free: { daily: 100_000, monthly: 2_000_000 },
-  pro: { daily: 1_000_000, monthly: 20_000_000 },
+  free: { daily: 1_000_000, monthly: 10_000_000 },
+  pro: { daily: 5_000_000, monthly: 60_000_000 },
 };
+
+const tokensUsedSql = sql<number>`COALESCE(SUM(COALESCE(${modelUsageEvents.inputTokens}, 0) + COALESCE(${modelUsageEvents.outputTokens}, 0)), 0)`;
+
+/** Tokens a user has spent since `since` (input + output, every route). */
+export async function getTokensUsedSince(userId: string, since: Date): Promise<number> {
+  const [row] = await db
+    .select({ total: tokensUsedSql })
+    .from(modelUsageEvents)
+    .where(and(eq(modelUsageEvents.userId, userId), gte(modelUsageEvents.createdAt, since)));
+  return Number(row?.total ?? 0);
+}
 
 /**
  * Budget tier. Every paid plan (Pro, Team, an active trial, PAID_USER_EMAILS) is 'pro': the chat
@@ -45,39 +59,21 @@ export async function checkTokenBudget(
   tier: UserTier,
   estimatedTokens: number
 ): Promise<{ allowed: boolean; reason?: string; dailyUsed?: number; monthlyUsed?: number }> {
-  const budget = TOKEN_BUDGETS[tier];
-  const today = new Date().toISOString().split('T')[0];
-  const thisMonth = today.slice(0, 7); // YYYY-MM
-  
+  const budget = TOKEN_BUDGETS[tier] ?? TOKEN_BUDGETS.free;
+  const now = new Date();
+
   try {
-    // Check daily usage
-    const [dailyUsage] = await db
-      .select({
-        total: sql<number>`COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)`,
-      })
-      .from(modelUsageEvents)
-      .where(sql`user_id = ${userId} AND DATE(created_at) = ${today}`);
-    
-    const dailyUsed = Number(dailyUsage?.total || 0);
-    
+    const dailyUsed = await getTokensUsedSince(userId, startOfUtcDay(now));
     if (dailyUsed + estimatedTokens > budget.daily) {
       return {
         allowed: false,
-        reason: `Daily token limit reached (${dailyUsed.toLocaleString()} / ${budget.daily.toLocaleString()}). ${tier === 'free' ? 'Upgrade to Pro for 10x higher limits.' : 'Try again tomorrow.'}`,
+        reason: `Daily token limit reached (${dailyUsed.toLocaleString()} / ${budget.daily.toLocaleString()}). ${tier === 'free' ? 'Upgrade to Pro for higher limits.' : 'Try again tomorrow.'}`,
         dailyUsed,
         monthlyUsed: 0,
       };
     }
     
-    // Check monthly usage
-    const [monthlyUsage] = await db
-      .select({
-        total: sql<number>`COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)`,
-      })
-      .from(modelUsageEvents)
-      .where(sql`user_id = ${userId} AND DATE_TRUNC('month', created_at) = ${thisMonth}-01`);
-    
-    const monthlyUsed = Number(monthlyUsage?.total || 0);
+    const monthlyUsed = await getTokensUsedSince(userId, startOfUtcMonth(now));
     
     if (monthlyUsed + estimatedTokens > budget.monthly) {
       return {
@@ -94,8 +90,9 @@ export async function checkTokenBudget(
       monthlyUsed,
     };
   } catch (error) {
-    // Fail open - if DB is unavailable, allow the request but log warning
-    console.error('[token-budget] Database error:', error instanceof Error ? error.message : error);
+    // Fail open - if DB is unavailable, allow the request but log warning.
+    // The error class and code only: a query error message carries the SQL parameters.
+    console.error(JSON.stringify({ event: 'token_budget.read_failed', ...describeErrorForLog(error) }));
     return {
       allowed: true,
       dailyUsed: 0,
@@ -112,27 +109,10 @@ export async function getTokenUsageStats(userId: string, tier: UserTier): Promis
   monthly: { used: number; limit: number; remaining: number };
   tier: UserTier;
 }> {
-  const today = new Date().toISOString().split('T')[0];
-  const thisMonth = today.slice(0, 7);
-  
+  const now = new Date();
   const budget = TOKEN_BUDGETS[tier] ?? TOKEN_BUDGETS.free;
-  
-  const [dailyUsage] = await db
-    .select({
-      total: sql<number>`COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)`,
-    })
-    .from(modelUsageEvents)
-    .where(sql`user_id = ${userId} AND DATE(created_at) = ${today}`);
-  
-  const [monthlyUsage] = await db
-    .select({
-      total: sql<number>`COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)`,
-    })
-    .from(modelUsageEvents)
-    .where(sql`user_id = ${userId} AND DATE_TRUNC('month', created_at) = ${thisMonth}-01`);
-  
-  const dailyUsed = Number(dailyUsage?.total || 0);
-  const monthlyUsed = Number(monthlyUsage?.total || 0);
+  const dailyUsed = await getTokensUsedSince(userId, startOfUtcDay(now));
+  const monthlyUsed = await getTokensUsedSince(userId, startOfUtcMonth(now));
   
   return {
     daily: {

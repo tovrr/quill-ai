@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { modelUsageEvents } from "@/db/schema";
-import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   UNPRICED_IMAGE_PRICE_USD,
   UNPRICED_TEXT_PRICE,
@@ -58,6 +58,10 @@ function logBudgetError(event: string, error: unknown): void {
 
 export function getMonthlyBudgetUsd(tier: BudgetPlan): number {
   return MONTHLY_BUDGET_USD[tier] ?? MONTHLY_BUDGET_USD.free;
+}
+
+export function startOfUtcDay(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
 export function startOfUtcMonth(now: Date = new Date()): Date {
@@ -154,6 +158,36 @@ export function monthlySpendQuery(userId: string, now: Date = new Date()) {
 export async function getMonthlySpendUsd(userId: string, now: Date = new Date()): Promise<number> {
   const [row] = await monthlySpendQuery(userId, now);
   return Number(row?.total ?? 0);
+}
+
+/**
+ * The CLI (/api/cli/chat) signs in with one server key, not as a user: its usage is saved
+ * without a user id, and its month's spend has its own cap, Pro's value.
+ */
+export const CLI_ROUTE = "/api/cli/chat";
+export const CLI_MONTHLY_BUDGET_USD = MONTHLY_BUDGET_USD.pro;
+
+export async function getCliMonthlySpendUsd(now: Date = new Date()): Promise<number> {
+  const [row] = await db
+    .select({
+      total: sql<number>`COALESCE(SUM(COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})), 0)`,
+    })
+    .from(usage)
+    .where(and(eq(usage.route, CLI_ROUTE), isNull(usage.userId), gte(usage.createdAt, startOfUtcMonth(now))));
+  return Number(row?.total ?? 0);
+}
+
+/** Like checkDollarBudget, for the CLI: lets the request through when the database cannot be read. */
+export async function checkCliDollarBudget(estimatedCostUsd: number): Promise<DollarBudgetCheck> {
+  const limitUsd = CLI_MONTHLY_BUDGET_USD;
+  try {
+    const spentUsd = Math.max(0, await getCliMonthlySpendUsd());
+    if (spentUsd + Math.max(0, estimatedCostUsd) <= limitUsd) return { allowed: true, spentUsd, limitUsd };
+    return { allowed: false, reason: budgetRefusalMessage("pro"), spentUsd, limitUsd };
+  } catch (error) {
+    logBudgetError("cost_budget.read_failed", error);
+    return { allowed: true, spentUsd: 0, limitUsd };
+  }
 }
 
 /** An active Team plan has its own budget line (see the top of this file). Only paid tiers can be Team. */
