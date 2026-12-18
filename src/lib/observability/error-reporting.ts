@@ -160,9 +160,10 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g
 const MIXED_ID = /\b(?=(?:[A-Za-z_-]{0,64}\d){3})[A-Za-z0-9_-]{12,64}\b/g;
 
 // A model name, dated or versioned (gpt-4o-2024-08-06, claude-3-5-sonnet-20241022,
-// gemini-2.5-flash-preview-05-20): two models must not share one fingerprint.
+// gemini-2.5-flash-preview-05-20), also with the version glued to the family name (qwen3-8b,
+// llama3.1-70b, gemma2-9b-it): two models must not share one fingerprint.
 const MODEL_NAME =
-  /\b(?:gpt|o[1-9]|claude|gemini|gemma|llama|mistral|mixtral|ministral|codestral|deepseek|qwen|grok|kimi|glm)[-.:][A-Za-z0-9._:-]{1,80}/gi;
+  /\b(?:gpt|o[1-9]|claude|gemini|gemma|llama|mistral|mixtral|ministral|codestral|deepseek|qwen|grok|kimi|glm)(?:\d+(?:\.\d+)?)?[-.:][A-Za-z0-9._:-]{1,80}/gi;
 // Private-use characters stand in for the kept model names while ids and numbers are replaced.
 const PLACEHOLDER = /[\uE000-\uF8FF]/g;
 

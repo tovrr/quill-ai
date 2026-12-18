@@ -19,9 +19,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { KILLERS, type KillerIconKey } from "@/lib/ai/killers";
 
 export const metadata: Metadata = {
-  title: "About Nirlo — Your Personal AI Agent",
+  title: "About Nirlo — Secure Control Center for AI Agents",
   description:
-    "Nirlo is a personal AI agent: research with cited sources, write, build pages and apps you can preview, and schedule tasks with Autopilot.",
+    "Nirlo is a secure control center for AI agents: research with cited sources, write, build pages and apps you can preview, and schedule tasks with Autopilot.",
   alternates: {
     canonical: "https://nirlo.app/about",
   },
@@ -422,7 +422,7 @@ export default function AboutPage() {
             <QuillLogo size={18} />
             <span className="text-sm font-semibold gradient-text">Nirlo</span>
           </div>
-          <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. Your personal AI agent.</p>
+          <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. Secure control center for AI agents.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
             <Link href="/pricing" className="hover:text-quill-text transition-colors">Pricing</Link>
             <Link href="/docs" className="hover:text-quill-text transition-colors">Docs</Link>
