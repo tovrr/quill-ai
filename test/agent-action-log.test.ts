@@ -297,3 +297,51 @@ describe("CSV export", () => {
     expect(line).toContain('"{""q"":""=HYPERLINK(\\""x\\"")""}"');
   });
 });
+
+describe("review follow-ups", () => {
+  it("keeps values of keys that only contain a secret word (maxTokens, passage), redacts real secret keys", () => {
+    expect(
+      maskArgs({ maxTokens: 512, passage: "hello", authToken: "a", refresh_token: "b", "x-api-key": "c", dbPassword: "d" }),
+    ).toEqual({
+      maxTokens: 512,
+      passage: "hello",
+      authToken: "[redacted]",
+      refresh_token: "[redacted]",
+      "x-api-key": "[redacted]",
+      dbPassword: "[redacted]",
+    });
+  });
+
+  it("marks an object cut at 20 keys", () => {
+    const big = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`k${i}`, i]));
+    const masked = maskArgs(big) as Record<string, unknown>;
+    expect(Object.keys(masked)).toHaveLength(21);
+    expect(masked["[truncated]"]).toBe("[+5 more]");
+  });
+
+  it("measures the tool's own time, not the log write", async () => {
+    vi.useFakeTimers();
+    try {
+      const events: Event[] = [];
+      const slowStore: ActionLogStore = {
+        insert: async (row) => {
+          await vi.advanceTimersByTimeAsync(5000);
+          events.push({ kind: "insert", row, id: "row-1" });
+          return "row-1";
+        },
+        update: async (id, patch) => {
+          events.push({ kind: "update", id, patch });
+        },
+      };
+      const tools = buildToolsForRequest(
+        { userId: "user-1", canRunCode: false, tier: "free", actionLog: { source: "chat", store: slowStore } },
+        [fakeSpec("fake_search", async () => "ok")],
+      );
+      await call(tools, "fake_search", { q: "x" });
+      const update = events.find((event) => event.kind === "update") as Extract<Event, { kind: "update" }>;
+      expect(update.patch.durationMs).toBeLessThan(5000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

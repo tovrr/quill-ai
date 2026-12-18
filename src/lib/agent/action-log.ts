@@ -67,7 +67,10 @@ const GUEST_USER_ID = "guest";
 export const MAX_ARG_STRING_LENGTH = 200;
 const MAX_DEPTH = 4;
 const MAX_ITEMS = 20;
-const SECRET_KEY = /pass(word|wd)?|secret|token|api[_-]?key|access[_-]?key|authorization|cookie|credential|private[_-]?key/i;
+// A key that names a secret: the whole key, or its last word (`apiKey`, `x-api-key`,
+// `refresh_token`, `dbPassword`). Anchored so `maxTokens` or `passage` keep their value.
+const SECRET_KEY =
+  /(?:^|[-_.]|[a-z0-9](?=[A-Z]))(?:password|passwd|pwd|secret|token|api[-_]?key|apikey|access[-_]?key|authorization|cookies?|credentials?|private[-_]?key)$/i;
 
 function maskString(value: string): string {
   const masked = redactErrorMessage(value);
@@ -91,9 +94,11 @@ export function maskArgs(value: unknown, depth = 0): unknown {
   }
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, MAX_ITEMS)) {
+    const entries = Object.entries(value as Record<string, unknown>);
+    for (const [key, item] of entries.slice(0, MAX_ITEMS)) {
       out[key] = SECRET_KEY.test(key) ? "[redacted]" : maskArgs(item, depth + 1);
     }
+    if (entries.length > MAX_ITEMS) out["[truncated]"] = `[+${entries.length - MAX_ITEMS} more]`;
     return out;
   }
   return null;
@@ -191,7 +196,6 @@ export function withActionLog(
     wrapped[name] = {
       ...original,
       execute: async (input: unknown, options: unknown) => {
-        const started = Date.now();
         const id = await recordAction(
           {
             userId: owner.userId,
@@ -206,6 +210,8 @@ export function withActionLog(
           },
           store,
         );
+        // Taken after the "requested" row is written: the duration is the tool's own time.
+        const started = Date.now();
         try {
           const result = await execute(input, options);
           await updateAction(id, { status: "executed", durationMs: Date.now() - started }, store);
