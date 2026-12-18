@@ -70,7 +70,8 @@ const MAX_ITEMS = 20;
 // Whether a key names a secret. The key is split into words (camelCase, `-`, `_`, `.`, spaces).
 // - A word that always names a secret, anywhere in the key: `password`, `pass`, `passphrase`,
 //   `secret(s)`, `credential(s)`, `cookie(s)`, `authorization`, `apikey`… (`passwordConfirmation`,
-//   `secretKey`, `clientSecret`). Whole words only, so `passage` is kept.
+//   `secretKey`, `clientSecret`), and `privatekey`, `accesskey`, `accesstoken`, `authtoken`,
+//   `refreshtoken` written as one lowercase word. Whole words only, so `passage` is kept.
 // - `token(s)` and `key(s)`: when they are the last word, except a count such as `maxTokens`.
 const SECRET_WORDS = new Set([
   "password",
@@ -91,6 +92,17 @@ const SECRET_WORDS = new Set([
   "apikeys",
   "bearer",
   "jwt",
+  // The same names written as one lowercase word, which keyWords cannot split.
+  "privatekey",
+  "privatekeys",
+  "accesskey",
+  "accesskeys",
+  "accesstoken",
+  "accesstokens",
+  "authtoken",
+  "authtokens",
+  "refreshtoken",
+  "refreshtokens",
 ]);
 const LAST_WORD_SECRETS = new Set(["token", "tokens", "key", "keys"]);
 // `maxTokens`, `inputTokens`, `sortKey`…: counts and settings, not secrets.

@@ -373,6 +373,12 @@ describe("secret keys (review round 2)", () => {
     "Authorization",
     "cookies",
     "credentials",
+    "privatekey",
+    "accesskey",
+    "accesstoken",
+    "authtoken",
+    "refreshtoken",
+    "refreshtokens",
   ];
   const NOT_SECRET = ["maxTokens", "max_tokens", "inputTokens", "passage", "passenger", "tokenizer", "query", "q", "sortKey", "monkey", "keyword"];
 
