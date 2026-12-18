@@ -133,7 +133,7 @@ export default async function SharePage({ params }: Props) {
         <div className="max-w-3xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
             <p className="text-sm font-medium text-quill-text">Continue this conversation in Nirlo</p>
-            <p className="text-xs text-quill-muted mt-0.5">Your personal AI agent for research, code, writing, and more.</p>
+            <p className="text-xs text-quill-muted mt-0.5">Secure control center for AI agents.</p>
           </div>
           <Link
             href="/agent"

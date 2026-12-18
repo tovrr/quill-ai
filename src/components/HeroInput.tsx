@@ -298,8 +298,8 @@ export function HeroInput() {
         <p className="text-[11px] text-quill-muted">
           Press Tab to accept suggestion, Enter to send. No sign-in required
         </p>
-        <p className={`mt-1 text-[11px] text-quill-accent-2 ${handoffError ? "opacity-100" : "opacity-0"}`}>
-          {handoffError ?? "Placeholder"}
+        <p aria-live="polite" className="mt-1 min-h-4 text-[11px] text-quill-accent-2">
+          {handoffError ?? ""}
         </p>
       </div>
     </form>
