@@ -13,6 +13,8 @@
 import { streamText, stepCountIs } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
+import { CLI_ROUTE, checkCliDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import { recordModelUsage } from "@/lib/observability/metrics";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -57,6 +59,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Invalid request: ${String(e)}` }, { status: 400 });
   }
 
+  // Monthly dollar budget of the CLI (cost-budgets.ts), on a rough estimate of the prompt.
+  const estimatedInputTokens = Math.ceil(JSON.stringify(messages).length / 4);
+  const costCheck = await checkCliDollarBudget(estimateRequestCostUsd(estimatedInputTokens));
+  if (!costCheck.allowed) {
+    // No amounts: the caps are internal.
+    return NextResponse.json({ error: costCheck.reason }, { status: 429 });
+  }
+
   let resolved: Awaited<ReturnType<typeof resolveModelForMode>>;
   try {
     resolved = await resolveModelForMode(mode, false);
@@ -81,6 +91,14 @@ export async function POST(req: NextRequest) {
           sendSSE(controller, { type: "text", delta });
         }
         const usage = await result.usage;
+        await recordModelUsage({
+          route: CLI_ROUTE,
+          feature: "chat",
+          mode,
+          provider: resolved.provider,
+          model: resolved.modelId,
+          usage,
+        });
         sendSSE(controller, { type: "done", usage });
       } catch (e) {
         sendSSE(controller, { type: "error", message: String(e) });

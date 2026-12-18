@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   checkDollarBudget: vi.fn(),
   recordModelUsage: vi.fn(),
   getSession: vi.fn(),
+  wheres: [] as unknown[],
 }));
 
 function emptyStream() {
@@ -27,7 +28,16 @@ vi.mock("@ai-sdk/google", () => ({ google: Object.assign(() => ({}), { image: ()
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/db", () => ({
-  db: { select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }) },
+  db: {
+    select: () => ({
+      from: () => ({
+        where: async (clause: unknown) => {
+          mocks.wheres.push(clause);
+          return [{ count: 0 }];
+        },
+      }),
+    }),
+  },
 }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: vi.fn(async () => ({ id: "chat-1" })),
@@ -76,6 +86,8 @@ vi.mock("@/lib/chat/model-selection", () => ({
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: vi.fn() }));
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 import { POST as chatPOST } from "@/app/api/chat/route";
 import { POST as imagePOST } from "@/app/api/generate-image/route";
 
@@ -99,6 +111,7 @@ const refused = { allowed: false, reason: REASON, spentUsd: 1, limitUsd: 1 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.wheres = [];
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -148,5 +161,17 @@ describe("/api/generate-image: monthly spending limit", () => {
     expect(res.status).toBe(200);
     expect(mocks.generateImage).toHaveBeenCalledTimes(1);
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ feature: "image", budgetTier: "free" }));
+  });
+});
+
+describe("/api/generate-image: daily image quota", () => {
+  it("counts the user's images of the UTC day by the schema columns", async () => {
+    await imagePOST(imageRequest());
+    const { sql, params } = new PgDialect().sqlToQuery(mocks.wheres[0] as SQL);
+    expect(sql).toContain('"model_usage_event"."userId"');
+    expect(sql).toContain('"model_usage_event"."feature"');
+    expect(sql).toContain('"model_usage_event"."createdAt"');
+    expect(sql).not.toContain("user_id");
+    expect(params).toEqual(expect.arrayContaining(["user-1", "image"]));
   });
 });
