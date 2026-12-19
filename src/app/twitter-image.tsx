@@ -29,10 +29,9 @@ export default function TwitterImage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ fontSize: 58, fontWeight: 800, lineHeight: 1.08, letterSpacing: -1.2 }}>
-            Secure Control Center
-            <br />
-            for AI Agents
+          <div style={{ fontSize: 58, fontWeight: 800, lineHeight: 1.08, letterSpacing: -1.2, display: "flex", flexDirection: "column" }}>
+            <span>Secure Control Center</span>
+            <span>for AI Agents</span>
           </div>
           <div style={{ fontSize: 26, color: "#c7c7d8" }}>
             Cloud and local models, with usage policies, routing, identity and cost control.
@@ -47,7 +46,8 @@ export default function TwitterImage() {
             border: "1px solid rgba(239,68,68,0.35)",
             background: "rgba(239,68,68,0.09)",
             color: "#fca5a5",
-            width: "fit-content",
+            display: "flex",
+            alignSelf: "flex-start",
           }}
         >
           nirlo.app
