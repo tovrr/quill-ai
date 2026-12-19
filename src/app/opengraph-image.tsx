@@ -37,10 +37,9 @@ export default function OpenGraphImage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.05, letterSpacing: -1.4 }}>
-            Secure Control Center
-            <br />
-            for AI Agents
+          <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.05, letterSpacing: -1.4, display: "flex", flexDirection: "column" }}>
+            <span>Secure Control Center</span>
+            <span>for AI Agents</span>
           </div>
           <div style={{ fontSize: 28, color: "#c7c7d8", maxWidth: 980 }}>
             Cloud and local models, with usage policies, routing, identity and cost control.
