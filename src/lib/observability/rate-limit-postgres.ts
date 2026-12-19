@@ -4,17 +4,106 @@ import { rateLimitCounters } from "@/db/schema";
 
 // Rate limit counters kept in Postgres (table rate_limit_counter), so that every server
 // instance counts in the same place when Upstash is not configured. Each call is one atomic
-// statement. Errors are returned as null: the caller then falls back to what it did before.
+// statement, bounded in time like the Upstash call it replaces. Errors are returned as null:
+// the caller then falls back to what it did before.
 
 export type PostgresCount = { count: number; resetAt: Date };
+
+/** Same budget as the Upstash call (rate-limit.ts). */
+export const POSTGRES_COUNTER_TIMEOUT_MS = 1500;
+/** After a failure, this instance skips Postgres for this long before trying again. */
+export const POSTGRES_COUNTER_BACKOFF_MS = 30_000;
+
+let skipUntil = 0;
 
 /** Postgres counters are used in production when a database is configured. */
 export function isPostgresRateLimitEnabled(): boolean {
   return process.env.NODE_ENV === "production" && Boolean(process.env.DATABASE_URL?.trim());
 }
 
+/** For tests: forget a previous failure. */
+export function resetPostgresCounterBackoff() {
+  skipUntil = 0;
+}
+
+class CounterTimeoutError extends Error {
+  constructor() {
+    super("rate limit counter query timed out");
+    this.name = "CounterTimeoutError";
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CounterTimeoutError()), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** A short, non-secret code: the error name and, when it has one, the Postgres code (42P01...). */
+function errorCode(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown";
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && /^[A-Z0-9_]{1,10}$/.test(code) ? `${error.name}:${code}` : error.name;
+}
+
 function logFailure(event: string, error: unknown) {
-  console.warn(JSON.stringify({ event, error: error instanceof Error ? error.name : "unknown" }));
+  console.warn(JSON.stringify({ event, error: errorCode(error) }));
+}
+
+/** Runs one counter query with the time bound and the backoff. Null when skipped or failed. */
+async function runCounterQuery<T>(event: string, query: () => Promise<T>): Promise<T | null> {
+  if (Date.now() < skipUntil) return null;
+  try {
+    return await withTimeout(query(), POSTGRES_COUNTER_TIMEOUT_MS);
+  } catch (error) {
+    skipUntil = Date.now() + POSTGRES_COUNTER_BACKOFF_MS;
+    logFailure(event, error);
+    return null;
+  }
+}
+
+function windowEnd(windowMs: number) {
+  return sql`now() + ${Math.max(1, Math.round(windowMs))} * interval '1 millisecond'`;
+}
+
+/** The upsert: +1, or back to 1 with a new window when the window has ended. */
+export function incrementCounterQuery(key: string, windowMs: number) {
+  const end = windowEnd(windowMs);
+  const expired = sql`${rateLimitCounters.resetAt} <= now()`;
+  return db
+    .insert(rateLimitCounters)
+    .values({ key, count: 1, resetAt: end })
+    .onConflictDoUpdate({
+      target: rateLimitCounters.key,
+      set: {
+        count: sql`CASE WHEN ${expired} THEN 1 ELSE ${rateLimitCounters.count} + 1 END`,
+        resetAt: sql`CASE WHEN ${expired} THEN ${end} ELSE ${rateLimitCounters.resetAt} END`,
+      },
+    })
+    .returning({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt });
+}
+
+/** The read: only a counter whose window has not ended. */
+export function readCounterQuery(key: string) {
+  return db
+    .select({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt })
+    .from(rateLimitCounters)
+    .where(sql`${rateLimitCounters.key} = ${key} AND ${rateLimitCounters.resetAt} > now()`)
+    .limit(1);
+}
+
+/** Counters whose window ended before this time are deleted by the daily purge. */
+export function rateLimitPurgeCutoff(now: Date): Date {
+  return new Date(now.getTime() - 86_400_000);
+}
+
+export function purgeCountersQuery(now: Date) {
+  return db
+    .delete(rateLimitCounters)
+    .where(lt(rateLimitCounters.resetAt, rateLimitPurgeCutoff(now)))
+    .returning({ key: rateLimitCounters.key });
 }
 
 /**
@@ -22,42 +111,17 @@ function logFailure(event: string, error: unknown) {
  * again at 1 with a new window.
  */
 export async function incrementPostgresCounter(key: string, windowMs: number): Promise<PostgresCount | null> {
-  const windowEnd = sql`now() + ${Math.max(1, Math.round(windowMs))} * interval '1 millisecond'`;
-  const expired = sql`${rateLimitCounters.resetAt} <= now()`;
-  try {
-    const rows = await db
-      .insert(rateLimitCounters)
-      .values({ key, count: 1, resetAt: windowEnd })
-      .onConflictDoUpdate({
-        target: rateLimitCounters.key,
-        set: {
-          count: sql`CASE WHEN ${expired} THEN 1 ELSE ${rateLimitCounters.count} + 1 END`,
-          resetAt: sql`CASE WHEN ${expired} THEN ${windowEnd} ELSE ${rateLimitCounters.resetAt} END`,
-        },
-      })
-      .returning({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt });
-    const row = rows[0];
-    return row ? { count: Number(row.count), resetAt: new Date(row.resetAt) } : null;
-  } catch (error) {
-    logFailure("rate_limit.postgres_failed", error);
-    return null;
-  }
+  const rows = await runCounterQuery("rate_limit.postgres_failed", () => incrementCounterQuery(key, windowMs));
+  const row = rows?.[0];
+  return row ? { count: Number(row.count), resetAt: new Date(row.resetAt) } : null;
 }
 
-/** Reads the counter without changing it. An ended window counts as 0. */
+/** Reads the counter without changing it. An ended window, or no row, counts as 0. */
 export async function readPostgresCounter(key: string): Promise<PostgresCount | null> {
-  try {
-    const rows = await db
-      .select({ count: rateLimitCounters.count, resetAt: rateLimitCounters.resetAt })
-      .from(rateLimitCounters)
-      .where(sql`${rateLimitCounters.key} = ${key} AND ${rateLimitCounters.resetAt} > now()`)
-      .limit(1);
-    const row = rows[0];
-    return row ? { count: Number(row.count), resetAt: new Date(row.resetAt) } : { count: 0, resetAt: new Date() };
-  } catch (error) {
-    logFailure("rate_limit.postgres_read_failed", error);
-    return null;
-  }
+  const rows = await runCounterQuery("rate_limit.postgres_read_failed", () => readCounterQuery(key));
+  if (!rows) return null;
+  const row = rows[0];
+  return row ? { count: Number(row.count), resetAt: new Date(row.resetAt) } : { count: 0, resetAt: new Date() };
 }
 
 /**
@@ -66,11 +130,7 @@ export async function readPostgresCounter(key: string): Promise<PostgresCount | 
  */
 export async function purgeExpiredRateLimitCounters(now: Date = new Date()): Promise<number | null> {
   try {
-    const cutoff = new Date(now.getTime() - 86_400_000);
-    const deleted = await db
-      .delete(rateLimitCounters)
-      .where(lt(rateLimitCounters.resetAt, cutoff))
-      .returning({ key: rateLimitCounters.key });
+    const deleted = await purgeCountersQuery(now);
     return deleted.length;
   } catch (error) {
     logFailure("rate_limit.purge_failed", error);
