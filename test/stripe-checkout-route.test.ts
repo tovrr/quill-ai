@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   customers: [] as Array<{ id: string }>,
   subscriptions: [] as Array<{ status: string }>,
   listedCustomer: null as string | null,
+  openSessions: [] as Array<{ id: string }>,
+  expired: [] as string[],
 }));
 
 vi.mock("@/lib/auth/server", () => ({
@@ -18,6 +20,14 @@ vi.mock("@/lib/stripe/client", () => ({
     createCheckoutSession: mocks.createCheckoutSession,
     stripe: {
       customers: { list: async () => ({ data: mocks.customers }) },
+      checkout: {
+        sessions: {
+          list: async () => ({ data: mocks.openSessions }),
+          expire: async (id: string) => {
+            mocks.expired.push(id);
+          },
+        },
+      },
       subscriptions: {
         list: async ({ customer }: { customer: string }) => {
           mocks.listedCustomer = customer;
@@ -46,6 +56,8 @@ beforeEach(() => {
   mocks.customers = [];
   mocks.subscriptions = [];
   mocks.listedCustomer = null;
+  mocks.openSessions = [];
+  mocks.expired = [];
   mocks.createCheckoutSession.mockClear();
 });
 
@@ -88,5 +100,20 @@ describe("stripe checkout", () => {
     mocks.customers = [{ id: "cus_1" }];
     mocks.subscriptions = [{ status: "canceled" }, { status: "incomplete" }, { status: "incomplete_expired" }];
     expect((await POST(checkout())).status).toBe(200);
+  });
+
+  it("closes the customer's checkout pages still open before opening a new one", async () => {
+    mocks.customers = [{ id: "cus_1" }];
+    mocks.openSessions = [{ id: "cs_tab1" }, { id: "cs_tab2" }];
+    const res = await POST(checkout());
+    expect(res.status).toBe(200);
+    expect(mocks.expired).toEqual(["cs_tab1", "cs_tab2"]);
+    expect(mocks.createCheckoutSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes nothing when the account has no Stripe customer yet", async () => {
+    mocks.openSessions = [{ id: "cs_other" }];
+    expect((await POST(checkout())).status).toBe(200);
+    expect(mocks.expired).toEqual([]);
   });
 });
