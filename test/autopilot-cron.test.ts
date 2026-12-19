@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   updateAutopilotWorkflowByUserId: vi.fn(),
   recordModelUsage: vi.fn(),
   purgeOldAgentActions: vi.fn(),
+  purgeExpiredRateLimitCounters: vi.fn(),
 }));
 
 // asc()/desc() return a marker the db mock below can sort by. Everything else in
@@ -92,6 +93,9 @@ vi.mock("@/lib/chat/cost-budgets", () => ({
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/data/agent-actions", () => ({ purgeOldAgentActions: mocks.purgeOldAgentActions }));
+vi.mock("@/lib/observability/rate-limit-postgres", () => ({
+  purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
+}));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
@@ -154,6 +158,7 @@ beforeEach(() => {
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf" });
   mocks.recordModelUsage.mockResolvedValue(undefined);
   mocks.purgeOldAgentActions.mockResolvedValue(0);
+  mocks.purgeExpiredRateLimitCounters.mockResolvedValue(0);
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -188,15 +193,18 @@ describe("autopilot cron: agent action log purge", () => {
     const res = await GET(cronRequest("GET", `Bearer ${SECRET}`));
     expect(res.status).toBe(200);
     expect(mocks.purgeOldAgentActions).toHaveBeenCalledTimes(1);
+    expect(mocks.purgeExpiredRateLimitCounters).toHaveBeenCalledTimes(1);
   });
 
   it("does not purge for an unauthorized caller", async () => {
     await GET(cronRequest("GET", "Bearer wrong-secret"));
     expect(mocks.purgeOldAgentActions).not.toHaveBeenCalled();
+    expect(mocks.purgeExpiredRateLimitCounters).not.toHaveBeenCalled();
   });
 
   it("still runs the due workflows when the purge fails", async () => {
     mocks.purgeOldAgentActions.mockResolvedValue(null);
+    mocks.purgeExpiredRateLimitCounters.mockResolvedValue(null);
     mocks.dueRows = [workflow(1)];
     const res = await GET(cronRequest("GET", `Bearer ${SECRET}`));
     expect(res.status).toBe(200);

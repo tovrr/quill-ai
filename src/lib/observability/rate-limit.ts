@@ -1,3 +1,5 @@
+import { incrementPostgresCounter, isPostgresRateLimitEnabled, readPostgresCounter } from "./rate-limit-postgres";
+
 type Bucket = {
   count: number;
   resetAt: number;
@@ -157,14 +159,31 @@ function warnInMemoryInProduction() {
   if (!IS_PRODUCTION || warnedInMemoryInProduction) return;
   warnedInMemoryInProduction = true;
   console.warn(
-    "[rate-limit] Upstash is not configured in production: counters are kept per server instance and are not shared.",
+    "[rate-limit] No shared counter in production (no Upstash, Postgres counter unavailable): counters are kept per server instance.",
   );
+}
+
+/** The shared counter in Postgres (rate_limit_counter), or null when it cannot be used. */
+async function checkRateLimitPostgres(input: CheckRateLimitInput): Promise<RateLimitResult | null> {
+  if (!isPostgresRateLimitEnabled()) return null;
+  const counter = await incrementPostgresCounter(input.key, input.windowMs);
+  if (!counter) return null;
+  return {
+    allowed: counter.count <= input.max,
+    limit: input.max,
+    remaining: Math.max(0, input.max - counter.count),
+    retryAfterSeconds: Math.max(1, Math.ceil((counter.resetAt.getTime() - Date.now()) / 1000)),
+  };
 }
 
 export async function checkRateLimit(input: CheckRateLimitInput): Promise<RateLimitResult> {
   const cfg = getUpstashConfig();
 
   if (!cfg) {
+    // Without Upstash, production counts in Postgres so that every instance shares the count.
+    const shared = await checkRateLimitPostgres(input);
+    if (shared) return shared;
+
     if (ALLOW_IN_MEMORY_FALLBACK) {
       warnInMemoryInProduction();
       return checkRateLimitInMemory(input);
@@ -199,8 +218,8 @@ export type RateLimitUsage = {
 /**
  * Reads a counter without using it, to show how much is left. Returns null when the count
  * cannot be read: callers then show no number rather than a wrong one. In production that is
- * whenever Upstash cannot answer, even with the in-memory fallback on, because another instance
- * may have done the counting (the likely reason the search counter stayed at 20).
+ * whenever neither Upstash nor the Postgres counter can answer, even with the in-memory fallback
+ * on, because another instance may have done the counting (why the search counter stayed at 20).
  */
 export async function peekRateLimit(input: { key: string; max: number; windowMs: number }): Promise<RateLimitUsage | null> {
   const toUsage = (count: number, resetsInMs: number): RateLimitUsage => ({
@@ -234,6 +253,9 @@ export async function peekRateLimit(input: { key: string; max: number; windowMs:
       console.warn("[rate-limit] could not read usage from Upstash:", error);
       if (IS_PRODUCTION || !ALLOW_IN_MEMORY_FALLBACK) return null;
     }
+  } else if (isPostgresRateLimitEnabled()) {
+    const counter = await readPostgresCounter(input.key);
+    return counter ? toUsage(counter.count, counter.resetAt.getTime() - Date.now()) : null;
   } else if (IS_PRODUCTION || !ALLOW_IN_MEMORY_FALLBACK) {
     return null;
   }
