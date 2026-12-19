@@ -30,12 +30,12 @@ export default function TwitterImage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ fontSize: 58, fontWeight: 800, lineHeight: 1.08, letterSpacing: -1.2 }}>
-            Personal AI Agent
+            Secure Control Center
             <br />
-            + Builder Canvas
+            for AI Agents
           </div>
           <div style={{ fontSize: 26, color: "#c7c7d8" }}>
-            Fast. Thinking. Pro. Build and iterate in one flow.
+            Cloud and local models, with usage policies, routing, identity and cost control.
           </div>
         </div>
 

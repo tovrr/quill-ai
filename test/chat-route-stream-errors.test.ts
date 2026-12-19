@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   canvasBuildIntent: false,
   tools: {} as Record<string, unknown>,
   recordModelUsage: vi.fn(),
+  accessError: null as Error | null,
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => null } } }));
@@ -37,7 +38,10 @@ vi.mock("@/lib/observability/analytics", () => ({
   trackError: vi.fn(),
 }));
 vi.mock("@/lib/chat/access-gates", () => ({
-  evaluateChatAccess: async () => ({ userTier: "free" }),
+  evaluateChatAccess: async () => {
+    if (mocks.accessError) throw mocks.accessError;
+    return { userTier: "free" };
+  },
 }));
 vi.mock("@/lib/chat/policy-runtime", () => ({
   evaluatePolicyRuntime: async () => ({
@@ -132,6 +136,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.provider = "google";
   mocks.canvasBuildIntent = false;
+  mocks.accessError = null;
   mocks.tools = {};
   mocks.recordModelUsage.mockReset();
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -174,6 +179,15 @@ describe("chat route: which stream errors are reported", () => {
     expect(res.status).toBe(200);
     expect(reports).toEqual([]);
     expect(raw).not.toContain(PRIVATE_TEXT);
+  });
+
+  it("answers a failure before the stream with a generic message, never the raw error", async () => {
+    mocks.accessError = new Error(DB_ERROR);
+    const { res, body } = await run();
+    expect(res.status).toBe(500);
+    expect(body).not.toContain("my private note");
+    expect(body).not.toContain("Failed query");
+    expect(JSON.parse(body)).toMatchObject({ error: "Something went wrong on our end.", code: "internal_error" });
   });
 
   it("reports a real stream error once", async () => {

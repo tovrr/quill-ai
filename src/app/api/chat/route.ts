@@ -11,6 +11,7 @@ import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
   buildRateLimitHeaders,
   createApiRequestContext,
+  getErrorResponse,
   logApiCompletion,
   logApiStart,
   reportStreamError,
@@ -87,7 +88,7 @@ function safeRecordBuilderMetric(input: {
   }
 }
 
-const SYSTEM_PROMPT = `You are Nirlo, a highly capable personal AI agent.
+const SYSTEM_PROMPT = `You are Nirlo, a highly capable AI agent.
 
 Your personality:
 - Direct, confident, and action-oriented
@@ -105,7 +106,7 @@ Always be helpful, direct, and get things done.`;
 
 // Apex models tend to output their chain-of-thought inline. This stricter prompt
 // forcefully suppresses that behaviour before the sanitizer layer runs.
-const APEX_SYSTEM_PROMPT = `You are Nirlo, a highly capable personal AI agent.
+const APEX_SYSTEM_PROMPT = `You are Nirlo, a highly capable AI agent.
 
 CRITICAL OUTPUT RULES — NEVER VIOLATE:
 - Output ONLY the final answer. Zero exceptions.
@@ -918,7 +919,8 @@ export async function POST(req: Request) {
     const message = error instanceof Error ? error.message : "Internal server error";
     console.error("[chat] error:", error instanceof Error ? error.stack : error);
     logApiCompletion(requestContext, { status: 500, error: message });
-    return jsonResponse({ error: message }, 500, {
+    // The raw message stays in the server logs: it can hold a query, a provider reply or user text.
+    return jsonResponse(getErrorResponse("internal_error", requestContext.requestId), 500, {
       "x-request-id": requestContext.requestId,
     });
   }

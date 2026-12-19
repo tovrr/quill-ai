@@ -137,11 +137,26 @@ async function checkRateLimitUpstash(
   }
 }
 
+let warnedInMemoryInProduction = false;
+
+/**
+ * In production each server instance has its own memory: a counter kept there is not shared
+ * between requests, so limits are loose and a count read back is wrong. Said once per instance.
+ */
+function warnInMemoryInProduction() {
+  if (!IS_PRODUCTION || warnedInMemoryInProduction) return;
+  warnedInMemoryInProduction = true;
+  console.warn(
+    "[rate-limit] Upstash is not configured in production: counters are kept per server instance and are not shared.",
+  );
+}
+
 export async function checkRateLimit(input: CheckRateLimitInput): Promise<RateLimitResult> {
   const cfg = getUpstashConfig();
 
   if (!cfg) {
     if (ALLOW_IN_MEMORY_FALLBACK) {
+      warnInMemoryInProduction();
       return checkRateLimitInMemory(input);
     }
 
@@ -173,7 +188,9 @@ export type RateLimitUsage = {
 
 /**
  * Reads a counter without using it, to show how much is left. Returns null when the count
- * cannot be read (Upstash down in production): callers then show no number rather than a wrong one.
+ * cannot be read: callers then show no number rather than a wrong one. In production that is
+ * whenever Upstash cannot answer, even with the in-memory fallback on, because another instance
+ * may have done the counting (the likely reason the search counter stayed at 20).
  */
 export async function peekRateLimit(input: { key: string; max: number; windowMs: number }): Promise<RateLimitUsage | null> {
   const toUsage = (count: number, resetsInMs: number): RateLimitUsage => ({
@@ -205,9 +222,9 @@ export async function peekRateLimit(input: { key: string; max: number; windowMs:
       return toUsage(Number.isFinite(used) ? used : 0, ttl > 0 ? ttl : 0);
     } catch (error) {
       console.warn("[rate-limit] could not read usage from Upstash:", error);
-      if (!ALLOW_IN_MEMORY_FALLBACK) return null;
+      if (IS_PRODUCTION || !ALLOW_IN_MEMORY_FALLBACK) return null;
     }
-  } else if (!ALLOW_IN_MEMORY_FALLBACK) {
+  } else if (IS_PRODUCTION || !ALLOW_IN_MEMORY_FALLBACK) {
     return null;
   }
 
