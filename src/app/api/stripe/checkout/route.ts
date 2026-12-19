@@ -3,10 +3,46 @@ import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
 import { getStripePriceId, type PlanId } from "@/lib/stripe/types";
+import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { hasOpenPaidSubscription, isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
 
 type CheckoutRequestBody = {
   plan?: PlanId;
 };
+
+const SUBSCRIPTION_EXISTS = {
+  error: "You already have a subscription. Manage it from Settings > Billing & Subscription.",
+  code: "subscription_exists",
+  manageUrl: "/settings",
+};
+
+/** The Stripe customer of this account: the stored one, or the one checkout reuses for the e-mail. */
+async function findStripeCustomerId(storedCustomerId: string | null, email: string | null): Promise<string | null> {
+  if (storedCustomerId) return storedCustomerId;
+  if (!email) return null;
+  const customers = await stripeClient.stripe.customers.list({ email, limit: 1 });
+  return customers.data[0]?.id ?? null;
+}
+
+/**
+ * Asks Stripe too: the database learns about a payment only when the webhook lands, so a
+ * subscription paid a moment ago (another tab, a double click) is not in it yet.
+ */
+async function stripeHasOpenSubscription(customerId: string): Promise<boolean> {
+  const subscriptions = await stripeClient.stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+  return subscriptions.data.some((subscription) => isOpenStripeSubscription(subscription.status));
+}
+
+/**
+ * Closes the customer's checkout pages still open (another tab, a double click), so only the
+ * newest one can be paid: two open pages could otherwise both be paid.
+ */
+async function expireOpenCheckoutSessions(customerId: string): Promise<void> {
+  const sessions = await stripeClient.stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 20 });
+  for (const session of sessions.data) {
+    await stripeClient.stripe.checkout.sessions.expire(session.id);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,6 +56,20 @@ export async function POST(req: NextRequest) {
 
     if (plan !== "pro" && plan !== "team") {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
+    }
+
+    // One subscription per account: a second checkout would charge twice. A change of plan or
+    // a card update goes through the billing portal instead.
+    const entitlement = await getUserEntitlementByUserId(sessionData.user.id);
+    if (hasOpenPaidSubscription(entitlement)) {
+      return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
+    }
+    const customerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, sessionData.user.email ?? null);
+    if (customerId) {
+      if (await stripeHasOpenSubscription(customerId)) {
+        return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
+      }
+      await expireOpenCheckoutSessions(customerId);
     }
 
     const priceId = getStripePriceId(plan);

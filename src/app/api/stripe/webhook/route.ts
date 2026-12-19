@@ -5,6 +5,7 @@ import { userEntitlements } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { stripeClient } from "@/lib/stripe/client";
 import { getPlanFromStripePriceId } from "@/lib/stripe/types";
+import { entitlementStatusFromStripe, invoiceSubscriptionId } from "@/lib/stripe/subscription-state";
 
 const WH_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -46,7 +47,7 @@ async function handleCheckoutCompleted(event: Stripe.Event) {
 
   const values = {
     plan: inferredPlan,
-    status: (subscription.status === "active" ? "active" : "past_due") as "active" | "past_due",
+    status: entitlementStatusFromStripe(subscription.status),
     paidStartsAt: periodStart ? new Date(periodStart * 1000) : null,
     paidEndsAt: periodEnd ? new Date(periodEnd * 1000) : null,
     stripeCustomerId: customerId,
@@ -57,25 +58,19 @@ async function handleCheckoutCompleted(event: Stripe.Event) {
     updatedAt: new Date(),
   };
 
-  await db.transaction(async (tx) => {
-    const existing = await tx.query.userEntitlements.findFirst({
-      where: eq(userEntitlements.userId, userId),
-    });
-
-    if (!existing) {
-      await tx.insert(userEntitlements).values({ userId, ...values });
-      return;
-    }
-
-    await tx.update(userEntitlements).set(values).where(eq(userEntitlements.userId, userId));
-  });
+  // One statement: the neon-http driver has no transactions (db.transaction throws), and
+  // userId is unique, so an upsert covers both the first payment and a returning customer.
+  await db
+    .insert(userEntitlements)
+    .values({ userId, ...values })
+    .onConflictDoUpdate({ target: userEntitlements.userId, set: values });
 
   return { received: true };
 }
 
 async function handleInvoicePaid(event: Stripe.Event) {
-  const invoice = event.data.object as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null };
-  const subscriptionId = typeof invoice.subscription === "string" ? invoice.subscription : invoice.subscription?.id;
+  const invoice = event.data.object as Stripe.Invoice;
+  const subscriptionId = invoiceSubscriptionId(invoice);
 
   if (!subscriptionId) {
     return { received: true };
@@ -101,8 +96,8 @@ async function handleInvoicePaid(event: Stripe.Event) {
 }
 
 async function handleInvoicePaymentFailed(event: Stripe.Event) {
-  const invoice = event.data.object as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null };
-  const subscriptionId = typeof invoice.subscription === "string" ? invoice.subscription : invoice.subscription?.id;
+  const invoice = event.data.object as Stripe.Invoice;
+  const subscriptionId = invoiceSubscriptionId(invoice);
 
   if (!subscriptionId) {
     return { received: true };
@@ -117,6 +112,38 @@ async function handleInvoicePaymentFailed(event: Stripe.Event) {
       updatedAt: new Date(),
     })
     .where(eq(userEntitlements.stripeSubscriptionId, subscriptionId));
+
+  return { received: true };
+}
+
+/**
+ * A change made in Stripe (plan switched in the portal, payment recovered or given up, trial
+ * ended): the row of that subscription follows Stripe's current status, plan and period.
+ */
+async function handleSubscriptionUpdated(event: Stripe.Event) {
+  // Stripe does not deliver events in order: a late "updated" must not undo a newer change
+  // (an old "active" after "deleted"). The subscription is read again, as it is now.
+  const fromEvent = event.data.object as Stripe.Subscription;
+  const subscription = (await stripeClient.stripe.subscriptions.retrieve(
+    fromEvent.id,
+  )) as unknown as Stripe.Subscription;
+  const { start: periodStart, end: periodEnd } = getSubscriptionPeriod(subscription);
+  const stripePriceId = subscription.items.data[0]?.price.id ?? null;
+  const plan = getPlanFromStripePriceId(stripePriceId);
+
+  await db
+    .update(userEntitlements)
+    .set({
+      // An unknown price keeps the plan already stored rather than guessing.
+      ...(plan ? { plan } : {}),
+      status: entitlementStatusFromStripe(subscription.status),
+      paidStartsAt: periodStart ? new Date(periodStart * 1000) : null,
+      paidEndsAt: periodEnd ? new Date(periodEnd * 1000) : null,
+      stripePriceId,
+      webhookProcessedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(userEntitlements.stripeSubscriptionId, subscription.id));
 
   return { received: true };
 }
@@ -156,6 +183,9 @@ export async function POST(req: NextRequest) {
         break;
       case "invoice.payment_failed":
         await handleInvoicePaymentFailed(event);
+        break;
+      case "customer.subscription.updated":
+        await handleSubscriptionUpdated(event);
         break;
       case "customer.subscription.deleted":
         await handleSubscriptionDeleted(event);
