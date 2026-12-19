@@ -27,6 +27,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.redirect(portalSession.url);
   } catch (error) {
+    // A customer id saved in another Stripe mode (test vs live) or deleted in Stripe no longer
+    // exists: treat it like no billing account rather than a server error.
+    if ((error as { code?: string } | null)?.code === "resource_missing") {
+      return NextResponse.redirect(new URL("/settings?billing=missing", req.nextUrl.origin));
+    }
     console.error("Billing portal route error:", error);
     return NextResponse.redirect(new URL("/settings?billing=error", req.nextUrl.origin));
   }

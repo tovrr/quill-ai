@@ -16,9 +16,24 @@ const SUBSCRIPTION_EXISTS = {
   manageUrl: "/settings",
 };
 
+/**
+ * Whether the stored customer still exists for the current Stripe key. A customer created with
+ * the test keys does not exist in live mode (and a deleted one is gone): checkout must not fail
+ * on it, it falls back to the e-mail lookup instead.
+ */
+async function storedCustomerExists(customerId: string): Promise<boolean> {
+  try {
+    const customer = await stripeClient.stripe.customers.retrieve(customerId);
+    return !("deleted" in customer && customer.deleted);
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === "resource_missing") return false;
+    throw error;
+  }
+}
+
 /** The Stripe customer of this account: the stored one, or the one checkout reuses for the e-mail. */
 async function findStripeCustomerId(storedCustomerId: string | null, email: string | null): Promise<string | null> {
-  if (storedCustomerId) return storedCustomerId;
+  if (storedCustomerId && (await storedCustomerExists(storedCustomerId))) return storedCustomerId;
   if (!email) return null;
   const customers = await stripeClient.stripe.customers.list({ email, limit: 1 });
   return customers.data[0]?.id ?? null;
