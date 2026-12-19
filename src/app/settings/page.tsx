@@ -161,6 +161,8 @@ export default async function SettingsPage() {
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
   const billingDate = entitlement?.paidEndsAt ?? entitlement?.trialEndsAt ?? null;
+  // A paid plan whose Stripe subscription ended keeps its plan name in the row but gives Free access.
+  const paidSubscriptionEnded = (activePlan === "pro" || activePlan === "team") && activeStatus === "canceled";
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
@@ -203,7 +205,9 @@ export default async function SettingsPage() {
               <div>
                 <h3 className="text-lg font-semibold">{planLabel(activePlan)} plan</h3>
                 <p className="text-sm text-quill-muted">
-                  {activePlan === "trial"
+                  {paidSubscriptionEnded
+                    ? "Subscription ended. Your account is on the Free plan."
+                    : activePlan === "trial"
                     ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
                     : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
                 </p>
@@ -227,10 +231,12 @@ export default async function SettingsPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="flex justify-between">
-                <span className="text-sm text-quill-muted">Next billing date</span>
-                <span className="text-sm">{formatDate(billingDate)}</span>
-              </div>
+              {!paidSubscriptionEnded && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-quill-muted">Next billing date</span>
+                  <span className="text-sm">{formatDate(billingDate)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-sm text-quill-muted">Payment method</span>
                 <span className="text-sm">Managed in Stripe portal</span>
