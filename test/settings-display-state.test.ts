@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { canManageBilling, hasCancelableSubscription, isGithubShownConnected } from "@/lib/settings/display-state";
+
+const paid = {
+  plan: "pro",
+  status: "active",
+  stripeCustomerId: "cus_test",
+  stripeSubscriptionId: "sub_test",
+};
+
+describe("hasCancelableSubscription", () => {
+  it("shows Cancel Subscription for an active paid plan with a Stripe subscription", () => {
+    expect(hasCancelableSubscription(paid)).toBe(true);
+    expect(hasCancelableSubscription({ ...paid, plan: "team" })).toBe(true);
+    expect(hasCancelableSubscription({ ...paid, status: "past_due" })).toBe(true);
+  });
+
+  it("hides it for a Free account, with or without an entitlement row", () => {
+    expect(hasCancelableSubscription(null)).toBe(false);
+    expect(hasCancelableSubscription(undefined)).toBe(false);
+    expect(hasCancelableSubscription({ plan: "free", status: "active" })).toBe(false);
+    // A Free account that once paid keeps its Stripe customer id.
+    expect(hasCancelableSubscription({ ...paid, plan: "free" })).toBe(false);
+  });
+
+  it("hides it for a trial, and for a plan already expired or canceled", () => {
+    expect(hasCancelableSubscription({ plan: "trial", status: "active" })).toBe(false);
+    expect(hasCancelableSubscription({ ...paid, status: "canceled" })).toBe(false);
+    expect(hasCancelableSubscription({ ...paid, status: "expired" })).toBe(false);
+  });
+
+  it("hides it without a Stripe customer or subscription", () => {
+    expect(hasCancelableSubscription({ ...paid, stripeCustomerId: null })).toBe(false);
+    expect(hasCancelableSubscription({ ...paid, stripeSubscriptionId: null })).toBe(false);
+  });
+});
+
+describe("canManageBilling", () => {
+  it("needs a Stripe customer", () => {
+    expect(canManageBilling(paid)).toBe(true);
+    expect(canManageBilling({ plan: "free" })).toBe(false);
+    expect(canManageBilling(null)).toBe(false);
+  });
+});
+
+describe("isGithubShownConnected", () => {
+  it("says Connected only with a connection and the GitHub App configured", () => {
+    expect(isGithubShownConnected(true, true)).toBe(true);
+    expect(isGithubShownConnected(true, false)).toBe(false);
+    expect(isGithubShownConnected(false, true)).toBe(false);
+  });
+});

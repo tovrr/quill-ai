@@ -38,20 +38,20 @@ export default function OpenGraphImage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.05, letterSpacing: -1.4 }}>
-            Your AI Agent
+            Secure Control Center
             <br />
-            That Gets Things Done
+            for AI Agents
           </div>
           <div style={{ fontSize: 28, color: "#c7c7d8", maxWidth: 980 }}>
-            Research, write, code, and build app artifacts with live preview.
+            Cloud and local models, with usage policies, routing, identity and cost control.
           </div>
         </div>
 
         <div style={{ display: "flex", gap: 14 }}>
           {[
-            "Agent Chat",
-            "Page/React/Next.js Builder",
-            "Live Canvas Preview",
+            "Usage policies",
+            "Model routing",
+            "Cost control",
           ].map((label) => (
             <div
               key={label}

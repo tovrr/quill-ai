@@ -15,6 +15,8 @@ import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
+import { isGithubAppConfigured } from "@/lib/integrations/github-app";
+import { canManageBilling as canOpenBillingPortal, hasCancelableSubscription, isGithubShownConnected } from "@/lib/settings/display-state";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
 import { listAgentActions } from "@/lib/data/agent-actions";
@@ -159,7 +161,9 @@ export default async function SettingsPage() {
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
   const billingDate = entitlement?.paidEndsAt ?? entitlement?.trialEndsAt ?? null;
-  const canManageBilling = Boolean(entitlement?.stripeCustomerId);
+  const canManageBilling = canOpenBillingPortal(entitlement);
+  const showCancelSubscription = hasCancelableSubscription(entitlement);
+  const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
   const configuredSkillIds = new Set(installedSkills.filter((skill) => skill.enabled).map((skill) => skill.skillId));
 
   const googleStatus: IntegrationStatus = googleConnection ? "configured" : "not-configured";
@@ -431,10 +435,10 @@ export default async function SettingsPage() {
                   </div>
                   <span
                     className={`px-2 py-0.5 text-[11px] rounded-full shrink-0 ${
-                      githubConnection ? "bg-[var(--color-quill-green)]/15 text-quill-green" : "bg-quill-surface-2 text-quill-muted"
+                      githubConnected ? "bg-[var(--color-quill-green)]/15 text-quill-green" : "bg-quill-surface-2 text-quill-muted"
                     }`}
                   >
-                    {githubConnection ? "Connected" : "Not connected"}
+                    {githubConnected ? "Connected" : "Not connected"}
                   </span>
                 </div>
                 <GithubRepoPicker />
@@ -462,21 +466,23 @@ export default async function SettingsPage() {
           </div>
         </div>
 
-        {/* Danger Zone */}
-        <div className="mb-12">
-          <h2 className="text-2xl font-bold mb-6 text-quill-red">Danger Zone</h2>
+        {/* Danger Zone: only for a paid plan with a Stripe subscription to cancel. */}
+        {showCancelSubscription && (
+          <div className="mb-12">
+            <h2 className="text-2xl font-bold mb-6 text-quill-red">Danger Zone</h2>
 
-          <div className="bg-quill-surface-2 rounded-2xl border border-quill-border p-6 space-y-4">
-            <Button asChild variant="destructive" className="w-full" disabled={!canManageBilling}>
-              <Link href={canManageBilling ? "/api/stripe/portal" : "#"}>Cancel Subscription</Link>
-            </Button>
+            <div className="bg-quill-surface-2 rounded-2xl border border-quill-border p-6 space-y-4">
+              <Button asChild variant="destructive" className="w-full">
+                <Link href="/api/stripe/portal">Cancel Subscription</Link>
+              </Button>
 
-            <div className="text-xs text-quill-muted">
-              Your plan remains active until the end of your current billing period. You can cancel or update billing in
-              Stripe.
+              <div className="text-xs text-quill-muted">
+                Your plan remains active until the end of your current billing period. You can cancel or update billing in
+                Stripe.
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
