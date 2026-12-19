@@ -17,6 +17,7 @@ const NO_UPSTASH = {
   UPSTASH_REDIS_REST_TOKEN: "",
   KV_REST_API_URL: "",
   KV_REST_API_TOKEN: "",
+  DATABASE_URL: "",
 };
 
 describe("peekRateLimit without Upstash", () => {
@@ -49,7 +50,7 @@ describe("peekRateLimit without Upstash", () => {
     });
     await checkRateLimit({ key: "warn:a", max: 5, windowMs: 60_000 });
     await checkRateLimit({ key: "warn:b", max: 5, windowMs: 60_000 });
-    const notices = warn.mock.calls.filter((call) => String(call[0]).includes("not configured in production"));
+    const notices = warn.mock.calls.filter((call) => String(call[0]).includes("No shared counter in production"));
     expect(notices).toHaveLength(1);
   });
 });

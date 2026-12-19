@@ -23,7 +23,8 @@
  *
  * Before the workflows, the same daily run deletes the agent actions older than
  * AGENT_ACTIONS_RETENTION_DAYS (90 days, src/lib/data/agent-actions.ts). The purge is best
- * effort: when it fails, the workflows still run.
+ * effort: when it fails, the workflows still run. It also deletes the rate limit counters whose
+ * window ended more than a day ago (src/lib/observability/rate-limit-postgres.ts).
  *
  * Protected by CRON_SECRET — Vercel injects Authorization: Bearer <secret>
  * automatically for cron invocations.
@@ -46,6 +47,7 @@ import {
 } from "@/lib/autopilot/errors";
 import { AUTOPILOT_MIGRATION_FILE, guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 import { purgeOldAgentActions } from "@/lib/data/agent-actions";
+import { purgeExpiredRateLimitCounters } from "@/lib/observability/rate-limit-postgres";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -81,6 +83,8 @@ async function handleCron(req: NextRequest) {
   // Never throws; a failure is logged by purgeOldAgentActions itself.
   const purged = await purgeOldAgentActions();
   if (purged !== null) console.info(JSON.stringify({ event: "agent_action_log.purged", rows: purged }));
+  const purgedCounters = await purgeExpiredRateLimitCounters();
+  if (purgedCounters !== null) console.info(JSON.stringify({ event: "rate_limit_counter.purged", rows: purgedCounters }));
 
   return guardAutopilotSchema(runDueWorkflows);
 }

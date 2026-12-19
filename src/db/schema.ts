@@ -557,6 +557,22 @@ export const agentActionLogs = pgTable(
   ],
 );
 
+// ─── Rate limit counters ─────────────────────────────────────────────────────
+//
+// Shared counters for the rate limits (searches per day, requests per minute) when Upstash is
+// not configured: every server instance counts in the same row. One row per counter key; a
+// row whose window has ended is reused, and old rows are deleted by the daily cron.
+// Migration: src/db/migrations/2026-12-19-rate-limit-counter.sql
+export const rateLimitCounters = pgTable(
+  "rate_limit_counter",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: timestamp("resetAt").notNull(),
+  },
+  (table) => [index("rate_limit_counter_reset_at_idx").on(table.resetAt)],
+);
+
 // ─── Analytics Events ────────────────────────────────────────────────────────
 
 export const analyticsEvents = pgTable(
