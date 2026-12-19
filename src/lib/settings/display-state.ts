@@ -22,6 +22,14 @@ export function hasCancelableSubscription(entitlement: EntitlementForDisplay): b
   return entitlement.status === "active" || entitlement.status === "past_due";
 }
 
+/**
+ * A paid plan whose Stripe subscription ended: the row keeps its plan name but gives Free access,
+ * so /settings shows no price and no next billing date.
+ */
+export function hasPaidSubscriptionEnded(plan: string | null | undefined, status: string | null | undefined): boolean {
+  return (plan === "pro" || plan === "team") && status === "canceled";
+}
+
 /** Same rule as /api/github/status: without the GitHub App configured, nothing is connected. */
 export function isGithubShownConnected(hasConnectionRow: boolean, githubAppConfigured: boolean): boolean {
   return hasConnectionRow && githubAppConfigured;

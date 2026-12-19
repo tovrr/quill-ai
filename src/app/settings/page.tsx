@@ -16,7 +16,12 @@ import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
-import { canManageBilling as canOpenBillingPortal, hasCancelableSubscription, isGithubShownConnected } from "@/lib/settings/display-state";
+import {
+  canManageBilling as canOpenBillingPortal,
+  hasCancelableSubscription,
+  hasPaidSubscriptionEnded,
+  isGithubShownConnected,
+} from "@/lib/settings/display-state";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
 import { listAgentActions } from "@/lib/data/agent-actions";
@@ -161,6 +166,7 @@ export default async function SettingsPage() {
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
   const billingDate = entitlement?.paidEndsAt ?? entitlement?.trialEndsAt ?? null;
+  const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
@@ -203,9 +209,11 @@ export default async function SettingsPage() {
               <div>
                 <h3 className="text-lg font-semibold">{planLabel(activePlan)} plan</h3>
                 <p className="text-sm text-quill-muted">
-                  {activePlan === "trial"
-                    ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
-                    : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
+                  {paidSubscriptionEnded
+                    ? "Subscription ended. Your account is on the Free plan."
+                    : activePlan === "trial"
+                      ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
+                      : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -227,10 +235,12 @@ export default async function SettingsPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="flex justify-between">
-                <span className="text-sm text-quill-muted">Next billing date</span>
-                <span className="text-sm">{formatDate(billingDate)}</span>
-              </div>
+              {!paidSubscriptionEnded && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-quill-muted">Next billing date</span>
+                  <span className="text-sm">{formatDate(billingDate)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-sm text-quill-muted">Payment method</span>
                 <span className="text-sm">Managed in Stripe portal</span>
