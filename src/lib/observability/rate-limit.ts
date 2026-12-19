@@ -65,11 +65,21 @@ function checkRateLimitInMemory(input: CheckRateLimitInput): RateLimitResult {
   };
 }
 
+/**
+ * UPSTASH_REDIS_REST_* first; else KV_REST_API_*, the names the Upstash integration of Vercel
+ * Storage creates. A pair is taken whole, never a URL from one and a token from the other.
+ */
 function getUpstashConfig(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!url || !token) return null;
-  return { url, token };
+  const pairs: Array<[string | undefined, string | undefined]> = [
+    [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN],
+    [process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN],
+  ];
+  for (const [rawUrl, rawToken] of pairs) {
+    const url = rawUrl?.trim();
+    const token = rawToken?.trim();
+    if (url && token) return { url, token };
+  }
+  return null;
 }
 
 function failClosedRateLimit(input: CheckRateLimitInput): RateLimitResult {

@@ -12,7 +12,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NO_UPSTASH = { UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "" };
+const NO_UPSTASH = {
+  UPSTASH_REDIS_REST_URL: "",
+  UPSTASH_REDIS_REST_TOKEN: "",
+  KV_REST_API_URL: "",
+  KV_REST_API_TOKEN: "",
+};
 
 describe("peekRateLimit without Upstash", () => {
   it("reads the in-memory count outside production", async () => {
@@ -46,5 +51,61 @@ describe("peekRateLimit without Upstash", () => {
     await checkRateLimit({ key: "warn:b", max: 5, windowMs: 60_000 });
     const notices = warn.mock.calls.filter((call) => String(call[0]).includes("not configured in production"));
     expect(notices).toHaveLength(1);
+  });
+});
+
+describe("Upstash configuration names", () => {
+  function mockUpstash() {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ result: [{ result: 1 }, { result: 1 }, { result: 60_000 }] }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("uses KV_REST_API_URL and KV_REST_API_TOKEN, the names Vercel Storage creates", async () => {
+    const fetchMock = mockUpstash();
+    const { checkRateLimit } = await loadRateLimit({
+      ...NO_UPSTASH,
+      NODE_ENV: "production",
+      KV_REST_API_URL: "https://kv.example.test",
+      KV_REST_API_TOKEN: "kv-token",
+    });
+    const result = await checkRateLimit({ key: "kv:a", max: 5, windowMs: 60_000 });
+    expect(result).toMatchObject({ allowed: true, remaining: 4 });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://kv.example.test/pipeline");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer kv-token");
+  });
+
+  it("prefers UPSTASH_REDIS_REST_* when both pairs are set", async () => {
+    const fetchMock = mockUpstash();
+    const { checkRateLimit } = await loadRateLimit({
+      NODE_ENV: "production",
+      UPSTASH_REDIS_REST_URL: "https://upstash.example.test",
+      UPSTASH_REDIS_REST_TOKEN: "upstash-token",
+      KV_REST_API_URL: "https://kv.example.test",
+      KV_REST_API_TOKEN: "kv-token",
+    });
+    await checkRateLimit({ key: "kv:b", max: 5, windowMs: 60_000 });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://upstash.example.test/pipeline");
+  });
+
+  it("never mixes a URL from one pair with a token from the other", async () => {
+    const fetchMock = mockUpstash();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { peekRateLimit } = await loadRateLimit({
+      ...NO_UPSTASH,
+      NODE_ENV: "production",
+      ALLOW_INMEMORY_RATELIMIT_FALLBACK: "true",
+      UPSTASH_REDIS_REST_URL: "https://upstash.example.test",
+      KV_REST_API_TOKEN: "kv-token",
+    });
+    expect(await peekRateLimit({ key: "kv:c", max: 5, windowMs: 60_000 })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
