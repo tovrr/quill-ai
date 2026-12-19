@@ -118,10 +118,15 @@ async function handleInvoicePaymentFailed(event: Stripe.Event) {
 
 /**
  * A change made in Stripe (plan switched in the portal, payment recovered or given up, trial
- * ended): the row of that subscription follows Stripe's status, plan and period.
+ * ended): the row of that subscription follows Stripe's current status, plan and period.
  */
 async function handleSubscriptionUpdated(event: Stripe.Event) {
-  const subscription = event.data.object as Stripe.Subscription;
+  // Stripe does not deliver events in order: a late "updated" must not undo a newer change
+  // (an old "active" after "deleted"). The subscription is read again, as it is now.
+  const fromEvent = event.data.object as Stripe.Subscription;
+  const subscription = (await stripeClient.stripe.subscriptions.retrieve(
+    fromEvent.id,
+  )) as unknown as Stripe.Subscription;
   const { start: periodStart, end: periodEnd } = getSubscriptionPeriod(subscription);
   const stripePriceId = subscription.items.data[0]?.price.id ?? null;
   const plan = getPlanFromStripePriceId(stripePriceId);

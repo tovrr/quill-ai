@@ -4,6 +4,7 @@ import {
   entitlementStatusFromStripe,
   hasOpenPaidSubscription,
   invoiceSubscriptionId,
+  isOpenStripeSubscription,
 } from "@/lib/stripe/subscription-state";
 
 describe("entitlementStatusFromStripe", () => {
@@ -56,5 +57,12 @@ describe("hasOpenPaidSubscription", () => {
     expect(hasOpenPaidSubscription({ ...paid, status: "canceled" })).toBe(false);
     expect(hasOpenPaidSubscription({ ...paid, status: "expired" })).toBe(false);
     expect(hasOpenPaidSubscription({ ...paid, stripeSubscriptionId: null })).toBe(false);
+  });
+});
+
+describe("isOpenStripeSubscription", () => {
+  it("counts what still bills, not what ended or never completed", () => {
+    for (const status of ["active", "trialing", "past_due", "unpaid"]) expect(isOpenStripeSubscription(status)).toBe(true);
+    for (const status of ["canceled", "incomplete", "incomplete_expired", "paused"]) expect(isOpenStripeSubscription(status)).toBe(false);
   });
 });

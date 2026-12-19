@@ -4,11 +4,34 @@ import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
 import { getStripePriceId, type PlanId } from "@/lib/stripe/types";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
-import { hasOpenPaidSubscription } from "@/lib/stripe/subscription-state";
+import { hasOpenPaidSubscription, isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
 
 type CheckoutRequestBody = {
   plan?: PlanId;
 };
+
+const SUBSCRIPTION_EXISTS = {
+  error: "You already have a subscription. Manage it from Settings > Billing & Subscription.",
+  code: "subscription_exists",
+  manageUrl: "/settings",
+};
+
+/**
+ * Asks Stripe too: the database learns about a payment only when the webhook lands, so a
+ * subscription paid a moment ago (another tab, a double click) is not in it yet. The customer
+ * is the stored one, or the one checkout would reuse for this e-mail (stripe/client.ts).
+ */
+async function stripeHasOpenSubscription(storedCustomerId: string | null, email: string | null): Promise<boolean> {
+  const stripe = stripeClient.stripe;
+  let customerId = storedCustomerId;
+  if (!customerId && email) {
+    const customers = await stripe.customers.list({ email, limit: 1 });
+    customerId = customers.data[0]?.id ?? null;
+  }
+  if (!customerId) return false;
+  const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+  return subscriptions.data.some((subscription) => isOpenStripeSubscription(subscription.status));
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,15 +50,11 @@ export async function POST(req: NextRequest) {
     // One subscription per account: a second checkout would charge twice. A change of plan or
     // a card update goes through the billing portal instead.
     const entitlement = await getUserEntitlementByUserId(sessionData.user.id);
-    if (hasOpenPaidSubscription(entitlement)) {
-      return NextResponse.json(
-        {
-          error: "You already have a subscription. Manage it from Settings > Billing & Subscription.",
-          code: "subscription_exists",
-          manageUrl: "/settings",
-        },
-        { status: 409 },
-      );
+    if (
+      hasOpenPaidSubscription(entitlement) ||
+      (await stripeHasOpenSubscription(entitlement?.stripeCustomerId ?? null, sessionData.user.email ?? null))
+    ) {
+      return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }
 
     const priceId = getStripePriceId(plan);

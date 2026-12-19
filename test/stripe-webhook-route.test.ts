@@ -100,6 +100,7 @@ describe("stripe webhook", () => {
 
   it("follows a subscription update: status, plan and period", async () => {
     mocks.event = { type: "customer.subscription.updated", data: { object: subscription("past_due", "price_team") } };
+    mocks.subscription = subscription("past_due", "price_team");
     const res = await POST(webhookRequest());
     expect(res.status).toBe(200);
     expect(mocks.calls).toEqual([
@@ -115,8 +116,16 @@ describe("stripe webhook", () => {
     ]);
   });
 
+  it("writes Stripe's current state, not a late event's: an old 'active' after a cancellation", async () => {
+    mocks.event = { type: "customer.subscription.updated", data: { object: subscription("active") } };
+    mocks.subscription = subscription("canceled");
+    await POST(webhookRequest());
+    expect(mocks.calls[0]?.set).toMatchObject({ status: "canceled" });
+  });
+
   it("keeps the stored plan when the price is unknown", async () => {
     mocks.event = { type: "customer.subscription.updated", data: { object: subscription("active", "price_other") } };
+    mocks.subscription = subscription("active", "price_other");
     await POST(webhookRequest());
     const set = mocks.calls[0]?.set as Record<string, unknown>;
     expect(set).not.toHaveProperty("plan");

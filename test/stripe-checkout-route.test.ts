@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   entitlement: null as unknown,
   createCheckoutSession: vi.fn(async () => ({ url: "https://checkout.stripe.test/s" })),
+  customers: [] as Array<{ id: string }>,
+  subscriptions: [] as Array<{ status: string }>,
+  listedCustomer: null as string | null,
 }));
 
 vi.mock("@/lib/auth/server", () => ({
@@ -10,7 +13,20 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: async () => mocks.entitlement }));
-vi.mock("@/lib/stripe/client", () => ({ stripeClient: { createCheckoutSession: mocks.createCheckoutSession } }));
+vi.mock("@/lib/stripe/client", () => ({
+  stripeClient: {
+    createCheckoutSession: mocks.createCheckoutSession,
+    stripe: {
+      customers: { list: async () => ({ data: mocks.customers }) },
+      subscriptions: {
+        list: async ({ customer }: { customer: string }) => {
+          mocks.listedCustomer = customer;
+          return { data: mocks.subscriptions };
+        },
+      },
+    },
+  },
+}));
 
 vi.stubEnv("STRIPE_PRICE_ID_PRO", "price_pro");
 vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
@@ -27,6 +43,9 @@ function checkout(plan = "pro") {
 
 beforeEach(() => {
   mocks.entitlement = null;
+  mocks.customers = [];
+  mocks.subscriptions = [];
+  mocks.listedCustomer = null;
   mocks.createCheckoutSession.mockClear();
 });
 
@@ -46,5 +65,28 @@ describe("stripe checkout", () => {
       expect(res.status).toBe(200);
     }
     expect(mocks.createCheckoutSession).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks Stripe too: a subscription paid before the webhook landed blocks a second checkout", async () => {
+    mocks.entitlement = { plan: "trial", status: "active" };
+    mocks.customers = [{ id: "cus_by_email" }];
+    mocks.subscriptions = [{ status: "active" }];
+    const res = await POST(checkout());
+    expect(res.status).toBe(409);
+    expect(mocks.listedCustomer).toBe("cus_by_email");
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("uses the stored Stripe customer when there is one", async () => {
+    mocks.entitlement = { plan: "free", status: "active", stripeCustomerId: "cus_stored" };
+    mocks.subscriptions = [{ status: "trialing" }];
+    expect((await POST(checkout())).status).toBe(409);
+    expect(mocks.listedCustomer).toBe("cus_stored");
+  });
+
+  it("lets a customer whose subscriptions ended or never completed check out", async () => {
+    mocks.customers = [{ id: "cus_1" }];
+    mocks.subscriptions = [{ status: "canceled" }, { status: "incomplete" }, { status: "incomplete_expired" }];
+    expect((await POST(checkout())).status).toBe(200);
   });
 });

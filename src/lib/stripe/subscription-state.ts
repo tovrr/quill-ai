@@ -52,3 +52,12 @@ export function hasOpenPaidSubscription(entitlement: EntitlementForCheckout): bo
   if (entitlement.plan !== "pro" && entitlement.plan !== "team") return false;
   return entitlement.status === "active" || entitlement.status === "past_due";
 }
+
+/**
+ * Stripe statuses of a subscription that still bills, or is about to: a new checkout for the
+ * same customer would open a second one.
+ */
+export function isOpenStripeSubscription(status: Stripe.Subscription.Status | string): boolean {
+  // "incomplete" is left out: a first payment that failed must be able to try again.
+  return status === "active" || status === "trialing" || status === "past_due" || status === "unpaid";
+}
