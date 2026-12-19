@@ -3,6 +3,8 @@ import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
 import { getStripePriceId, type PlanId } from "@/lib/stripe/types";
+import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { hasOpenPaidSubscription } from "@/lib/stripe/subscription-state";
 
 type CheckoutRequestBody = {
   plan?: PlanId;
@@ -20,6 +22,20 @@ export async function POST(req: NextRequest) {
 
     if (plan !== "pro" && plan !== "team") {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
+    }
+
+    // One subscription per account: a second checkout would charge twice. A change of plan or
+    // a card update goes through the billing portal instead.
+    const entitlement = await getUserEntitlementByUserId(sessionData.user.id);
+    if (hasOpenPaidSubscription(entitlement)) {
+      return NextResponse.json(
+        {
+          error: "You already have a subscription. Manage it from Settings > Billing & Subscription.",
+          code: "subscription_exists",
+          manageUrl: "/settings",
+        },
+        { status: 409 },
+      );
     }
 
     const priceId = getStripePriceId(plan);
