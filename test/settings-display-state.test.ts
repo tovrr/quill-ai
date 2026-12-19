@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageBilling, hasCancelableSubscription, isGithubShownConnected } from "@/lib/settings/display-state";
+import { canManageBilling, hasCancelableSubscription, hasPaidSubscriptionEnded, isGithubShownConnected } from "@/lib/settings/display-state";
 
 const paid = {
   plan: "pro",
@@ -48,5 +48,20 @@ describe("isGithubShownConnected", () => {
     expect(isGithubShownConnected(true, true)).toBe(true);
     expect(isGithubShownConnected(true, false)).toBe(false);
     expect(isGithubShownConnected(false, true)).toBe(false);
+  });
+});
+
+describe("hasPaidSubscriptionEnded", () => {
+  it("is true for a Pro or Team plan whose subscription was canceled", () => {
+    expect(hasPaidSubscriptionEnded("pro", "canceled")).toBe(true);
+    expect(hasPaidSubscriptionEnded("team", "canceled")).toBe(true);
+  });
+
+  it("is false for a trial, Free, or a paid plan still active or past due", () => {
+    expect(hasPaidSubscriptionEnded("trial", "canceled")).toBe(false);
+    expect(hasPaidSubscriptionEnded("free", "canceled")).toBe(false);
+    expect(hasPaidSubscriptionEnded("pro", "past_due")).toBe(false);
+    expect(hasPaidSubscriptionEnded("pro", "active")).toBe(false);
+    expect(hasPaidSubscriptionEnded(null, null)).toBe(false);
   });
 });

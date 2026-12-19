@@ -16,7 +16,12 @@ import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { PLANS } from "@/lib/stripe/types";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
-import { canManageBilling as canOpenBillingPortal, hasCancelableSubscription, isGithubShownConnected } from "@/lib/settings/display-state";
+import {
+  canManageBilling as canOpenBillingPortal,
+  hasCancelableSubscription,
+  hasPaidSubscriptionEnded,
+  isGithubShownConnected,
+} from "@/lib/settings/display-state";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
 import { listAgentActions } from "@/lib/data/agent-actions";
@@ -161,8 +166,7 @@ export default async function SettingsPage() {
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
   const billingDate = entitlement?.paidEndsAt ?? entitlement?.trialEndsAt ?? null;
-  // A paid plan whose Stripe subscription ended keeps its plan name in the row but gives Free access.
-  const paidSubscriptionEnded = (activePlan === "pro" || activePlan === "team") && activeStatus === "canceled";
+  const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
@@ -208,8 +212,8 @@ export default async function SettingsPage() {
                   {paidSubscriptionEnded
                     ? "Subscription ended. Your account is on the Free plan."
                     : activePlan === "trial"
-                    ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
-                    : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
+                      ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
+                      : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
                 </p>
               </div>
               <div className="flex items-center gap-2">
