@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   entitlement: null as unknown,
   createCheckoutSession: vi.fn(async () => ({ url: "https://checkout.stripe.test/s" })),
   customers: [] as Array<{ id: string }>,
+  retrieve: vi.fn(async (id: string) => ({ id }) as { id: string; deleted?: boolean }),
   subscriptions: [] as Array<{ status: string }>,
   listedCustomer: null as string | null,
   openSessions: [] as Array<{ id: string }>,
@@ -19,7 +20,7 @@ vi.mock("@/lib/stripe/client", () => ({
   stripeClient: {
     createCheckoutSession: mocks.createCheckoutSession,
     stripe: {
-      customers: { list: async () => ({ data: mocks.customers }) },
+      customers: { list: async () => ({ data: mocks.customers }), retrieve: mocks.retrieve },
       checkout: {
         sessions: {
           list: async () => ({ data: mocks.openSessions }),
@@ -59,6 +60,8 @@ beforeEach(() => {
   mocks.openSessions = [];
   mocks.expired = [];
   mocks.createCheckoutSession.mockClear();
+  mocks.retrieve.mockReset();
+  mocks.retrieve.mockImplementation(async (id: string) => ({ id }));
 });
 
 describe("stripe checkout", () => {
@@ -115,5 +118,31 @@ describe("stripe checkout", () => {
     mocks.openSessions = [{ id: "cs_other" }];
     expect((await POST(checkout())).status).toBe(200);
     expect(mocks.expired).toEqual([]);
+  });
+
+  it("ignores a stored customer that does not exist for this Stripe key (test customer in live mode)", async () => {
+    mocks.entitlement = { plan: "free", status: "active", stripeCustomerId: "cus_test_only" };
+    mocks.retrieve.mockRejectedValueOnce(Object.assign(new Error("No such customer"), { code: "resource_missing" }));
+    mocks.customers = [{ id: "cus_live" }];
+    const res = await POST(checkout());
+    expect(res.status).toBe(200);
+    expect(mocks.listedCustomer).toBe("cus_live");
+    expect(mocks.createCheckoutSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a stored customer that was deleted", async () => {
+    mocks.entitlement = { plan: "free", status: "active", stripeCustomerId: "cus_deleted" };
+    mocks.retrieve.mockResolvedValueOnce({ id: "cus_deleted", deleted: true });
+    const res = await POST(checkout());
+    expect(res.status).toBe(200);
+    expect(mocks.listedCustomer).toBeNull();
+  });
+
+  it("still fails closed when Stripe cannot be reached", async () => {
+    mocks.entitlement = { plan: "free", status: "active", stripeCustomerId: "cus_stored" };
+    mocks.retrieve.mockRejectedValueOnce(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }));
+    const res = await POST(checkout());
+    expect(res.status).toBe(500);
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
   });
 });
