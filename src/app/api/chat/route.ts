@@ -20,6 +20,7 @@ import {
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { trackChatEvent, trackArtifactEvent, trackFeatureUsage, trackError } from "@/lib/observability/analytics";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -267,26 +268,7 @@ function buildCanvasArtifactPrompt(input: string | null, requestedTarget: Builde
     (requestedTarget === "auto" &&
       ["landing page", "website", "hero", "marketing", "tailwind"].some((token) => lower.includes(token)));
 
-  const pageQualityRules = shouldPrioritizePageQuality
-    ? [
-        "Page quality requirements:",
-        "- Return a complete, polished page (not a skeleton).",
-        "- Build as a single one-page prototype by default.",
-        "- Keep navigation on the same page using hash anchors (e.g., #features, #pricing, #cta).",
-        "- Do not use internal route links like /about, /pricing, /contact in prototype buttons/nav.",
-        "- If an external link is necessary, use target='_blank' and rel='noopener noreferrer'.",
-        "- Mobile-first responsive layout, then desktop enhancement.",
-        "- Include a fully responsive header/nav and footer from the first render (no desktop-only assumptions).",
-        "- Ensure tap targets are mobile-friendly and nav/actions remain usable at 320px width.",
-        "- Include clear visual hierarchy, meaningful typography scale, and strong spacing rhythm.",
-        "- Use at least one intentional motion effect (subtle reveal, hover, or transition) without over-animating.",
-        "- Include practical sections when relevant: hero, social proof, features, CTA.",
-        "- For sectioned pages, add stable section ids and data attributes for targeted edits: id='hero' data-quill-section='hero', id='features' data-quill-section='features', id='pricing' data-quill-section='pricing', id='testimonials' data-quill-section='testimonials', id='cta' data-quill-section='cta'.",
-        "- Preserve existing section ids/data-quill-section markers across refinements unless explicitly asked to restructure.",
-        "- Ensure accessible contrast, semantic HTML landmarks, and visible focus styles.",
-        "- Avoid placeholder copy like lorem ipsum unless explicitly requested.",
-      ]
-    : [];
+  const pageQualityRules = shouldPrioritizePageQuality ? PAGE_QUALITY_RULES : [];
 
   const reactRuntimeRules =
     requestedTarget === "react-app" || (requestedTarget === "auto" && lower.includes("react"))
@@ -325,6 +307,7 @@ function buildCanvasArtifactPrompt(input: string | null, requestedTarget: Builde
 
   return [
     "The user is asking for something that should render in the app canvas.",
+    REQUEST_FIDELITY_RULES,
     targetHint,
     "Return a typed builder artifact as valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
     "Only allowed artifact.type values are: page, document, react-app, nextjs-bundle. Do not invent custom type names.",
@@ -332,7 +315,8 @@ function buildCanvasArtifactPrompt(input: string | null, requestedTarget: Builde
     "Use this shape:",
     '{ "artifactVersion": 1, "artifact": { "type": "page|document|react-app|nextjs-bundle", "title": "...", "payload": { ... } } }',
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
-    "Page HTML must run in iframe srcDoc with no local imports or build step.",
+    "Page HTML must run in a sandboxed iframe with no local imports or build step.",
+    "Scripts run there, but localStorage, sessionStorage, cookies, fetch and pop-ups are blocked: keep state in memory.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
     "For react-app or nextjs-bundle, put a files object in payload.files where keys are file paths and values are full file contents.",

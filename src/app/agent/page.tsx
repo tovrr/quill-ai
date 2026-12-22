@@ -31,6 +31,7 @@ import { QuillLogo } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { CanvasLayout } from "@/components/agent/CanvasLayout";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
@@ -1785,14 +1786,12 @@ export default function AgentPage() {
           )}
 
         {/* Content */}
-        <div className="relative flex flex-1 min-h-0">
-          <div className="flex flex-col flex-1 min-w-0">
-            {/* Messages */}
-            <div
-              ref={messagesContainerRef}
-              onScroll={handleMessagesScroll}
-              className={`agent-messages flex-1 overflow-y-auto px-3 md:px-6 py-3 md:py-4 ${uiSettings.compactMessages ? "space-y-2 md:space-y-3" : "space-y-3 md:space-y-4"}`}
-            >
+        <CanvasLayout
+          messagesRef={messagesContainerRef}
+          onMessagesScroll={handleMessagesScroll}
+          messagesClassName={`px-3 md:px-6 py-3 md:py-4 ${uiSettings.compactMessages ? "space-y-2 md:space-y-3" : "space-y-3 md:space-y-4"}`}
+          messages={
+            <>
               {displayMessages.length === 0 && (
                 <div className="mx-auto flex h-full w-full max-w-5xl items-center justify-center py-6 md:py-10">
                   <div className="w-full rounded-[28px] border border-quill-border bg-quill-killer-glow px-5 py-6 shadow-[0_18px_70px_rgba(0,0,0,0.28)] md:px-8 md:py-8">
@@ -1969,9 +1968,10 @@ export default function AgentPage() {
               )}
 
               <div ref={bottomRef} />
-            </div>
-
-            {/* Input — safe-area bottom padding handled by .agent-composer-shell CSS rule in globals.css */}
+            </>
+          }
+          composer={
+            /* Input — safe-area bottom padding handled by .agent-composer-shell CSS rule in globals.css */
             <div className="agent-composer-shell shrink-0 px-3 md:px-6 pb-4 md:pb-5 pt-1.5 md:pt-2 border-t border-quill-border bg-quill-bg">
               <div className="max-w-3xl mx-auto">
                 {pageError && (
@@ -2071,34 +2071,13 @@ export default function AgentPage() {
                 {/* All quick actions, templates, and chips removed per user request. Only the main task input remains visible. */}
               </div>
             </div>
-          </div>
-
-          {/* Canvas panel — softer desktop overlay, full-screen on mobile */}
-          {canvasMode && (
-            <>
-              <Button
-                type="button"
-                aria-label="Close canvas"
-                onClick={() => setCanvasMode(false)}
-                variant="ghost"
-                className="hidden absolute inset-0 z-20 bg-black/20 backdrop-blur-[1px] animate-fade-in md:block"
-              />
-              <div
-                className="hidden md:block absolute inset-y-0 right-0 z-30 shadow-2xl shadow-black/40 animate-slide-in-left"
-                style={{ width: "min(520px, 42vw)" }}
-              >
-                <CanvasPanel content={canvasContent} onClose={() => setCanvasMode(false)} isWorking={isLoading} />
-              </div>
-            </>
-          )}
-
-          {/* Mobile: full-screen canvas overlay */}
-          {canvasMode && (
-            <div className="md:hidden fixed inset-0 z-40 animate-slide-up">
+          }
+          canvas={
+            canvasMode ? (
               <CanvasPanel content={canvasContent} onClose={() => setCanvasMode(false)} isWorking={isLoading} />
-            </div>
-          )}
-        </div>
+            ) : null
+          }
+        />
       </div>
     </div>
   );

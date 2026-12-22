@@ -22,16 +22,17 @@ vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuild
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validateGeneratedModule }));
 
 import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/two-pass-builder";
+import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
 // Unstyled (Tailwind classes only): capped at 40.
 const UNSTYLED_HTML =
   '<html><head><meta name="viewport" content="width=device-width"></head><body>' +
   '<h1 class="text-5xl">BeanBox</h1><a class="btn" href="#s">Get started</a></body></html>';
-// Styled but missing the viewport tag and the recommended sections: scores 58, below 70.
+// Styled but missing the H1, the viewport tag and a mobile media query: scores 58, below 70.
 const STYLED_BELOW_TARGET_HTML =
   "<html><head><style>body{font-family:system-ui} h1{font-size:3rem}</style></head><body>" +
-  '<h1>BeanBox</h1><a href="#s">Get started</a></body></html>';
+  '<h2>BeanBox</h2><a href="#s">Get started</a></body></html>';
 
 function page(html: string): BuilderArtifact {
   return { artifactVersion: 1, type: "page", title: "BeanBox", payload: { html } } as BuilderArtifact;
@@ -54,9 +55,9 @@ function modelSays(...texts: string[]) {
   }
 }
 
-async function run() {
+async function run(userInput = "A landing page for my coffee subscription") {
   const stream = buildTwoPassBuilderStream({
-    userInput: "A landing page for my coffee subscription",
+    userInput,
     requestedBuilderTarget: "page",
     model: {} as never,
     modelId: "fake-model-id",
@@ -162,5 +163,48 @@ describe("two-pass builder: quality retry of an unstyled page", () => {
     await run();
 
     expect(savedHtml()).toContain('name="viewport"');
+  });
+});
+
+describe("two-pass builder: the page follows the request", () => {
+  const COUNTER_REQUEST = 
+    "Build a simple one-page landing page for a fictional bakery called Test Bakery: a title, a short text, and one button that shows a counter of clicks.";
+  // Used to score 34 and go back to the model for a CTA, pricing and testimonials.
+  const COUNTER_HTML =
+    "<html><head><style>body{font-family:system-ui}</style></head><body><h1>Test Bakery</h1><p>Press it.</p>" +
+    '<button id="b">0</button><script>let n=0;b.onclick=()=>{b.textContent=++n}</script></body></html>';
+
+  const promptOfCall = (index: number) => String(mocks.streamText.mock.calls[index]?.[0]?.prompt ?? "");
+
+  it("does not send a simple page back for sections nobody asked for", async () => {
+    modelSays("A draft", "- fine", envelope(COUNTER_HTML));
+
+    await run(COUNTER_REQUEST);
+
+    expect(mocks.streamText).toHaveBeenCalledTimes(3);
+    expect(savedHtml()).toBe(COUNTER_HTML);
+    expect(analyzeArtifactQuality(page(COUNTER_HTML)).recommendations.join(" ")).not.toMatch(/pricing|testimonial/i);
+  });
+
+  it("gives the user request to the quality retry, without asking for extra sections", async () => {
+    const unstyled = COUNTER_HTML.replace(/<style>.*<\/style>/, "");
+    modelSays("A draft", "- fine", envelope(unstyled), envelope(COUNTER_HTML));
+
+    await run(COUNTER_REQUEST);
+
+    expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    expect(promptOfCall(3)).toContain(COUNTER_REQUEST);
+    expect(promptOfCall(3)).not.toMatch(/add a pricing section|add testimonials/i);
+  });
+
+  it("tells every pass to build what the request names and nothing more", async () => {
+    modelSays("A draft", "- fine", envelope(COUNTER_HTML));
+
+    await run(COUNTER_REQUEST);
+
+    expect(promptOfCall(1)).toContain("Never suggest a section or feature the request does not call for");
+    expect(promptOfCall(2)).toContain(REQUEST_FIDELITY_RULES);
+    // The page rules no longer order a menu, a footer or a pricing section.
+    expect(PAGE_QUALITY_RULES.join("\n")).not.toMatch(/include a fully responsive header|pricing|testimonials/i);
   });
 });

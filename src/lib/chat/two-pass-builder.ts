@@ -4,6 +4,7 @@ import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import { REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
@@ -67,7 +68,9 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
     "You are a strict UI/code quality reviewer for Nirlo builder artifacts.",
     `Requested target: ${requestedTarget}`,
     "Review the draft artifact and return concise, actionable issues only.",
-    "Focus on: artifact validity, missing required sections, mobile responsiveness, accessibility basics, visual hierarchy, CTA clarity, and implementation completeness.",
+    "First compare the draft with the user request: list what it names and the draft lacks or does not make work, then what the draft adds without being asked.",
+    "Then check: artifact validity, mobile responsiveness, accessibility basics, visual hierarchy, and implementation completeness.",
+    "Never suggest a section or feature the request does not call for. Parts kept from earlier turns of an edited artifact are fine.",
     "Return max 10 bullets, ordered by impact.",
     "",
     "User request:",
@@ -84,6 +87,8 @@ function buildBuilderRewritePrompt(input: string | null, critic: string, draft: 
     "Return only one final artifact block in valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
     "Do not include analysis text before the artifact.",
     "Ensure the artifact is internally consistent and renderable.",
+    "The user request wins over the critic feedback.",
+    REQUEST_FIDELITY_RULES,
     "",
     "User request:",
     input ?? "(not provided)",
@@ -462,6 +467,10 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             quality.recommendations.length > 0 ? `Recommendations: ${quality.recommendations.join("; ")}` : "",
             "Return only one corrected artifact block in valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
             "Do not include commentary.",
+            REQUEST_FIDELITY_RULES,
+            "",
+            "User request:",
+            safeUserInput ?? "(not provided)",
             "",
             "Current artifact:",
             finalText,

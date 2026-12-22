@@ -89,7 +89,7 @@ export default function HomePage() {
         />
 
         <h1 className="relative max-w-3xl text-center text-3xl font-bold tracking-tight leading-[1.15] sm:text-5xl">
-          Your personal <span className="gradient-text">AI agent</span>
+          Your secure control center for <span className="gradient-text">AI agents</span>
         </h1>
 
         <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">

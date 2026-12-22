@@ -1,0 +1,79 @@
+/**
+ * Isolation of generated pages (Canvas preview, saved artifacts, React preview).
+ *
+ * A `srcdoc` or `blob:` document inherits the Content-Security-Policy of the page that creates
+ * it, so under the site's nonce policy (src/proxy.ts) none of its scripts run. Generated HTML is
+ * therefore written into a small document served by `/api/preview/frame`, which has a policy of
+ * its own: inline scripts run, but the document has an opaque origin (no cookies, no storage, no
+ * access to the parent page) and `connect-src 'none'` blocks fetch, XHR and WebSocket.
+ */
+
+/** Exact `sandbox` value of every preview iframe. Never add `allow-same-origin`. */
+export const PREVIEW_SANDBOX = "allow-scripts";
+
+export const PREVIEW_FRAME_PATH = "/api/preview/frame";
+
+/** Sent by the frame once it listens, answered by the app with a PREVIEW_HTML_MESSAGE. */
+export const PREVIEW_READY_MESSAGE = "nirlo-preview-ready";
+export const PREVIEW_HTML_MESSAGE = "nirlo-preview-html";
+
+/** unpkg and esm.sh serve Babel and React to the React preview (react-preview-html.ts). */
+export const PREVIEW_CSP = [
+  // Applies the sandbox even when the document is opened outside our iframe.
+  `sandbox ${PREVIEW_SANDBOX}`,
+  "default-src 'none'",
+  "script-src 'unsafe-inline' 'unsafe-eval' blob: https://unpkg.com https://esm.sh",
+  "style-src 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src data: https://fonts.gstatic.com",
+  "img-src data: blob: https:",
+  "media-src data: blob: https:",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'self'",
+].join("; ");
+
+/** Headers of any response that carries generated HTML. */
+export const PREVIEW_HEADERS: Record<string, string> = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": PREVIEW_CSP,
+  "Cache-Control": "no-store",
+};
+
+/** The empty document: waits for the HTML from the app that embeds it, then becomes that page. */
+export const PREVIEW_FRAME_HTML = `<!doctype html>
+<html>
+  <head><meta charset="UTF-8" /><title>Preview</title></head>
+  <body>
+    <script>
+      (function () {
+        // location.origin is the site's; the document's own origin is opaque ("null").
+        var appOrigin = location.origin;
+        function receive(event) {
+          if (event.source !== window.parent || event.origin !== appOrigin) return;
+          var data = event.data;
+          if (!data || data.type !== "${PREVIEW_HTML_MESSAGE}" || typeof data.html !== "string") return;
+          window.removeEventListener("message", receive);
+          document.open();
+          document.write(data.html);
+          document.close();
+          document.addEventListener("click", submitWithoutNavigation);
+        }
+        // Without "allow-forms" the browser drops a submit before its event fires. Fire the event
+        // for the page's own handler; nothing is ever sent.
+        function submitWithoutNavigation(event) {
+          if (event.defaultPrevented || !(event.target instanceof Element)) return;
+          var button = event.target.closest("button, input[type=submit], input[type=image]");
+          if (!button || !button.form || (button.tagName === "BUTTON" && button.type !== "submit")) return;
+          event.preventDefault();
+          if (!button.form.noValidate && !button.formNoValidate && !button.form.reportValidity()) return;
+          button.form.dispatchEvent(
+            new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: button }),
+          );
+        }
+        window.addEventListener("message", receive);
+        window.parent.postMessage({ type: "${PREVIEW_READY_MESSAGE}" }, appOrigin);
+      })();
+    </script>
+  </body>
+</html>`;
