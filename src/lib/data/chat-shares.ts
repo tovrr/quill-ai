@@ -3,7 +3,7 @@ import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chatShares, chats, messages } from "@/db/schema";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
-import { toSharedMessage, type SharedMessage } from "@/lib/chat/shared-message";
+import { toSharedMessage, toSharedTitle, type SharedMessage } from "@/lib/chat/shared-message";
 
 /** 256 random bits: the token is the only key of a shared chat, and never the chat's own id. */
 const TOKEN_BYTES = 32;
@@ -90,7 +90,7 @@ export async function getSharedChat(token: string): Promise<SharedChat | null> {
     .orderBy(asc(messages.createdAt));
 
   return {
-    title: chat.title,
+    title: toSharedTitle(chat.title),
     createdAt: chat.createdAt,
     messages: rows
       .filter((row) => !isApprovalTurn(row))

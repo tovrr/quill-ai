@@ -25,7 +25,9 @@ vi.mock("@/lib/auth/server", () => ({
 
 import { DELETE, GET, POST } from "@/app/api/chats/[chatId]/share/route";
 import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
-import { toSharedMessage } from "@/lib/chat/shared-message";
+import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { readSharedCreation } from "@/lib/chat/shared-creation";
+import { toSharedMessage, toSharedTitle } from "@/lib/chat/shared-message";
 import { getSharedChat } from "@/lib/data/chat-shares";
 
 const TOKEN = "t".repeat(43);
@@ -165,10 +167,59 @@ describe("toSharedMessage", () => {
 
   it.each([
     ['<quill-artifact>{"artifactVersion":1,"type":"react-app","payload":{"files":{"a.js":"let SECRET', "react-app"],
+    ['Here it is: <quill-artifact>{"type":"page","payload":{"html":SECRET', "page"],
     ["<quill-artifact>not json SECRET</quill-artifact>", "document"],
     ['{"artifactVersion": 1, "type": "document", "payload": SECRET', "document"],
   ])("names a creation that cannot be read (%s)", (content, type) => {
     expect(toSharedMessage("assistant", content)).toEqual({ role: "assistant", kind: "artifact", type, title: null });
+  });
+
+  it.each([
+    'The answer starts with <quill-artifact> and has "artifactVersion": 1 inside.',
+    "Use the `<quill-artifact>` tag.",
+  ])("keeps an answer that only mentions the format (%s)", (text) => {
+    expect(toSharedMessage("assistant", text)).toEqual({ role: "assistant", kind: "text", text });
+  });
+
+  const page = { artifactVersion: 1, type: "page", title: 'A "b"', payload: { html: "<!doctype html><html><body>x</body></html>" } };
+  const doc = { artifactVersion: 1, type: "document", title: "Notes", payload: { markdown: "# x" } };
+  const files = { "src/App.tsx": "a", "src/main.tsx": "b" };
+
+  it.each([
+    ["tag", `<quill-artifact>${JSON.stringify(page)}</quill-artifact>`],
+    ["tag and text", `Here it is:\n<quill-artifact>\n${JSON.stringify(doc, null, 2)}\n</quill-artifact>\n\nEnjoy.`],
+    ["tag and fence", `<quill-artifact>\n\`\`\`json\n${JSON.stringify(page)}`],
+    ["fence", `Done.\n\`\`\`json\n${JSON.stringify(doc)}\n\`\`\`\nBye`],
+    ["JSON alone", JSON.stringify(doc)],
+    ["envelope", JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", title: "App", payload: { files } } })],
+    ["version last", JSON.stringify({ type: "page", title: "Last", payload: page.payload, artifactVersion: 1 })],
+    ["files", JSON.stringify({ files, title: "Shop" })],
+    ["file map", JSON.stringify(files)],
+    ["Next.js file map", JSON.stringify({ "app/layout.tsx": "a", "app/page.tsx": "b" })],
+    ["page cut off", `<quill-artifact>${JSON.stringify(page).slice(0, -3)}`],
+  ])("names a creation as the chat does: %s", (_, content) => {
+    const shown = parseBuilderArtifact(content);
+    const shared = readSharedCreation(content);
+    if (shown) expect(shared?.type).toBe(shown.type);
+    // The chat gives a file map a title made from its type.
+    if (shared?.title) expect(shared.title).toBe(shown?.title ?? shared.title);
+    expect(shared).not.toBeNull();
+  });
+
+  it.each(["!", "![", "![a](", "[", "[a](", "`", "{", '{"', "<quill-artifact>", '"title":"', '"a.js":"', "data:a/a;", " ", "\n"])(
+    "handles a very long message (%j)",
+    (unit) => {
+      const text = `${unit.repeat(100_000 / unit.length)}x`;
+      const start = performance.now();
+      toSharedMessage("assistant", text);
+      toSharedMessage("user", text);
+      expect(performance.now() - start).toBeLessThan(1000);
+    },
+  );
+
+  it("keeps a normal title and hides one made of JSON", () => {
+    expect(toSharedTitle("Trip to Lisbon")).toBe("Trip to Lisbon");
+    expect(toSharedTitle('{"role":"user","parts":[{"type":"file","filename":"cv...')).toBe("Shared conversation");
   });
 
   const file = { type: "file", mediaType: "application/pdf", filename: "cv.pdf", url: "data:application/pdf;base64,AAAA" };
@@ -184,6 +235,9 @@ describe("toSharedMessage", () => {
       [{ type: "text", text: JSON.stringify({ role: "user", content: [{ type: "image", image: "https://example.com/a.png" }] }) }],
       "[File not shared]",
     ],
+    ["text in the content only", "Read this", [file], "Read this"],
+    ["no text at all", "[non-text content]", [file], "[File not shared]"],
+    ["a file in another form", '{"role":"user","image":"https://example.com/a.png"}', [file], "[File not shared]"],
     ["JSON typed by the user", '{"content":["a"]}', [{ type: "text", text: '{"content":["a"]}' }], '{"content":["a"]}'],
     ["an address of a file in the text", "See data:image/png;base64,AAAA== here", null, "See [File not shared] here"],
   ])("keeps the text a user typed: %s", (_, content, parts, text) => {

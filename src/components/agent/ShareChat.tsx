@@ -5,90 +5,35 @@ import { ShareIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { copyText } from "@/lib/clipboard";
-
-type Share = { path: string; hasNewMessages: boolean };
-
-const ERROR_TEXT = "Something went wrong. Please try again.";
+import {
+  INITIAL_SHARE_STATE,
+  createShareController,
+  shareUrl,
+  type ShareController,
+  type ShareState,
+} from "@/lib/chat/share-controller";
 
 /** The link of a chat: create it, copy it, add the new messages to it, turn it off. */
 export function ShareChatDialog({ chatId, onClose }: { chatId: string; onClose: () => void }) {
-  // undefined: not known yet. null: the chat is private.
-  const [share, setShare] = useState<Share | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState(INITIAL_SHARE_STATE);
+  const [controller] = useState(() => createShareController(chatId, setState));
 
   useEffect(() => {
-    let current = true;
-    requestShare(chatId, "GET")
-      .then((next) => current && setShare(next))
-      .catch(() => current && setError(ERROR_TEXT));
-    return () => {
-      current = false;
-    };
-  }, [chatId]);
-
-  const run = async (method: "POST" | "DELETE") => {
-    setBusy(true);
-    setError(null);
-    setCopied(false);
-    try {
-      setShare(await requestShare(chatId, method));
-    } catch {
-      setError(ERROR_TEXT);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const url = share ? `${window.location.origin}${share.path}` : "";
-
-  const handleCopy = async () => {
-    if (await copyText(url)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } else {
-      setError("Copy failed. Select the link and copy it.");
-    }
-  };
+    void controller.load();
+    return controller.close;
+  }, [controller]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <ShareChatPanel
-        share={share}
-        url={url}
-        busy={busy}
-        copied={copied}
-        error={error}
-        onShare={() => void run("POST")}
-        onStop={() => void run("DELETE")}
-        onCopy={() => void handleCopy()}
-      />
+      <ShareChatPanel state={state} controller={controller} />
     </Dialog>
   );
 }
 
 /** What the window shows for each state of the link. */
-export function ShareChatPanel({
-  share,
-  url,
-  busy,
-  copied,
-  error,
-  onShare,
-  onStop,
-  onCopy,
-}: {
-  share: Share | null | undefined;
-  url: string;
-  busy: boolean;
-  copied: boolean;
-  error: string | null;
-  onShare: () => void;
-  onStop: () => void;
-  onCopy: () => void;
-}) {
+export function ShareChatPanel({ state, controller }: { state: ShareState; controller: ShareController }) {
+  const { share, busy, copied, error } = state;
+
   return (
     <DialogContent className="w-[calc(100%-2rem)] max-w-md">
       <DialogHeader className="pr-6">
@@ -107,7 +52,7 @@ export function ShareChatPanel({
       {share && (
         <Input
           readOnly
-          value={url}
+          value={shareUrl(share)}
           aria-label="Share link"
           onFocus={(event) => event.target.select()}
           className="mt-4 h-10 rounded-xl border-quill-border-2 bg-quill-bg text-sm"
@@ -122,24 +67,24 @@ export function ShareChatPanel({
 
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         {share && (
-          <Button type="button" variant="outline" disabled={busy} onClick={onStop} className="h-10">
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void controller.stop()} className="h-10">
             Stop sharing
           </Button>
         )}
         {share?.hasNewMessages && (
-          <Button type="button" variant="outline" disabled={busy} onClick={onShare} className="h-10">
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void controller.share()} className="h-10">
             Add new messages
           </Button>
         )}
         {share ? (
-          <Button type="button" disabled={busy} onClick={onCopy} className="h-10">
+          <Button type="button" disabled={busy} onClick={() => void controller.copy()} className="h-10">
             {copied ? "Copied!" : "Copy link"}
           </Button>
         ) : (
           <Button
             type="button"
             disabled={busy || share === undefined}
-            onClick={onShare}
+            onClick={() => void controller.share()}
             className="h-10"
           >
             Create link
@@ -148,12 +93,6 @@ export function ShareChatPanel({
       </div>
     </DialogContent>
   );
-}
-
-export async function requestShare(chatId: string, method: "GET" | "POST" | "DELETE"): Promise<Share | null> {
-  const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}/share`, { method, cache: "no-store" });
-  if (!response.ok) throw new Error(`Share request failed (${response.status})`);
-  return ((await response.json()) as { share: Share | null }).share;
 }
 
 /** Opens the share window of the open chat, like the same action in the sidebar. */

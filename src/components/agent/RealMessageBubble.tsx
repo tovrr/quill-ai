@@ -236,7 +236,7 @@ function ToolCallBadge({
 const INLINE_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
 
 function renderInline(text: string) {
-  const parts = text.split(/(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
+  const parts = text.split(/(\[[^[\]]+\]\([^)\s]{1,2048}\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, i) => {
     const link = part.match(INLINE_LINK);
     if (link) {
@@ -500,7 +500,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
 
 export function hasMarkdownSyntax(text: string): boolean {
   return (
-    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^\]]*\]\([^)]*\)|\*\*|__/.test(text) ||
+    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^[\]]*\]\(|\*\*|__/.test(text) ||
     containsMarkdownTable(text)
   );
 }
