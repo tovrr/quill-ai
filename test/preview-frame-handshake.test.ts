@@ -5,16 +5,18 @@ import {
   PREVIEW_FRAME_HTML,
   PREVIEW_HTML_MESSAGE,
   PREVIEW_READY_MESSAGE,
+  PREVIEW_SHELL_HTML,
 } from "@/lib/preview-isolation";
 
 // The project has no DOM library: the frame's real script runs in a vm with the few browser
 // objects it uses.
 const APP = "https://nirlo.app";
+const FRAME_URL = `${APP}/api/preview/frame`;
 const PAGE = "<h1>Hi</h1><script>window.ran = true</script>";
 const HTML_MESSAGE = { type: PREVIEW_HTML_MESSAGE, html: PAGE };
 
 class FakeElement {
-  closest(): unknown {
+  closest(_selector: string): unknown {
     return null;
   }
 }
@@ -47,17 +49,20 @@ function openFrame() {
     close: vi.fn(),
     addEventListener: (_type: string, listener: Listener) => clickListeners.push(listener),
   };
+  const location = { origin: APP, href: FRAME_URL };
   const script = PREVIEW_FRAME_HTML.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
   vm.runInNewContext(script, {
     window,
     document,
-    location: { origin: APP },
+    location,
+    URL,
     Element: FakeElement,
     SubmitEvent: FakeSubmitEvent,
   });
   return {
     parent,
     write,
+    location,
     receive: (message: { source?: unknown; origin?: string; data?: unknown }) =>
       [...messageListeners].forEach((listener) => listener({ source: parent, origin: APP, data: HTML_MESSAGE, ...message })),
     click: (event: unknown) => clickListeners.forEach((listener) => listener(event)),
@@ -66,8 +71,16 @@ function openFrame() {
 
 function submitButton(form: Record<string, unknown>, props: Record<string, unknown> = {}) {
   const button = Object.assign(new FakeElement(), { tagName: "BUTTON", type: "submit", formNoValidate: false, form, ...props });
-  button.closest = () => button;
+  button.closest = (selector) => (selector.startsWith("button") ? button : null);
   return button;
+}
+
+function link(href: string, target: string | null = null) {
+  const anchor = Object.assign(new FakeElement(), {
+    getAttribute: (name: string) => (name === "href" ? href : name === "target" ? target : null),
+  });
+  anchor.closest = (selector) => (selector.startsWith("a[href]") ? anchor : null);
+  return anchor;
 }
 
 describe("preview frame script", () => {
@@ -116,6 +129,68 @@ describe("preview frame script", () => {
     frame.click({ defaultPrevented: false, target: submitButton(valid, { type: "button" }), preventDefault });
     frame.click({ defaultPrevented: true, target: submitButton(valid), preventDefault });
     expect(dispatchEvent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/#prices", null, "#prices"],
+    ["index.html#prices", null, "#prices"],
+    ["#prices", "_blank", "#prices"],
+    ["/about", null, ""],
+    ["", null, ""],
+    ["https://example.com/#prices", null, ""],
+    ["https://example.com", "_blank", ""],
+    ["mailto:hi@example.com", null, ""],
+    ["http://", null, ""],
+  ])("keeps a click on the link %j (target %j) in the page", (href, target, hash) => {
+    const frame = openFrame();
+    frame.receive({});
+    const preventDefault = vi.fn();
+    frame.click({ defaultPrevented: false, target: link(href, target), preventDefault });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(frame.location.href).toBe(hash || FRAME_URL);
+  });
+
+  it("leaves #links, javascript: links and clicks the page already handled to the browser", () => {
+    const frame = openFrame();
+    frame.receive({});
+    const preventDefault = vi.fn();
+    frame.click({ defaultPrevented: false, target: link("#prices"), preventDefault });
+    frame.click({ defaultPrevented: false, target: link("javascript:void(0)"), preventDefault });
+    frame.click({ defaultPrevented: true, target: link("/#prices"), preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(frame.location.href).toBe(FRAME_URL);
+  });
+});
+
+describe("preview shell script", () => {
+  function openShell() {
+    const parent = { postMessage: vi.fn() };
+    const frame = { postMessage: vi.fn() };
+    let listener: Listener = () => {};
+    const window = { parent, frames: [frame], addEventListener: (_type: string, added: Listener) => (listener = added) };
+    const script = PREVIEW_SHELL_HTML.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+    vm.runInNewContext(script, { window, location: { origin: APP } });
+    return { parent, frame, receive: (message: unknown) => listener(message) };
+  }
+
+  it("passes the frame's ready message to the app, and the app's page to the frame", () => {
+    const { parent, frame, receive } = openShell();
+    receive({ source: frame, origin: "null", data: { type: PREVIEW_READY_MESSAGE } });
+    expect(parent.postMessage).toHaveBeenCalledExactlyOnceWith({ type: PREVIEW_READY_MESSAGE }, APP);
+    receive({ source: parent, origin: APP, data: HTML_MESSAGE });
+    expect(frame.postMessage).toHaveBeenCalledExactlyOnceWith(HTML_MESSAGE, "*");
+  });
+
+  it("passes nothing else", () => {
+    const { parent, frame, receive } = openShell();
+    receive({ source: frame, origin: "null", data: { type: "other" } });
+    receive({ source: frame, origin: "null", data: HTML_MESSAGE });
+    receive({ source: parent, origin: "https://other.example", data: HTML_MESSAGE });
+    receive({ source: parent, origin: APP, data: { type: PREVIEW_HTML_MESSAGE } });
+    receive({ source: {}, origin: APP, data: HTML_MESSAGE });
+    receive({ source: parent, origin: APP, data: null });
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    expect(frame.postMessage).not.toHaveBeenCalled();
   });
 });
 
