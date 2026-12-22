@@ -39,6 +39,9 @@ vi.mock("@/lib/stripe/client", () => ({
   },
 }));
 
+// These tests cover checkout once sales are open; the closed state is in stripe-checkout-closed.test.tsx.
+vi.mock("@/lib/stripe/checkout-open", () => ({ CHECKOUT_OPEN: true }));
+
 vi.stubEnv("STRIPE_PRICE_ID_PRO", "price_pro");
 vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
 

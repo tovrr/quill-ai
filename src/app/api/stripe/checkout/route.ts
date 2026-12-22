@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
+import { CHECKOUT_OPEN } from "@/lib/stripe/checkout-open";
 import { getStripePriceId, type PlanId } from "@/lib/stripe/types";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { hasOpenPaidSubscription, isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
@@ -71,6 +72,14 @@ export async function POST(req: NextRequest) {
 
     if (plan !== "pro" && plan !== "team") {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
+    }
+
+    // Hiding the button is not enough: the route can be called directly. Checked before any Stripe call.
+    if (!CHECKOUT_OPEN) {
+      return NextResponse.json(
+        { error: "Paid plans are not available yet.", code: "checkout_closed" },
+        { status: 503 },
+      );
     }
 
     // One subscription per account: a second checkout would charge twice. A change of plan or

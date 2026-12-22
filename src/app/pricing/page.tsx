@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
+import { CHECKOUT_OPEN } from "@/lib/stripe/checkout-open";
 import { PLANS } from "@/lib/stripe/types";
 
 export const metadata: Metadata = {
@@ -92,8 +93,19 @@ export default function PricingPage() {
               <span className="text-4xl font-black text-quill-text">${PLANS.PRO.price}</span>
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
-            <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
-            <CheckoutButton plan="pro" />
+            <p className="text-xs text-quill-muted mb-6">
+              {CHECKOUT_OPEN ? "Billed monthly · Cancel anytime" : "Pro subscriptions are not open yet"}
+            </p>
+            {CHECKOUT_OPEN ? (
+              <CheckoutButton plan="pro" />
+            ) : (
+              <span
+                aria-disabled="true"
+                className="flex items-center justify-center h-10 rounded-xl border border-quill-border text-sm font-medium text-quill-muted mb-6 cursor-not-allowed"
+              >
+                Coming soon
+              </span>
+            )}
             <ul className="space-y-3">
               {PLANS.PRO.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
@@ -147,7 +159,9 @@ export default function PricingPage() {
               },
               {
                 q: "What happens when I hit my message limit?",
-                a: "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.",
+                a: CHECKOUT_OPEN
+                  ? "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away."
+                  : "Limits are daily: you can send messages again the next day.",
               },
               {
                 q: "Is there a monthly limit too?",
