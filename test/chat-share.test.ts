@@ -92,6 +92,24 @@ describe("/api/chats/[chatId]/share: only the owner", () => {
   });
 });
 
+describe("GET: messages added since the chat was shared", () => {
+  const approval = [JSON.stringify(APPROVAL_TURN_PARTS), "user"];
+  const text = [JSON.stringify([{ type: "text", text: "More" }]), "user"];
+
+  it.each([
+    ["none", [], false],
+    ["a new message", [text], true],
+    ["only answers to approval requests", [approval, approval], false],
+    ["an approval answer and its reply", [approval, [null, "assistant"]], true],
+  ])("%s", async (_, rows, hasNewMessages) => {
+    const before = mocks.answer;
+    mocks.answer = (query, params) => (/from "message"/.test(query) ? rows : before(query, params));
+    const res = await GET(request, context);
+    expect(await res.json()).toEqual({ share: { path: `/share/${TOKEN}`, hasNewMessages } });
+    expect(mocks.sent.at(-1)?.query).toContain('"message"."createdAt" > "chat_share"."sharedAt"');
+  });
+});
+
 describe("the public page of a shared chat", () => {
   it.each(["chat-1", "", `${TOKEN}x`, "3f0e8a52-0f5e-4a55-9d3e-1c2b3a4d5e6f"])(
     "does not look for an address that is not a token (%s)",
@@ -143,5 +161,34 @@ describe("toSharedMessage", () => {
     const page = { artifactVersion: 1, type: "page", title: "My page", payload: { html: "<!doctype html><html><body>secret</body></html>" } };
     const message = toSharedMessage("assistant", `<quill-artifact>${JSON.stringify(page)}</quill-artifact>`);
     expect(message).toEqual({ role: "assistant", kind: "artifact", type: "page", title: "My page" });
+  });
+
+  it.each([
+    ['<quill-artifact>{"artifactVersion":1,"type":"react-app","payload":{"files":{"a.js":"let SECRET', "react-app"],
+    ["<quill-artifact>not json SECRET</quill-artifact>", "document"],
+    ['{"artifactVersion": 1, "type": "document", "payload": SECRET', "document"],
+  ])("names a creation that cannot be read (%s)", (content, type) => {
+    expect(toSharedMessage("assistant", content)).toEqual({ role: "assistant", kind: "artifact", type, title: null });
+  });
+
+  const file = { type: "file", mediaType: "application/pdf", filename: "cv.pdf", url: "data:application/pdf;base64,AAAA" };
+  const typed = { type: "text", text: "Read this" };
+
+  it.each([
+    ["text and a file", "Read this", [typed, file], "Read this"],
+    ["a file only", JSON.stringify({ role: "user", parts: [file] }), [file], "[File not shared]"],
+    ["a file only, stored parts missing", JSON.stringify({ role: "user", parts: [file] }), null, "[File not shared]"],
+    [
+      "blocks of content",
+      "",
+      [{ type: "text", text: JSON.stringify({ role: "user", content: [{ type: "image", image: "https://example.com/a.png" }] }) }],
+      "[File not shared]",
+    ],
+    ["JSON typed by the user", '{"content":["a"]}', [{ type: "text", text: '{"content":["a"]}' }], '{"content":["a"]}'],
+    ["an address of a file in the text", "See data:image/png;base64,AAAA== here", null, "See [File not shared] here"],
+  ])("keeps the text a user typed: %s", (_, content, parts, text) => {
+    const expected = { role: "user", kind: "text", text };
+    expect(toSharedMessage("user", content, parts)).toEqual(expected);
+    expect(toSharedMessage("user", content, parts && JSON.stringify(parts))).toEqual(expected);
   });
 });

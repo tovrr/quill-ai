@@ -94,7 +94,7 @@ export async function getSharedChat(token: string): Promise<SharedChat | null> {
     createdAt: chat.createdAt,
     messages: rows
       .filter((row) => !isApprovalTurn(row))
-      .map((row) => toSharedMessage(row.role === "user" ? "user" : "assistant", row.content)),
+      .map((row) => toSharedMessage(row.role === "user" ? "user" : "assistant", row.content, row.partsJson)),
   };
 }
 

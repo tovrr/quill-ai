@@ -32,6 +32,7 @@ import { containsMarkdownTable, parseMarkdownTable, tableToTsv, type MarkdownTab
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
+import { imageNotSharedText } from "@/lib/chat/shared-message";
 import { copyText } from "@/lib/clipboard";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -390,7 +391,8 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
   );
 }
 
-export function MarkdownText({ text }: { text: string }) {
+/** `images={false}`: an image is named, not shown. */
+export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
   let i = 0;
@@ -416,6 +418,11 @@ export function MarkdownText({ text }: { text: string }) {
     const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imageMatch) {
       const [, alt, src] = imageMatch;
+      if (!images) {
+        elements.push(<p key={i}>{imageNotSharedText(alt)}</p>);
+        i++;
+        continue;
+      }
       elements.push(
         <div key={i} className="my-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
