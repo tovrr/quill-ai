@@ -8,7 +8,9 @@ import {
   ChevronDownIcon,
 } from "@heroicons/react/24/outline";
 import { authClient } from "@/lib/auth/client";
+import { signOutToLogin } from "@/lib/auth/sign-out";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/hooks/use-toast";
 
 type SessionData = {
   user: { id: string; name: string; email: string; image?: string | null } | null;
@@ -72,8 +74,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   }
 
   const handleSignOut = async () => {
-    await authClient.signOut();
-    router.push("/login");
+    if (!(await signOutToLogin())) toast({ title: "Could not sign out. Please try again." });
   };
 
   const userInitial = (session.user.name ?? session.user.email ?? "U")[0].toUpperCase();

@@ -1,21 +1,29 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { authClient } from "@/lib/auth/client";
+import { signOutToLogin } from "@/lib/auth/sign-out";
 
 export function SignOutButton() {
-  const router = useRouter();
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
   return (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={async () => {
-        await authClient.signOut();
-        router.push("/login");
-      }}
-    >
-      Sign out
-    </Button>
+    <div>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={state === "busy"}
+        onClick={async () => {
+          setState("busy");
+          if (!(await signOutToLogin())) setState("failed");
+        }}
+      >
+        Sign out
+      </Button>
+      {state === "failed" && (
+        <p role="alert" className="mt-2 text-xs text-quill-muted">
+          Could not sign out. Please try again.
+        </p>
+      )}
+    </div>
   );
 }

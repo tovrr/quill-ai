@@ -1,0 +1,171 @@
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { getTableColumns, getTableName, is } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/db/schema";
+
+const mocks = vi.hoisted(() => ({
+  entitlement: vi.fn(),
+  customers: vi.fn(),
+  subscriptions: vi.fn(),
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: mocks.entitlement }));
+vi.mock("@/lib/stripe/client", () => ({
+  stripeClient: {
+    stripe: { customers: { list: mocks.customers }, subscriptions: { list: mocks.subscriptions } },
+  },
+}));
+
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
+import { assertAccountCanBeDeleted, willRenew } from "@/lib/account/deletion";
+import { deletionProblem } from "@/lib/account/deletion-messages";
+
+const ORIGIN = "http://localhost:3000";
+
+/** The real Better Auth route, with the hook of src/lib/auth/server.ts, on an in-memory database. */
+async function signedUpUser() {
+  const store: Record<string, Record<string, unknown>[]> = { user: [], session: [], account: [], verification: [] };
+  const auth = betterAuth({
+    database: memoryAdapter(store),
+    secret: "test-secret-test-secret-test-secret-0",
+    baseURL: ORIGIN,
+    emailAndPassword: { enabled: true },
+    user: { deleteUser: { enabled: true, beforeDelete: assertAccountCanBeDeleted } },
+  });
+  const post = (path: string, body: unknown, cookie?: string) =>
+    auth.handler(
+      new Request(`${ORIGIN}/api/auth/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN, ...(cookie ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      }),
+    );
+  const signUp = await post("sign-up/email", { name: "Test", email: "test@example.com", password: "a-long-password" });
+  const cookie = signUp.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  return { store, cookie, deleteUser: (withCookie?: string) => post("delete-user", {}, withCookie) };
+}
+
+const subscription = (overrides: object = {}) => ({
+  status: "active",
+  cancel_at_period_end: false,
+  cancel_at: null,
+  ...overrides,
+});
+
+beforeEach(() => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "test-key");
+  mocks.entitlement.mockReset().mockResolvedValue(undefined);
+  mocks.customers.mockReset().mockResolvedValue({ data: [] });
+  mocks.subscriptions.mockReset().mockResolvedValue({ data: [] });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("POST /api/auth/delete-user", () => {
+  it("refuses a call without a session", async () => {
+    const { store, deleteUser } = await signedUpUser();
+    expect((await deleteUser()).status).toBe(401);
+    expect(store.user).toHaveLength(1);
+  });
+
+  it("deletes the user, the sessions and the sign-in methods", async () => {
+    const { store, cookie, deleteUser } = await signedUpUser();
+    expect((await deleteUser(cookie)).status).toBe(200);
+    expect(store.user).toHaveLength(0);
+    expect(store.session).toHaveLength(0);
+    expect(store.account).toHaveLength(0);
+  });
+
+  it("asks to sign in again when the session is more than a day old", async () => {
+    const { store, cookie, deleteUser } = await signedUpUser();
+    store.session[0].createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    const response = await deleteUser(cookie);
+    expect(response.status).toBe(400);
+    expect(deletionProblem((await response.json()).code).action).toBe("sign-in");
+    expect(store.user).toHaveLength(1);
+  });
+
+  it("keeps the account while a subscription renews", async () => {
+    mocks.entitlement.mockResolvedValue({ stripeCustomerId: "cus_1" });
+    mocks.subscriptions.mockResolvedValue({ data: [subscription()] });
+    const { store, cookie, deleteUser } = await signedUpUser();
+    const response = await deleteUser(cookie);
+    expect(response.status).toBe(409);
+    expect(deletionProblem((await response.json()).code).action).toBe("billing");
+    expect(store.user).toHaveLength(1);
+    expect(store.session).toHaveLength(1);
+  });
+
+  it("finds a subscription the database does not know yet", async () => {
+    mocks.customers.mockResolvedValue({ data: [{ id: "cus_new" }] });
+    mocks.subscriptions.mockResolvedValue({ data: [subscription()] });
+    const { cookie, deleteUser } = await signedUpUser();
+    expect((await deleteUser(cookie)).status).toBe(409);
+  });
+
+  it("keeps the account when Stripe cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.customers.mockRejectedValue(new Error("network"));
+    const { store, cookie, deleteUser } = await signedUpUser();
+    const response = await deleteUser(cookie);
+    expect(response.status).toBe(503);
+    expect(deletionProblem((await response.json()).code).text).toContain("Nothing was deleted");
+    expect(store.user).toHaveLength(1);
+  });
+
+  it("ignores a stored customer that no longer exists in Stripe", async () => {
+    mocks.entitlement.mockResolvedValue({ stripeCustomerId: "cus_old" });
+    mocks.subscriptions.mockRejectedValue(Object.assign(new Error("gone"), { code: "resource_missing" }));
+    const { store, cookie, deleteUser } = await signedUpUser();
+    expect((await deleteUser(cookie)).status).toBe(200);
+    expect(store.user).toHaveLength(0);
+  });
+});
+
+describe("willRenew", () => {
+  it.each([
+    [subscription(), true],
+    [subscription({ status: "past_due" }), true],
+    [subscription({ cancel_at_period_end: true }), false],
+    [subscription({ cancel_at: 1798761600 }), false],
+    [subscription({ status: "canceled" }), false],
+  ])("%j: %s", (value, expected) => {
+    expect(willRenew(value as Parameters<typeof willRenew>[0])).toBe(expected);
+  });
+});
+
+describe("rows of a deleted user", () => {
+  const tables = (Object.values(schema) as unknown[]).filter((value): value is PgTable => is(value, PgTable));
+  // Cost statistics: the row stays, without the user.
+  const DETACHED = ["metric", "model_usage_event"];
+  // No key to the user: these rows go with their chat.
+  const THROUGH_CHAT = ["tool_approval_use"];
+
+  it("go with the user in every table that names one", () => {
+    const withUser = tables.filter((table) => "userId" in getTableColumns(table));
+    expect(withUser.length).toBeGreaterThan(15);
+    for (const table of withUser) {
+      const name = getTableName(table);
+      const parent = THROUGH_CHAT.includes(name) ? "chat" : "user";
+      const key = getTableConfig(table).foreignKeys.find((fk) => getTableName(fk.reference().foreignTable) === parent);
+      expect(key?.onDelete, name).toBe(DETACHED.includes(name) ? "set null" : "cascade");
+    }
+  });
+});
+
+describe("DeleteAccount", () => {
+  it("says what is deleted and waits for the confirmation", () => {
+    const html = renderToStaticMarkup(<DeleteAccount initiallyOpen />);
+    expect(html).toContain("cannot be undone");
+    expect(html).toContain("Type DELETE to confirm");
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+  });
+});

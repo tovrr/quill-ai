@@ -23,6 +23,7 @@ import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { SettingsNav, SettingsSection } from "@/components/settings/SettingsSection";
 import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
 import { DailyLimits } from "@/components/settings/DailyLimits";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { SignOutButton } from "@/components/settings/SignOutButton";
 import { UsageMeter } from "@/components/settings/UsageMeter";
 import { eq } from "drizzle-orm";
@@ -403,6 +404,7 @@ export default async function SettingsPage() {
               </div>
 
               <SignOutButton />
+              <DeleteAccount />
             </div>
           </SettingsSection>
 
