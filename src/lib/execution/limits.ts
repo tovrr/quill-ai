@@ -1,10 +1,10 @@
 import { checkRateLimit, releaseRateLimit } from "@/lib/observability/rate-limit";
 
-// Per-user limits of the sandbox routes: one execution at a time, and a daily quota.
+// Per-user limits of code execution (sandbox routes and the run_code tool): one execution at a time, and a daily quota.
 
 const DAY_MS = 86_400_000;
 /**
- * Longer than a route may run (maxDuration 35 s), so a running execution never loses its slot;
+ * Longer than an execution may last (MAX_EXECUTION_TIMEOUT_MS plus the start of the sandbox), so a running execution never loses its slot;
  * a slot that was not given back (instance stopped) frees itself after this long.
  */
 const SLOT_MS = 60_000;

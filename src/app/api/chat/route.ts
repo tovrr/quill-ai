@@ -586,7 +586,7 @@ export async function POST(req: Request) {
     if (killer) {
       systemPromptParts.push(buildExecutionPolicyGuidance(killer.executionPolicy));
 
-      const sandboxRuntimeNote = sandboxStatus ? buildSandboxProviderRuntimeNote(sandboxStatus) : null;
+      const sandboxRuntimeNote = sandboxStatus ? buildSandboxProviderRuntimeNote(sandboxStatus, { signedIn: shouldPersist }) : null;
       if (sandboxRuntimeNote) {
         systemPromptParts.push(["Sandbox runtime status:", sandboxRuntimeNote].join("\n"));
       }

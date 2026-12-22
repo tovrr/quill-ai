@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { enhancedExecutionService } from "@/lib/execution/enhanced-service";
 import { codeValidator } from "@/lib/execution/validation";
-import { isExecutionAvailable, SUPPORTED_LANGUAGES } from "@/lib/execution/service";
+import { isExecutionAvailable, MAX_EXECUTION_TIMEOUT_MS, SUPPORTED_LANGUAGES } from "@/lib/execution/service";
 import { runWithExecutionLimits } from "@/lib/execution/limits";
 
 export const maxDuration = 35;
@@ -197,7 +197,7 @@ export async function GET(req: Request) {
           maxLines: 1000,
           maxComplexity: 10,
           maxNestingDepth: 5,
-          maxExecutionTimeMs: 30000,
+          maxExecutionTimeMs: MAX_EXECUTION_TIMEOUT_MS,
         },
         sampleRiskLevels: ["low", "medium", "high", "critical"],
         validationExample: validation,
@@ -222,7 +222,7 @@ export async function GET(req: Request) {
       resourceLimits: {
         maxCodeSize: "50KB",
         maxLines: 1000,
-        maxExecutionTime: "30 seconds",
+        maxExecutionTime: `${MAX_EXECUTION_TIMEOUT_MS / 1000} seconds`,
         maxNestingDepth: 5,
       },
       endpoints: {

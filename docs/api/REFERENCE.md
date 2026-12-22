@@ -29,6 +29,8 @@ All endpoints are rate-limited. Headers included in every response:
 |----------|-------|--------|
 | `/api/chat` | 20 req/min | 60 seconds |
 | `/api/image` | 6 req/min | 60 seconds |
+| Daily chat (guest, per IP address) | 10 messages (`GUEST_DAILY_MESSAGES`) | 24 hours |
+| Code execution (per user, chat and `/api/sandbox`) | 50 (`SANDBOX_DAILY_EXECUTIONS`), one at a time | 24 hours |
 | Daily chat (fast) | 80 messages | 24 hours |
 | Daily chat (think) | 40 messages | 24 hours |
 | Daily chat (pro) | 120 messages | 24 hours |

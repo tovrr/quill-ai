@@ -12,9 +12,11 @@ vi.mock("@/lib/execution/service", () => ({
   executeCode: mocks.executeCode,
   isExecutionAvailable: () => true,
   SUPPORTED_LANGUAGES: ["python"],
+  MAX_EXECUTION_TIMEOUT_MS: 20_000,
 }));
 vi.mock("@/lib/execution/enhanced-service", () => ({ enhancedExecutionService: { execute: mocks.enhancedExecute } }));
 
+import { buildRunCodeTool } from "@/lib/tools/run-code";
 import { POST as execute } from "@/app/api/sandbox/execute/route";
 import { POST as enhancedExecute } from "@/app/api/sandbox/enhanced-execute/route";
 
@@ -74,6 +76,39 @@ describe.each(routes)("/api/sandbox/$name", ({ post, run }) => {
     finish(RESULT);
     expect((await first).status).toBe(200);
     expect((await post(request())).status).toBe(200);
+  });
+});
+
+describe("run_code", () => {
+  type Executable = { execute: (input: unknown, options: unknown) => Promise<{ ok: boolean; error?: string }> };
+  const runCode = () =>
+    (buildRunCodeTool(mocks.session!.user.id) as unknown as Executable).execute(
+      { code: "print(1)", language: "python" },
+      { toolCallId: "t", messages: [] },
+    );
+
+  it("shares the daily quota of the sandbox routes", async () => {
+    vi.stubEnv("SANDBOX_DAILY_EXECUTIONS", "2");
+    expect((await execute(request())).status).toBe(200);
+    expect((await runCode()).ok).toBe(true);
+    expect(await runCode()).toEqual({ ok: false, error: "Daily code execution limit reached (2/day)." });
+    expect((await execute(request())).status).toBe(429);
+    expect(mocks.executeCode).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not run beside another execution of the same user", async () => {
+    let finish!: (value: typeof RESULT) => void;
+    mocks.executeCode.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const first = runCode();
+    await vi.waitFor(() => expect(mocks.executeCode).toHaveBeenCalledTimes(1));
+    expect(await runCode()).toEqual({
+      ok: false,
+      error: "Another code execution is still running. Please retry when it finishes.",
+    });
+    expect((await execute(request())).status).toBe(429);
+    finish(RESULT);
+    expect((await first).ok).toBe(true);
+    expect((await runCode()).ok).toBe(true);
   });
 });
 

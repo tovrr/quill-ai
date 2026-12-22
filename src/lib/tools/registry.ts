@@ -76,7 +76,7 @@ export const TOOL_REGISTRY: readonly ToolSpec[] = [
     risk: "exec",
     requires: { auth: true, paid: false, codeExecution: true },
     approval: "none",
-    build: () => buildRunCodeTool(),
+    build: ({ userId }) => buildRunCodeTool(userId),
   },
   {
     name: "search_knowledge_base",

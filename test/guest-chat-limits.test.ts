@@ -53,6 +53,7 @@ vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
 vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 
 import { POST } from "@/app/api/chat/route";
+import { GUEST_NO_CODE_EXECUTION_NOTE } from "@/lib/execution/providers";
 import { KILLERS } from "@/lib/ai/killers";
 
 const codeAgent = KILLERS.find((killer) => killer.executionPolicy.permissions.sandboxExecution === "allow");
@@ -114,13 +115,18 @@ describe("guest daily quota", () => {
 describe("run_code", () => {
   it("is offered to a signed-in user of an agent that runs code, never to a guest", async () => {
     expect(codeAgent).toBeDefined();
+    const systemPrompt = () => mocks.streamText.mock.calls.at(-1)![0].system as string;
     const toolNames = () => Object.keys(mocks.streamText.mock.calls.at(-1)![0].tools);
 
     expect((await send("203.0.113.14", { killerId: codeAgent!.id })).status).toBe(200);
     expect(toolNames()).not.toContain("run_code");
+    expect(systemPrompt()).toContain(GUEST_NO_CODE_EXECUTION_NOTE);
+    expect(systemPrompt()).not.toContain("is registered and available");
 
     mocks.session = { user: { id: "user-1", email: "u@example.test" } };
     expect((await send("203.0.113.14", { killerId: codeAgent!.id })).status).toBe(200);
     expect(toolNames()).toContain("run_code");
+    expect(systemPrompt()).toContain("is registered and available");
+    expect(systemPrompt()).not.toContain(GUEST_NO_CODE_EXECUTION_NOTE);
   });
 });
