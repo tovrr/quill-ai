@@ -11,14 +11,14 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 18, 2026"
+      lastUpdated="December 22, 2026"
       sections={[
         {
           title: "Information We Collect",
           content: [
             "Account information: email address and display name provided at registration.",
             "Conversation data: messages, prompts, and AI responses within your sessions.",
-            "Uploaded files: documents, images, and files you attach to conversations (processed in-memory, not stored permanently unless you explicitly save them).",
+            "Files you attach to a saved conversation are stored with it and are deleted when you delete that conversation.",
             "Usage data: feature usage, session length, model selections, and error logs for improving the service.",
             "Payment information: handled entirely by Stripe. We never store card numbers or payment credentials on our servers.",
           ],
@@ -39,7 +39,7 @@ export default function PrivacyPage() {
           content: [
             "Conversation history is stored in our Neon PostgreSQL database and linked to your account.",
             "Signed-in users can manage and delete conversation history directly in the app.",
-            "Uploaded files are processed transiently and not stored after your session ends.",
+            "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
             "You may delete your account and all associated data at any time from Settings → Account.",
             "Upon deletion, all personal data is permanently removed within 30 days.",
           ],

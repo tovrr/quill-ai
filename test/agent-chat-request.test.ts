@@ -33,6 +33,13 @@ describe("buildAgentChatRequestBody", () => {
     );
   });
 
+  it("leaves an image that was not saved out of the request, and keeps links to saved ones", () => {
+    const message = (text: string) => ({ id: "a", role: "assistant", parts: [{ type: "text", text }] });
+    const messages = [message(`![a cat](data:image/png;base64,${"A".repeat(5_000_000)})`), message("![a](/api/files/img-1)")];
+    const body = buildAgentChatRequestBody({ id: "c1", messages }, state());
+    expect(body.messages).toEqual([message("[Image not saved: a cat]"), message("![a](/api/files/img-1)")]);
+  });
+
   it("keeps the page state and the killer id", () => {
     const body = buildAgentChatRequestBody({ id: "c1", messages: ["m"] }, state({ mode: "fast", killerId: "k1" }));
     expect(body).toMatchObject({ chatId: "c1", messages: ["m"], mode: "fast", killerId: "k1", webSearch: false });

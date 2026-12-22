@@ -16,6 +16,8 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
+import { IMAGE_FAILED_TEXT } from "@/lib/chat/generated-images";
+import { requestGeneratedImage } from "@/lib/chat/image-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
 import type { ChatOnFinishCallback, UIMessage } from "ai";
@@ -1446,34 +1448,29 @@ export default function AgentPage() {
       ]);
 
       try {
-        const res = await fetch("/api/generate-image", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt }),
-        });
-        const data = await res.json();
-        if (!res.ok || data.error) throw new Error(data.error ?? "Image generation failed");
+        const data = await requestGeneratedImage({ prompt, chatId });
 
         setMessages((msgs: UIMessage[]) => [
           ...msgs,
           {
             id: crypto.randomUUID(),
             role: "assistant" as const,
-            parts: [{ type: "text" as const, text: `![${prompt}](${data.url})` }],
+            parts: [{ type: "text" as const, text: data.text }],
             metadata: {},
           },
         ]);
+        if (data.warning) setPageError(data.warning);
         setAgentStatus("done");
         setTimeout(() => setAgentStatus("idle"), 3000);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to generate image";
-        setPageError(`Image generation failed: ${msg}`);
+        const msg = err instanceof Error ? err.message : IMAGE_FAILED_TEXT;
+        setPageError(msg);
         setMessages((msgs: UIMessage[]) => [
           ...msgs,
           {
             id: crypto.randomUUID(),
             role: "assistant" as const,
-            parts: [{ type: "text" as const, text: `Image generation failed: ${msg}.` }],
+            parts: [{ type: "text" as const, text: msg }],
             metadata: {},
           },
         ]);
@@ -1483,7 +1480,7 @@ export default function AgentPage() {
         setIsGeneratingImage(false);
       }
     },
-    [setMessages],
+    [chatId, setMessages],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.

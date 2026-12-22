@@ -92,6 +92,7 @@ The logic lives in `src/lib/chat/`:
 | `cost-budgets.ts` | monthly dollar budget per tier (`checkDollarBudget`), its 80 % alert; prices in `src/lib/observability/model-prices.ts` |
 | `context-compaction.ts` | deterministic summary of the oldest turns when the history is over the context budget |
 | `auto-mode.ts` | the `auto` mode: picks fast, thinking or advanced per message before the access checks, within the plan and the daily limits |
+| `generated-images.ts` | images of `/api/generate-image`: caps on saved images, row ids (`img-`), the link shown in the chat |
 
 The model's tools live in `src/lib/tools/`: `registry.ts` lists them (`ToolSpec`) and
 `buildToolsForRequest` is the one place that decides which tools a request gets. A new tool is
