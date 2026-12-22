@@ -1,4 +1,15 @@
-import type { ReactNode, Ref, UIEventHandler } from "react";
+"use client";
+
+import {
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+  type UIEventHandler,
+} from "react";
+import { CANVAS_WIDTH, useCanvasWidth } from "@/lib/ui-layout";
 
 interface CanvasLayoutProps {
   messages: ReactNode;
@@ -13,7 +24,8 @@ interface CanvasLayoutProps {
 /**
  * Chat, composer and Canvas. The composer has a grid row that the Canvas never enters, so Send
  * stays reachable: from `lg` the Canvas is a column beside the chat, below it covers the messages only,
- * which are then hidden from the keyboard and screen readers too.
+ * which are then hidden from the keyboard and screen readers too. The bar between the two columns
+ * resizes them, with the mouse or the arrow keys.
  */
 export function CanvasLayout({
   messages,
@@ -23,8 +35,29 @@ export function CanvasLayout({
   composer,
   canvas,
 }: CanvasLayoutProps) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [canvasWidth, setCanvasWidth] = useCanvasWidth();
+
+  const handleDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const grid = gridRef.current;
+    if (!grid || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const { right, width } = grid.getBoundingClientRect();
+    if (width > 0) setCanvasWidth(((right - event.clientX) / width) * 100);
+  };
+
+  const handleResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const change = event.key === "ArrowLeft" ? CANVAS_WIDTH.step : event.key === "ArrowRight" ? -CANVAS_WIDTH.step : 0;
+    if (change === 0) return;
+    event.preventDefault();
+    setCanvasWidth(canvasWidth + change);
+  };
+
   return (
-    <div className="grid flex-1 min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto]">
+    <div
+      ref={gridRef}
+      style={{ "--canvas-width": `${canvasWidth}%` } as CSSProperties}
+      className={`grid flex-1 min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] ${canvas ? "lg:grid-cols-[minmax(0,1fr)_var(--canvas-width)]" : ""}`}
+    >
       <div
         ref={messagesRef}
         onScroll={onMessagesScroll}
@@ -38,8 +71,23 @@ export function CanvasLayout({
       {canvas && (
         <div
           data-slot="canvas"
-          className="z-30 col-start-1 row-start-1 min-h-0 min-w-0 animate-slide-up lg:col-start-2 lg:row-span-2 lg:w-[min(520px,42vw)]"
+          className="relative z-30 col-start-1 row-start-1 min-h-0 min-w-0 animate-slide-up lg:col-start-2 lg:row-span-2"
         >
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize canvas"
+            aria-valuemin={CANVAS_WIDTH.min}
+            aria-valuemax={CANVAS_WIDTH.max}
+            aria-valuenow={canvasWidth}
+            tabIndex={0}
+            onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+            onPointerMove={handleDrag}
+            onKeyDown={handleResizeKey}
+            className="group absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none items-center justify-center outline-none lg:flex"
+          >
+            <span className="h-12 w-1 rounded-full bg-quill-border-2 transition-colors group-hover:bg-quill-muted group-focus-visible:bg-quill-text" />
+          </div>
           {canvas}
         </div>
       )}

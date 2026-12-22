@@ -21,6 +21,7 @@ import {
   TrashIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
@@ -446,9 +447,7 @@ function WorkspaceContent() {
           </div>
         </div>
       )}
-      <div className="hidden lg:flex lg:w-72 lg:flex-col lg:shrink-0">
-        <Sidebar />
-      </div>
+      <DesktopSidebar from="lg" />
 
       <div className="flex flex-1 flex-col min-w-0">
         {/* Header */}

@@ -1,11 +1,15 @@
 "use client";
 
 import { useState, useCallback, useEffect, type ComponentType, type SVGProps } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
+import { MOBILE_TABS } from "@/components/layout/MobileTabBar";
+import { pendingApprovals, type ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 import {
+  AdjustmentsHorizontalIcon,
   ArchiveBoxIcon,
   BookOpenIcon,
-  ClockIcon,
   CpuChipIcon,
   EllipsisHorizontalIcon,
   InboxStackIcon,
@@ -13,9 +17,9 @@ import {
   PlusIcon,
   RectangleGroupIcon,
   ShareIcon,
-  ShieldCheckIcon,
   StarIcon as StarIconOutline,
   TrashIcon,
+  ViewColumnsIcon,
   WrenchScrewdriverIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
@@ -47,31 +51,29 @@ interface CommandLink {
   icon: IconComponent;
 }
 
-interface HealthPayload {
-  readinessStatus?: "ok" | "degraded" | "down";
-}
-
 const PINNED_KEY = "quill-pinned-chats";
 const sidebarHistoryActionClass = "h-7 w-7 rounded-md text-quill-muted hover:bg-quill-border hover:text-quill-muted";
 
+const NAV_ROW_CLASS = "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-quill-text";
+
 interface SidebarProps {
+  /** Closes the phone's sliding menu. */
   onClose?: () => void;
+  /** Hides the sidebar of the wide screens. */
+  onHide?: () => void;
+  /** Whether an approval waits, when the page knows; otherwise the sidebar asks the server. */
+  approvalWaiting?: boolean;
 }
 
-// MiniMax-style minimal nav: a couple of direct top-level links, everything else
-// (Missions, Autopilot, Artifacts, MCP, Google Workspace, Pricing) lives in "More".
-const TOP_LEVEL_LINKS: CommandLink[] = [
-  { id: "workspace", label: "Workspace", href: "/agent", icon: RectangleGroupIcon },
-  { id: "docs", label: "Docs", href: "/docs", icon: BookOpenIcon },
-];
+// The same pages as the phone's tab bar. Settings is the account row at the bottom.
+const NAV_LINKS = MOBILE_TABS.filter((tab) => tab.href !== "/settings");
 
 const MORE_LINKS: CommandLink[] = [
   { id: "missions", label: "Mission Inbox", href: "/missions", icon: InboxStackIcon },
-  { id: "autopilot", label: "Autopilot", href: "/autopilot", icon: ClockIcon },
-  { id: "approvals", label: "Approvals", href: "/approvals", icon: ShieldCheckIcon },
   { id: "artifacts", label: "Artifact History", href: "/artifacts", icon: ArchiveBoxIcon },
   { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon },
   { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon },
+  { id: "docs", label: "Docs", href: "/docs", icon: BookOpenIcon },
   { id: "pricing", label: "Pricing", href: "/pricing", icon: RectangleGroupIcon },
 ];
 
@@ -80,8 +82,9 @@ function matchesQuery(query: string, ...values: Array<string | undefined>) {
   return values.some((value) => value?.toLowerCase().includes(query));
 }
 
-export function Sidebar({ onClose }: SidebarProps = {}) {
-  const [, setSession] = useState<SessionData>(null);
+export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: SidebarProps = {}) {
+  const pathname = usePathname();
+  const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
   const [shareToast, setShareToast] = useState<string | null>(null);
@@ -89,9 +92,10 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const searchPlaceholder = "Search chats";
-  const [engineStatus, setEngineStatus] = useState<"loading" | "ok" | "degraded" | "down">("loading");
-  const [engineDetail, setEngineDetail] = useState("Checking runtime health");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [planLabel, setPlanLabel] = useState<string | null>(null);
+  const [loadedWaiting, setLoadedWaiting] = useState(false);
+  const approvalWaiting = knownWaiting ?? loadedWaiting;
   const [pinned, setPinned] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -101,7 +105,6 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
       return [];
     }
   });
-  const [hoveredChat, setHoveredChat] = useState<string | null>(null);
   const [openChatMenuId, setOpenChatMenuId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -115,39 +118,21 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
             .then((r) => (r.ok ? r.json() : []))
             .then((chats: Chat[]) => setRecentChats(chats))
             .catch(() => {});
+          fetch("/api/me/entitlements", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((body: { planLabel?: string } | null) => setPlanLabel(body?.planLabel ?? null))
+            .catch(() => {});
+          fetch("/api/autopilot/workflows", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : { workflows: [] }))
+            .then((body: { workflows: ApprovalWorkflow[] }) =>
+              setLoadedWaiting(pendingApprovals(body.workflows).blocked.length > 0),
+            )
+            .catch(() => {});
         } else {
           setSessionStatus("unauthenticated");
         }
       })
       .catch(() => setSessionStatus("unauthenticated"));
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    fetch("/api/health?readiness=1", { cache: "no-store" })
-      .then(async (response) => {
-        const body = (await response.json().catch(() => null)) as HealthPayload | null;
-        if (cancelled) return;
-        const readinessStatus = body?.readinessStatus ?? (response.ok ? "ok" : "down");
-        setEngineStatus(readinessStatus);
-        setEngineDetail(
-          readinessStatus === "ok"
-            ? "Core APIs reachable"
-            : readinessStatus === "degraded"
-              ? "Running with fallback or partial degradation"
-              : "Runtime needs attention",
-        );
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setEngineStatus("down");
-        setEngineDetail("Unable to reach health endpoint");
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const navigateTo = useCallback(
@@ -227,22 +212,7 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
   ];
   const filteredChats = sortedChats.filter((chat) => matchesQuery(normalizedQuery, chat.title));
 
-  const engineTone =
-    engineStatus === "ok"
-      ? "text-quill-green bg-quill-glow-green-10 border-quill-glow-green-20"
-      : engineStatus === "degraded"
-        ? "text-quill-yellow bg-quill-glow-yellow-10 border-quill-glow-yellow-20"
-        : engineStatus === "down"
-          ? "text-quill-accent-2 bg-quill-glow-10 border-quill-glow-20"
-          : "text-quill-muted bg-quill-surface-2 border-quill-border";
-  const engineLabel =
-    engineStatus === "ok"
-      ? "Online"
-      : engineStatus === "degraded"
-        ? "Degraded"
-        : engineStatus === "down"
-          ? "Offline"
-          : "Checking";
+  const accountName = session?.user ? session.user.name || session.user.email.split("@")[0] : "";
 
   return (
     <TooltipProvider delayDuration={500}>
@@ -250,11 +220,26 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
         className="flex h-full w-full shrink-0 flex-col overflow-y-auto border-r border-quill-border bg-quill-surface-2 scroll-smooth overscroll-contain"
         style={{ WebkitOverflowScrolling: "touch" }}
       >
-        <div className="shrink-0 border-b border-quill-border px-4 py-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <NirloWordmark height={24} />
-            </div>
+        <div className="shrink-0 border-b border-quill-border px-3 pb-3 pt-3.5">
+          <div className="flex items-center justify-between gap-3 pl-2">
+            <NirloWordmark height={24} />
+            {onHide && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onHide}
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Hide sidebar"
+                    className="size-9 rounded-lg text-quill-muted hover:bg-quill-surface hover:text-quill-text"
+                  >
+                    <ViewColumnsIcon className="h-4.5 w-4.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Hide sidebar</TooltipContent>
+              </Tooltip>
+            )}
             {onClose && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -274,86 +259,110 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
             )}
           </div>
 
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3 flex gap-2">
             <Button
               onClick={() => navigateTo("/agent")}
               type="button"
-              className="flex h-auto w-full items-center justify-center gap-2 rounded-xl bg-quill-accent px-4 py-2.5 text-sm font-medium text-white transition-all duration-150 hover:bg-quill-accent-2"
+              variant="outline"
+              className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"
             >
-              <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <PlusIcon className="h-4 w-4" aria-hidden="true" />
               New chat
             </Button>
-
-            <div className="flex items-center gap-2 rounded-xl border border-quill-border bg-quill-surface px-3 py-2">
-              <MagnifyingGlassIcon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
-              <Input
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder={searchPlaceholder}
-                className="h-auto w-full border-0 bg-transparent px-0 py-0 text-sm text-quill-text shadow-none focus-visible:ring-0 placeholder:text-quill-muted"
-                aria-label="Search chats"
-              />
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={() => {
+                    setSearchOpen((open) => !open);
+                    setSearchQuery("");
+                  }}
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Search chats"
+                  aria-expanded={searchOpen}
+                  className="size-10 rounded-xl border-quill-border-2 bg-quill-surface text-quill-muted hover:bg-quill-bg hover:text-quill-text"
+                >
+                  <MagnifyingGlassIcon className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Search chats</TooltipContent>
+            </Tooltip>
           </div>
+          {searchOpen && (
+            <Input
+              autoFocus
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                setSearchOpen(false);
+                setSearchQuery("");
+              }}
+              placeholder="Search chats"
+              aria-label="Search chats"
+              className="mt-2 h-10 rounded-xl border-quill-border-2 bg-quill-surface text-sm"
+            />
+          )}
 
-          <div className="mt-3 flex items-center gap-1">
-            {TOP_LEVEL_LINKS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Tooltip key={item.id}>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => navigateTo(item.href)}
-                      aria-label={item.label}
-                      className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-quill-muted hover:bg-quill-surface hover:text-quill-text"
+          <nav aria-label="Main" className="mt-3">
+            <ul className="flex flex-col gap-0.5">
+              {NAV_LINKS.map(({ label, href, icon: Icon }) => {
+                const active = pathname === href;
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      onClick={onClose}
+                      aria-current={active ? "page" : undefined}
+                      className={`${NAV_ROW_CLASS} ${active ? "bg-quill-border/60 font-semibold" : "font-medium hover:bg-quill-border/40"}`}
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">{item.label}</TooltipContent>
-                </Tooltip>
-              );
-            })}
-
-            <DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger asChild>
+                      <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={active ? 2 : 1.6} aria-hidden="true" />
+                      <span className="flex-1">{label}</span>
+                      {href === "/approvals" && approvalWaiting && (
+                        <span className="h-2 w-2 rounded-full bg-quill-accent">
+                          <span className="sr-only">Waiting for you</span>
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+              <li>
+                <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"
                       variant="ghost"
-                      aria-label="More"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-quill-muted hover:bg-quill-surface hover:text-quill-text"
+                      className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
                     >
-                      <EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" />
+                      <EllipsisHorizontalIcon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                      More
                     </Button>
                   </DropdownMenuTrigger>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">More</TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent align="start" className="w-52 bg-quill-surface-2 border-quill-border">
-                {MORE_LINKS.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <DropdownMenuItem
-                      key={item.id}
-                      onClick={() => navigateTo(item.href)}
-                      className="gap-2.5 py-2 px-2.5 text-xs cursor-pointer"
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-quill-muted" aria-hidden="true" />
-                      {item.label}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  <DropdownMenuContent align="start" className="w-56 border-quill-border bg-quill-surface">
+                    {MORE_LINKS.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <DropdownMenuItem
+                          key={item.id}
+                          onClick={() => navigateTo(item.href)}
+                          className="cursor-pointer gap-2.5 px-2.5 py-2 text-sm"
+                        >
+                          <Icon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
+                          {item.label}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            </ul>
+          </nav>
         </div>
 
         <div className="flex-1 px-3 py-3">
+          <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">Chats</h2>
           <div className="flex flex-col gap-0.5 pb-3">
             {filteredChats.length === 0 &&
               (sessionStatus === "unauthenticated" ? (
@@ -370,31 +379,27 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
 
             {filteredChats.map((chat) => {
               const isPinned = pinned.includes(chat.id);
-              const isHovered = hoveredChat === chat.id;
+              const isOpen = isConversationOpen(window.location, chat.id);
               return (
                 <div
                   key={chat.id}
-                  className="group relative flex items-start rounded-lg transition-all duration-150 hover:bg-quill-surface-2"
-                  onMouseEnter={() => setHoveredChat(chat.id)}
-                  onMouseLeave={() => setHoveredChat(null)}
+                  className={`group relative flex items-center rounded-lg transition-colors ${isOpen ? "bg-quill-border/60" : "hover:bg-quill-border/40"}`}
                 >
                   <Button
                     type="button"
                     variant="ghost"
                     onClick={() => openChat(chat.id)}
-                    className="flex h-auto min-w-0 flex-1 items-start justify-start gap-2 px-3 py-2 pr-11 text-left md:pr-3"
+                    aria-current={isOpen ? "page" : undefined}
+                    className="flex h-9 min-w-0 flex-1 items-center justify-start gap-2 px-2.5 pr-11 text-left hover:bg-transparent md:pr-2.5"
                   >
-                    <span
-                      className={`mt-1.5 h-1 w-1 shrink-0 rounded-full transition-colors ${isPinned ? "bg-quill-accent" : "bg-quill-border-2"}`}
-                    />
-                    <span className="line-clamp-2 pr-5 text-[13px] leading-snug text-quill-muted transition-colors group-hover:text-quill-muted">
+                    {isPinned && <StarIconSolid className="h-3 w-3 shrink-0 text-quill-muted" aria-hidden="true" />}
+                    <span className={`truncate text-[13px] text-quill-text ${isOpen ? "font-semibold" : "font-normal"}`}>
                       {chat.title}
                     </span>
                   </Button>
 
                   <div
-                    className="absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 transition-opacity duration-150 md:flex"
-                    style={{ opacity: isHovered ? 1 : 0 }}
+                    className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md bg-quill-surface-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 md:flex"
                   >
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -471,7 +476,7 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
                     </Tooltip>
                   </div>
 
-                  <div className="absolute right-2 top-2 md:hidden">
+                  <div className="absolute right-2 top-0.5 md:hidden">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -549,24 +554,43 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
           </div>
         </div>
 
-        <div className="shrink-0 space-y-2 border-t border-quill-border px-3 py-3">
-          <div className="flex items-center justify-between gap-2">
+        <div className="shrink-0 px-3 pb-3 pt-2">
+          {sessionStatus === "authenticated" ? (
+            <Link
+              href="/settings"
+              onClick={onClose}
+              aria-label="Settings"
+              aria-current={pathname === "/settings" ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-xl px-2 py-2 ${pathname === "/settings" ? "bg-quill-border/60" : "hover:bg-quill-border/40"}`}
+            >
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-quill-border text-[13px] font-bold uppercase text-quill-text"
+                aria-hidden="true"
+              >
+                {accountName[0] ?? "N"}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-quill-text">{accountName}</span>
+                {planLabel && (
+                  <span className="block truncate text-xs text-quill-muted">
+                    {planLabel === "Free" ? "Free plan" : planLabel}
+                  </span>
+                )}
+              </span>
+              <AdjustmentsHorizontalIcon className="h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
+            </Link>
+          ) : (
+            // Without an account the settings live in this browser only.
             <Button
               type="button"
               variant="ghost"
               onClick={() => setSettingsOpen(true)}
-              className="flex h-auto items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-quill-muted hover:bg-quill-surface hover:text-quill-text"
+              className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
             >
+              <AdjustmentsHorizontalIcon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
               Settings
             </Button>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-medium ${engineTone}`}
-              title={engineDetail}
-            >
-              <CpuChipIcon className="h-3 w-3" aria-hidden="true" />
-              {engineLabel}
-            </span>
-          </div>
+          )}
         </div>
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

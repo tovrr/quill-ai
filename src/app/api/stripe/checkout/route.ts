@@ -11,7 +11,7 @@ type CheckoutRequestBody = {
 };
 
 const SUBSCRIPTION_EXISTS = {
-  error: "You already have a subscription. Manage it from Settings > Billing & Subscription.",
+  error: "You already have a subscription. Manage it from Settings > Plan and usage.",
   code: "subscription_exists",
   manageUrl: "/settings",
 };

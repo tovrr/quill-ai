@@ -22,7 +22,6 @@ import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -551,8 +550,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
 
   const downloadMime = isArtifact ? "application/json" : isHTML ? "text/html" : "text/markdown";
   const downloadExt = isArtifact ? "json" : isHTML ? "html" : "md";
-  const artifactLabel =
-    artifactType === "react-app" ? "react app" : artifactType === "nextjs-bundle" ? "next.js bundle" : artifactType;
   const qualityTone = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
@@ -668,25 +665,14 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           }}
         >
           {/* Left: icon + title + tabs */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-md bg-linear-to-br from-quill-accent to-quill-accent-2 flex items-center justify-center shrink-0">
-                {isHTML ? (
-                  <CodeBracketIcon className="h-2.5 w-2.5 text-white" aria-hidden="true" />
-                ) : (
-                  <DocumentTextIcon className="h-2.5 w-2.5 text-white" aria-hidden="true" />
-                )}
-              </div>
-              <span className={`text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>Canvas</span>
-              <Badge
-                variant="secondary"
-                className={`text-[10px] ${dark ? "bg-quill-border text-quill-accent" : "bg-quill-code-preview-bg text-quill-accent"}`}
-              >
-                {artifactLabel}
-              </Badge>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className={`truncate text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>
+                {artifact?.title?.trim() || "Canvas"}
+              </span>
               {isWorking && <span className="text-[11px] text-quill-code-preview-warning">Generating...</span>}
-              {qualityTone && (
-                <span className={`hidden md:inline text-[11px] ${qualityTone.className}`}>{qualityTone.label}</span>
+              {qualityTone && qualityTone.label !== "Ready" && (
+                <span className={`hidden whitespace-nowrap text-[11px] 2xl:inline ${qualityTone.className}`}>{qualityTone.label}</span>
               )}
             </div>
 

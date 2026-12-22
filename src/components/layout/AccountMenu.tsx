@@ -8,7 +8,6 @@ import {
   ChevronDownIcon,
 } from "@heroicons/react/24/outline";
 import { authClient } from "@/lib/auth/client";
-import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Button } from "@/components/ui/button";
 
 type SessionData = {
@@ -27,7 +26,6 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   const [messagesUsedToday, setMessagesUsedToday] = useState<number>(0);
   const [recommendedDailyLimit, setRecommendedDailyLimit] = useState<number>(60);
   const [usagePercent, setUsagePercent] = useState<number>(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   useEffect(() => {
@@ -139,8 +137,8 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
               <div className="p-1.5 space-y-1">
                 <Button
                   onClick={() => {
-                    setSettingsOpen(true);
                     setDropdownOpen(false);
+                    router.push("/settings");
                   }}
                   variant="ghost"
                   size="sm"
@@ -166,18 +164,6 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
             </div>
           )}
         </div>
-
-        {/* Settings modal */}
-        <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-
-        {/* Close dropdown on settings modal open */}
-        {settingsOpen && (
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setDropdownOpen(false)}
-            aria-hidden="true"
-          />
-        )}
       </>
     );
   }
@@ -196,7 +182,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
           <p className="truncate text-[11px] leading-tight text-quill-muted">{session.user.email}</p>
         </div>
         <Button
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => router.push("/settings")}
           title="Settings"
           variant="ghost"
           size="sm"
@@ -214,8 +200,6 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
           <ArrowRightStartOnRectangleIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       </div>
-
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

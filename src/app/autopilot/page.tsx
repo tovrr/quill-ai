@@ -18,6 +18,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
@@ -370,9 +371,7 @@ export default function AutopilotPage() {
       )}
 
       {/* Sidebar — desktop permanent */}
-      <div className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:border-r md:border-quill-border md:bg-quill-surface">
-        <Sidebar />
-      </div>
+      <DesktopSidebar />
 
       {/* Main */}
       <div className="flex flex-1 flex-col overflow-hidden">
