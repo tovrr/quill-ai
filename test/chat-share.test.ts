@@ -159,6 +159,17 @@ describe("toSharedMessage", () => {
     });
   });
 
+  it.each([
+    ["![a](https://example.com/A_(b).png)", "[Image not shared: a]"],
+    ['![a](https://example.com/a.png "t (x)") end', "[Image not shared: a] end"],
+    ["![a [b]](https://example.com/a.png)", "[Image not shared: a [b]]"],
+    ["![a](data:image/png;base64,AAAA)", "[Image not shared: a]"],
+  ])("names an image: %s", (text, expected) => {
+    for (const role of ["user", "assistant"] as const) {
+      expect(toSharedMessage(role, text)).toEqual({ role, kind: "text", text: expected });
+    }
+  });
+
   it("names a created page without its code", () => {
     const page = { artifactVersion: 1, type: "page", title: "My page", payload: { html: "<!doctype html><html><body>secret</body></html>" } };
     const message = toSharedMessage("assistant", `<quill-artifact>${JSON.stringify(page)}</quill-artifact>`);
@@ -177,6 +188,9 @@ describe("toSharedMessage", () => {
   it.each([
     'The answer starts with <quill-artifact> and has "artifactVersion": 1 inside.',
     "Use the `<quill-artifact>` tag.",
+    "The format is:\n```\n<quill-artifact>\n...\n</quill-artifact>\n```",
+    'In package.json, set {"main": "index.js", "type": "module"}.',
+    'Call it with { "title": "My page", "size": 3 }.',
   ])("keeps an answer that only mentions the format (%s)", (text) => {
     expect(toSharedMessage("assistant", text)).toEqual({ role: "assistant", kind: "text", text });
   });
@@ -196,6 +210,15 @@ describe("toSharedMessage", () => {
     ["files", JSON.stringify({ files, title: "Shop" })],
     ["file map", JSON.stringify(files)],
     ["Next.js file map", JSON.stringify({ "app/layout.tsx": "a", "app/page.tsx": "b" })],
+    ["fenced files after text", `Here:\n\`\`\`json\n${JSON.stringify({ files })}\n\`\`\``],
+    ["files after text", `Here: ${JSON.stringify({ files: { "App.tsx": "a" } })}`],
+    ["file map after text", `Here you go:\n${JSON.stringify(files)}`],
+    ["page without version after text", `Here:\n${JSON.stringify({ type: "page", title: "P", payload: page.payload })}`],
+    ["version on the line of the text", `Here: ${JSON.stringify(doc)}`],
+    ["inside an array", JSON.stringify([doc])],
+    ["far from the margin", `Here:\n${" ".repeat(40)}${JSON.stringify(doc)}`],
+    ["tag, words, then JSON", `See <quill-artifact> this is the page: ${JSON.stringify(page)}`],
+    ["tag and page without JSON", `Here: <quill-artifact>${page.payload.html}</quill-artifact>`],
     ["page cut off", `<quill-artifact>${JSON.stringify(page).slice(0, -3)}`],
   ])("names a creation as the chat does: %s", (_, content) => {
     const shown = parseBuilderArtifact(content);
@@ -206,7 +229,38 @@ describe("toSharedMessage", () => {
     expect(shared).not.toBeNull();
   });
 
-  it.each(["!", "![", "![a](", "[", "[a](", "`", "{", '{"', "<quill-artifact>", '"title":"', '"a.js":"', "data:a/a;", " ", "\n"])(
+  it("names everything the chat recognises, wherever it is in the answer", () => {
+    const creations = [
+      page,
+      doc,
+      { type: "page", payload: page.payload },
+      { files },
+      { files: { "App.tsx": "a" }, title: "Z" },
+      files,
+      { artifactVersion: 1, artifact: { type: "react-app", payload: { files } } },
+    ];
+    const before = ["", "Here: ", "Here:\n", "<quill-artifact>", "Here: <quill-artifact>\n", "```json\n", "Here:\n```json\n", "["];
+    const after = ["", "\n```", "</quill-artifact>", "\nBye.", "]", '\n```\nThen {"a": 1}'];
+    const missed: string[] = [];
+    let recognised = 0;
+    for (const creation of creations) {
+      const json = JSON.stringify(creation);
+      for (const body of [json, JSON.stringify(creation, null, 2), json.slice(0, -1), json.slice(0, -4), json.replace(",", "")]) {
+        for (const start of before) {
+          for (const end of after) {
+            const content = start + body + end;
+            if (!parseBuilderArtifact(content)) continue;
+            recognised += 1;
+            if (!readSharedCreation(content)) missed.push(content);
+          }
+        }
+      }
+    }
+    expect(recognised).toBeGreaterThan(500);
+    expect(missed).toEqual([]);
+  });
+
+  it.each(["!", "![", "![a](", "![a]((x)", "![[a]", "[", "[a](", "`", "{", '{"', "<quill-artifact>", '"title":"', '"a.js":"', "data:a/a;", " ", "\n"])(
     "handles a very long message (%j)",
     (unit) => {
       const text = `${unit.repeat(100_000 / unit.length)}x`;

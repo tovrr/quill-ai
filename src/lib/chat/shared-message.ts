@@ -51,14 +51,18 @@ function textOfParts(parts: unknown[]): string {
     .join("\n");
 }
 
+const DATA_ADDRESS = /data:[\w.+-]+\/[\w.+-]+(?:;[\w.+=-]+)*;base64,[A-Za-z0-9+/=]+/gi;
+
+/** `![caption](address "title")`, with one level of brackets inside each. Lengths are bounded. */
+const IMAGE =
+  /!\[((?:[^[\]]|\[[^[\]]{0,200}\]){0,1000})\]\((?:[^()\n]|\([^()\n]{0,200}\)){0,4000}\)/g;
+
 /**
  * Images and files stay with the owner. The page itself also renders no image (MarkdownText with
  * `images={false}`); here their addresses are left out of what is sent.
  */
 function withoutMedia(text: string): string {
-  return text
-    .replace(/!\[([^[\]]*)\]\([^()]*\)/g, (_, caption: string) => imageNotSharedText(caption))
-    .replace(/data:[\w.+-]+\/[\w.+-]+(?:;[\w.+=-]+)*;base64,[A-Za-z0-9+/=]+/gi, FILE_NOT_SHARED_TEXT);
+  return text.replace(DATA_ADDRESS, FILE_NOT_SHARED_TEXT).replace(IMAGE, (_, caption: string) => imageNotSharedText(caption));
 }
 
 function parseJson(value: unknown): unknown {
