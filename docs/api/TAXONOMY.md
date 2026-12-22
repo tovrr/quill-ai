@@ -50,6 +50,7 @@
 - `/api/sandbox/execute`
 - `/api/preview`
 - `/api/preview/frame`
+- `/api/preview/shell`
 
 ### System and Admin
 - `/api/health`
