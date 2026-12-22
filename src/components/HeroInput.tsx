@@ -149,9 +149,8 @@ export function HeroInput() {
 
   const acceptSuggestion = () => {
     if (value.trim()) return;
-    const suggestion = (displayed || PLACEHOLDERS[placeholderIndex]).trim();
-    if (!suggestion) return;
-    setValue(suggestion);
+    // The whole example, even while it is still being typed out. Reduced motion always shows the first one.
+    setValue(PLACEHOLDERS[prefersReducedMotion ? 0 : placeholderIndex]);
   };
 
   const applyStarter = (prompt: string) => {
