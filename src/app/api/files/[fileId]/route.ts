@@ -14,7 +14,7 @@ function sanitizeFilename(input: string | null): string {
   return input.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "attachment";
 }
 
-export async function GET(_: Request, { params }: Params) {
+export async function GET(req: Request, { params }: Params) {
   const sessionData = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
   if (!sessionData?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -26,7 +26,9 @@ export async function GET(_: Request, { params }: Params) {
     where: eq(messageFiles.id, fileId),
   });
 
-  if (!file) {
+  // A page of the builder only gets images of its own conversation.
+  const requiredChatId = new URL(req.url).searchParams.get("chat");
+  if (!file || (requiredChatId !== null && file.chatId !== requiredChatId)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

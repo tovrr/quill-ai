@@ -1,20 +1,41 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { embedPageImages } from "@/lib/builder/page-images-client";
 import { answerPreviewReady, PREVIEW_FRAME_PATH, PREVIEW_SANDBOX } from "@/lib/preview-isolation";
 
 /**
  * Runs generated HTML in an isolated iframe (see preview-isolation.ts). Pass the HTML as `key`
  * too, so that new HTML starts in a fresh document.
  */
-export function PreviewFrame({ html, title, className }: { html: string; title: string; className?: string }) {
+export function PreviewFrame({
+  html,
+  title,
+  className,
+  chatId,
+}: {
+  html: string;
+  title: string;
+  className?: string;
+  /** The conversation whose images the page may show. */
+  chatId?: string | null;
+}) {
   const frameRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
-    const sendHtml = (event: MessageEvent) => answerPreviewReady(event, frameRef.current?.contentWindow, html);
+    let closed = false;
+    const page = embedPageImages(html, chatId);
+    const sendHtml = async (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const ready = await page;
+      if (!closed) answerPreviewReady(event, frameRef.current?.contentWindow, ready);
+    };
     window.addEventListener("message", sendHtml);
-    return () => window.removeEventListener("message", sendHtml);
-  }, [html]);
+    return () => {
+      closed = true;
+      window.removeEventListener("message", sendHtml);
+    };
+  }, [html, chatId]);
 
   return <iframe ref={frameRef} src={PREVIEW_FRAME_PATH} sandbox={PREVIEW_SANDBOX} className={className} title={title} />;
 }

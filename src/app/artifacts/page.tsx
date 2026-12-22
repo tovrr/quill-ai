@@ -254,6 +254,7 @@ export default function ArtifactsPage() {
                     <PreviewFrame
                       key={selected.id}
                       html={String((selected.payload as Record<string, unknown>).html)}
+                      chatId={selected.chatId}
                       className="w-full h-full border-0"
                       title="Artifact preview"
                     />

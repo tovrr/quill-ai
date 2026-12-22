@@ -2071,7 +2071,12 @@ export default function AgentPage() {
           }
           canvas={
             canvasMode ? (
-              <CanvasPanel content={canvasContent} onClose={() => setCanvasMode(false)} isWorking={isLoading} />
+              <CanvasPanel
+                content={canvasContent}
+                chatId={chatId}
+                onClose={() => setCanvasMode(false)}
+                isWorking={isLoading}
+              />
             ) : null
           }
         />

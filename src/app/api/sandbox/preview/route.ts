@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { inlinePageImages } from "@/lib/builder/page-images-server";
 import { createPreviewSandbox, isPreviewSandboxAvailable, E2B_PREVIEW_TEMPLATES } from "@/lib/execution/service";
 
 // Preview sandbox boot can take 30–60 s (npm install + dev server start)
@@ -91,7 +92,12 @@ export async function POST(req: Request) {
 
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
-  const result = await createPreviewSandbox({ template, files, startCommand, port });
+  const result = await createPreviewSandbox({
+    template,
+    files: await inlinePageImages(files, { userId, chatId: body.chatId }),
+    startCommand,
+    port,
+  });
 
   console.info("[sandbox/preview]", {
     userId,

@@ -166,6 +166,13 @@ function sanitizePartsForModel(parts: ChatRequestPart[]): unknown[] {
       continue;
     }
 
+    // A saved attachment of a reopened conversation: the address works in the user's browser only.
+    if (candidate.type === "file" && typeof candidate.url === "string" && candidate.url.startsWith("/api/files/")) {
+      const name = typeof candidate.filename === "string" && candidate.filename.trim() ? candidate.filename.trim() : "attachment";
+      output.push({ type: "text", text: `[Attached earlier: ${name} (${candidate.mediaType ?? "file"}), ${candidate.url}]` });
+      continue;
+    }
+
     output.push(part);
   }
 

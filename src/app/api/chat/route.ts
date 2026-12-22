@@ -1,6 +1,7 @@
 import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
 import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extensions/customization";
 import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
@@ -736,6 +737,10 @@ export async function POST(req: Request) {
       }
     }
 
+    // After the user's message is saved, so that an image attached to it is listed too.
+    const requestSystemPrompt =
+      canvasBuildIntent && shouldPersist ? await withPageImagesPrompt(systemPrompt, id) : systemPrompt;
+
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
         originalMessages,
@@ -746,7 +751,7 @@ export async function POST(req: Request) {
         provider: resolvedModel.provider,
         modelMessages: contextMessages,
         compactionSummary: compaction.summary,
-        systemPrompt,
+        systemPrompt: requestSystemPrompt,
         qualityRetryThreshold: BUILDER_QUALITY_RETRY_THRESHOLD,
         shouldPersist,
         userId: shouldPersist ? userId : undefined,
@@ -774,7 +779,7 @@ export async function POST(req: Request) {
       });
     const streamParams = {
       model: resolvedModel.model,
-      system: systemPrompt,
+      system: requestSystemPrompt,
       messages: contextMessages,
       tools: buildToolsForRequest(toolContext),
       toolApproval,

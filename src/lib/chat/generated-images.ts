@@ -56,10 +56,14 @@ export function savedImageLimitText(limit: number): string {
   return `You have reached your limit of ${limit} saved images. Delete a conversation that contains images to make room.`;
 }
 
+/** The prompt on one line, without brackets: it names the image in the chat and for the builder. */
+export function generatedImageCaption(prompt: string): string {
+  return prompt.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_CAPTION_CHARS);
+}
+
 /** The chat shows an image only when it is alone on one line, with no bracket in its caption. */
 export function generatedImageMarkdown(prompt: string, url: string): string {
-  const caption = prompt.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_CAPTION_CHARS);
-  return `![${caption}](${url})`;
+  return `![${generatedImageCaption(prompt)}](${url})`;
 }
 
 /**

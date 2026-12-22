@@ -19,6 +19,7 @@ import {
 } from "@/lib/builder/artifacts";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
+import { embedPageImages } from "@/lib/builder/page-images-client";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
@@ -168,6 +169,8 @@ function MarkdownDocument({ text }: { text: string }) {
 
 interface CanvasPanelProps {
   content: string;
+  /** The conversation whose images the page may show. */
+  chatId?: string;
   onClose: () => void;
   isWorking?: boolean;
 }
@@ -397,7 +400,7 @@ function applyMobilePreviewGuardrails(html: string): string {
   return `${guardrails}${onePageLinkGuard}${html}`;
 }
 
-export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanelProps) {
+export function CanvasPanel({ content, chatId, onClose, isWorking = false }: CanvasPanelProps) {
   const [preferredTab, setPreferredTab] = useState<Tab>("preview");
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
@@ -568,8 +571,8 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
     });
   };
 
-  const handleDownload = () => {
-    const blob = new Blob([downloadText], { type: downloadMime });
+  const handleDownload = async () => {
+    const blob = new Blob([await embedPageImages(downloadText, chatId)], { type: downloadMime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -589,6 +592,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
         body: JSON.stringify({
           artifactType: "nextjs-bundle",
           files: fileBundle.payload.files,
+          chatId,
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -608,9 +612,9 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
     }
   };
 
-  const handleDownloadSetupScript = () => {
+  const handleDownloadSetupScript = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
-    const script = createNextJsSetupScript(fileBundle.payload.files);
+    const script = await embedPageImages(createNextJsSetupScript(fileBundle.payload.files), chatId);
     const blob = new Blob([script], { type: "text/x-powershell" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -630,6 +634,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
       await exportArtifactAsZip({
         artifactType: artifact.type,
         artifactTitle: artifact.title ?? "artifact",
+        chatId,
         files,
         onProgress: (status) => console.log("[export]", status),
         onError: (error) => {
@@ -642,10 +647,11 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
     }
   };
 
-  const handleOpenInTab = () => {
-    const blob = new Blob([htmlSrc], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
+  const handleOpenInTab = async () => {
+    // Opened first: a browser blocks a tab that opens after a wait.
+    const tab = window.open("", "_blank");
+    const blob = new Blob([await embedPageImages(htmlSrc, chatId)], { type: "text/html" });
+    if (tab) tab.location.href = URL.createObjectURL(blob);
   };
 
   const dark = isHTML || artifactType === "react-app" || artifactType === "nextjs-bundle";
@@ -929,6 +935,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
               /* Live iframe */
               <PreviewFrame
                 key={htmlPreviewSrc}
+                chatId={chatId}
                 html={htmlPreviewSrc}
                 className="w-full h-full border-0"
                 title="Page preview"
@@ -946,6 +953,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
               preview.status === "success" ? (
                 <PreviewFrame
                   key={preview.html}
+                  chatId={chatId}
                   html={preview.html}
                   className="w-full h-full border-0 bg-quill-surface-2"
                   title="React app preview"
@@ -1122,6 +1130,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           open={publishDialogOpen}
           onClose={() => setPublishDialogOpen(false)}
           files={fileBundle.payload.files}
+          chatId={chatId}
           defaultTitle={fileBundle.title ?? "Nirlo artifact"}
         />
       )}
