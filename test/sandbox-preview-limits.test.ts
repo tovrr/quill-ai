@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  session: null as null | { user: { id: string } },
+  createPreviewSandbox: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => mocks.session } } }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/execution/service", () => ({
+  createPreviewSandbox: mocks.createPreviewSandbox,
+  isPreviewSandboxAvailable: () => true,
+  E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "code-interpreter-v1", node: "base" },
+}));
+
+import { allowPreviewHost } from "@/lib/execution/next-preview";
+import { POST } from "@/app/api/sandbox/preview/route";
+
+const RESULT = { ok: true, sbxId: "sbx", previewUrl: "https://preview.example.test" };
+const FILES = { "package.json": "{}" };
+const send = (extra: object = {}) =>
+  POST(
+    new Request("http://localhost/api/sandbox/preview", {
+      method: "POST",
+      body: JSON.stringify({ artifactType: "nextjs-bundle", files: FILES, ...extra }),
+    }),
+  );
+
+let user = 0;
+beforeEach(() => {
+  vi.clearAllMocks();
+  // A new user per test: the counters live in memory for the whole file.
+  mocks.session = { user: { id: `preview-user-${++user}` } };
+  mocks.createPreviewSandbox.mockResolvedValue(RESULT);
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+afterEach(() => vi.unstubAllEnvs());
+
+it("answers 401 without a session and starts nothing", async () => {
+  mocks.session = null;
+  expect((await send()).status).toBe(401);
+  expect(mocks.createPreviewSandbox).not.toHaveBeenCalled();
+});
+
+it("starts with the command and port of the server, whatever the request says", async () => {
+  expect((await send({ startCommand: "echo other", port: 22 })).status).toBe(200);
+  expect(mocks.createPreviewSandbox).toHaveBeenCalledWith({
+    template: "code-interpreter-v1",
+    files: FILES,
+    prepareFiles: allowPreviewHost,
+    startCommand: "npm install --legacy-peer-deps && npm run dev",
+    port: 3000,
+    readyTimeoutMs: 70_000,
+  });
+});
+
+it("stops at the daily quota of the user", async () => {
+  vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "2");
+  expect((await send()).status).toBe(200);
+  expect((await send()).status).toBe(200);
+  const refused = await send();
+  expect(refused.status).toBe(429);
+  expect(await refused.json()).toEqual({ error: "Daily live preview limit reached (2/day)." });
+  expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(mocks.createPreviewSandbox).toHaveBeenCalledTimes(2);
+});
+
+it("starts one preview at a time, then accepts the next", async () => {
+  let finish!: (value: typeof RESULT) => void;
+  mocks.createPreviewSandbox.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  const first = send();
+  await vi.waitFor(() => expect(mocks.createPreviewSandbox).toHaveBeenCalledTimes(1));
+
+  const second = await send();
+  expect(second.status).toBe(429);
+  expect(await second.json()).toEqual({ error: "Another live preview is still starting. Please retry in a moment." });
+
+  finish(RESULT);
+  expect((await first).status).toBe(200);
+  expect((await send()).status).toBe(200);
+});
+
+it("refuses files over 4 MB in total without using the quota", async () => {
+  vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "1");
+  expect((await send({ files: { "a.txt": "é".repeat(2_000_001) } })).status).toBe(400);
+  expect((await send()).status).toBe(200);
+});

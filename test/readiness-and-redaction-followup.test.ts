@@ -46,14 +46,19 @@ describe("health: the OpenRouter probe needs the key", () => {
   it("probes /api/v1/key and reports a rejected key", async () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 401 }));
     vi.stubGlobal("fetch", fetchMock);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { GET } = await import("@/app/api/health/route");
 
     const res = await GET(new Request("http://localhost/api/health?readiness=1"));
-    const body = (await res.json()) as { checks: Array<{ name: string; status: string; details?: string }> };
+    // The cause is logged, not returned.
+    expect(await res.text()).not.toContain("openrouter");
+    const logged = JSON.parse(String(warn.mock.calls[0]?.[0])) as {
+      checks: Array<{ name: string; status: string; details?: string }>;
+    };
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe("https://openrouter.ai/api/v1/key");
-    const providerCheck = body.checks.find((check) => check.name === "provider");
+    const providerCheck = logged.checks.find((check) => check.name === "provider");
     expect(providerCheck?.details).toBe("provider_probes_failed_google_unknown_openrouter_401");
     expect(isProviderOnlyReadinessFailure([ok("database"), ok("auth"), providerCheck!])).toBe(false);
   });

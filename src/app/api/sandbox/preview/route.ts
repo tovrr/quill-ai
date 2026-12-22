@@ -1,14 +1,22 @@
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { runWithPreviewLimits } from "@/lib/execution/limits";
+import { allowPreviewHost } from "@/lib/execution/next-preview";
 import { createPreviewSandbox, isPreviewSandboxAvailable, E2B_PREVIEW_TEMPLATES } from "@/lib/execution/service";
 
 // Preview sandbox boot can take 30–60 s (npm install + dev server start)
 export const maxDuration = 90;
 
-function jsonResponse(payload: Record<string, unknown>, status: number) {
+const START_COMMAND = "npm install --legacy-peer-deps && npm run dev";
+const PORT = 3000;
+/** Install and first compile, within maxDuration with room to start and stop the sandbox. */
+const READY_TIMEOUT_MS = 70_000;
+const MAX_TOTAL_BYTES = 4_000_000;
+
+function jsonResponse(payload: Record<string, unknown>, status: number, headers?: HeadersInit) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 }
 
@@ -20,8 +28,8 @@ function jsonResponse(payload: Record<string, unknown>, status: number) {
  * Body:
  *   artifactType  "nextjs-bundle" | "node"
  *   files         Record<string, string>  — path → file content
- *   startCommand  string (optional, defaults to "npm install && npm run dev")
- *   port          number (optional, defaults to 3000)
+ *
+ * The start command and the port are fixed by the server.
  */
 export async function POST(req: Request) {
   // Auth gate — preview sandboxes are paid infrastructure
@@ -52,9 +60,6 @@ export async function POST(req: Request) {
     body.files && typeof body.files === "object" && !Array.isArray(body.files)
       ? (body.files as Record<string, string>)
       : null;
-  const startCommand =
-    typeof body.startCommand === "string" ? body.startCommand : "npm install --legacy-peer-deps && npm run dev";
-  const port = typeof body.port === "number" && body.port > 0 ? body.port : 3000;
 
   if (!artifactType) {
     return jsonResponse({ error: "Missing 'artifactType' field." }, 400);
@@ -89,9 +94,27 @@ export async function POST(req: Request) {
     );
   }
 
+  const totalBytes = Object.values(files).reduce((sum, content) => sum + Buffer.byteLength(content, "utf8"), 0);
+  if (totalBytes > MAX_TOTAL_BYTES) {
+    return jsonResponse({ error: "Files are too large (max 4 MB in total)." }, 400);
+  }
+
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
-  const result = await createPreviewSandbox({ template, files, startCommand, port });
+  const limited = await runWithPreviewLimits(userId, () =>
+    createPreviewSandbox({
+      template,
+      files,
+      prepareFiles: artifactType === "nextjs-bundle" ? allowPreviewHost : undefined,
+      startCommand: START_COMMAND,
+      port: PORT,
+      readyTimeoutMs: READY_TIMEOUT_MS,
+    }),
+  );
+  if (!limited.ok) {
+    return jsonResponse({ error: limited.message }, 429, { "retry-after": String(limited.retryAfterSeconds) });
+  }
+  const { result } = limited;
 
   console.info("[sandbox/preview]", {
     userId,

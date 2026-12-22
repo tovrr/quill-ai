@@ -63,6 +63,7 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
+import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 
@@ -919,7 +920,7 @@ export default function AgentPage() {
         const response = await fetch(`/api/chats/${chatId}`, { cache: "no-store" });
         if (!response.ok) {
           if (!cancelled) {
-            setPageError("Failed to load this conversation. Refresh and try again.");
+            setPageError(conversationLoadErrorText(response.status));
           }
           return;
         }
