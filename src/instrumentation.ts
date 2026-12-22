@@ -1,4 +1,10 @@
 import type { Instrumentation } from "next";
+import { resolveAuthSecret } from "@/lib/auth/secret";
+
+/** Next.js calls this once when a server starts, never during `next build`. A throw stops the start. */
+export function register() {
+  resolveAuthSecret();
+}
 
 /**
  * Next.js calls this for every error it catches on the server (render, route handler, server

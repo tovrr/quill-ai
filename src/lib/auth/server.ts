@@ -3,8 +3,9 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
+import { resolveAuthSecret } from "@/lib/auth/secret";
 
-const secret = process.env.BETTER_AUTH_SECRET || "build-time-placeholder-secret-must-be-set-in-env";
+const secret = resolveAuthSecret();
 
 function normalizeOrigin(value: string | undefined): string | undefined {
   if (!value) return undefined;

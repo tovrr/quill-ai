@@ -1,4 +1,4 @@
-import { lt, sql } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { rateLimitCounters } from "@/db/schema";
 
@@ -94,6 +94,11 @@ export function readCounterQuery(key: string) {
     .limit(1);
 }
 
+/** Deletes one counter: the next increment starts a new window. */
+export function deleteCounterQuery(key: string) {
+  return db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key)).returning({ key: rateLimitCounters.key });
+}
+
 /** Counters whose window ended before this time are deleted by the daily purge. */
 export function rateLimitPurgeCutoff(now: Date): Date {
   return new Date(now.getTime() - 86_400_000);
@@ -122,6 +127,11 @@ export async function readPostgresCounter(key: string): Promise<PostgresCount | 
   if (!rows) return null;
   const row = rows[0];
   return row ? { count: Number(row.count), resetAt: new Date(row.resetAt) } : { count: 0, resetAt: new Date() };
+}
+
+/** Deletes one counter. False when it could not be done: the counter then ends with its window. */
+export async function deletePostgresCounter(key: string): Promise<boolean> {
+  return (await runCounterQuery("rate_limit.postgres_delete_failed", () => deleteCounterQuery(key))) !== null;
 }
 
 /**

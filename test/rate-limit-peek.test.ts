@@ -55,6 +55,32 @@ describe("peekRateLimit without Upstash", () => {
   });
 });
 
+describe("releaseRateLimit with Upstash", () => {
+  const UPSTASH = {
+    ...NO_UPSTASH,
+    NODE_ENV: "production",
+    UPSTASH_REDIS_REST_URL: "https://upstash.example.test",
+    UPSTASH_REDIS_REST_TOKEN: "token",
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("deletes the counter under its prefixed key", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json([{ result: 1 }]));
+    vi.stubGlobal("fetch", fetchMock);
+    const { releaseRateLimit } = await loadRateLimit(UPSTASH);
+    await releaseRateLimit("slot");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://upstash.example.test/pipeline");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual([["DEL", "quill:ratelimit:slot"]]);
+  });
+
+  it("never throws when Upstash fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    const { releaseRateLimit } = await loadRateLimit(UPSTASH);
+    await expect(releaseRateLimit("slot")).resolves.toBeUndefined();
+  });
+});
+
 describe("Upstash configuration names", () => {
   function mockUpstash() {
     const fetchMock = vi.fn(async () =>

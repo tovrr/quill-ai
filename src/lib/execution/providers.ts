@@ -76,7 +76,14 @@ export async function getSandboxProviderStatus(policy: KillerExecutionPolicy): P
   };
 }
 
-export function buildSandboxProviderRuntimeNote(status: SandboxProviderStatus): string | null {
+export const GUEST_NO_CODE_EXECUTION_NOTE =
+  "Code execution needs a signed-in user and this user is a guest: you cannot run code in this chat. " +
+  "Say so if asked to run code, and never claim that you ran any.";
+
+export function buildSandboxProviderRuntimeNote(
+  status: SandboxProviderStatus,
+  { signedIn }: { signedIn: boolean },
+): string | null {
   if (!status.provider) {
     return status.reason;
   }
@@ -84,6 +91,8 @@ export function buildSandboxProviderRuntimeNote(status: SandboxProviderStatus): 
   if (!status.available) {
     return status.reason;
   }
+
+  if (!signedIn) return GUEST_NO_CODE_EXECUTION_NOTE;
 
   return `Sandbox provider '${status.provider.id}' (${status.provider.kind}) is registered and available for future execution handoff.`;
 }

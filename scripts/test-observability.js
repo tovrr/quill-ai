@@ -14,12 +14,6 @@ console.log('   • metrics database table: ✅ Created in schema.ts');
 console.log('   • persistent-metrics service: ✅ lib/observability/persistent-metrics.ts');
 console.log('   • data retention: ✅ 90-day cleanup policy');
 
-console.log('\n   📈 Analytics Endpoints:');
-console.log('   • /api/analytics/system: ✅ System metrics');
-console.log('   • /api/analytics/features: ✅ Feature usage analytics');
-console.log('   • /api/analytics/[userId]: ✅ User-specific analytics');
-console.log('   • POST /api/analytics: ✅ Activity recording');
-
 console.log('\n   🎨 Admin Dashboard:');
 console.log('   • /admin/analytics: ✅ Visual analytics dashboard');
 console.log('   • System performance charts: ✅ Implemented');
@@ -79,7 +73,6 @@ console.log('\n🚀 Ready for Testing!');
 console.log('\n🔍 Test Checklist:');
 console.log('   [ ] Run database migration: npm run migrate');
 console.log('   [ ] Test API health endpoint: GET /api/health');
-console.log('   [ ] Test analytics endpoints: GET /api/analytics');
 console.log('   [ ] Verify dashboard at /admin/analytics');
 console.log('   [ ] Test user activity recording');
 console.log('   [ ] Monitor performance impact');

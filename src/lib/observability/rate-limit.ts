@@ -1,4 +1,9 @@
-import { incrementPostgresCounter, isPostgresRateLimitEnabled, readPostgresCounter } from "./rate-limit-postgres";
+import {
+  deletePostgresCounter,
+  incrementPostgresCounter,
+  isPostgresRateLimitEnabled,
+  readPostgresCounter,
+} from "./rate-limit-postgres";
 
 type Bucket = {
   count: number;
@@ -40,7 +45,7 @@ function checkRateLimitInMemory(input: CheckRateLimitInput): RateLimitResult {
     };
     store.set(input.key, next);
     return {
-      allowed: true,
+      allowed: input.max >= 1,
       limit: input.max,
       remaining: Math.max(0, input.max - 1),
       retryAfterSeconds: Math.ceil(input.windowMs / 1000),
@@ -206,6 +211,33 @@ export async function checkRateLimit(input: CheckRateLimitInput): Promise<RateLi
     "[rate-limit] Upstash is unavailable in production and in-memory fallback is disabled; failing closed.",
   );
   return failClosedRateLimit(input);
+}
+
+/**
+ * Forgets a counter before its window ends, for a counter used as a lock. Never throws: a counter
+ * that could not be removed ends with its window.
+ */
+export async function releaseRateLimit(key: string): Promise<void> {
+  // The count may be in memory when the shared counter was unavailable.
+  store.delete(key);
+
+  const cfg = getUpstashConfig();
+  if (!cfg) {
+    if (isPostgresRateLimitEnabled()) await deletePostgresCounter(key);
+    return;
+  }
+  try {
+    const res = await fetch(`${cfg.url}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([["DEL", `quill:ratelimit:${key}`]]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!res.ok) throw new Error(`Upstash returned ${res.status}`);
+  } catch (error) {
+    console.warn("[rate-limit] could not release a counter in Upstash:", error);
+  }
 }
 
 export type RateLimitUsage = {

@@ -49,7 +49,7 @@ Quill AI is a personal AI agent app that combines chat, specialist agents, file 
 9. **No-code/Low-code Builder**: Artifact-based outputs for `page`, `react-app`, and `nextjs-bundle` with CSP-safe React preview.
 10. **Section-aware Iteration**: Page artifact regenerate actions can target a single section via stable section IDs.
 11. **Export Guidance**: Next.js bundle readiness panel and downloadable PowerShell setup script for local validation.
-12. **Optional Bundle Validation**: `/api/validate-bundle` can materialize bundles in temp storage and run install/build checks behind env gating.
+12. **Bundle Validation**: generated files are checked in memory (`src/lib/tools/validator.ts`); nothing is installed or built on the server.
 13. **User Customization Profiles**: Settings-level preset + additional instructions are injected into builder/chat prompt context.
 
 ## Integration Points

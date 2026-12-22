@@ -14,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
@@ -634,7 +635,7 @@ export default function AgentPage() {
 
       const userFacingError =
         error instanceof Error && error.message.trim().length > 0
-          ? error.message.trim()
+          ? chatErrorText(error.message)
           : "The assistant ran into an error before completing the response.";
 
       setPageError(userFacingError);

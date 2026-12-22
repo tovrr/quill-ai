@@ -1,4 +1,5 @@
 import { tool, jsonSchema } from "ai";
+import { runWithExecutionLimits } from "@/lib/execution/limits";
 import { executeCode } from "@/lib/execution/service";
 
 export const RUN_CODE_DESCRIPTION =
@@ -22,12 +23,15 @@ export const runCodeInputSchema = jsonSchema<{ code: string; language: "python" 
   required: ["code", "language"],
 });
 
-export function buildRunCodeTool() {
+/** Shares the daily quota and the single slot of the user with the sandbox routes. */
+export function buildRunCodeTool(userId: string) {
   return tool({
     description: RUN_CODE_DESCRIPTION,
     inputSchema: runCodeInputSchema,
     execute: async ({ code, language }: { code: string; language: "python" }) => {
-      const result = await executeCode({ code, language, timeoutMs: 15_000 });
+      const limited = await runWithExecutionLimits(userId, () => executeCode({ code, language, timeoutMs: 15_000 }));
+      if (!limited.ok) return { ok: false, error: limited.message };
+      const { result } = limited;
       return {
         ok: result.ok,
         stdout: result.stdout || "(no output)",

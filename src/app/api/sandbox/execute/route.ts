@@ -1,13 +1,14 @@
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { executeCode, isExecutionAvailable, SUPPORTED_LANGUAGES } from "@/lib/execution/service";
+import { runWithExecutionLimits } from "@/lib/execution/limits";
 
 export const maxDuration = 35;
 
-function jsonResponse(payload: Record<string, unknown>, status: number) {
+function jsonResponse(payload: Record<string, unknown>, status: number, headers?: HeadersInit) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 }
 
@@ -54,7 +55,11 @@ export async function POST(req: Request) {
     );
   }
 
-  const result = await executeCode({ code, language, timeoutMs });
+  const limited = await runWithExecutionLimits(userId, () => executeCode({ code, language, timeoutMs }));
+  if (!limited.ok) {
+    return jsonResponse({ error: limited.message }, 429, { "retry-after": String(limited.retryAfterSeconds) });
+  }
+  const { result } = limited;
 
   console.info("[sandbox/execute]", {
     userId,

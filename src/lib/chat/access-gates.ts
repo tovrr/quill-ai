@@ -2,6 +2,7 @@ import { countUserMessagesToday } from "@/lib/data/db-helpers";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { getDailyLimitForMode, type ChatMode } from "@/lib/chat/model-selection";
+import { consumeGuestMessageQuota } from "@/lib/chat/guest-quota";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 
 export type ChatAccessFailure = {
@@ -19,13 +20,15 @@ export type ChatAccessEvaluationResult = {
 type EvaluateChatAccessInput = {
   userId: string;
   userEmail: string;
+  /** The address a guest is counted under. */
+  clientIp: string;
   shouldPersist: boolean;
   selectedMode: ChatMode;
   effectiveWebSearchRequested: boolean;
 };
 
 export async function evaluateChatAccess(input: EvaluateChatAccessInput): Promise<ChatAccessEvaluationResult> {
-  const { userId, userEmail, shouldPersist, selectedMode, effectiveWebSearchRequested } = input;
+  const { userId, userEmail, clientIp, shouldPersist, selectedMode, effectiveWebSearchRequested } = input;
 
   const entitlement = shouldPersist ? await resolveUserEntitlements({ userId, email: userEmail }) : null;
   const hasPaidAccess = shouldPersist && Boolean(entitlement?.canUsePaidModes);
@@ -111,6 +114,22 @@ export async function evaluateChatAccess(input: EvaluateChatAccessInput): Promis
           status: 429,
           errorCode: "daily_quota_reached",
           message: `Daily limit reached for this mode (${dailyLimit} messages/day).`,
+        },
+      };
+    }
+  }
+
+  // Last, so that a message refused for another reason is not counted.
+  if (!shouldPersist) {
+    const guestQuota = await consumeGuestMessageQuota(clientIp);
+    if (!guestQuota.allowed) {
+      return {
+        hasPaidAccess,
+        userTier,
+        failure: {
+          status: 429,
+          errorCode: "guest_daily_quota_reached",
+          message: `Daily guest limit reached (${guestQuota.limit} messages/day). Sign in to keep chatting.`,
         },
       };
     }
