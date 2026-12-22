@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
 import { readApiError } from "@/lib/autopilot/api-error";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
+import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
 
 export const dynamic = "force-dynamic";
@@ -119,6 +120,9 @@ export default function AutopilotPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [formSaving, setFormSaving] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  // Apart from actioningId: a run lasts up to a minute, and an action on another workflow must
+  // not free the buttons of this one.
+  const [runningIds, setRunningIds] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestHint, setRequestHint] = useState<{ ok: boolean; text: string } | null>(null);
@@ -284,7 +288,7 @@ export default function AutopilotPage() {
   }
 
   async function handleRunNow(workflow: Workflow) {
-    setActioningId(workflow.id);
+    setRunningIds((prev) => new Set(prev).add(workflow.id));
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}/run`, {
         method: "POST",
@@ -293,7 +297,7 @@ export default function AutopilotPage() {
         showToast(await readApiError(res, `Could not run "${workflow.name}".`), "error");
         return;
       }
-      const data = await res.json() as { run?: Run };
+      const data = await res.json() as { run?: Run; chatId?: string | null };
       const run = data.run;
       if (!run) {
         showToast(`Could not run "${workflow.name}".`, "error");
@@ -304,15 +308,16 @@ export default function AutopilotPage() {
       setWorkflows((prev) =>
         prev.map((w) => (w.id === workflow.id ? { ...w, lastRunAt: run.startedAt, lastRunStatus: run.status } : w))
       );
-      if (run.status === "refused") {
-        showToast(`"${workflow.name}" was not run: the tools Autopilot may use changed. Approve it to resume.`, "error");
-      } else {
-        showToast(`"${workflow.name}" run complete`);
-      }
+      const { message, tone } = runNowToast(workflow.name, run, Boolean(data.chatId));
+      showToast(message, tone);
     } catch {
       showToast(NETWORK_ERROR_MESSAGE, "error");
     } finally {
-      setActioningId(null);
+      setRunningIds((prev) => {
+        const next = new Set(prev);
+        next.delete(workflow.id);
+        return next;
+      });
     }
   }
 
@@ -566,7 +571,8 @@ export default function AutopilotPage() {
             <div className="flex flex-col gap-3">
               {workflows.map((workflow) => {
                 const lastRun = recentRunsByWorkflow.get(workflow.id);
-                const isActioning = actioningId === workflow.id;
+                const isRunning = runningIds.has(workflow.id);
+                const isActioning = isRunning || actioningId === workflow.id;
 
                 return (
                   <div
@@ -659,8 +665,14 @@ export default function AutopilotPage() {
                         </div>
                       )}
 
+                      {isRunning && (
+                        <p role="status" className="pt-1 text-xs text-quill-muted">
+                          {RUNNING_TEXT}
+                        </p>
+                      )}
+
                       {/* Last run summary inline */}
-                      {lastRun?.summary && (
+                      {!isRunning && lastRun?.summary && (
                         <p className="mt-1 rounded-lg border border-quill-border bg-quill-bg px-2 py-1.5 text-xs text-quill-muted line-clamp-2">
                           {lastRun.summary}
                         </p>
@@ -748,7 +760,7 @@ export default function AutopilotPage() {
                             {run.mode === "observe" ? "Would call" : "Called"}: {run.toolCalls.map((call) => call.toolName).join(", ")}
                           </p>
                         )}
-                        {run.errorMessage && (
+                        {run.errorMessage && run.errorMessage !== run.summary && (
                           <p className="mt-0.5 text-xs text-quill-accent line-clamp-1">{run.errorMessage}</p>
                         )}
                       </div>

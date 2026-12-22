@@ -1,8 +1,8 @@
 /**
  * Autopilot workflow runner.
  *
- * Executes one due workflow directly with the AI SDK, on behalf of the workflow's
- * owner: the owner's token budget is checked, the result is saved in a chat that
+ * Executes one workflow (due in the cron, or started with "Run now") directly with the AI
+ * SDK, on behalf of the workflow's owner: the owner's token budget is checked, the result is saved in a chat that
  * belongs to the owner, and the usage is recorded against the owner. The runner never
  * throws; every failure comes back as a `failed` result with a readable reason.
  *
@@ -43,6 +43,9 @@ export const MAX_WORKFLOWS_PER_INVOCATION = 5;
  * under the route's `maxDuration` (300 s) so one slow model cannot starve the run.
  */
 export const WORKFLOW_MODEL_TIMEOUT_MS = 50_000;
+
+/** The route a run came from, as the usage records name it. */
+export type RunRoute = "/api/autopilot/cron" | "/api/autopilot/workflows/[workflowId]/run";
 
 /** Model steps per run, when the run has tools. The loop guards can cut it shorter. */
 export const AUTOPILOT_MAX_STEPS = 5;
@@ -134,7 +137,11 @@ async function resolveTier(userId: string): Promise<"free" | "pro"> {
   return entitlement.canUsePaidModes ? "pro" : "free";
 }
 
-export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = {}): Promise<WorkflowRunResult> {
+export async function runWorkflow(
+  workflow: WorkflowRow,
+  policy: PolicySource = {},
+  route: RunRoute = "/api/autopilot/cron",
+): Promise<WorkflowRunResult> {
   const { userId } = workflow;
   const mode = workflow.mode ?? "active";
   const observe = mode === "observe";
@@ -182,7 +189,7 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
       recordModelUsage({
         userId,
         chatId,
-        route: "/api/autopilot/cron",
+        route,
         feature: "chat",
         mode: "fast",
         budgetTier: tier,
