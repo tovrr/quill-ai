@@ -446,7 +446,7 @@ export type PreviewSandboxRequest = {
   /** Files to write into the sandbox — { "path/in/sandbox": "content" } */
   files: Record<string, string>;
   /** Adapts the files to the public host of the sandbox, known only once it exists */
-  prepareFiles?: (files: Record<string, string>, host: string) => Record<string, string>;
+  prepareFiles?: (files: Record<string, string>, host: string) => Promise<Record<string, string>>;
   /** Shell command to run after writing files (e.g. "npm install && npm run dev") */
   startCommand: string;
   /** Port the preview server listens on (default 3000) */
@@ -492,7 +492,7 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
 
     // Write all artifact files — kill the sandbox if writing fails to avoid orphans
     try {
-      const files = request.prepareFiles?.(request.files, host) ?? request.files;
+      const files = (await request.prepareFiles?.(request.files, host)) ?? request.files;
       for (const [filePath, content] of Object.entries(files)) {
         await sandbox.files.write(filePath, content);
       }

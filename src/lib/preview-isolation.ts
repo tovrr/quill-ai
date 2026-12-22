@@ -13,11 +13,18 @@
  * - images and media: data: and blob: only, so a page cannot send data out in an image address.
  * Remote images, frames, forms, pop-ups, storage and every other request are blocked. The hosts
  * above still see the addresses that a page asks them for.
+ *
+ * A document's policy does not cover its own navigation: the policy of the document that embeds it
+ * does. The app therefore embeds `/api/preview/shell`, a fixed document of ours, which embeds the
+ * frame: the generated page answers to the shell's `frame-src`, not to the wider one that the site
+ * needs for Live Preview. The shell only passes the messages below between the app and the frame.
  */
 
-/** Exact `sandbox` value of every preview iframe. Never add `allow-same-origin`. */
+/** Exact `sandbox` value of every iframe that holds a generated page. Never add `allow-same-origin`. */
 export const PREVIEW_SANDBOX = "allow-scripts";
 
+/** What the app embeds. Never embed PREVIEW_FRAME_PATH directly. */
+export const PREVIEW_SHELL_PATH = "/api/preview/shell";
 export const PREVIEW_FRAME_PATH = "/api/preview/frame";
 
 /** Sent by the frame once it listens, answered by the app with a PREVIEW_HTML_MESSAGE. */
@@ -65,6 +72,7 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           document.write(data.html);
           document.close();
           document.addEventListener("click", submitWithoutNavigation);
+          document.addEventListener("click", keepLinkInPage);
         }
         // Without "allow-forms" the browser drops a submit before its event fires. Fire the event
         // for the page's own handler; nothing is ever sent. Not covered: Enter in a form that has
@@ -79,6 +87,20 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
             new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: button }),
           );
         }
+        // The preview is one page: a link to a section scrolls to it ("/#prices" too), and any other
+        // link does nothing. Followed, it would replace the page with the site or a blocked address.
+        function keepLinkInPage(event) {
+          if (event.defaultPrevented || !(event.target instanceof Element)) return;
+          var link = event.target.closest("a[href], area[href]");
+          if (!link) return;
+          var href = link.getAttribute("href").trim();
+          if (/^javascript:/i.test(href) || (href.charAt(0) === "#" && !link.getAttribute("target"))) return;
+          event.preventDefault();
+          if (!URL.canParse(href, location.href)) return;
+          var url = new URL(href, location.href);
+          // Not location.hash: setting the hash the page already has does not scroll.
+          if (url.origin === appOrigin && url.hash) location.href = url.hash;
+        }
         window.addEventListener("message", receive);
         window.parent.postMessage({ type: "${PREVIEW_READY_MESSAGE}" }, appOrigin);
       })();
@@ -86,7 +108,60 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
   </body>
 </html>`;
 
-/** The app's side of the handshake: gives the HTML to `frame` when, and only when, it says it is ready. */
+/** The shell runs its own inline script and may only embed the site. Keep `frame-src` at 'self'. */
+export const PREVIEW_SHELL_HEADERS: Record<string, string> = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+    "frame-src 'self'",
+    "form-action 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'self'",
+  ].join("; "),
+  "Cache-Control": "no-store",
+};
+
+/** Holds the frame, and passes on "ready" (frame to app) and the HTML (app to frame), nothing else. */
+export const PREVIEW_SHELL_HTML = `<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Preview</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; }
+    </style>
+    <script>
+      (function () {
+        var appOrigin = location.origin;
+        // Registered before the frame exists, so its "ready" is never missed.
+        window.addEventListener("message", function (event) {
+          var data = event.data;
+          var frame = window.frames[0];
+          if (!data || !frame) return;
+          if (event.source === frame && data.type === "${PREVIEW_READY_MESSAGE}") {
+            window.parent.postMessage({ type: "${PREVIEW_READY_MESSAGE}" }, appOrigin);
+          } else if (
+            event.source === window.parent &&
+            event.origin === appOrigin &&
+            data.type === "${PREVIEW_HTML_MESSAGE}" &&
+            typeof data.html === "string"
+          ) {
+            // The frame has an opaque origin, so no target origin can be named.
+            frame.postMessage({ type: "${PREVIEW_HTML_MESSAGE}", html: data.html }, "*");
+          }
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <iframe src="${PREVIEW_FRAME_PATH}" sandbox="${PREVIEW_SANDBOX}" title="Preview"></iframe>
+  </body>
+</html>`;
+
+/** The app's side of the handshake: gives the HTML to `frame` (the shell) when, and only when, it says it is ready. */
 export function answerPreviewReady(
   event: Pick<MessageEvent, "source" | "data">,
   frame: Pick<Window, "postMessage"> | null | undefined,
@@ -94,6 +169,6 @@ export function answerPreviewReady(
 ): void {
   if (!frame || event.source !== frame) return;
   if ((event.data as { type?: unknown } | null)?.type !== PREVIEW_READY_MESSAGE) return;
-  // The frame has an opaque origin, so no target origin can be named. It only gets its own HTML.
+  // Any origin: the shell is ours, and it only gets its own HTML.
   frame.postMessage({ type: PREVIEW_HTML_MESSAGE, html }, "*");
 }
