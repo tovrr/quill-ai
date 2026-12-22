@@ -242,7 +242,7 @@ export function HeroInput() {
                 aria-hidden={!showTabChip}
                 tabIndex={showTabChip ? 0 : -1}
               >
-                <kbd className="rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-quill-text">Tab</kbd>
+                <kbd className="keyboard-hint rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-quill-text">Tab</kbd>
                 Accept
               </Button>
 
@@ -296,7 +296,8 @@ export function HeroInput() {
 
       <div className="mt-2 min-h-9 text-center">
         <p className="text-[11px] text-quill-muted">
-          Press Tab to accept suggestion, Enter to send. No sign-in required
+          <span className="keyboard-hint">Press Tab to accept suggestion, Enter to send. </span>
+          No sign-in required
         </p>
         <p aria-live="polite" className="mt-1 min-h-4 text-[11px] text-quill-accent-2">
           {handoffError ?? ""}
