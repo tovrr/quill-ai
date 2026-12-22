@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { generatePreviewHtml } from "@/lib/react-preview-html";
+import { PREVIEW_HEADERS } from "@/lib/preview-isolation";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
@@ -129,10 +130,5 @@ export async function POST(req: NextRequest) {
     typeof entry === "string" ? entry : undefined,
   );
 
-  return new Response(html, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  });
+  return new Response(html, { headers: PREVIEW_HEADERS });
 }

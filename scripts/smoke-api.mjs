@@ -12,7 +12,8 @@ async function check(name, fn) {
 }
 
 await check("health endpoint returns ok", async () => {
-  const res = await fetch(`${baseUrl}/api/health`);
+  // Liveness only: CI has no database, and /api/health answers 503 without one.
+  const res = await fetch(`${baseUrl}/api/health?liveness=1`);
   if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
   const body = await res.json();
   if (body?.status !== "ok") throw new Error(`Unexpected health body: ${JSON.stringify(body)}`);

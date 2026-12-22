@@ -141,7 +141,7 @@ export default function AboutPage() {
         </div>
 
         <h1 className="relative text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight leading-[1.08] max-w-4xl">
-          Your personal <span className="gradient-text">AI agent</span>
+          Your secure control center for <span className="gradient-text">AI agents</span>
         </h1>
 
         <p className="relative mt-4 sm:mt-6 text-base sm:text-xl text-quill-muted max-w-2xl leading-relaxed px-2">

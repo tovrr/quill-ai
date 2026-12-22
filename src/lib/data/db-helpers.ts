@@ -18,10 +18,16 @@ import {
   userSkills,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, like, notLike, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
+import {
+  GENERATED_IMAGE_ID_PREFIX,
+  MAX_GENERATED_IMAGE_BYTES,
+  generatedImageMarkdown,
+  newGeneratedImageRowId,
+} from "@/lib/chat/generated-images";
 
 const MAX_DB_FILE_BYTES = Number(process.env.MAX_DB_FILE_BYTES ?? "5242880");
 
@@ -142,11 +148,14 @@ export async function getMessagesByChatId(chatId: string) {
 }
 
 export async function saveMessage({
+  id,
   chatId,
   role,
   content,
   parts,
 }: {
+  /** Only for ids made by the server, never one sent by a client. */
+  id?: string;
   chatId: string;
   role: "user" | "assistant" | "system" | "tool";
   content: string;
@@ -170,7 +179,7 @@ export async function saveMessage({
 
   const [msg] = await db
     .insert(messages)
-    .values({ chatId, role, content: normalized.content, partsJson: partsJsonString })
+    .values({ ...(id ? { id } : {}), chatId, role, content: normalized.content, partsJson: partsJsonString })
     .returning();
 
   return {
@@ -221,6 +230,62 @@ export async function spendToolApprovals(input: {
   return input.answers.map((answer) => answer.approvalId).filter((id) => !fresh.has(id));
 }
 
+/** Generated images kept in the user's conversations (attachments are not counted). */
+export async function countSavedImages(userId: string): Promise<number> {
+  const result = await db
+    .select({ value: count() })
+    .from(messageFiles)
+    .innerJoin(chats, eq(messageFiles.chatId, chats.id))
+    .where(and(eq(chats.userId, userId), like(messageFiles.id, `${GENERATED_IMAGE_ID_PREFIX}%`)));
+
+  return result[0]?.value ?? 0;
+}
+
+/** Bytes that all images of all users take in the database: base64 is a third larger than the file. */
+export async function getStoredImageBytes(): Promise<number> {
+  const result = await db
+    .select({ value: sql<string | null>`sum(${messageFiles.byteSize})` })
+    .from(messageFiles)
+    .where(like(messageFiles.mediaType, "image/%"));
+
+  return Math.ceil((Number(result[0]?.value ?? 0) * 4) / 3);
+}
+
+/** Saves a generated image and the assistant message that shows it, both or neither. */
+export async function saveGeneratedImage(input: {
+  chatId: string;
+  prompt: string;
+  mediaType: string;
+  base64: string;
+}): Promise<{ url: string; text: string }> {
+  const byteSize = Buffer.from(input.base64, "base64").length;
+  if (byteSize > MAX_GENERATED_IMAGE_BYTES) throw new Error(`Generated image too large to save (${byteSize} bytes)`);
+
+  const fileId = newGeneratedImageRowId();
+  const url = `/api/files/${fileId}`;
+  const text = generatedImageMarkdown(input.prompt, url);
+
+  await db.batch([
+    db.insert(messageFiles).values({
+      id: fileId,
+      chatId: input.chatId,
+      mediaType: input.mediaType,
+      filename: "generated-image",
+      byteSize,
+      dataBase64: input.base64,
+    }),
+    db.insert(messages).values({
+      chatId: input.chatId,
+      role: "assistant",
+      content: text,
+      partsJson: JSON.stringify([{ type: "text", text }]),
+    }),
+  ]);
+
+  return { url, text };
+}
+
+/** Chat messages of the day. Image requests are left out: they have their own daily limit. */
 export async function countUserMessagesToday(userId: string) {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -229,7 +294,14 @@ export async function countUserMessagesToday(userId: string) {
     .select({ value: count() })
     .from(messages)
     .innerJoin(chats, eq(messages.chatId, chats.id))
-    .where(and(eq(chats.userId, userId), eq(messages.role, "user"), gte(messages.createdAt, startOfDay)));
+    .where(
+      and(
+        eq(chats.userId, userId),
+        eq(messages.role, "user"),
+        gte(messages.createdAt, startOfDay),
+        notLike(messages.id, `${GENERATED_IMAGE_ID_PREFIX}%`),
+      ),
+    );
 
   return result[0]?.value ?? 0;
 }

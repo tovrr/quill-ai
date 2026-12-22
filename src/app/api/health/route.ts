@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { redactErrorMessage } from "@/lib/observability/error-reporting";
 import { isProviderOnlyReadinessFailure } from "@/lib/observability/readiness";
 import { db } from "@/db";
 import {
@@ -16,13 +17,9 @@ type DependencyCheck = {
   status: CheckStatus;
   durationMs: number;
   details?: string;
+  /** Redacted error text, for the server log only. */
+  cause?: string;
   degradedModeHint?: string;
-};
-
-type ReadinessSummary = {
-  status: CheckStatus;
-  checks: DependencyCheck[];
-  degradedModeHints: string[];
 };
 
 const DEFAULT_CHECK_TIMEOUT_MS = 1500;
@@ -64,23 +61,46 @@ async function withTimeout<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
   }
 }
 
+/**
+ * Two tries: a sleeping Neon database can need more than one timeout to wake up, and a failure
+ * here answers 503, which sets off the uptime alert.
+ */
+async function queryWithRetry(query: SQL, timeoutMs: number): Promise<void> {
+  await withTimeout(db.execute(query), timeoutMs).catch(() => withTimeout(db.execute(query), timeoutMs));
+}
+
+/**
+ * Why a check query failed. Drizzle's own message only repeats the query; the reason (refused
+ * password, quota, DNS) is in the errors it wraps, under `cause` or Neon's `sourceError`.
+ */
+function describeDbFailure(error: unknown): string {
+  const messages: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    if (current.message && !current.message.startsWith("Failed query")) messages.push(current.message);
+    current = current.cause ?? (current as Error & { sourceError?: unknown }).sourceError;
+  }
+  return redactErrorMessage(messages.join(" < ") || "unknown error");
+}
+
 async function runDbCheck(): Promise<DependencyCheck> {
   const startedAt = Date.now();
   const timeoutMs = getCheckTimeoutMs();
 
   try {
-    await withTimeout(db.execute(sql`select 1`), timeoutMs);
+    await queryWithRetry(sql`select 1`, timeoutMs);
     return {
       name: "database",
       status: "ok",
       durationMs: Date.now() - startedAt,
     };
-  } catch {
+  } catch (error) {
     return {
       name: "database",
       status: "down",
       durationMs: Date.now() - startedAt,
       details: "db_unreachable_or_timeout",
+      cause: describeDbFailure(error),
     };
   }
 }
@@ -114,19 +134,20 @@ async function runAuthCheck(): Promise<DependencyCheck> {
   }
 
   try {
-    await withTimeout(db.execute(sql`select 1 from "session" limit 1`), timeoutMs);
+    await queryWithRetry(sql`select 1 from "session" limit 1`, timeoutMs);
     return {
       name: "auth",
       status: "ok",
       durationMs: Date.now() - startedAt,
       details: "auth_env_and_session_table_ok",
     };
-  } catch {
+  } catch (error) {
     return {
       name: "auth",
       status: "down",
       durationMs: Date.now() - startedAt,
       details: "session_store_unreachable_or_timeout",
+      cause: describeDbFailure(error),
       degradedModeHint: "Sign-in may load but session creation and validation are unavailable until the auth store recovers.",
     };
   }
@@ -249,48 +270,49 @@ async function runProviderCheck(): Promise<DependencyCheck> {
   };
 }
 
-function summarize(checks: DependencyCheck[]): ReadinessSummary {
-  const hasDown = checks.some((check) => check.status === "down");
-  const degradedModeHints = checks
-    .map((check) => check.degradedModeHint)
-    .filter((hint): hint is string => Boolean(hint));
-
-  if (hasDown) return { status: "down", checks, degradedModeHints };
-
-  const hasDegraded = checks.some((check) => check.status === "degraded");
-  if (hasDegraded) return { status: "degraded", checks, degradedModeHints };
-
-  return { status: "ok", checks, degradedModeHints };
+function summarize(checks: DependencyCheck[]): CheckStatus {
+  if (checks.some((check) => check.status === "down")) return "down";
+  return checks.some((check) => check.status === "degraded") ? "degraded" : "ok";
 }
 
+/**
+ * - `/api/health`: 503 when the database is down, 200 otherwise. The address an uptime monitor watches.
+ * - `/api/health?readiness=1`: 503 as soon as one check is not ok, sign-in and model provider included.
+ * - `/api/health?liveness=1`: 200 as long as the server answers, without any check (CI has no database).
+ *
+ * The address is public: the answer holds a status only. What failed, and why, goes to the server log.
+ */
 export async function GET(req: Request) {
   const context = createApiRequestContext(req, "/api/health");
   logApiStart(context);
-  const url = new URL(req.url);
-  const strictReadiness = url.searchParams.get("readiness") === "1";
+  const params = new URL(req.url).searchParams;
 
-  const checks = await Promise.all([runDbCheck(), runAuthCheck(), runProviderCheck()]);
-  const readiness = summarize(checks);
+  let checks: DependencyCheck[];
+  if (params.get("readiness") === "1") {
+    checks = await Promise.all([runDbCheck(), runAuthCheck(), runProviderCheck()]);
+  } else if (params.get("liveness") === "1") {
+    checks = [];
+  } else {
+    checks = [await runDbCheck()];
+  }
 
-  const statusCode = strictReadiness && readiness.status !== "ok" ? 503 : 200;
-  const body = {
-    status: strictReadiness ? readiness.status : "ok",
-    mode: strictReadiness ? "readiness" : "liveness",
-    readinessStatus: readiness.status,
-    checkedAt: new Date().toISOString(),
-    checks: readiness.checks,
-    degradedModeHints: readiness.degradedModeHints,
-  };
-  const response = NextResponse.json(body, { status: statusCode });
+  const status = summarize(checks);
+  const statusCode = status === "ok" ? 200 : 503;
+  const response = NextResponse.json(
+    { status, readinessStatus: status, checkedAt: new Date().toISOString() },
+    { status: statusCode, headers: { "Cache-Control": "no-store" } },
+  );
+
+  const failing = checks.filter((check) => check.status !== "ok");
+  if (failing.length > 0) {
+    console.warn(JSON.stringify({ event: "health.check.failed", requestId: context.requestId, checks: failing }));
+  }
 
   logApiCompletion(context, {
     status: statusCode,
-    error:
-      strictReadiness && readiness.status !== "ok"
-        ? `health_${readiness.status}`
-        : undefined,
+    error: status === "ok" ? undefined : `health_${status}`,
     // Only a provider outage is expected; a database or auth failure is ours and is reported.
-    expected: statusCode === 503 && isProviderOnlyReadinessFailure(readiness.checks),
+    expected: isProviderOnlyReadinessFailure(checks),
   });
 
   return withRequestHeaders(response, context.requestId);

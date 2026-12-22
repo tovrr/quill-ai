@@ -17,6 +17,7 @@ import {
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
+import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { authClient } from "@/lib/auth/client";
 
 export const dynamic = "force-dynamic";
@@ -250,9 +251,9 @@ export default function ArtifactsPage() {
                 <div className="flex-1 overflow-auto">
                   {selected.artifactType === "page" &&
                   typeof (selected.payload as Record<string, unknown>).html === "string" ? (
-                    <iframe
-                      srcDoc={String((selected.payload as Record<string, unknown>).html)}
-                      sandbox="allow-scripts"
+                    <PreviewFrame
+                      key={selected.id}
+                      html={String((selected.payload as Record<string, unknown>).html)}
                       className="w-full h-full border-0"
                       title="Artifact preview"
                     />

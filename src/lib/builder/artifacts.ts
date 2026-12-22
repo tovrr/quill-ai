@@ -459,6 +459,10 @@ export function shouldAutoOpenCanvas(content: string): boolean {
 /** Highest quality score for a page that has no CSS of its own; below any sane retry threshold. */
 export const UNSTYLED_PAGE_MAX_SCORE = 40;
 
+/**
+ * Technical quality only. It never expects sections (pricing, testimonials, a call to action): the
+ * builder sends a low score back to the model, which would then replace what the user asked for.
+ */
 export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuality {
   if (artifact.type === "page") {
     const html = artifact.payload.html.toLowerCase();
@@ -466,16 +470,11 @@ export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuali
     const recommendations: string[] = [];
 
     const hasHero = /<section[^>]*id=["'][^"']*hero|<h1/i.test(html);
-    const hasPricing = /pricing/i.test(html);
-    const hasTestimonials = /testimonial/i.test(html);
-    const hasCta = /get started|start|book|contact|trial|signup|sign up/i.test(html);
     const hasViewport = /<meta[^>]*name=["']viewport["']/i.test(html);
     const hasMobileMediaQuery = /@media\s*\(max-width:\s*(768|767|640|600)px\)/i.test(html);
     const hasInlineStyles = pageHasOwnStyles(artifact.payload.html);
-    const hasSectionMarkers = /data-quill-section=["'](hero|features|pricing|testimonials|cta)["']/i.test(html);
 
-    if (!hasHero) issues.push("Missing clear hero section or H1 heading.");
-    if (!hasCta) issues.push("Primary call-to-action is weak or missing.");
+    if (!hasHero) issues.push("Missing H1 heading.");
     if (!hasViewport) issues.push("Missing mobile viewport meta tag.");
     if (!hasInlineStyles) {
       issues.push(
@@ -483,10 +482,7 @@ export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuali
       );
     }
 
-    if (!hasPricing) recommendations.push("Add a pricing section for better conversion structure.");
-    if (!hasTestimonials) recommendations.push("Add testimonials or social proof.");
     if (!hasMobileMediaQuery) recommendations.push("Add mobile media queries for small screens.");
-    if (!hasSectionMarkers) recommendations.push("Add data-quill-section markers for precise section-level regeneration.");
 
     const rawScore = Math.max(0, Math.min(100, 100 - issues.length * 18 - recommendations.length * 6));
     // A page without its own CSS renders as a raw document in the preview: never good enough,
