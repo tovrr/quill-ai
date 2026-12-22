@@ -11,15 +11,46 @@
 const CONFIG_FILES = ["next.config.js", "next.config.mjs", "next.config.ts"];
 const USER_CONFIG_NAME = "next.config.original";
 
-function isEsmPackage(packageJson: string | undefined): boolean {
+type PackageJson = {
+  type?: unknown;
+  dependencies?: Record<string, unknown>;
+  devDependencies?: Record<string, unknown>;
+};
+
+function readPackageJson(source: string | undefined): PackageJson {
   try {
-    return (JSON.parse(packageJson ?? "{}") as { type?: unknown } | null)?.type === "module";
+    return (JSON.parse(source ?? "{}") as PackageJson | null) ?? {};
   } catch {
-    return false;
+    return {};
   }
 }
 
-export function allowPreviewHost(files: Record<string, string>, host: string): Record<string, string> {
+/**
+ * Next.js reads `next.config.ts` from version 15 and stops at start-up before it. An older bundle
+ * gets the same config as JavaScript, for the preview only.
+ */
+async function convertUnsupportedConfig(
+  files: Record<string, string>,
+  { dependencies, devDependencies }: PackageJson,
+): Promise<Record<string, string>> {
+  const { "next.config.ts": source, ...rest } = files;
+  const major = /\d+/.exec(String(dependencies?.next ?? devDependencies?.next ?? ""))?.[0];
+  if (source === undefined || !major || Number(major) >= 15) return files;
+  if (files["next.config.js"] !== undefined || files["next.config.mjs"] !== undefined) return rest;
+
+  const { default: ts } = await import("typescript");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  });
+  return { ...rest, "next.config.mjs": outputText };
+}
+
+export async function allowPreviewHost(
+  bundle: Record<string, string>,
+  host: string,
+): Promise<Record<string, string>> {
+  const packageJson = readPackageJson(bundle["package.json"]);
+  const files = await convertUnsupportedConfig(bundle, packageJson);
   const allowed = JSON.stringify(host);
   const configFile = CONFIG_FILES.find((name) => files[name] !== undefined);
   if (!configFile) {
@@ -38,7 +69,7 @@ export function allowPreviewHost(files: Record<string, string>, host: string): R
     '  const config = typeof exported === "function" ? await exported(phase, context) : exported;',
     `  return { ...config, allowedDevOrigins: [...(config?.allowedDevOrigins ?? []), ${allowed}] };`,
     "}",
-    extension === "js" && !isEsmPackage(files["package.json"])
+    extension === "js" && packageJson.type !== "module"
       ? "module.exports = previewConfig;"
       : "export default previewConfig;",
   ];
