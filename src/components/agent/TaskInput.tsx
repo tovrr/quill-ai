@@ -50,6 +50,8 @@ interface TaskInputProps {
   isWorking?: boolean;
   placeholder?: string;
   initialDraft?: string;
+  /** Text to put in the box in place of what it holds. A new object each time, so the same text can be asked for again. */
+  requestedDraft?: { text: string } | null;
   initialAttachedFile?: File | null;
   sendOnEnter?: boolean;
 }
@@ -89,6 +91,7 @@ export function TaskInput({
   isWorking,
   placeholder,
   initialDraft,
+  requestedDraft,
   initialAttachedFile,
   sendOnEnter = true,
 }: TaskInputProps) {
@@ -127,6 +130,13 @@ export function TaskInput({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(initialDraft.trim());
   }, [initialDraft]);
+
+  useEffect(() => {
+    if (!requestedDraft) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-off request from the parent, not derived state
+    setValue(requestedDraft.text);
+    textareaRef.current?.focus();
+  }, [requestedDraft]);
 
   useEffect(() => {
     if (initialFileHydratedRef.current) return;

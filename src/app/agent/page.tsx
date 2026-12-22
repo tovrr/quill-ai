@@ -25,6 +25,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
 import { CopyShareLink } from "@/components/agent/CopyShareLink";
 import {
   AgentStatusBar,
@@ -370,6 +371,7 @@ export default function AgentPage() {
   const [chatTitleDraft, setChatTitleDraft] = useState("New chat");
   const [isSavingChatTitle, setIsSavingChatTitle] = useState(false);
   const [initialComposerDraft, setInitialComposerDraft] = useState("");
+  const [requestedDraft, setRequestedDraft] = useState<{ text: string } | null>(null);
   const [initialHomepageFile, setInitialHomepageFile] = useState<File | null>(null);
   const [streamClockMs, setStreamClockMs] = useState(0);
 
@@ -1371,38 +1373,6 @@ export default function AgentPage() {
     },
   ] as const;
 
-  const starterPrompts = [
-    {
-      id: "landing",
-      label: "Launch page",
-      detail: "Hero, proof, CTA, motion",
-      prompt: "Build a premium Next.js landing page with strong hierarchy, social proof, and polished motion.",
-      target: "nextjs-bundle" as BuilderTarget,
-    },
-    {
-      id: "prototype",
-      label: "App prototype",
-      detail: "Core flow + responsive UI",
-      prompt: "Design a mobile-first product prototype with a clear primary flow and responsive dashboard screens.",
-      target: "react-app" as BuilderTarget,
-    },
-    {
-      id: "debug",
-      label: "Debug code",
-      detail: "Root cause, fix, validate",
-      prompt:
-        "Debug this issue systematically, explain the root cause, apply the smallest robust fix, and validate it.",
-      target: "auto" as BuilderTarget,
-    },
-    {
-      id: "research",
-      label: "Research brief",
-      detail: "Decision memo + next steps",
-      prompt: "Research this topic and turn it into an executive brief with tradeoffs, recommendation, and next steps.",
-      target: "auto" as BuilderTarget,
-    },
-  ] as const;
-
   const sectionRefineActions = [
     { id: "hero", label: "Regenerate hero", section: "hero" },
     { id: "pricing", label: "Regenerate pricing", section: "pricing" },
@@ -1567,7 +1537,8 @@ export default function AgentPage() {
     sendMessageTracked({ text: CONTINUE_PROMPT });
   }, [isLoading, sendMessageTracked]);
 
-  // trustIndicators removed for minimal UI
+  // A saved chat that is still loading is not a new one.
+  const isHome = isMounted && !urlChatId && displayMessages.length === 0;
   const hasCanvasContent = canvasContent.trim().length > 0;
   const mobileWorkspaceView: "menu" | "chat" | "canvas" = mobileSidebarOpen ? "menu" : canvasMode ? "canvas" : "chat";
   const sidebarFallback = <div className="h-full w-full bg-quill-bg" aria-hidden="true" />;
@@ -1784,88 +1755,7 @@ export default function AgentPage() {
           messagesClassName="px-3 md:px-6 py-3 md:py-4"
           messages={
             <>
-              {displayMessages.length === 0 && (
-                <div className="mx-auto flex h-full w-full max-w-5xl items-center justify-center py-6 md:py-10">
-                  <div className="w-full rounded-[28px] border border-quill-border bg-quill-killer-glow px-5 py-6 shadow-[0_18px_70px_rgba(0,0,0,0.28)] md:px-8 md:py-8">
-                    <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-                      <div className="max-w-2xl">
-                        <div
-                          className="mb-4 flex h-15 w-15 items-center justify-center rounded-3xl"
-                          style={
-                            activeKiller
-                              ? { background: `${activeKiller.accent}15`, border: `1px solid ${activeKiller.accent}30` }
-                              : {
-                                  background: "var(--color-quill-surface)",
-                                  border: "1px solid var(--color-quill-border)",
-                                }
-                          }
-                        >
-                          {activeKiller ? (
-                            <span className="h-5 w-5 rounded-full" style={{ background: activeKiller.accent }} />
-                          ) : (
-                            <QuillLogo size={34} />
-                          )}
-                        </div>
-                        <h2
-                          className="font-[family-name:var(--font-sora)] text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em]"
-                          style={activeKiller ? { color: activeKiller.accent } : {}}
-                        >
-                          {activeKiller ? activeKiller.name : <span>Build, refine, and ship in one thread</span>}
-                        </h2>
-                        <p className="mt-3 max-w-xl text-sm leading-7 text-quill-muted md:text-[15px]">
-                          {activeKiller
-                            ? activeKiller.description
-                            : "Nirlo should feel like a premium operator, not a blank terminal. Start with a strong outcome, then inspect the artifact, refine sections, and export without losing context."}
-                        </p>
-                        <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-quill-muted">
-                          <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
-                            Chat-first workflow
-                          </span>
-                          <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
-                            Live artifact canvas
-                          </span>
-                          <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
-                            Mobile-ready controls
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="w-full max-w-xl rounded-3xl border border-quill-border bg-quill-surface-2 p-3 md:p-4">
-                        <div className="mb-3 flex items-center justify-between px-1">
-                          <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-quill-muted">
-                              Start Faster
-                            </p>
-                            <p className="mt-1 text-sm text-quill-text">
-                              Pick a high-signal task and Nirlo will do the rest.
-                            </p>
-                          </div>
-                          <span className="rounded-full border border-quill-glow-20 bg-quill-glow-10 px-2.5 py-1 text-[10px] font-medium text-quill-accent-2">
-                            Operator mode
-                          </span>
-                        </div>
-                        <div className="grid gap-2 md:grid-cols-2">
-                          {starterPrompts.map((starter) => (
-                            <Button
-                              key={starter.id}
-                              type="button"
-                              variant="ghost"
-                              // Output format is always 'auto', so just set the draft
-                              onClick={() => setInitialComposerDraft(starter.prompt)}
-                              className="h-auto items-start justify-start rounded-2xl border border-quill-border bg-quill-surface px-3 py-3 text-left hover:border-quill-border-2 hover:bg-quill-surface-2"
-                            >
-                              <span className="flex flex-col items-start gap-1">
-                                <span className="text-sm font-medium text-quill-text">{starter.label}</span>
-                                <span className="text-[11px] leading-5 text-quill-muted">{starter.detail}</span>
-                              </span>
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
+              {isHome && <ChatHomeTitle agent={activeKiller} />}
 
               <div
                 className={`mx-auto w-full max-w-170 ${uiSettings.compactMessages ? "space-y-3" : "space-y-3 md:space-y-6"}`}
@@ -2027,6 +1917,7 @@ export default function AgentPage() {
                   isWorking={isLoading || isGeneratingImage}
                   placeholder={activeKiller ? `Ask ${activeKiller.name}...` : "Ask Nirlo"}
                   initialDraft={initialComposerDraft}
+                  requestedDraft={requestedDraft}
                   initialAttachedFile={initialHomepageFile}
                   sendOnEnter={uiSettings.sendOnEnter}
                 />
@@ -2035,6 +1926,7 @@ export default function AgentPage() {
               </div>
             </div>
           }
+          home={isHome && !activeKiller ? <ChatHomeSuggestions onPick={(text) => setRequestedDraft({ text })} /> : null}
           canvas={
             canvasMode ? (
               <CanvasPanel content={canvasContent} onClose={() => setCanvasMode(false)} isWorking={isLoading} />

@@ -17,6 +17,11 @@ interface CanvasLayoutProps {
   onMessagesScroll?: UIEventHandler<HTMLDivElement>;
   messagesClassName?: string;
   composer: ReactNode;
+  /**
+   * Set while the chat is empty: the composer then sits in the middle from `md`, with this below it.
+   * Phones keep the composer at the bottom, with this above it.
+   */
+  home?: ReactNode;
   /** The open Canvas panel, or null. */
   canvas: ReactNode;
 }
@@ -33,6 +38,7 @@ export function CanvasLayout({
   onMessagesScroll,
   messagesClassName = "",
   composer,
+  home,
   canvas,
 }: CanvasLayoutProps) {
   const gridRef = useRef<HTMLDivElement>(null);
@@ -56,7 +62,9 @@ export function CanvasLayout({
     <div
       ref={gridRef}
       style={{ "--canvas-width": `${canvasWidth}%` } as CSSProperties}
-      className={`grid flex-1 min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] ${canvas ? "lg:grid-cols-[minmax(0,1fr)_var(--canvas-width)]" : ""}`}
+      className={`grid flex-1 min-h-0 grid-cols-[minmax(0,1fr)] ${
+        home ? "grid-rows-[minmax(0,1fr)_auto_auto] md:grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)_auto]"
+      } ${canvas ? "lg:grid-cols-[minmax(0,1fr)_var(--canvas-width)]" : ""}`}
     >
       <div
         ref={messagesRef}
@@ -65,9 +73,17 @@ export function CanvasLayout({
       >
         {messages}
       </div>
-      <div data-slot="composer" className="col-start-1 row-start-2 min-w-0">
+      <div
+        data-slot="composer"
+        className={`col-start-1 min-w-0 ${home ? "row-start-3 md:row-start-2" : "row-start-2"}`}
+      >
         {composer}
       </div>
+      {home && (
+        <div data-slot="home" className="col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto md:row-start-3">
+          {home}
+        </div>
+      )}
       {canvas && (
         <div
           data-slot="canvas"

@@ -37,3 +37,19 @@ describe("CanvasLayout: Send stays visible with the Canvas open", () => {
     expect(render(null)).not.toContain("max-lg:invisible");
   });
 });
+
+describe("CanvasLayout: an empty chat", () => {
+  const render = (home: string | null) =>
+    renderToStaticMarkup(createElement(CanvasLayout, { messages: "title", composer: "Send", home, canvas: null }));
+
+  it("centres the composer on wide screens and keeps it last on phones", () => {
+    const composer = classesOf(render("suggestions"), "composer");
+    expect(composer).toEqual(expect.arrayContaining(["row-start-3", "md:row-start-2"]));
+    expect(classesOf(render("suggestions"), "home")).toEqual(expect.arrayContaining(["row-start-2", "md:row-start-3"]));
+  });
+
+  it("puts the composer back at the bottom once the chat has messages", () => {
+    expect(classesOf(render(null), "composer")).toContain("row-start-2");
+    expect(render(null)).not.toContain('data-slot="home"');
+  });
+});

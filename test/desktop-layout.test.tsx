@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApprovalDetail, type ApprovalWorkflowDetail } from "@/components/approvals/ApprovalDetail";
@@ -81,5 +83,13 @@ describe("ApprovalDetail", () => {
     const html = render("policy");
     expect(html).toContain("Summarise the news.");
     expect(html).toContain("Every day at");
+  });
+});
+
+describe("Pro offer in the settings", () => {
+  it("never promises unlimited messages: Pro has a daily limit", () => {
+    const source = readFileSync(path.resolve(__dirname, "../src/components/ui/SettingsModal.tsx"), "utf8");
+    expect(source).not.toMatch(/unlimited/i);
+    expect(source).toContain("usageData.limits.advanced");
   });
 });

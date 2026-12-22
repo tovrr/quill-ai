@@ -343,7 +343,9 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                   <div className="mt-3 p-4 rounded-xl border border-quill-glow-22 bg-quill-glow-05">
                     <p className="text-sm font-semibold text-quill-text">Upgrade to Pro</p>
                     <p className="text-xs text-quill-muted mt-1 mb-3">
-                      Unlimited messages, priority access to all models, and advanced features.
+                      {usageData
+                        ? `Think and Pro modes, with up to ${usageData.limits.advanced} messages a day.`
+                        : "Think and Pro modes, with higher daily limits."}
                     </p>
                     <Button
                       onClick={() => router.push("/pricing")}
