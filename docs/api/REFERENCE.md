@@ -162,17 +162,20 @@ Check API health status.
 
 **Authentication:** Not required
 
-**Response:**
+| Address | Answers 503 when |
+|---|---|
+| `/api/health` | the database is down (the address to monitor) |
+| `/api/health?readiness=1` | the database, sign-in or the model provider is not `ok` |
+| `/api/health?liveness=1` | never: 200 as long as the server answers, no check is run |
+
+**Response** (`status` is `ok`, `degraded` or `down`; the cause is in the server log only, event
+`health.check.failed`):
 
 ```json
 {
-  "status": "healthy",
-  "timestamp": "2026-04-19T01:00:00.000Z",
-  "version": "1.0.0",
-  "services": {
-    "database": "connected",
-    "ai": "connected"
-  }
+  "status": "ok",
+  "readinessStatus": "ok",
+  "checkedAt": "2026-12-22T04:00:00.000Z"
 }
 ```
 
