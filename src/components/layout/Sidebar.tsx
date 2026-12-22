@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { isConversationOpen } from "@/lib/chat/open-conversation";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -189,7 +190,8 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
       setDeletingChatId(chatId);
       try {
         const res = await fetch(`/api/chats/${chatId}`, { method: "DELETE" });
-        if (!res.ok) return;
+        // 404: already deleted, for example in another tab.
+        if (!res.ok && res.status !== 404) return;
 
         setRecentChats((prev) => prev.filter((chat) => chat.id !== chatId));
         setPinned((prev) => {
@@ -201,6 +203,9 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
           }
           return next;
         });
+
+        // Its messages must not stay on screen, nor its address in the history.
+        if (isConversationOpen(window.location, chatId)) window.location.replace("/agent");
       } finally {
         setDeletingChatId(null);
       }
