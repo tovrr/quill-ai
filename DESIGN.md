@@ -155,7 +155,7 @@ All shared primitives live in `src/components/ui/`. Prefer these over raw HTML e
 ### Icon Policy
 
 - **Allowed:** `@heroicons/react/16/solid`, `@heroicons/react/20/solid`, `@heroicons/react/24/outline`
-- **Prohibited:** `lucide-react`, `@radix-ui/react-icons`, inline SVGs (except `QuillLogo.tsx`)
+- **Prohibited:** `lucide-react`, `@radix-ui/react-icons`, inline SVGs (except the files in `SVG_ALLOWLIST`, `scripts/ui-standards.mjs`)
 - Default icon size: 16px for inline UI, 20px for nav/actions, 24px for empty states.
 
 ---
@@ -431,7 +431,6 @@ Based on the 7 findings from the April 2026 AI/web design audit:
 **Next steps:**
 
 - [ ] Expose `quill-*` tokens as `var(--color-quill-*)` in Storybook / dev tools for visibility.
-- [ ] Consider adding text shadow utilities (Tailwind v4.1) for the `gradient-text` heading variant.
 - [ ] Review if any `text-shadow` opportunities exist on hero sections (currently using `filter: blur` glow instead).
 
 ---
