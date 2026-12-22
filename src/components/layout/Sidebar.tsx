@@ -13,6 +13,7 @@ import {
   PlusIcon,
   RectangleGroupIcon,
   ShareIcon,
+  ShieldCheckIcon,
   StarIcon as StarIconOutline,
   TrashIcon,
   WrenchScrewdriverIcon,
@@ -55,7 +56,6 @@ const sidebarHistoryActionClass = "h-7 w-7 rounded-md text-quill-muted hover:bg-
 
 interface SidebarProps {
   onClose?: () => void;
-  mobileCompact?: boolean;
 }
 
 // MiniMax-style minimal nav: a couple of direct top-level links, everything else
@@ -68,6 +68,7 @@ const TOP_LEVEL_LINKS: CommandLink[] = [
 const MORE_LINKS: CommandLink[] = [
   { id: "missions", label: "Mission Inbox", href: "/missions", icon: InboxStackIcon },
   { id: "autopilot", label: "Autopilot", href: "/autopilot", icon: ClockIcon },
+  { id: "approvals", label: "Approvals", href: "/approvals", icon: ShieldCheckIcon },
   { id: "artifacts", label: "Artifact History", href: "/artifacts", icon: ArchiveBoxIcon },
   { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon },
   { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon },
@@ -79,7 +80,7 @@ function matchesQuery(query: string, ...values: Array<string | undefined>) {
   return values.some((value) => value?.toLowerCase().includes(query));
 }
 
-export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
+export function Sidebar({ onClose }: SidebarProps = {}) {
   const [, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
@@ -295,63 +296,61 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
             </div>
           </div>
 
-          {!mobileCompact && (
-            <div className="mt-3 flex items-center gap-1">
-              {TOP_LEVEL_LINKS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Tooltip key={item.id}>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => navigateTo(item.href)}
-                        aria-label={item.label}
-                        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-quill-muted hover:bg-quill-surface hover:text-quill-text"
-                      >
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="truncate">{item.label}</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{item.label}</TooltipContent>
-                  </Tooltip>
-                );
-              })}
-
-              <DropdownMenu>
-                <Tooltip>
+          <div className="mt-3 flex items-center gap-1">
+            {TOP_LEVEL_LINKS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Tooltip key={item.id}>
                   <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label="More"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-quill-muted hover:bg-quill-surface hover:text-quill-text"
-                      >
-                        <EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => navigateTo(item.href)}
+                      aria-label={item.label}
+                      className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-quill-muted hover:bg-quill-surface hover:text-quill-text"
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="truncate">{item.label}</span>
+                    </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom">More</TooltipContent>
+                  <TooltipContent side="bottom">{item.label}</TooltipContent>
                 </Tooltip>
-                <DropdownMenuContent align="start" className="w-52 bg-quill-surface-2 border-quill-border">
-                  {MORE_LINKS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <DropdownMenuItem
-                        key={item.id}
-                        onClick={() => navigateTo(item.href)}
-                        className="gap-2.5 py-2 px-2.5 text-xs cursor-pointer"
-                      >
-                        <Icon className="h-3.5 w-3.5 shrink-0 text-quill-muted" aria-hidden="true" />
-                        {item.label}
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
+              );
+            })}
+
+            <DropdownMenu>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-label="More"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-quill-muted hover:bg-quill-surface hover:text-quill-text"
+                    >
+                      <EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">More</TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align="start" className="w-52 bg-quill-surface-2 border-quill-border">
+                {MORE_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <DropdownMenuItem
+                      key={item.id}
+                      onClick={() => navigateTo(item.href)}
+                      className="gap-2.5 py-2 px-2.5 text-xs cursor-pointer"
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-quill-muted" aria-hidden="true" />
+                      {item.label}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
 
         <div className="flex-1 px-3 py-3">

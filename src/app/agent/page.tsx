@@ -21,6 +21,7 @@ import { requestGeneratedImage } from "@/lib/chat/image-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
 import type { ChatOnFinishCallback, UIMessage } from "ai";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import {
@@ -1607,7 +1608,7 @@ export default function AgentPage() {
         style={{ transform: mobileSidebarOpen ? "translateX(0)" : "translateX(-100%)" }}
       >
         <Suspense fallback={sidebarFallback}>
-          <Sidebar onClose={() => setMobileSidebarOpen(false)} mobileCompact />
+          <Sidebar onClose={() => setMobileSidebarOpen(false)} />
         </Suspense>
       </div>
 
@@ -1969,8 +1970,8 @@ export default function AgentPage() {
             </>
           }
           composer={
-            /* Input — safe-area bottom padding handled by .agent-composer-shell CSS rule in globals.css */
-            <div className="agent-composer-shell shrink-0 px-3 md:px-6 pb-4 md:pb-5 pt-1.5 md:pt-2 border-t border-quill-border bg-quill-bg">
+            /* Safe-area bottom padding: .agent-composer-shell in globals.css, or the tab bar below when it shows. */
+            <div className="agent-composer-shell shrink-0 px-3 md:px-6 pb-4 md:pb-5 max-md:[@media(min-height:501px)]:pb-2.5! pt-1.5 md:pt-2 border-t border-quill-border bg-quill-bg">
               <div className="max-w-3xl mx-auto">
                 {pageError && (
                   <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-quill-glow-22 bg-quill-glow-10 px-3.5 py-2.5 animate-fade-in">
@@ -2076,6 +2077,7 @@ export default function AgentPage() {
             ) : null
           }
         />
+        <MobileTabBar />
       </div>
     </div>
   );

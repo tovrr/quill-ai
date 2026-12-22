@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import {
   CheckIcon,
   ChartBarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Cog6ToothIcon,
   ShieldCheckIcon,
   SwatchIcon,
@@ -30,6 +33,7 @@ import {
   loadAppSettings,
   saveAppSettings,
 } from "@/lib/ui-settings";
+import { initialSettingsView, settingsViewAfterBack, type SettingsSection } from "@/lib/settings/window-view";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,7 +44,13 @@ export const loadSettings = loadAppSettings;
 
 function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <Switch checked={on} onCheckedChange={onChange} />
+    // Touch screens give every button a 44 px minimum, which turns the switch into a disc: keep
+    // its shape and extend the touch area around it instead.
+    <Switch
+      checked={on}
+      onCheckedChange={onChange}
+      className="relative min-h-0! min-w-0! before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']"
+    />
   );
 }
 
@@ -66,7 +76,8 @@ function SettingSelect({ value, onChange, options }: {
       <SelectTrigger className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      {/* Above the settings window, which is z-100: both are placed in <body>. */}
+      <SelectContent className="z-110">
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
         ))}
@@ -75,11 +86,36 @@ function SettingSelect({ value, onChange, options }: {
   );
 }
 
+/**
+ * The window itself. The portal puts it in <body>: inside the phone's sliding menu, "fixed" would
+ * be the menu's width, not the screen's. The dialog handles Escape, outside clicks and focus.
+ */
+function SettingsFrame({ children }: { children: React.ReactNode }) {
+  // The window has no Radix trigger to give the focus back to: remember what had it.
+  const openerRef = useRef<Element | null>(null);
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay
+        className="fixed inset-0 z-100"
+        style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(6px)" }}
+      />
+      <div className="pointer-events-none fixed inset-0 z-100 flex items-center justify-center md:p-4">
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => { openerRef.current = document.activeElement; }}
+          onCloseAutoFocus={() => { if (openerRef.current instanceof HTMLElement) openerRef.current.focus(); }}
+          className="pt-safe pointer-events-auto relative flex h-dvh w-full flex-col overflow-hidden bg-quill-surface-2 shadow-2xl outline-none animate-fade-in md:h-[520px] md:max-h-[90vh] md:w-[680px] md:max-w-[95vw] md:rounded-2xl md:border md:border-quill-border"
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </div>
+    </DialogPrimitive.Portal>
+  );
+}
+
 // ── Sections ─────────────────────────────────────────────────────────────────
 
-type Section = "general" | "usage" | "appearance" | "privacy" | "account";
-
-const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
+const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
   {
     id: "general",
     label: "General",
@@ -131,6 +167,8 @@ const MODES = [
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+  /** Opens on this section; on a phone, "back" then closes the window. */
+  initialSection?: SettingsSection;
 }
 
 type UsageData = {
@@ -148,9 +186,10 @@ type UsageData = {
   imageGenerationState: "auth-required";
 };
 
-export function SettingsModal({ open, onClose }: SettingsModalProps) {
+export function SettingsModal({ open, onClose, initialSection }: SettingsModalProps) {
   const router = useRouter();
-  const [section, setSection] = useState<Section>("general");
+  const [view, setView] = useState(() => initialSettingsView(initialSection));
+  const { section, detail: phoneDetail } = view;
   // Loaded fresh on every mount (component unmounts when closed via `if (!open) return null`)
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [saved, setSaved] = useState(false);
@@ -159,14 +198,6 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
   const [planLabel, setPlanLabel] = useState("Free");
   const [usageData, setUsageData] = useState<UsageData | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -218,26 +249,46 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
   if (!open) return null;
 
+  const sectionLabel = SECTIONS.find((s) => s.id === section)?.label ?? "Settings";
+  const close = () => {
+    // The desktop keeps the section it was on; the phone starts again from its list.
+    setView((v) => ({ ...v, detail: initialSection !== undefined }));
+    onClose();
+  };
+  const back = () => {
+    const next = settingsViewAfterBack(view, initialSection);
+    if (next === "close") close();
+    else setView(next);
+  };
+
   return (
-    <div
-      className="fixed inset-0 z-100 flex items-center justify-center p-4"
-      style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(6px)" }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div
-        className="relative flex flex-col bg-quill-surface-2 border border-quill-border rounded-2xl shadow-2xl overflow-hidden animate-fade-in"
-        style={{ width: "680px", maxWidth: "95vw", height: "520px", maxHeight: "90vh" }}
-      >
+    <DialogPrimitive.Root open onOpenChange={(next) => { if (!next) close(); }}>
+      <SettingsFrame>
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-quill-border shrink-0">
-          <div>
-            <h2 className="text-base font-semibold text-quill-text">Settings</h2>
+        <div className="flex items-center justify-between gap-2 px-4 py-3 md:px-6 md:py-4 border-b border-quill-border shrink-0">
+          {phoneDetail && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={back}
+              aria-label="Back"
+              className="h-11 w-11 shrink-0 rounded-lg p-0 text-quill-text md:hidden"
+            >
+              <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          )}
+          {phoneDetail && <h2 className="flex-1 text-lg font-semibold text-quill-text md:hidden">{sectionLabel}</h2>}
+          <div className={phoneDetail ? "max-md:hidden" : ""}>
+            <DialogPrimitive.Title asChild>
+              <h2 className="text-base font-semibold text-quill-text">Settings</h2>
+            </DialogPrimitive.Title>
             <p className="text-xs text-quill-muted mt-0.5">Manage your Nirlo preferences</p>
           </div>
           <Button
             type="button"
             variant="ghost"
-            onClick={onClose}
+            onClick={close}
+            aria-label="Close settings"
             className="h-8 w-8 rounded-lg p-0 text-quill-muted hover:text-quill-text hover:bg-quill-surface-2"
           >
             <XMarkIcon className="h-4 w-4" aria-hidden="true" />
@@ -247,27 +298,33 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         {/* Body */}
         <div className="flex flex-1 min-h-0">
           {/* Left nav */}
-          <nav className="w-44 shrink-0 border-r border-quill-border p-3 flex flex-col gap-0.5">
+          <nav
+            aria-label="Settings sections"
+            className={`w-full shrink-0 flex-col gap-0.5 p-3 md:flex md:w-44 md:border-r md:border-quill-border ${phoneDetail ? "hidden" : "flex"}`}
+          >
             {SECTIONS.map((s) => (
               <Button
                 key={s.id}
                 type="button"
                 variant="ghost"
-                onClick={() => setSection(s.id)}
-                className={`flex h-auto w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${
+                onClick={() => {
+                  setView({ section: s.id, detail: true });
+                }}
+                className={`flex h-auto w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm max-md:min-h-13 max-md:text-base ${
                   section === s.id
-                    ? "bg-quill-accent text-white"
-                    : "text-quill-muted hover:text-quill-text hover:bg-quill-surface-2"
+                    ? "bg-quill-accent text-white max-md:bg-transparent max-md:text-quill-text"
+                    : "text-quill-muted hover:text-quill-text hover:bg-quill-surface-2 max-md:text-quill-text"
                 }`}
               >
                 {s.icon}
                 {s.label}
+                <ChevronRightIcon className="ml-auto h-4 w-4 text-quill-muted md:hidden" aria-hidden="true" />
               </Button>
             ))}
           </nav>
 
           {/* Right content */}
-          <div className="flex-1 overflow-y-auto px-6 py-2">
+          <div className={`min-w-0 flex-1 overflow-y-auto px-4 py-2 md:block md:px-6 ${phoneDetail ? "" : "hidden"}`}>
 
             {/* General */}
             {section === "general" && (
@@ -592,7 +649,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-3 border-t border-quill-border shrink-0">
+        <div className={`items-center justify-between px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:flex md:px-6 border-t border-quill-border shrink-0 ${phoneDetail ? "flex" : "hidden"}`}>
           <span className="text-[11px] text-quill-muted">Nirlo v1.0.0</span>
           <Button
             onClick={handleSave}
@@ -613,8 +670,8 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             )}
           </Button>
         </div>
-      </div>
-    </div>
+      </SettingsFrame>
+    </DialogPrimitive.Root>
   );
 }
 

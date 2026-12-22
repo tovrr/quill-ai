@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers as nextHeaders } from "next/headers";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
@@ -11,6 +12,7 @@ import { githubConnections, userApiKeys, userSkills } from "@/db/schema";
 import { getGoogleConnectionByUserId, getMcpServersByUserId, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { scheduleErrorReport } from "@/lib/observability/logging";
 import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
+import { SettingsIndex } from "@/components/settings/SettingsIndex";
 import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
@@ -196,11 +198,12 @@ export default async function SettingsPage() {
         </div>
       </nav>
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 pb-28 md:pb-8">
         <SettingsLoadNotice show={someSectionFailed} />
+        <SettingsIndex plan={planLabel(activePlan)} usagePercent={budgetStatus?.percent ?? null} />
 
         {/* Billing Section */}
-        <div className="mb-12">
+        <div id="billing" className="mb-12 scroll-mt-4">
           <h2 className="text-2xl font-bold mb-6">Billing & Subscription</h2>
 
           <div className="bg-quill-surface-2 rounded-2xl border border-quill-border p-6">
@@ -308,7 +311,7 @@ export default async function SettingsPage() {
         </div>
 
         {/* Agent Activity Section */}
-        <div className="mb-12">
+        <div id="agent-activity" className="mb-12 scroll-mt-4">
           <h2 className="text-2xl font-bold mb-2">Agent activity</h2>
           <p className="text-sm text-quill-muted mb-6">
             What your agents did for you: tool calls in chats and Autopilot, approvals and account changes. Read only.
@@ -320,7 +323,25 @@ export default async function SettingsPage() {
             ) : agentActions.length === 0 ? (
               <p className="text-sm text-quill-muted">No agent activity yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <ul className="divide-y divide-quill-border sm:hidden">
+                {agentActions.map((row) => (
+                  <li key={row.id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="break-words font-mono text-[13px]">{row.action}</p>
+                      <p className="mt-0.5 text-xs text-quill-muted">
+                        {ACTION_SOURCE_LABELS[row.source] ?? row.source} · {formatDateTime(row.createdAt)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 text-sm ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : "text-quill-muted"}`}
+                    >
+                      {ACTION_STATUS_LABELS[row.status] ?? row.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full text-sm">
                   <caption className="sr-only">Your {AGENT_ACTIONS_SHOWN} most recent agent actions</caption>
                   <thead>
@@ -349,6 +370,7 @@ export default async function SettingsPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
 
             {agentActions !== null && (
@@ -364,7 +386,7 @@ export default async function SettingsPage() {
         </div>
 
         {/* Connections Section */}
-        <div className="mb-12">
+        <div id="connections" className="mb-12 scroll-mt-4">
           <h2 className="text-2xl font-bold mb-2">Connections</h2>
           <p className="text-sm text-quill-muted mb-6">All integration and channel settings in one place.</p>
 
@@ -493,6 +515,7 @@ export default async function SettingsPage() {
           </div>
         )}
       </div>
+      <MobileTabBar className="fixed inset-x-0 bottom-0 z-30" />
     </div>
   );
 }
