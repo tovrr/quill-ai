@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -9,38 +9,23 @@ import {
   ClockIcon,
   CodeBracketIcon,
   DocumentTextIcon,
-  EyeIcon,
   RectangleGroupIcon,
   TrashIcon,
-  XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
-import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import {
+  ArtifactPreview,
+  formatDate,
+  typeLabel,
+  type ArtifactVersion,
+} from "@/components/artifacts/ArtifactPreview";
+import { focusAfterPreviewChange } from "@/lib/artifact-preview-focus";
 import { authClient } from "@/lib/auth/client";
 
 export const dynamic = "force-dynamic";
-
-interface ArtifactVersion {
-  id: string;
-  title: string;
-  artifactType: "page" | "react-app" | "nextjs-bundle" | "document";
-  chatId: string | null;
-  createdAt: string;
-  payload: Record<string, unknown>;
-}
-
-function typeLabel(type: ArtifactVersion["artifactType"]): string {
-  const map: Record<string, string> = {
-    page: "Page",
-    "react-app": "React App",
-    "nextjs-bundle": "Next.js Bundle",
-    document: "Document",
-  };
-  return map[type] ?? type;
-}
 
 function typeIcon(type: ArtifactVersion["artifactType"]) {
   switch (type) {
@@ -54,17 +39,6 @@ function typeIcon(type: ArtifactVersion["artifactType"]) {
   }
 }
 
-function formatDate(dateString: string) {
-  const d = new Date(dateString);
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export default function ArtifactsPage() {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -73,6 +47,19 @@ export default function ArtifactsPage() {
   const [selected, setSelected] = useState<ArtifactVersion | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const opener = openerRef.current;
+    const target = focusAfterPreviewChange({
+      previewOpen: selected !== null,
+      listHidden: opener?.offsetParent === null,
+      hasOpener: opener !== null,
+    });
+    if (target === "opener") opener?.focus();
+    else if (target === "close-button") closeButtonRef.current?.focus();
+  }, [selected]);
 
   useEffect(() => {
     authClient.getSession().then((s) => {
@@ -159,7 +146,11 @@ export default function ArtifactsPage() {
         {/* Body */}
         <div className="flex flex-1 overflow-hidden">
           {/* List panel */}
-          <div className="w-full lg:w-80 shrink-0 overflow-y-auto border-r border-quill-border">
+          <div
+            className={`w-full shrink-0 overflow-y-auto border-r border-quill-border lg:block lg:w-80 ${
+              selected ? "hidden" : ""
+            }`}
+          >
             {loading ? (
               <div className="p-6 text-center text-quill-muted text-sm">Loading…</div>
             ) : versions.length === 0 ? (
@@ -182,7 +173,10 @@ export default function ArtifactsPage() {
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => setSelected(v)}
+                        onClick={(event) => {
+                          openerRef.current = event.currentTarget;
+                          setSelected(v);
+                        }}
                         className="h-auto min-w-0 flex-1 items-start justify-start rounded p-0 text-left hover:bg-transparent"
                       >
                         <div className="w-full">
@@ -216,60 +210,7 @@ export default function ArtifactsPage() {
             )}
           </div>
 
-          {/* Preview panel */}
-          <div className="hidden lg:flex flex-1 flex-col overflow-hidden">
-            {selected ? (
-              <>
-                <div className="flex items-center justify-between px-4 py-3 border-b border-quill-border">
-                  <div>
-                    <p className="text-sm font-semibold">{selected.title}</p>
-                    <p className="text-xs text-quill-muted">
-                      {typeLabel(selected.artifactType)} · {formatDate(selected.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {selected.chatId && (
-                      <Link
-                        href={`/agent?chatId=${selected.chatId}`}
-                        className="flex items-center gap-1 text-xs text-quill-muted hover:text-quill-text px-2 py-1 rounded border border-quill-border hover:bg-quill-surface transition-colors"
-                      >
-                        <EyeIcon className="h-3.5 w-3.5" /> Open chat
-                      </Link>
-                    )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setSelected(null)}
-                      className="h-7 w-7 rounded text-quill-muted"
-                    >
-                      <XMarkIcon className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-                <div className="flex-1 overflow-auto">
-                  {selected.artifactType === "page" &&
-                  typeof (selected.payload as Record<string, unknown>).html === "string" ? (
-                    <PreviewFrame
-                      key={selected.id}
-                      html={String((selected.payload as Record<string, unknown>).html)}
-                      className="w-full h-full border-0"
-                      title="Artifact preview"
-                    />
-                  ) : (
-                    <pre className="p-4 text-xs text-quill-text font-mono whitespace-pre-wrap overflow-auto h-full">
-                      {JSON.stringify(selected.payload, null, 2)}
-                    </pre>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-quill-muted">
-                <EyeIcon className="h-10 w-10" />
-                <p className="text-sm">Select a version to preview</p>
-              </div>
-            )}
-          </div>
+          <ArtifactPreview version={selected} onClose={() => setSelected(null)} closeButtonRef={closeButtonRef} />
         </div>
       </div>
 
