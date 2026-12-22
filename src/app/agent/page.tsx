@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowPathIcon,
   Bars3Icon,
-  BookOpenIcon,
   ExclamationCircleIcon,
   PencilSquareIcon,
 } from "@heroicons/react/24/outline";
@@ -24,9 +23,8 @@ import type { ChatOnFinishCallback, UIMessage } from "ai";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { AccountMenu } from "@/components/layout/AccountMenu";
 import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
-import { CopyShareLink } from "@/components/agent/CopyShareLink";
+import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import {
   AgentStatusBar,
   getAgentStatusColor,
@@ -1663,38 +1661,11 @@ export default function AgentPage() {
             </span>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5 md:gap-2">
-            <Button
-              onClick={() => router.push("/docs")}
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 rounded-lg border-quill-border bg-quill-surface px-2.5 text-[11px] md:hidden"
-              title="Open docs"
-            >
-              <BookOpenIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Docs</span>
-            </Button>
-
-            {isAuthenticated && messages.length > 0 && <CopyShareLink chatId={chatId} />}
-
-            {authResolved ? (
-              isAuthenticated ? (
-                <div className="md:hidden">
-                  <AccountMenu compact />
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 rounded-lg border-quill-border bg-quill-surface px-2.5 text-[11px] md:h-9 md:px-3 md:text-xs"
-                  onClick={() => router.push("/login?callbackUrl=/agent")}
-                >
-                  Sign in
-                </Button>
-              )
-            ) : null}
-          </div>
+          <ChatHeaderActions
+            sidebarShown={!uiSettings.focusMode}
+            account={!authResolved ? "loading" : isAuthenticated ? "signed-in" : "guest"}
+            sharedChatId={isAuthenticated && messages.length > 0 ? chatId : null}
+          />
         </header>
 
         {/* Mobile tab bar removed: only hamburger menu remains for navigation. */}

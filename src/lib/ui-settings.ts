@@ -19,7 +19,6 @@ export interface AppSettings {
   assistantBubbles: boolean;
   contextualActions: boolean;
   focusMode: boolean;
-  showComposerLabels: boolean;
   statusSurface: StatusSurfaceMode;
 }
 
@@ -38,7 +37,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assistantBubbles: false,
   contextualActions: true,
   focusMode: false,
-  showComposerLabels: false,
   statusSurface: "thread",
 };
 

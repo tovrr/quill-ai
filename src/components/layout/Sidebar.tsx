@@ -29,7 +29,7 @@ import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { isConversationOpen } from "@/lib/chat/open-conversation";
+import { isConversationOpen, loadAnewIfNeeded } from "@/lib/chat/open-conversation";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -481,7 +481,10 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                   <li key={href}>
                     <Link
                       href={href}
-                      onClick={onClose}
+                      onClick={(event) => {
+                        onClose?.();
+                        loadAnewIfNeeded(event, href);
+                      }}
                       aria-current={active ? "page" : undefined}
                       className={`${NAV_ROW_CLASS} ${active ? "bg-quill-border/60 font-semibold" : "font-medium hover:bg-quill-border/40"}`}
                     >
