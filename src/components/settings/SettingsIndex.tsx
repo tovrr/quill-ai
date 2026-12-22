@@ -13,7 +13,8 @@ import {
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
-import { SettingsModal, type SettingsSection } from "@/components/ui/SettingsModal";
+import { SettingsModal } from "@/components/ui/SettingsModal";
+import type { SettingsSection } from "@/lib/settings/window-view";
 
 type Row = { label: string; value?: string; icon: ComponentType<SVGProps<SVGSVGElement>> } & (
   | { href: string }

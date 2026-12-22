@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { useState, useEffect, useCallback, useRef } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import {
   CheckIcon,
@@ -33,6 +33,7 @@ import {
   loadAppSettings,
   saveAppSettings,
 } from "@/lib/ui-settings";
+import { initialSettingsView, settingsViewAfterBack, type SettingsSection } from "@/lib/settings/window-view";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -75,7 +76,8 @@ function SettingSelect({ value, onChange, options }: {
       <SelectTrigger className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      {/* Above the settings window, which is z-100: both are placed in <body>. */}
+      <SelectContent className="z-110">
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
         ))}
@@ -84,12 +86,36 @@ function SettingSelect({ value, onChange, options }: {
   );
 }
 
+/**
+ * The window itself. The portal puts it in <body>: inside the phone's sliding menu, "fixed" would
+ * be the menu's width, not the screen's. The dialog handles Escape, outside clicks and focus.
+ */
+function SettingsFrame({ children }: { children: React.ReactNode }) {
+  // The window has no Radix trigger to give the focus back to: remember what had it.
+  const openerRef = useRef<Element | null>(null);
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay
+        className="fixed inset-0 z-100"
+        style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(6px)" }}
+      />
+      <div className="pointer-events-none fixed inset-0 z-100 flex items-center justify-center md:p-4">
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => { openerRef.current = document.activeElement; }}
+          onCloseAutoFocus={() => { if (openerRef.current instanceof HTMLElement) openerRef.current.focus(); }}
+          className="pt-safe pointer-events-auto relative flex h-dvh w-full flex-col overflow-hidden bg-quill-surface-2 shadow-2xl outline-none animate-fade-in md:h-[520px] md:max-h-[90vh] md:w-[680px] md:max-w-[95vw] md:rounded-2xl md:border md:border-quill-border"
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </div>
+    </DialogPrimitive.Portal>
+  );
+}
+
 // ── Sections ─────────────────────────────────────────────────────────────────
 
-export type SettingsSection = "general" | "usage" | "appearance" | "privacy" | "account";
-type Section = SettingsSection;
-
-const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
+const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
   {
     id: "general",
     label: "General",
@@ -162,9 +188,8 @@ type UsageData = {
 
 export function SettingsModal({ open, onClose, initialSection }: SettingsModalProps) {
   const router = useRouter();
-  const [section, setSection] = useState<Section>(initialSection ?? "general");
-  // Phones show the list of sections, then one section at a time; from `md` both are side by side.
-  const [phoneDetail, setPhoneDetail] = useState(Boolean(initialSection));
+  const [view, setView] = useState(() => initialSettingsView(initialSection));
+  const { section, detail: phoneDetail } = view;
   // Loaded fresh on every mount (component unmounts when closed via `if (!open) return null`)
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [saved, setSaved] = useState(false);
@@ -173,14 +198,6 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
   const [planLabel, setPlanLabel] = useState("Free");
   const [usageData, setUsageData] = useState<UsageData | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -234,24 +251,19 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
 
   const sectionLabel = SECTIONS.find((s) => s.id === section)?.label ?? "Settings";
   const close = () => {
-    setPhoneDetail(Boolean(initialSection));
+    // The desktop keeps the section it was on; the phone starts again from its list.
+    setView((v) => ({ ...v, detail: initialSection !== undefined }));
     onClose();
   };
-  const back = () => (initialSection ? close() : setPhoneDetail(false));
+  const back = () => {
+    const next = settingsViewAfterBack(view, initialSection);
+    if (next === "close") close();
+    else setView(next);
+  };
 
-  // In <body>: inside the phone's sliding menu, "fixed" would be the menu's width, not the screen's.
-  return createPortal(
-    <div
-      className="fixed inset-0 z-100 flex items-center justify-center md:p-4"
-      style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(6px)" }}
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        className="pt-safe relative flex h-dvh w-full flex-col overflow-hidden bg-quill-surface-2 shadow-2xl animate-fade-in md:h-[520px] md:max-h-[90vh] md:w-[680px] md:max-w-[95vw] md:rounded-2xl md:border md:border-quill-border"
-      >
+  return (
+    <DialogPrimitive.Root open onOpenChange={(next) => { if (!next) close(); }}>
+      <SettingsFrame>
         {/* Header */}
         <div className="flex items-center justify-between gap-2 px-4 py-3 md:px-6 md:py-4 border-b border-quill-border shrink-0">
           {phoneDetail && (
@@ -267,7 +279,9 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
           )}
           {phoneDetail && <h2 className="flex-1 text-lg font-semibold text-quill-text md:hidden">{sectionLabel}</h2>}
           <div className={phoneDetail ? "max-md:hidden" : ""}>
-            <h2 className="text-base font-semibold text-quill-text">Settings</h2>
+            <DialogPrimitive.Title asChild>
+              <h2 className="text-base font-semibold text-quill-text">Settings</h2>
+            </DialogPrimitive.Title>
             <p className="text-xs text-quill-muted mt-0.5">Manage your Nirlo preferences</p>
           </div>
           <Button
@@ -294,8 +308,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                 type="button"
                 variant="ghost"
                 onClick={() => {
-                  setSection(s.id);
-                  setPhoneDetail(true);
+                  setView({ section: s.id, detail: true });
                 }}
                 className={`flex h-auto w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm max-md:min-h-13 max-md:text-base ${
                   section === s.id
@@ -657,9 +670,8 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             )}
           </Button>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </SettingsFrame>
+    </DialogPrimitive.Root>
   );
 }
 
