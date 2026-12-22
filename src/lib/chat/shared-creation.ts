@@ -6,8 +6,11 @@ const TAG = /<quill-artifact[^<>]{0,200}>/gi;
 const HTML = /"html"\s*:|<html|<!doctype html/i;
 const VERSION_KEY = /"artifactVersion"\s*:/i;
 const PAGE_TYPE = /"type"\s*:\s*"page"/i;
-const FILES_KEY = /"files"\s*:\s*\{\s*"/i;
+const FILES_KEY = /"files"\s*:\s*\{\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:\s*"/i;
 const FILE_ENTRY = /"([^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html))"\s*:\s*"/gi;
+const FILE_NAME = /\.(?:tsx?|jsx?|s?css|json|md|html)$/i;
+/** What follows the last file of a map for the chat: another file, or the end of the answer. */
+const NEXT_FILE = /"\s*,\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:/i;
 const JSON_START = /\{\s*"/;
 const TYPES: readonly string[] = ["page", "react-app", "nextjs-bundle", "document"] satisfies BuilderArtifactType[];
 
@@ -38,7 +41,7 @@ function hasCreation(content: string): boolean {
     if (FILES_KEY.test(content)) return true;
   }
   if (PAGE_TYPE.test(content) && HTML.test(content)) return true;
-  if (hasFileEntry(content)) return true;
+  if (hasFileMap(content)) return true;
   return hasTaggedCreation(content);
 }
 
@@ -52,18 +55,48 @@ function hasTaggedCreation(content: string): boolean {
   return /<quill-artifact>/i.test(content) && HTML.test(content);
 }
 
-function hasFileEntry(content: string): boolean {
-  for (const [, path] of content.matchAll(FILE_ENTRY)) {
-    if (/[/\\]/.test(path)) return true;
+/**
+ * Files with their code, and not an extract of a package.json or another short JSON: either the
+ * chat shows a card for it, or a value is source code (several lines, cut off, or badly quoted).
+ */
+function hasFileMap(content: string): boolean {
+  let first = -1;
+  for (const { index, 0: entry, 1: path } of content.matchAll(FILE_ENTRY)) {
+    if (!/[/\\]/.test(path)) continue;
+    const start = index + entry.length;
+    if (first < 0) first = start;
+    if (isSourceCode(content, start)) return true;
   }
-  return false;
+  if (first < 0) return false;
+  // The value itself may be empty: its opening quote is not the one that ends it.
+  const rest = content.slice(first);
+  return NEXT_FILE.test(rest) || /"\s*(?:\}\s*)?$/.test(rest.slice(rest.lastIndexOf('"')));
+}
+
+/** Reads the JSON string that starts at `start`, after its opening quote. */
+function isSourceCode(content: string, start: number): boolean {
+  let end = start;
+  while (end < content.length && content[end] !== '"') {
+    if (content[end] === "\n" || (content[end] === "\\" && content[end + 1] === "n")) return true;
+    end += content[end] === "\\" ? 2 : 1;
+  }
+  if (end >= content.length) return true;
+  const next = content.slice(end + 1, end + 200).trimStart();
+  return !/^(?:[,}]|\/\/|$)/.test(next);
 }
 
 /** The forms accepted for an answer that is only JSON (see parseBuilderArtifact). */
 function isCreationRecord(record: Record<string, unknown>): boolean {
-  if (isRecord(record.files) || isRecord(record.artifact) || record.artifactVersion !== undefined) return true;
-  const paths = Object.keys(record);
-  return paths.length > 0 && paths.every((path) => /[/\\]/.test(path) && /\.(?:tsx?|jsx?|s?css|json|md|html)$/i.test(path));
+  if (record.artifactVersion !== undefined) return true;
+  const { files, ...rest } = isRecord(record.artifact) ? record.artifact : record;
+  if (isRecord(files)) return isTextMap(files);
+  const paths = Object.keys(rest);
+  return isTextMap(rest) && paths.every((path) => /[/\\]/.test(path) && FILE_NAME.test(path));
+}
+
+function isTextMap(record: Record<string, unknown>): boolean {
+  const values = Object.values(record);
+  return values.length > 0 && values.every((value) => typeof value === "string");
 }
 
 function creationType(artifact: Record<string, unknown> | null, content: string): BuilderArtifactType {
@@ -71,7 +104,7 @@ function creationType(artifact: Record<string, unknown> | null, content: string)
   if (typeof type === "string" && TYPES.includes(type)) return type as BuilderArtifactType;
   if (artifact && isRecord(artifact.files)) return inferBundleTypeFromFiles(artifact.files as Record<string, string>);
   if (/"(?:src\/)?app\/(?:layout|page)\.tsx"/.test(content)) return "nextjs-bundle";
-  if (FILES_KEY.test(content) || hasFileEntry(content)) return "react-app";
+  if (FILES_KEY.test(content) || hasFileMap(content)) return "react-app";
   return HTML.test(content) ? "page" : "document";
 }
 

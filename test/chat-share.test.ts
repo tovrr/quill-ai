@@ -191,6 +191,14 @@ describe("toSharedMessage", () => {
     "The format is:\n```\n<quill-artifact>\n...\n</quill-artifact>\n```",
     'In package.json, set {"main": "index.js", "type": "module"}.',
     'Call it with { "title": "My page", "size": 3 }.',
+    'Add this to package.json:\n```json\n{\n  "exports": {\n    "./styles.css": "./dist/styles.css"\n  }\n}\n```\nThen publish.',
+    'Set "exports": {"./styles.css": "./dist/styles.css"} in package.json.',
+    '```json\n{\n  "name": "kit",\n  "main": "./dist/index.js",\n  "files": ["dist"],\n  "exports": { ".": "./dist/index.js", "./styles.css": "./dist/styles.css" }\n}\n```',
+    'The map looks like this:\n```json\n{"src/a.ts": "one"}\n```\nEach key is a path.',
+    'The Gist API expects {"files": {"a.txt": {"content": "Hello"}}} in the body.',
+    'The Gist API expects:\n```json\n{"files": {"docs/a.md": {"content": "Hello"}}}\n```',
+    '{"files": {"a.md": {"content": "Hello"}}}',
+    '```jsonc\n{\n  "src/a.css": "one" // the theme\n}\n```',
   ])("keeps an answer that only mentions the format (%s)", (text) => {
     expect(toSharedMessage("assistant", text)).toEqual({ role: "assistant", kind: "text", text });
   });
@@ -219,6 +227,9 @@ describe("toSharedMessage", () => {
     ["far from the margin", `Here:\n${" ".repeat(40)}${JSON.stringify(doc)}`],
     ["tag, words, then JSON", `See <quill-artifact> this is the page: ${JSON.stringify(page)}`],
     ["tag and page without JSON", `Here: <quill-artifact>${page.payload.html}</quill-artifact>`],
+    ["one file of code, then text", 'Here:\n```json\n{"src/App.tsx": "import x;\\nexport default x;"}\n```\nBye.'],
+    ["file cut off", 'Here:\n{"src/App.tsx": "import x'],
+    ["file badly quoted, then text", 'Here: {"src/App.tsx": "import x from "react";"} Bye.'],
     ["page cut off", `<quill-artifact>${JSON.stringify(page).slice(0, -3)}`],
   ])("names a creation as the chat does: %s", (_, content) => {
     const shown = parseBuilderArtifact(content);
