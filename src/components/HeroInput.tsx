@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-const PLACEHOLDERS = [
+export const PLACEHOLDERS = [
   "Research top AI startups from Q1 2026 and write a report...",
   "Build a Next.js landing page with Tailwind and animations...",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...",
@@ -15,6 +15,17 @@ const PLACEHOLDERS = [
   "Create a 30-day social media content calendar for my startup...",
   "Explain quantum computing in simple terms with examples...",
 ];
+
+// What "Accept" puts in the box: the whole example, even while it is still being typed out.
+// Reduced motion always shows the first one. Null when the box already has text.
+export function suggestionToAccept(input: {
+  value: string;
+  placeholderIndex: number;
+  reducedMotion: boolean;
+}): string | null {
+  if (input.value.trim()) return null;
+  return PLACEHOLDERS[input.reducedMotion ? 0 : input.placeholderIndex] ?? null;
+}
 
 // One-click starters under the input. Each fills the box so the user can edit before sending;
 // Auto mode then picks the right model for it.
@@ -148,9 +159,8 @@ export function HeroInput() {
   };
 
   const acceptSuggestion = () => {
-    if (value.trim()) return;
-    // The whole example, even while it is still being typed out. Reduced motion always shows the first one.
-    setValue(PLACEHOLDERS[prefersReducedMotion ? 0 : placeholderIndex]);
+    const suggestion = suggestionToAccept({ value, placeholderIndex, reducedMotion: prefersReducedMotion });
+    if (suggestion) setValue(suggestion);
   };
 
   const applyStarter = (prompt: string) => {
