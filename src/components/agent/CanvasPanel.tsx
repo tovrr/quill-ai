@@ -19,6 +19,7 @@ import {
 } from "@/lib/builder/artifacts";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
+import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
 import { Badge } from "@/components/ui/badge";
@@ -176,13 +177,13 @@ type Tab = "preview" | "code";
 type PreviewState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "success"; url: string }
+  | { status: "success"; html: string }
   | { status: "error"; message: string }
   | { status: "auth-required"; message: string };
 
 type PreviewAction =
   | { type: "loading" }
-  | { type: "success"; url: string }
+  | { type: "success"; html: string }
   | { type: "error"; message: string }
   | { type: "auth-required"; message: string };
 
@@ -191,49 +192,12 @@ function previewReducer(_state: PreviewState, action: PreviewAction): PreviewSta
     case "loading":
       return { status: "loading" };
     case "success":
-      return { status: "success", url: action.url };
+      return { status: "success", html: action.html };
     case "error":
       return { status: "error", message: action.message };
     case "auth-required":
       return { status: "auth-required", message: action.message };
   }
-}
-
-function getBundleEntry(files: Record<string, string>, preferred?: string): string | null {
-  if (preferred && files[preferred]) return preferred;
-
-  const candidates = [
-    "src/main.ts",
-    "src/main.js",
-    "src/main.tsx",
-    "src/main.jsx",
-    "src/index.ts",
-    "src/index.js",
-    "src/index.tsx",
-    "src/index.jsx",
-    "main.ts",
-    "main.js",
-    "main.tsx",
-    "main.jsx",
-    "index.ts",
-    "index.js",
-    "index.tsx",
-    "index.jsx",
-    "App.ts",
-    "App.js",
-    "App.tsx",
-    "App.jsx",
-  ];
-
-  for (const path of candidates) {
-    if (files[path]) return path;
-  }
-
-  const firstSource = Object.keys(files).find((k) => /(^|\/)(main|index|app)\.(tsx|ts|jsx|js)$/i.test(k));
-  if (firstSource) return firstSource;
-
-  const fallbackSource = Object.keys(files).find((k) => /\.(tsx|ts|jsx|js)$/i.test(k));
-  return fallbackSource ?? null;
 }
 
 function createReactPreviewCacheKey(files: Record<string, string>, entry?: string): string {
@@ -243,160 +207,6 @@ function createReactPreviewCacheKey(files: Record<string, string>, entry?: strin
     .join("\n---\n");
 
   return `${entry ?? ""}\n===\n${normalizedFiles}`;
-}
-
-function toEmbeddedJson(value: unknown): string {
-  return JSON.stringify(value).replace(/<\//g, "<\\/");
-}
-
-function createReactRuntimeSrcDoc(files: Record<string, string>, entry?: string): string {
-  const resolvedEntry = getBundleEntry(files, entry);
-  const filesJson = toEmbeddedJson(files);
-  const entryJson = toEmbeddedJson(resolvedEntry ?? "");
-
-  return `<!doctype html>
-<html>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>React Preview</title>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script type="importmap">
-      {
-        "imports": {
-          "react": "https://esm.sh/react@19",
-          "react-dom": "https://esm.sh/react-dom@19",
-          "react-dom/client": "https://esm.sh/react-dom@19/client",
-          "react/jsx-runtime": "https://esm.sh/react@19/jsx-runtime"
-        }
-      }
-    </script>
-    <style>
-      html, body, #root { height: 100%; margin: 0; }
-      body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; background: #0b0b13; color: #e7e7f0; }
-      .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); color: #f7b0b0; font-size: 12px; white-space: pre-wrap; }
-    </style>
-  </head>
-  <body>
-    <div id="root"></div>
-    <div id="preview-error" class="preview-error" style="display:none"></div>
-    <script type="module">
-      const files = ${filesJson};
-      const entry = ${entryJson};
-
-      const errorEl = document.getElementById("preview-error");
-      const showError = (message) => {
-        if (!errorEl) return;
-        errorEl.style.display = "block";
-        errorEl.textContent = message;
-      };
-
-      window.addEventListener("error", (event) => {
-        showError("Runtime error: " + (event.error?.message || event.message || "Unknown error"));
-      });
-
-      const moduleUrlCache = new Map();
-
-      const dirname = (path) => {
-        const idx = path.lastIndexOf("/");
-        return idx >= 0 ? path.slice(0, idx) : "";
-      };
-
-      const normalize = (path) => path
-        .replace(/\\\\/g, "/")
-        .replace(/\/\.\//g, "/")
-        .replace(/^\.\//, "")
-        .replace(/\/+/g, "/");
-
-      const resolveRelative = (fromPath, request) => {
-        if (!request.startsWith(".")) return request;
-        const fromDir = dirname(fromPath).split("/").filter(Boolean);
-        const reqParts = request.split("/");
-
-        for (const part of reqParts) {
-          if (!part || part === ".") continue;
-          if (part === "..") fromDir.pop();
-          else fromDir.push(part);
-        }
-
-        return normalize(fromDir.join("/"));
-      };
-
-      const resolveFile = (fromPath, request) => {
-        const resolved = resolveRelative(fromPath, request);
-        if (!request.startsWith(".")) return request;
-
-        if (files[resolved]) return resolved;
-
-        const extensions = [".tsx", ".ts", ".jsx", ".js"];
-        for (const ext of extensions) {
-          if (files[resolved + ext]) return resolved + ext;
-        }
-
-        const indexExtensions = ["/index.tsx", "/index.ts", "/index.jsx", "/index.js"];
-        for (const suffix of indexExtensions) {
-          if (files[resolved + suffix]) return resolved + suffix;
-        }
-
-        return resolved;
-      };
-
-      const rewriteImports = (code, fromPath) => {
-        const rewriteSpecifier = (spec) => {
-          if (!spec.startsWith(".")) return spec;
-          const resolved = resolveFile(fromPath, spec);
-          return toModuleUrl(resolved);
-        };
-
-        code = code.replace(/(import\\s+[^\"']*?from\\s*[\"'])([^\"']+)([\"'])/g, (_, a, spec, c) => {
-          return a + rewriteSpecifier(spec) + c;
-        });
-
-        code = code.replace(/(export\\s+[^\"']*?from\\s*[\"'])([^\"']+)([\"'])/g, (_, a, spec, c) => {
-          return a + rewriteSpecifier(spec) + c;
-        });
-
-        code = code.replace(/(import\\(\\s*[\"'])([^\"']+)([\"']\\s*\\))/g, (_, a, spec, c) => {
-          return a + rewriteSpecifier(spec) + c;
-        });
-
-        return code;
-      };
-
-      const toModuleUrl = (filePath) => {
-        if (moduleUrlCache.has(filePath)) return moduleUrlCache.get(filePath);
-
-        const source = files[filePath];
-        if (typeof source !== "string") {
-          throw new Error("Missing module in artifact files: " + filePath);
-        }
-
-        const transformed = Babel.transform(source, {
-          sourceType: "module",
-          presets: ["typescript", "react"],
-          filename: filePath,
-        }).code;
-
-        const rewritten = rewriteImports(transformed, filePath);
-        const blob = new Blob([rewritten], { type: "text/javascript" });
-        const url = URL.createObjectURL(blob);
-        moduleUrlCache.set(filePath, url);
-        return url;
-      };
-
-      if (!entry) {
-        showError("No entry file found for React preview.");
-      } else {
-        try {
-          const entryUrl = toModuleUrl(entry);
-          await import(entryUrl);
-        } catch (error) {
-          showError("Preview failed: " + (error instanceof Error ? error.message : String(error)));
-        }
-      }
-    </script>
-  </body>
-</html>`;
 }
 
 function FileBundlePreview({
@@ -598,13 +408,12 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
     url?: string;
     error?: string;
   }>({ status: "idle" });
-  const previewUrlRef = useRef<string | null>(null);
+  const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // When the content changes and resolves to a react-app artifact, POST the
-  // files to /api/preview and load the returned HTML via a blob: URL.  Blob-URL
-  // documents are not subject to the parent page's CSP, so Babel + esm.sh work.
+  // files to /api/preview and run the returned HTML in the isolated PreviewFrame.
   useEffect(() => {
     const localArtifact = parseBuilderArtifact(content);
     const bundle = localArtifact && localArtifact.type === "react-app" ? localArtifact : null;
@@ -613,11 +422,11 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
 
     let cancelled = false;
     const cacheKey = createReactPreviewCacheKey(bundle.payload.files, bundle.payload.entry);
-    const cachedUrl = previewCacheRef.current.get(cacheKey);
+    const cachedHtml = previewCacheRef.current.get(cacheKey);
 
-    if (cachedUrl) {
-      previewUrlRef.current = cachedUrl;
-      dispatchPreview({ type: "success", url: cachedUrl });
+    if (cachedHtml) {
+      previewHtmlRef.current = cachedHtml;
+      dispatchPreview({ type: "success", html: cachedHtml });
       return;
     }
 
@@ -648,17 +457,9 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
         .then((html) => {
           if (cancelled) return;
 
-          const alreadyCachedUrl = previewCacheRef.current.get(cacheKey);
-          if (alreadyCachedUrl) {
-            previewUrlRef.current = alreadyCachedUrl;
-            dispatchPreview({ type: "success", url: alreadyCachedUrl });
-            return;
-          }
-
-          const blobUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-          previewCacheRef.current.set(cacheKey, blobUrl);
-          previewUrlRef.current = blobUrl;
-          dispatchPreview({ type: "success", url: blobUrl });
+          previewCacheRef.current.set(cacheKey, html);
+          previewHtmlRef.current = html;
+          dispatchPreview({ type: "success", html });
         })
         .catch((error: unknown) => {
           if (cancelled) return;
@@ -678,8 +479,8 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
             return;
           }
 
-          if (previewUrlRef.current) {
-            dispatchPreview({ type: "success", url: previewUrlRef.current });
+          if (previewHtmlRef.current) {
+            dispatchPreview({ type: "success", html: previewHtmlRef.current });
             return;
           }
 
@@ -695,24 +496,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
       }
     };
   }, [content]);
-
-  // Revoke cached blob URLs on unmount to prevent memory leaks.
-  useEffect(() => {
-    const previewCache = previewCacheRef.current;
-    return () => {
-      if (previewDebounceRef.current) {
-        clearTimeout(previewDebounceRef.current);
-        previewDebounceRef.current = null;
-      }
-
-      for (const url of previewCache.values()) {
-        URL.revokeObjectURL(url);
-      }
-
-      previewCache.clear();
-      previewUrlRef.current = null;
-    };
-  }, []);
 
   const artifact = parseBuilderArtifact(content);
   const hasArtifactEnvelope = /<quill-artifact>/i.test(content) || /```json\n[\s\S]*artifactVersion/i.test(content);
@@ -870,7 +653,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
   return (
     <TooltipProvider delayDuration={500}>
       <div
-        className="flex flex-col h-full w-full md:w-130"
+        className="flex flex-col h-full w-full"
         style={{
           borderLeft: "1px solid var(--color-quill-border)",
           background: dark ? "var(--color-quill-bg)" : "var(--color-quill-code-preview-soft-bg)",
@@ -878,7 +661,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-4 py-2.5 shrink-0"
+          className="flex flex-wrap items-center justify-between gap-y-1 px-4 py-2.5 shrink-0"
           style={{
             borderBottom: `1px solid ${dark ? "var(--color-quill-border)" : "var(--color-quill-code-preview-soft-border)"}`,
             background: dark ? "var(--color-quill-surface-2)" : "var(--color-quill-code-preview-soft-bg-2)",
@@ -925,7 +708,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           </div>
 
           {/* Right: actions */}
-          <div className="flex items-center gap-px md:gap-0.5">
+          <div className="ml-auto flex items-center gap-px md:gap-0.5">
             {/* Open in new tab — HTML only */}
             {isHTML && content && (
               <Tooltip>
@@ -1144,10 +927,9 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           ) : isHTML ? (
             effectiveTab === "preview" ? (
               /* Live iframe */
-              <iframe
+              <PreviewFrame
                 key={htmlPreviewSrc}
-                srcDoc={htmlPreviewSrc}
-                sandbox="allow-scripts allow-forms allow-popups"
+                html={htmlPreviewSrc}
                 className="w-full h-full border-0"
                 title="Page preview"
               />
@@ -1162,10 +944,9 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           ) : fileBundle?.type === "react-app" ? (
             effectiveTab === "preview" ? (
               preview.status === "success" ? (
-                <iframe
-                  key={preview.url}
-                  src={preview.url}
-                  sandbox="allow-scripts allow-forms allow-popups"
+                <PreviewFrame
+                  key={preview.html}
+                  html={preview.html}
                   className="w-full h-full border-0 bg-quill-surface-2"
                   title="React app preview"
                 />

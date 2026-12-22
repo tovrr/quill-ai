@@ -1,11 +1,9 @@
 /**
  * Generates a self-contained HTML preview document for a React artifact bundle.
  *
- * The returned HTML is designed to be loaded via a blob: URL inside a sandboxed
- * iframe (sandbox="allow-scripts allow-forms allow-popups").  Blob-URL documents
- * are NOT subject to the parent page's Content-Security-Policy, so Babel
- * standalone and ES-module imports from esm.sh work without any changes to
- * next.config.ts.
+ * The returned HTML runs in the isolated preview frame (PreviewFrame.tsx), whose own
+ * Content-Security-Policy (preview-isolation.ts) allows Babel standalone from unpkg.com and
+ * ES-module imports from esm.sh.
  */
 
 function getBundleEntry(files: Record<string, string>, preferred?: string): string | null {
@@ -115,7 +113,7 @@ export function generatePreviewHtml(
       const normalize = (path) =>
         path
           .replace(/\\\\/g, "/")
-          .replace(/\\/\\.\\/g, "/")
+          .replace(/\\/\\.\\//g, "/")
           .replace(/^\\.\\//,  "")
           .replace(/\\/+/g, "/");
 
@@ -151,6 +149,8 @@ export function generatePreviewHtml(
         };
         code = code.replace(/(import\\s+[\\s\\S]*?from\\s*['"])([^'"]+)(['"])/g, (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
         code = code.replace(/(export\\s+[\\s\\S]*?from\\s*['"])([^'"]+)(['"])/g, (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
+        // Side-effect imports, such as import "./App.css".
+        code = code.replace(/(import\\s*['"])([^'"]+)(['"])/g, (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
         code = code.replace(/(import\\(\\s*['"])([^'"]+)(['"]\\s*\\))/g,         (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
         return code;
       };
@@ -160,7 +160,7 @@ export function generatePreviewHtml(
         const source = files[filePath];
         if (typeof source !== "string") throw new Error("Missing module: " + filePath);
 
-        if (/\.(css|scss)$/i.test(filePath)) {
+        if (/\\.(css|scss)$/i.test(filePath)) {
           const cssText = JSON.stringify(source);
           const cssModule = [
             "const css = " + cssText + ";",
@@ -169,7 +169,7 @@ export function generatePreviewHtml(
             "style.textContent = css;",
             "document.head.appendChild(style);",
             "export default css;",
-          ].join("\n");
+          ].join("\\n");
 
           const cssBlob = new Blob([cssModule], { type: "text/javascript" });
           const cssUrl = URL.createObjectURL(cssBlob);
