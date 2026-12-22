@@ -16,7 +16,8 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
-import type { UIMessage } from "ai";
+import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
+import type { ChatOnFinishCallback, UIMessage } from "ai";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import {
@@ -647,6 +648,14 @@ export default function AgentPage() {
       });
       setAgentStatus("error");
     },
+    // The server ends every answer with a finish reason. Without one the connection was cut
+    // (network, server time limit): what was received must not look like a whole answer. An
+    // error the server sent itself came with its own text.
+    onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
+      if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
+      if (!hasRenderableAssistantContent(message)) return;
+      setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
+    }) satisfies ChatOnFinishCallback<UIMessage>,
   });
   const displayMessages = useMemo(
     () =>
@@ -1549,6 +1558,11 @@ export default function AgentPage() {
     sendMessageTracked({ text: target.text });
   }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
+  const handleContinue = useCallback(() => {
+    if (isLoading) return;
+    sendMessageTracked({ text: CONTINUE_PROMPT });
+  }, [isLoading, sendMessageTracked]);
+
   const modeLabels: Record<Mode, string> = { auto: "Auto", fast: "Flash", thinking: "Thinking", advanced: "Pro" };
   // trustIndicators removed for minimal UI
   const hasCanvasContent = canvasContent.trim().length > 0;
@@ -1885,6 +1899,7 @@ export default function AgentPage() {
                     message={msg}
                     onOpenCanvasFromMessage={handleOpenCanvasFromMessage}
                     onRegenerate={isLastAssistant && !isLoading ? handleRegenerate : undefined}
+                    onContinue={isLastAssistant && !isLoading ? handleContinue : undefined}
                     layoutMode={uiSettings.conversationLayout}
                     showAssistantAvatar={uiSettings.showAssistantAvatar}
                     assistantBubbles={uiSettings.assistantBubbles}

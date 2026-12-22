@@ -30,6 +30,8 @@ import {
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { containsMarkdownTable, parseMarkdownTable, tableToTsv, type MarkdownTable } from "@/lib/ai/markdown-table";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
+import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
+import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
 import { copyText } from "@/lib/clipboard";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -658,6 +660,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   message,
   onOpenCanvasFromMessage,
   onRegenerate,
+  onContinue,
   layoutMode = "workspace",
   showAssistantAvatar = false,
   assistantBubbles = false,
@@ -669,6 +672,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   message: UIMessage;
   onOpenCanvasFromMessage?: (content: string) => void;
   onRegenerate?: () => void;
+  /** Set on the latest assistant message only: asks for the rest of a cut answer. */
+  onContinue?: () => void;
   layoutMode?: ConversationLayoutMode;
   showAssistantAvatar?: boolean;
   assistantBubbles?: boolean;
@@ -716,6 +721,13 @@ export const RealMessageBubble = memo(function RealMessageBubble({
     if (part.type === "text") {
       const text = normalizeVisibleText(part.text);
       if (!hasRenderableTextValue(text)) return { kind: "text" as const, node: null };
+
+      if (isAssistant && reasonOfNotice(text)) {
+        return {
+          kind: "text" as const,
+          node: <IncompleteAnswerNotice key={i} text={text} onContinue={onContinue} onRetry={onRegenerate} />,
+        };
+      }
 
       const hasArtifact = !isUser && Boolean(parseBuilderArtifact(text));
 

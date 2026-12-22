@@ -275,7 +275,8 @@ export const autopilotRuns = pgTable(
       .notNull()
       .default("active"),
     // Why a run was refused or cut: policy_changed, empty_steps, repeated_steps,
-    // tool_failures, empty_response. NULL for an ordinary run.
+    // tool_failures, empty_response, incomplete_length, incomplete_filter, incomplete_error,
+    // incomplete_steps. NULL for an ordinary run.
     reasonCode: varchar("reasonCode"),
     // The tool calls the model made ({ toolName, input }[]); in observe mode, the ones it would make.
     toolCalls: jsonb("toolCalls"),

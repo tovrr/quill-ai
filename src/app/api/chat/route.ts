@@ -64,13 +64,19 @@ import {
   verifyApprovalAnswers,
 } from "@/lib/tools/approvals";
 import { WEB_SEARCH_AUTO_SYSTEM_NOTE, WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
+import { createLoopGuard, withLoopGuardNotice } from "@/lib/agent/loop-guards";
 import {
-  appendNoticeBeforeFinish,
-  createLoopGuard,
-  withLoopGuardNotice,
-} from "@/lib/agent/loop-guards";
+  appendIncompleteNotice,
+  CHAT_INCOMPLETE_TEXT,
+  incompleteReason,
+  logIncompleteAnswer,
+  withNoticePart,
+  type FinishInfo,
+} from "@/lib/agent/incomplete-answer";
 
 export const maxDuration = 60;
+/** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
+const STREAM_ERROR_TEXT = "An error occurred.";
 const DEBUG_CHAT_LOGS = process.env.DEBUG_CHAT_LOGS === "true";
 
 const TWO_PASS_BUILDER_ENABLED = process.env.TWO_PASS_BUILDER_ENABLED !== "false";
@@ -769,6 +775,16 @@ export async function POST(req: Request) {
 
     // Cuts a tool loop that makes no progress (empty, repeated or failing steps).
     const loopGuard = createLoopGuard({ label: "chat" });
+    const maxSteps = canRunCode ? 10 : 5;
+    // Null for a complete answer, and for one the loop guard cut: that has its own notice.
+    const cutReason = (info: FinishInfo) => (loopGuard.stopReason() ? null : incompleteReason({ ...info, maxSteps }));
+    const logCut = (reason: NonNullable<ReturnType<typeof cutReason>>) =>
+      logIncompleteAnswer({
+        source: "chat",
+        reason,
+        provider: resolvedModel.provider,
+        model: resolvedModel.modelId,
+      });
     const streamParams = {
       model: resolvedModel.model,
       system: systemPrompt,
@@ -778,7 +794,7 @@ export async function POST(req: Request) {
       // Set on every request, approval tool or not: an approval the server did not sign for
       // this user's chat is refused before any tool runs.
       experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
-      stopWhen: [stepCountIs(canRunCode ? 10 : 5), loopGuard.stopWhen],
+      stopWhen: [stepCountIs(maxSteps), loopGuard.stopWhen],
       onStepFinish: loopGuard.onStepFinish,
       // Only real stream errors: tool errors and invalid tool calls go to toUIMessageStream's
       // onError instead, and the model usually carries on after them.
@@ -791,8 +807,7 @@ export async function POST(req: Request) {
         originalMessages,
         onError: (error) => {
           reportStreamError(requestContext, error);
-          // Same text the AI SDK sends by default: the raw message can hold SQL, ids or chat text.
-          return "An error occurred.";
+          return STREAM_ERROR_TEXT;
         },
         execute: async ({ writer }) => {
           writer.write({ type: "start" });
@@ -804,21 +819,30 @@ export async function POST(req: Request) {
             rawText += chunk;
           }
 
+          // The promises reject when the call failed before any output: the error itself was
+          // already reported by streamText's onError.
+          const reason = cutReason({
+            finishReason: await Promise.resolve(result.finishReason).catch(() => undefined),
+            steps: await Promise.resolve(result.steps).then((steps) => steps.length, () => 0),
+          });
+          if (reason) logCut(reason);
+          const incompleteNotice = reason ? CHAT_INCOMPLETE_TEXT[reason] : null;
+          const answerText = sanitizeAssistantOutputText(rawText);
           const sanitizedText = withLoopGuardNotice(
-            sanitizeAssistantOutputText(rawText) || NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT,
+            answerText || (incompleteNotice ? "" : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT),
             loopGuard.stopReason(),
           );
           writer.write({ type: "text-delta", id: "0", delta: sanitizedText });
 
           writer.write({ type: "text-end", id: "0" });
+          if (incompleteNotice) {
+            writer.write({ type: "text-start", id: "1" });
+            writer.write({ type: "text-delta", id: "1", delta: incompleteNotice });
+            writer.write({ type: "text-end", id: "1" });
+          }
 
           if (shouldPersist) {
-            await saveMessage({
-              chatId: id,
-              role: "assistant",
-              content: sanitizedText,
-              parts: [{ type: "text", text: sanitizedText }],
-            });
+            await saveMessage({ chatId: id, role: "assistant", ...withNoticePart(sanitizedText, incompleteNotice) });
           }
 
           await recordModelUsage({
@@ -830,9 +854,11 @@ export async function POST(req: Request) {
             budgetTier: shouldPersist ? userTier : undefined,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
-            usage: await result.usage,
-            providerMetadata: await result.providerMetadata,
+            usage: await Promise.resolve(result.usage).catch(() => undefined),
+            providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
+          writer.write({ type: "finish-step" });
+          writer.write({ type: "finish", finishReason: "stop" });
         },
       });
 
@@ -842,12 +868,20 @@ export async function POST(req: Request) {
 
     const result = streamText({
       ...streamParams,
-      onFinish: async ({ text, totalUsage, providerMetadata }) => {
+      onFinish: async ({ text, finishReason, steps, content, totalUsage, providerMetadata }) => {
         // The SDK swallows an error thrown here (it never reaches onError): report it, or a lost
         // assistant message would go unseen.
         try {
+          const reason = cutReason({
+            finishReason,
+            steps: steps.length,
+            awaitingApproval: content.some((part) => part.type === "tool-approval-request"),
+          });
+          if (reason) logCut(reason);
+
           if (canvasBuildIntent) {
-            const artifact = parseBuilderArtifact(text ?? "");
+            // A cut artifact is not parsed: what is left of it could pass for a whole one.
+            const artifact = reason ? null : parseBuilderArtifact(text ?? "");
             safeRecordBuilderMetric({
               parseSuccess: Boolean(artifact),
               artifactType: artifact?.type,
@@ -859,15 +893,13 @@ export async function POST(req: Request) {
             }
           }
 
-          const persistedText = withLoopGuardNotice(text ?? "", loopGuard.stopReason());
+          const answer = withNoticePart(
+            withLoopGuardNotice(text ?? "", loopGuard.stopReason()),
+            reason ? CHAT_INCOMPLETE_TEXT[reason] : null,
+          );
 
-          if (persistedText && shouldPersist) {
-            await saveMessage({
-              chatId: id,
-              role: "assistant",
-              content: persistedText,
-              parts: [{ type: "text", text: persistedText }],
-            });
+          if (answer.content && shouldPersist) {
+            await saveMessage({ chatId: id, role: "assistant", ...answer });
           }
 
           await recordModelUsage({
@@ -891,15 +923,20 @@ export async function POST(req: Request) {
     logApiCompletion(requestContext, { status: 200 });
     return withRequestHeaders(
       createUIMessageStreamResponse({
-        stream: appendNoticeBeforeFinish(
+        stream: appendIncompleteNotice(
           result.toUIMessageStream({
             originalMessages,
             // Also called for tool errors and invalid tool calls, which are not server failures:
             // real stream errors are reported by streamText's onError above. The text goes to the
             // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
-            onError: (error) => toolApprovalErrorMessage(error) ?? "An error occurred.",
+            onError: (error) => toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT,
           }),
-          loopGuard.notice,
+          ({ errorText, ...info }) => {
+            // A refused tool approval has its own error text, which says what to do.
+            if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
+            const reason = cutReason(info);
+            return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
+          },
         ),
       }),
       requestContext.requestId,

@@ -7,7 +7,13 @@ import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, typ
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
-import { classifyRewrite } from "@/lib/agent/loop-guards";
+import { classifyRewrite, type RewriteStop } from "@/lib/agent/loop-guards";
+import {
+  BUILDER_INCOMPLETE_TEXT,
+  incompleteReason,
+  logIncompleteAnswer,
+  type IncompleteReason,
+} from "@/lib/agent/incomplete-answer";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import type { UserTier } from "@/lib/chat/token-budgets";
 
@@ -243,6 +249,37 @@ function mergeUsage(current: LanguageUsage | undefined, next: LanguageUsage | un
   return merged;
 }
 
+type PassResult = {
+  text: string;
+  usage: LanguageUsage | undefined;
+  providerMetadata: Record<string, unknown> | undefined;
+  /** Why the pass did not finish; its text is then never used as a result. */
+  incomplete: Exclude<IncompleteReason, "step-limit"> | null;
+};
+
+/**
+ * Reads one model call to its end. Never throws: a call that fails, before or during its
+ * stream, is an incomplete pass (streamText's onError has already reported the error).
+ */
+async function readPass(result: ReturnType<typeof streamText>): Promise<PassResult> {
+  let text = "";
+  let streamFailed = false;
+  try {
+    for await (const chunk of result.textStream) text += chunk;
+  } catch {
+    streamFailed = true;
+  }
+  const settle = <T>(value: PromiseLike<T>) => Promise.resolve(value).catch(() => undefined);
+  const finishReason = streamFailed ? undefined : await settle(result.finishReason);
+  const reason = incompleteReason({ finishReason });
+  return {
+    text,
+    usage: await settle(result.usage),
+    providerMetadata: await settle(result.providerMetadata),
+    incomplete: reason === "step-limit" ? "error" : reason,
+  };
+}
+
 function toArtifactEnvelopeText(artifact: {
   type: "page" | "document" | "react-app" | "nextjs-bundle";
   title?: string;
@@ -333,49 +370,69 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       writer.write({ type: "start" });
       writer.write({ type: "start-step" });
 
-      const draftResult = streamText({
-        onError: reportModelError,
-        model,
-        system: systemPrompt,
-        messages: safeModelMessages,
-      });
+      let aggregatedUsage: LanguageUsage | undefined;
+      const runPass = async (name: string, call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">) => {
+        const pass = await readPass(
+          streamText({ onError: reportModelError, model, ...call } as Parameters<typeof streamText>[0]),
+        );
+        // Counted even when the pass was cut: the tokens were spent.
+        aggregatedUsage = mergeUsage(aggregatedUsage, pass.usage);
+        if (pass.incomplete) {
+          logIncompleteAnswer({ source: "builder", reason: pass.incomplete, provider, model: modelId, step: name });
+        }
+        return pass;
+      };
 
-      let draftText = "";
-      for await (const chunk of draftResult.textStream) {
-        draftText += chunk;
+      const draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages });
+
+      // A cut draft ends the build here: the next passes would spend more calls on half a page,
+      // and nothing of it is shown, parsed or saved as a version.
+      if (draft.incomplete) {
+        const notice = BUILDER_INCOMPLETE_TEXT[draft.incomplete];
+        safeRecordBuilderMetric({ parseSuccess: false, requestedTarget: requestedBuilderTarget });
+        writer.write({ type: "text-start", id: "final" });
+        writer.write({ type: "text-delta", id: "final", delta: notice });
+        writer.write({ type: "text-end", id: "final" });
+        if (shouldPersist && chatId) {
+          await saveMessage({ chatId, role: "assistant", content: notice, parts: [{ type: "text", text: notice }] });
+        }
+        await recordModelUsage({
+          userId: shouldPersist ? userId : undefined,
+          chatId: shouldPersist ? chatId : undefined,
+          route: "/api/chat",
+          feature: "chat",
+          mode: selectedMode,
+          budgetTier: shouldPersist ? budgetTier : undefined,
+          provider,
+          model: modelId,
+          usage: aggregatedUsage,
+          providerMetadata: { ...draft.providerMetadata, builderTwoPass: true, builderIncomplete: draft.incomplete },
+        });
+        writer.write({ type: "finish-step" });
+        writer.write({ type: "finish", finishReason: "stop" });
+        return;
       }
-      let aggregatedUsage = mergeUsage(undefined, await draftResult.usage);
+      const draftText = draft.text;
 
-      const criticResult = streamText({
-        onError: reportModelError,
-        model,
+      // The critic only gives advice: a cut list is still usable, so its stop reason is logged only.
+      const critic = await runPass("critic", {
         prompt: buildBuilderCriticPrompt(safeUserInput, requestedBuilderTarget, draftText),
       });
 
-      let criticText = "";
-      for await (const chunk of criticResult.textStream) {
-        criticText += chunk;
-      }
-      aggregatedUsage = mergeUsage(aggregatedUsage, await criticResult.usage);
-
-      const rewriteResult = streamText({
-        onError: reportModelError,
-        model,
+      const rewrite = await runPass("rewrite", {
         system: systemPrompt,
-        prompt: buildBuilderRewritePrompt(safeUserInput, criticText, draftText),
+        prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText),
       });
 
-      let finalText = "";
-      for await (const chunk of rewriteResult.textStream) {
-        finalText += chunk;
-      }
-      aggregatedUsage = mergeUsage(aggregatedUsage, await rewriteResult.usage);
+      let finalText = rewrite.text;
+      let finalMetadata = rewrite.providerMetadata;
 
-      let finalMetadata = await rewriteResult.providerMetadata;
-
-      // A rewrite that is empty, or the same as the draft, adds nothing: keep the draft
-      // and skip the repair and quality passes, which would only spend more calls on it.
-      const rewriteStop = classifyRewrite(draftText, finalText);
+      // A rewrite that is cut, empty, or the same as the draft adds nothing: keep the draft,
+      // which is complete, and skip the repair and quality passes, which would only spend
+      // more calls on it.
+      const rewriteStop: RewriteStop | "incomplete_rewrite" | null = rewrite.incomplete
+        ? "incomplete_rewrite"
+        : classifyRewrite(draftText, finalText);
       if (rewriteStop) {
         console.warn(JSON.stringify({ event: "builder.loop_guard.rewrite_stopped", code: rewriteStop }));
         finalText = draftText;
@@ -383,25 +440,15 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       let artifact = parseBuilderArtifact(finalText);
 
       if (!artifact && !rewriteStop) {
-        const repairResult = streamText({
-          onError: reportModelError,
-          model,
+        const repair = await runPass("repair", {
           system: systemPrompt,
           prompt: buildArtifactRepairPrompt(safeUserInput, requestedBuilderTarget, finalText),
         });
-
-        let repairedText = "";
-        for await (const chunk of repairResult.textStream) {
-          repairedText += chunk;
-        }
-
-        aggregatedUsage = mergeUsage(aggregatedUsage, await repairResult.usage);
-
-        const repairedArtifact = parseBuilderArtifact(repairedText);
+        const repairedArtifact = repair.incomplete ? null : parseBuilderArtifact(repair.text);
         if (repairedArtifact) {
-          finalText = repairedText;
+          finalText = repair.text;
           artifact = repairedArtifact;
-          finalMetadata = await repairResult.providerMetadata;
+          finalMetadata = repair.providerMetadata;
         }
       }
 
@@ -422,20 +469,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             .filter(Boolean)
             .join("\n");
 
-          const retryResult = streamText({
-            onError: reportModelError,
-            model,
-            system: systemPrompt,
-            prompt: qualityRetryPrompt,
-          });
-
-          let retriedText = "";
-          for await (const chunk of retryResult.textStream) {
-            retriedText += chunk;
-          }
-          aggregatedUsage = mergeUsage(aggregatedUsage, await retryResult.usage);
-
-          const retriedArtifact = parseBuilderArtifact(retriedText);
+          const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt });
+          const retriedArtifact = retry.incomplete ? null : parseBuilderArtifact(retry.text);
           if (retriedArtifact) {
             const retriedQuality = analyzeArtifactQuality(retriedArtifact);
             const acceptRetry = shouldAcceptQualityRetry({
@@ -448,9 +483,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               threshold: qualityRetryThreshold,
             });
             if (acceptRetry) {
-              finalText = retriedText;
+              finalText = retry.text;
               artifact = retriedArtifact;
-              finalMetadata = await retryResult.providerMetadata;
+              finalMetadata = retry.providerMetadata;
             }
           }
         }
@@ -473,35 +508,23 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
-        let repairResult: ReturnType<typeof streamText> | undefined;
         try {
-          repairResult = streamText({
-            onError: reportModelError,
-            model,
+          const repair = await runPass("validation-repair", {
             system: systemPrompt,
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? [], issueCount(before)),
           });
-          let repairedText = "";
-          for await (const chunk of repairResult.textStream) {
-            repairedText += chunk;
-          }
-          const repaired = parseBuilderArtifact(repairedText);
+          const repaired = repair.incomplete ? null : parseBuilderArtifact(repair.text);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
           if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;
-            finalMetadata = await repairResult.providerMetadata;
+            finalMetadata = repair.providerMetadata;
             validationRepair.accepted = true;
           }
         } catch (err) {
           console.warn("[two-pass-builder] validation repair failed:", err instanceof Error ? err.message : err);
-        } finally {
-          // Counted even when the repair failed mid-stream: the tokens were spent.
-          if (repairResult) {
-            aggregatedUsage = mergeUsage(aggregatedUsage, await Promise.resolve(repairResult.usage).catch(() => undefined));
-          }
         }
       }
       const validationNote =
@@ -580,7 +603,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       });
 
       writer.write({ type: "finish-step" });
-      writer.write({ type: "finish" });
+      writer.write({ type: "finish", finishReason: "stop" });
     },
   });
 }

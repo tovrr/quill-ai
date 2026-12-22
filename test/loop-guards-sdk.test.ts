@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { jsonSchema, simulateReadableStream, stepCountIs, streamText, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { appendNoticeBeforeFinish, buildLoopGuardMessage, createLoopGuard } from "@/lib/agent/loop-guards";
+import { buildLoopGuardMessage, createLoopGuard } from "@/lib/agent/loop-guards";
+import { appendIncompleteNotice } from "@/lib/agent/incomplete-answer";
 
 // The guards read the AI SDK's real step results, so this runs the SDK's own loop with a
 // scripted model instead of hand-made steps.
@@ -61,7 +62,7 @@ async function runLoop(script: ToolCall[], execute: () => Promise<unknown>) {
   });
 
   const chunks: Array<{ type: string; delta?: string }> = [];
-  const reader = appendNoticeBeforeFinish(result.toUIMessageStream(), guard.notice).getReader();
+  const reader = appendIncompleteNotice(result.toUIMessageStream(), guard.notice).getReader();
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
