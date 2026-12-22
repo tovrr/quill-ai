@@ -67,19 +67,35 @@ describe("allowPreviewHost", () => {
       "an ES module next.config.js",
       { "next.config.js": 'export default { env: { KEPT: "yes" } };', "package.json": '{"type":"module"}' },
     ],
+    [
+      "a next.config.ts that Next.js 14 cannot read",
+      {
+        "next.config.ts": 'import type { NextConfig } from "next";\nconst c: NextConfig = { env: { KEPT: "yes" } };\nexport default c;',
+        "package.json": '{"dependencies":{"next":"^14.1.0"}}',
+      },
+    ],
   ])("keeps the settings of %s and allows the preview host only", async (_name, files) => {
-    for (const [name, content] of Object.entries(allowPreviewHost(files, HOST))) writeFileSync(join(dir, name), content);
+    for (const [name, content] of Object.entries(await allowPreviewHost(files, HOST))) writeFileSync(join(dir, name), content);
     const config = await loadConfig("phase-development-server", dir);
     expect(config.env).toEqual({ KEPT: "yes" });
     expect(config.allowedDevOrigins).toEqual([HOST]);
   });
 
-  it("wraps a TypeScript config and keeps the original beside it", () => {
-    const files = allowPreviewHost({ "next.config.ts": "original" }, HOST);
+  it("wraps a TypeScript config and keeps the original beside it", async () => {
+    const files = await allowPreviewHost(
+      { "next.config.ts": "original", "package.json": '{"dependencies":{"next":"^16"}}' },
+      HOST,
+    );
     expect(files["next.config.original.ts"]).toBe("original");
     expect(files["next.config.ts"]).toContain('from "./next.config.original"');
     expect(files["next.config.ts"]).toContain(HOST);
   });
+});
+
+it("gives Next.js 14 no TypeScript config", async () => {
+  const packageJson = '{"dependencies":{"next":"^14.1.0"}}';
+  const files = await allowPreviewHost({ "next.config.ts": "export default {}", "package.json": packageJson }, HOST);
+  expect(Object.keys(files).sort()).toEqual(["next.config.mjs", "next.config.original.mjs", "package.json"]);
 });
 
 it("frames only the site itself and E2B sandboxes, in both policies", async () => {
