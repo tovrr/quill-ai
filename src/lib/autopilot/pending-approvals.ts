@@ -10,6 +10,7 @@ export type ApprovalWorkflow = {
   status: "active" | "paused";
   mode: "observe" | "active";
   lastRunStatus: "success" | "failed" | "refused" | null;
+  nextRunAt: string | null;
 };
 
 export type ApprovalKind = "policy" | "dry-run";

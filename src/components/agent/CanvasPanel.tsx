@@ -4,6 +4,8 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
+  ArrowsPointingInIcon,
+  ArrowsPointingOutIcon,
   ArrowTopRightOnSquareIcon,
   CheckIcon,
   CodeBracketIcon,
@@ -22,7 +24,6 @@ import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -169,6 +170,9 @@ function MarkdownDocument({ text }: { text: string }) {
 interface CanvasPanelProps {
   content: string;
   onClose: () => void;
+  /** Wide screens only: below `lg` the Canvas already takes the whole width. */
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   isWorking?: boolean;
 }
 
@@ -350,7 +354,7 @@ function applyMobilePreviewGuardrails(html: string): string {
   return `${guardrails}${html}`;
 }
 
-export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanelProps) {
+export function CanvasPanel({ content, onClose, expanded = false, onToggleExpanded, isWorking = false }: CanvasPanelProps) {
   const [preferredTab, setPreferredTab] = useState<Tab>("preview");
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
@@ -504,8 +508,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
 
   const downloadMime = isArtifact ? "application/json" : isHTML ? "text/html" : "text/markdown";
   const downloadExt = isArtifact ? "json" : isHTML ? "html" : "md";
-  const artifactLabel =
-    artifactType === "react-app" ? "react app" : artifactType === "nextjs-bundle" ? "next.js bundle" : artifactType;
   const qualityTone = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
@@ -621,25 +623,14 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           }}
         >
           {/* Left: icon + title + tabs */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-md bg-linear-to-br from-quill-accent to-quill-accent-2 flex items-center justify-center shrink-0">
-                {isHTML ? (
-                  <CodeBracketIcon className="h-2.5 w-2.5 text-white" aria-hidden="true" />
-                ) : (
-                  <DocumentTextIcon className="h-2.5 w-2.5 text-white" aria-hidden="true" />
-                )}
-              </div>
-              <span className={`text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>Canvas</span>
-              <Badge
-                variant="secondary"
-                className={`text-[10px] ${dark ? "bg-quill-border text-quill-accent" : "bg-quill-code-preview-bg text-quill-accent"}`}
-              >
-                {artifactLabel}
-              </Badge>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className={`truncate text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>
+                {artifact?.title?.trim() || "Canvas"}
+              </span>
               {isWorking && <span className="text-[11px] text-quill-code-preview-warning">Generating...</span>}
-              {qualityTone && (
-                <span className={`hidden md:inline text-[11px] ${qualityTone.className}`}>{qualityTone.label}</span>
+              {qualityTone && qualityTone.label !== "Ready" && (
+                <span className={`hidden whitespace-nowrap text-[11px] 2xl:inline ${qualityTone.className}`}>{qualityTone.label}</span>
               )}
             </div>
 
@@ -814,6 +805,33 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
               >
                 Export PS
               </Button>
+            )}
+
+            {/* Expand */}
+            {onToggleExpanded && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onToggleExpanded}
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={expanded ? "Shrink canvas" : "Expand canvas"}
+                    className={`hidden h-7 w-7 rounded-lg transition-all lg:inline-flex ${
+                      dark
+                        ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
+                        : "text-quill-code-preview-muted hover:bg-quill-code-preview-bg hover:text-quill-code-preview-text"
+                    }`}
+                  >
+                    {expanded ? (
+                      <ArrowsPointingInIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ArrowsPointingOutIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{expanded ? "Shrink canvas" : "Expand canvas"}</TooltipContent>
+              </Tooltip>
             )}
 
             {/* Close */}
