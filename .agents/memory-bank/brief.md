@@ -33,7 +33,7 @@ Users interact with Quill by:
 - Zero-friction homepage entry via hero task input → `/agent?q=`.
 - Daily quota enforcement by mode.
 - Sidebar management actions with ownership-safe delete.
-- Consistent branding: quill-feather logo everywhere (favicon, PWA icons, app header).
+- Consistent branding: Nirlo logo everywhere (favicon, PWA icons, app header).
 - Typed artifact envelope output for builder flows (`page`, `react-app`, `nextjs-bundle`, `document`).
 - CSP-safe React preview runtime via blob-based sandbox flow.
 - Next.js export-readiness diagnostics and setup script export path.
