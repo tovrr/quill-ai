@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bars3Icon, InboxStackIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
@@ -101,9 +102,7 @@ export default function MissionsPage() {
       )}
 
       {/* Desktop sidebar */}
-      <div className="hidden lg:flex lg:w-72 lg:flex-col lg:shrink-0">
-        <Sidebar />
-      </div>
+      <DesktopSidebar from="lg" />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}

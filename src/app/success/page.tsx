@@ -17,6 +17,8 @@ type SuccessState = {
   planName: string;
   confirmed: boolean;
   message: string;
+  /** What the plan includes, as listed on /pricing. Null when the plan could not be read. */
+  features: readonly string[] | null;
 };
 
 async function resolveSuccessState(searchParams?: SearchParams): Promise<SuccessState> {
@@ -27,8 +29,9 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
     return {
       planName: "your new plan",
       confirmed: false,
+      features: null,
       message:
-        "Your payment is being finalized. If this page was opened manually, check Billing in Settings for the latest status.",
+        "Your payment is being finalized. If this page was opened manually, check Plan and usage in Settings for the latest status.",
     };
   }
 
@@ -40,12 +43,13 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
     const lineItem = checkout.line_items?.data?.[0];
     const stripePriceId = typeof lineItem?.price === "string" ? lineItem.price : lineItem?.price?.id;
     const plan = getPlanFromStripePriceId(stripePriceId);
-    const planName = plan === "team" ? PLANS.TEAM.name : PLANS.PRO.name;
+    const { name: planName, features } = plan === "team" ? PLANS.TEAM : PLANS.PRO;
 
     const confirmed = checkout.payment_status === "paid" || checkout.status === "complete";
     return {
       planName,
       confirmed,
+      features,
       message: confirmed
         ? `Your ${planName} subscription is now active.`
         : "Your payment is processing. It can take a moment for billing status to refresh.",
@@ -54,6 +58,7 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
     return {
       planName: "your new plan",
       confirmed: false,
+      features: null,
       message: "We could not verify this checkout session yet. Visit Settings to confirm subscription status.",
     };
   }
@@ -91,27 +96,19 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
           <p className="text-quill-muted mb-8">{state.message}</p>
 
           <div className="space-y-4">
-            <div className="bg-quill-surface-2 rounded-xl border border-quill-border p-4">
-              <h3 className="font-semibold text-quill-text mb-2">Your new features</h3>
-              <ul className="text-sm text-quill-muted space-y-2">
-                <li className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-quill-accent rounded-full"></span>
-                  Unlimited providers and environments
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-quill-accent rounded-full"></span>
-                  Advanced policy and rules
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-quill-accent rounded-full"></span>
-                  Fast + Balanced + Reasoning profiles
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-quill-accent rounded-full"></span>
-                  Priority email support
-                </li>
-              </ul>
-            </div>
+            {state.features && (
+              <div className="bg-quill-surface-2 rounded-xl border border-quill-border p-4">
+                <h3 className="font-semibold text-quill-text mb-2">Your new features</h3>
+                <ul className="text-left text-sm text-quill-muted space-y-2">
+                  {state.features.map((feature) => (
+                    <li key={feature} className="flex items-start gap-2">
+                      <span className="mt-1.75 h-1.5 w-1.5 shrink-0 rounded-full bg-quill-accent" aria-hidden="true" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-3">
               <Link

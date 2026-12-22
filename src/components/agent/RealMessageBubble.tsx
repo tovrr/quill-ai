@@ -6,6 +6,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClipboardDocumentIcon,
+  DocumentTextIcon,
   ExclamationCircleIcon,
   HandThumbDownIcon,
   HandThumbUpIcon,
@@ -13,9 +14,8 @@ import {
 } from "@heroicons/react/24/outline";
 import type { UIMessage } from "ai";
 import { MessageAction, MessageActions } from "@/components/ai-elements/message";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import Image from "next/image";
 import {
@@ -27,11 +27,12 @@ import {
   resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
-import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { containsMarkdownTable, parseMarkdownTable, tableToTsv, type MarkdownTable } from "@/lib/ai/markdown-table";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
+import { imageNotSharedText } from "@/lib/chat/shared-message";
 import { copyText } from "@/lib/clipboard";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -167,81 +168,40 @@ function ToolCallBadge({
   const hasDetails = Boolean(inputText || outputText || errorOutput);
   const statusLabel = isRunning ? "Running" : isDone ? "Done" : isError ? "Failed" : "Pending";
 
-  const containerClass = `w-full rounded-2xl border text-xs animate-fade-in ${
-    isRunning
-      ? "border-[rgba(239,68,68,0.26)] bg-quill-glow-10"
-      : isDone
-        ? "border-[rgba(52,211,153,0.22)] bg-quill-glow-green-06"
-        : isError
-          ? "border-[rgba(248,113,113,0.28)] bg-quill-glow-10"
-          : "border-quill-border bg-quill-overlay"
-  }`;
+  const label = getToolLabel(toolName, (input && typeof input === "object" ? input : {}) as Record<string, unknown>);
+  const containerClass = "w-full text-[13px] text-quill-muted animate-fade-in";
 
+  // One quiet line per step, so the answer stays in front. Only a failure stands out.
   const header = (
-    <div className="flex w-full items-start gap-3 px-4 py-3 text-left">
-      <div className="mt-0.5 shrink-0">
-        {isRunning ? (
-          <ArrowPathIcon className="h-3.5 w-3.5 animate-spin-slow text-quill-accent" aria-hidden="true" />
-        ) : isDone ? (
-          <CheckIcon className="h-3.5 w-3.5 text-quill-green" aria-hidden="true" />
-        ) : isError ? (
-          <ExclamationCircleIcon className="h-3.5 w-3.5 text-quill-accent-2" aria-hidden="true" />
-        ) : (
-          <span className="mt-0.5 block h-2.5 w-2.5 rounded-full bg-quill-muted" aria-hidden="true" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-semibold text-quill-text">
-            {getToolLabel(toolName, (input && typeof input === "object" ? input : {}) as Record<string, unknown>)}
-          </span>
-          <Badge
-            variant="secondary"
-            className={`px-2 py-0 text-[10px] ${
-              isRunning
-                ? "border-[rgba(239,68,68,0.16)] bg-quill-glow-10 text-quill-accent-2"
-                : isDone
-                  ? "border-[rgba(52,211,153,0.16)] bg-quill-glow-green-10 text-quill-green"
-                  : isError
-                    ? "border-[rgba(248,113,113,0.18)] bg-quill-glow-10 text-quill-accent-2"
-                    : "text-quill-muted"
-            }`}
-          >
-            {statusLabel}
-          </Badge>
-          <span className="text-[11px] text-quill-muted">Tool step</span>
-        </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-quill-muted">
-          {isRunning
-            ? "Nirlo is waiting for this tool to finish."
-            : isDone
-              ? "Tool result is ready."
-              : isError
-                ? "Tool returned an error."
-                : "Tool queued."}
-        </p>
-      </div>
-    </div>
+    <>
+      {isRunning ? (
+        <ArrowPathIcon className="h-3.5 w-3.5 shrink-0 animate-spin-slow" aria-hidden="true" />
+      ) : isDone ? (
+        <CheckIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      ) : isError ? (
+        <ExclamationCircleIcon className="h-3.5 w-3.5 shrink-0 text-quill-accent-2" aria-hidden="true" />
+      ) : (
+        <span className="mx-1 h-1.5 w-1.5 shrink-0 rounded-full bg-quill-muted" aria-hidden="true" />
+      )}
+      <span className="min-w-0 truncate">{label}</span>
+      <span className={isDone ? "sr-only" : `shrink-0 ${isError ? "text-quill-accent-2" : ""}`}>{statusLabel}</span>
+    </>
   );
 
   if (!hasDetails) {
-    return <div className={containerClass}>{header}</div>;
+    return <div className={`${containerClass} flex min-h-8 items-center gap-2`}>{header}</div>;
   }
 
   return (
     <Collapsible className={containerClass}>
-      <CollapsibleTrigger className="group w-full">
-        <div className="flex w-full items-start gap-3 text-left">
-          <div className="flex-1">{header}</div>
-          <div className="px-4 py-3">
-            <ChevronDownIcon
-              className="mt-0.5 h-3.5 w-3.5 text-quill-muted transition-transform group-data-[state=open]:rotate-180"
-              aria-hidden="true"
-            />
-          </div>
-        </div>
+      <CollapsibleTrigger className="group flex min-h-8 max-w-full items-center gap-2 rounded-md text-left hover:text-quill-text">
+        {header}
+        <ChevronDownIcon
+          className="h-3.5 w-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180"
+          aria-hidden="true"
+        />
       </CollapsibleTrigger>
-      <CollapsibleContent className="border-t border-quill-border/80 px-4 py-3">
+      <CollapsibleContent className="pb-2 pl-5.5 pt-1">
         <div className="grid gap-3">
           {inputText && (
             <div className="grid gap-1">
@@ -276,7 +236,7 @@ function ToolCallBadge({
 const INLINE_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
 
 function renderInline(text: string) {
-  const parts = text.split(/(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
+  const parts = text.split(/(\[[^[\]]+\]\([^)\s]{1,2048}\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, i) => {
     const link = part.match(INLINE_LINK);
     if (link) {
@@ -431,7 +391,8 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
   );
 }
 
-function MarkdownText({ text }: { text: string }) {
+/** `images={false}`: an image is named, not shown. */
+export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
   let i = 0;
@@ -457,6 +418,11 @@ function MarkdownText({ text }: { text: string }) {
     const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imageMatch) {
       const [, alt, src] = imageMatch;
+      if (!images) {
+        elements.push(<p key={i}>{imageNotSharedText(alt)}</p>);
+        i++;
+        continue;
+      }
       elements.push(
         <div key={i} className="my-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -532,129 +498,55 @@ function MarkdownText({ text }: { text: string }) {
   return <div className="text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
 }
 
-function hasMarkdownSyntax(text: string): boolean {
+export function hasMarkdownSyntax(text: string): boolean {
   return (
-    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^\]]*\]\([^)]*\)|\*\*|__/.test(text) ||
+    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^[\]]*\]\(|\*\*|__/.test(text) ||
     containsMarkdownTable(text)
   );
 }
+
+export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
+  page: "Page",
+  "react-app": "React app",
+  "nextjs-bundle": "Next.js bundle",
+  document: "Document",
+};
 
 function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {
   const artifact = parseBuilderArtifact(text);
   if (!artifact) return null;
 
-  const action = onOpenCanvas ? (
-    <Button
-      onClick={() => onOpenCanvas(text)}
-      variant="outline"
-      size="sm"
-      className="shrink-0 h-auto rounded-xl border-[rgba(239,68,68,0.2)] bg-quill-glow-10 px-3 py-1.5 text-[10px] font-medium text-quill-accent-2 hover:bg-quill-glow-22 hover:text-quill-accent"
-      title="Open this artifact"
-      aria-label="Open this artifact"
-    >
-      Open artifact
-    </Button>
-  ) : null;
+  const kind = ARTIFACT_KIND_LABELS[artifact.type];
 
-  const artifactBadge =
-    artifact.type === "page"
-      ? "Live page"
-      : artifact.type === "react-app"
-        ? "React app"
-        : artifact.type === "nextjs-bundle"
-          ? "Next.js bundle"
-          : "Document";
-
-  const shellClass =
-    "w-full rounded-2xl border border-quill-border bg-[linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0))] px-4 py-3 shadow-[0_8px_24px_rgba(0,0,0,0.18)]";
-
-  if (artifact.type === "page") {
-    return (
-      <div className={shellClass}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-quill-border bg-quill-surface px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-quill-muted">
-                {artifactBadge}
-              </span>
-              <span className="rounded-full border border-[rgba(52,211,153,0.2)] bg-quill-glow-green-08 px-2.5 py-1 text-[10px] font-medium text-quill-green">
-                Preview ready
-              </span>
-            </div>
-            <div className="text-sm font-medium text-quill-text">Page artifact is ready for visual review.</div>
-            <div className="mt-1 text-xs leading-5 text-quill-muted">
-              Open the artifact to review layout, refine sections, and keep approved parts fixed.
-            </div>
-          </div>
-          {action}
-        </div>
-      </div>
-    );
-  }
-
-  if (artifact.type === "react-app" || artifact.type === "nextjs-bundle") {
-    const fileCount = Object.keys(artifact.payload.files ?? {}).length;
-    return (
-      <div className={shellClass}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-quill-border bg-quill-surface px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-quill-muted">
-                {artifactBadge}
-              </span>
-              <span className="rounded-full border border-[rgba(239,68,68,0.18)] bg-quill-glow-10 px-2.5 py-1 text-[10px] font-medium text-quill-accent-2">
-                {fileCount} files
-              </span>
-              <span className="rounded-full border border-quill-border bg-quill-surface px-2.5 py-1 text-[10px] text-quill-muted">
-                Exportable
-              </span>
-            </div>
-            <div className="text-sm font-medium text-quill-text">
-              {artifact.type === "react-app"
-                ? "Interactive app artifact is ready."
-                : "Bundle artifact is ready for inspection."}
-            </div>
-            <div className="mt-1 text-xs leading-5 text-quill-muted">
-              Review files, validate structure, then export when the implementation looks right.
-            </div>
-          </div>
-          {action}
-        </div>
-      </div>
-    );
-  }
-
-  if (artifact.type === "document") {
-    return (
-      <div className={shellClass}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-quill-border bg-quill-surface px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-quill-muted">
-                {artifactBadge}
-              </span>
-              <span className="rounded-full border border-[rgba(52,211,153,0.2)] bg-quill-glow-green-08 px-2.5 py-1 text-[10px] font-medium text-quill-green">
-                Readable
-              </span>
-            </div>
-            <div className="text-sm font-medium text-quill-text">Document artifact is ready to review and export.</div>
-            <div className="mt-1 text-xs leading-5 text-quill-muted">
-              Open the artifact to read the full document, tighten sections, and export the final version.
-            </div>
-          </div>
-          {action}
-        </div>
-      </div>
-    );
-  }
-
-  return null;
+  return (
+    <div className="flex w-full items-center gap-3 rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
+      <DocumentTextIcon className="h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-quill-text">{artifact.title?.trim() || kind}</span>
+      <span className="shrink-0 text-xs text-quill-muted">{kind}</span>
+      {onOpenCanvas && (
+        <Button
+          onClick={() => onOpenCanvas(text)}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0 rounded-lg"
+          aria-label="Open this artifact"
+        >
+          Open
+        </Button>
+      )}
+    </div>
+  );
 }
 
 // Touch screens have no hover: keep the response actions visible there and only
 // reveal them on hover or focus for a mouse or trackpad (pointer: fine).
 export const CONTEXTUAL_ACTIONS_VISIBILITY_CLASS =
   "opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100";
+
+function SpeakerLabel({ isUser }: { isUser: boolean }) {
+  return isUser ? <span className="sr-only">You</span> : <NirloWordmark height={16} />;
+}
 
 export const RealMessageBubble = memo(function RealMessageBubble({
   message,
@@ -700,7 +592,6 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   const actionButtonBaseClass =
     "flex h-11 w-11 items-center justify-center rounded-full border border-transparent transition-all pointer-fine:h-8 pointer-fine:w-8";
   const actionIconClass = "h-[18px] w-[18px] pointer-fine:h-4 pointer-fine:w-4";
-  const speakerLabel = isUser ? "You" : "Nirlo";
   const useWorkspaceStyle = layoutMode === "workspace";
   const hideAssistantAvatar = isAssistant && useWorkspaceStyle && !showAssistantAvatar;
   const hideUserAvatar = isUser && useWorkspaceStyle;
@@ -903,9 +794,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
           )}
           <div className="flex min-w-0 max-w-[min(100%,52rem)] flex-col gap-2 items-start">
             {showSpeakerLabel && (
-              <div className="px-1 text-[10px] font-medium uppercase tracking-[0.18em] text-quill-muted">
-                {speakerLabel}
-              </div>
+              <SpeakerLabel isUser={isUser} />
             )}
             <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-border text-quill-text w-full">
               <MarkdownText text={fallbackText} />
@@ -923,18 +812,14 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 
     return (
       <div className="group flex items-start gap-3 animate-fade-in">
-        {hideAssistantAvatar ? (
-          <div className="w-1 shrink-0" aria-hidden="true" />
-        ) : (
+        {!hideAssistantAvatar && (
           <div className="w-7 h-7 rounded-full bg-quill-surface border border-quill-border flex items-center justify-center shrink-0 mt-0.5">
             <QuillLogo size={16} />
           </div>
         )}
         <div className="flex min-w-0 max-w-[min(100%,52rem)] flex-col gap-2 items-start">
           {showSpeakerLabel && (
-            <div className="px-1 text-[10px] font-medium uppercase tracking-[0.18em] text-quill-muted">
-              {speakerLabel}
-            </div>
+            <SpeakerLabel isUser={isUser} />
           )}
           <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-border text-quill-text w-full">
             <MarkdownText text={fallbackText} />
@@ -955,20 +840,16 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         <div className="w-7 h-7 rounded-full bg-quill-surface border border-quill-border flex items-center justify-center shrink-0 mt-0.5">
           <QuillLogo size={16} />
         </div>
-      ) : (
-        <div className="w-1 shrink-0" aria-hidden="true" />
-      )}
+      ) : null}
 
       {/* Content */}
       <div
         className={`flex min-w-0 max-w-[min(100%,52rem)] flex-col ${compact ? "gap-1" : "gap-2"} ${
-          isUser ? "items-end" : "items-start"
+          isUser ? "items-end" : "flex-1 items-start"
         }`}
       >
         {showSpeakerLabel && (
-          <div className="px-1 text-[10px] font-medium uppercase tracking-[0.18em] text-quill-muted">
-            {speakerLabel}
-          </div>
+          <SpeakerLabel isUser={isUser} />
         )}
         {reasoningParts}
         {primaryParts}
@@ -978,7 +859,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               contextualActions ? CONTEXTUAL_ACTIONS_VISIBILITY_CLASS : "opacity-100"
             }`}
           >
-            <MessageActions className="gap-px rounded-full border border-quill-border bg-quill-overlay px-1 py-1 sm:gap-0.5">
+            <MessageActions className="-ml-2 gap-px sm:gap-0.5">
               {/* Like */}
               <MessageAction
                 tooltip="Good response"
