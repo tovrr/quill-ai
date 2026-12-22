@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers as nextHeaders } from "next/headers";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { auth } from "@/lib/auth/server";
@@ -186,8 +186,7 @@ export default async function SettingsPage() {
       {/* Header */}
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link href="/agent" className="flex items-center gap-2.5">
-          <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
+          <NirloWordmark height={24} />
         </Link>
         <div className="flex items-center gap-3">
           <Button asChild variant="outline" size="sm">

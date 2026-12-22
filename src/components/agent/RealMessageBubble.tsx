@@ -734,7 +734,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
       const node = isUser ? (
         <div
           key={i}
-          className="px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-accent text-white text-[15px] leading-[1.65]"
+          className="px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text text-[15px] leading-[1.65]"
         >
           {text}
         </div>

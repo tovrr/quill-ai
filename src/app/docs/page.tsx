@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DocsExplorer, type DocsSection } from "@/components/docs/DocsExplorer";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark } from "@/components/ui/QuillLogo";
 
 export const metadata: Metadata = {
   title: "Documentation — Nirlo",
@@ -86,8 +86,7 @@ export default function DocsPage() {
       {/* Nav */}
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
-          <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
+          <NirloWordmark height={24} />
         </Link>
         <div className="flex items-center gap-4">
           <Link href="/" className="text-xs text-quill-muted hover:text-quill-text transition-colors hidden sm:block">← Home</Link>
@@ -102,7 +101,7 @@ export default function DocsPage() {
 
       {/* Hero */}
       <div className="border-b border-quill-border px-4 sm:px-6 py-12 sm:py-16 text-center" style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(239,68,68,0.06) 0%, transparent 70%)" }}>
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">Documentation</h1>
+        <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] mb-3">Documentation</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-xl mx-auto">
           Everything you need to get the most out of Nirlo and the artifact-based app builder.
         </p>

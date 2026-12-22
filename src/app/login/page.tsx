@@ -116,7 +116,7 @@ function LoginContent() {
           <div className="w-12 h-12 rounded-2xl bg-quill-surface border border-quill-border flex items-center justify-center mb-4">
             <QuillLogo size={28} />
           </div>
-          <h1 className="text-2xl font-bold gradient-text">Welcome to Nirlo</h1>
+          <h1 className="font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.025em]">Welcome to Nirlo</h1>
           <p className="text-sm text-quill-muted mt-1 text-center">Secure control center for AI agents</p>
         </div>
 

@@ -1800,7 +1800,7 @@ export default function AgentPage() {
                           style={
                             activeKiller
                               ? { background: `${activeKiller.accent}15`, border: `1px solid ${activeKiller.accent}30` }
-                              : { background: "#171A20", border: "1px solid #272B33" }
+                              : { background: "var(--color-quill-surface)", border: "1px solid var(--color-quill-border)" }
                           }
                         >
                           {activeKiller ? (
@@ -1810,13 +1810,13 @@ export default function AgentPage() {
                           )}
                         </div>
                         <h2
-                          className="text-2xl font-semibold tracking-tight"
+                          className="font-[family-name:var(--font-sora)] text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em]"
                           style={activeKiller ? { color: activeKiller.accent } : {}}
                         >
                           {activeKiller ? (
                             activeKiller.name
                           ) : (
-                            <span className="gradient-text">Build, refine, and ship in one thread</span>
+                            <span>Build, refine, and ship in one thread</span>
                           )}
                         </h2>
                         <p className="mt-3 max-w-xl text-sm leading-7 text-quill-muted md:text-[15px]">

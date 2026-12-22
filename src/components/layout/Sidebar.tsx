@@ -21,7 +21,7 @@ import {
 import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isConversationOpen } from "@/lib/chat/open-conversation";
@@ -252,8 +252,7 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
         <div className="shrink-0 border-b border-quill-border px-4 py-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <QuillLogo size={22} />
-              <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
+              <NirloWordmark height={24} />
             </div>
             {onClose && (
               <Tooltip>
@@ -278,7 +277,7 @@ export function Sidebar({ onClose, mobileCompact = false }: SidebarProps = {}) {
             <Button
               onClick={() => navigateTo("/agent")}
               type="button"
-              className="flex h-auto w-full items-center justify-center gap-2 rounded-xl bg-quill-accent px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-quill-glow-22 transition-all duration-150 hover:bg-quill-accent-2"
+              className="flex h-auto w-full items-center justify-center gap-2 rounded-xl bg-quill-accent px-4 py-2.5 text-sm font-medium text-white transition-all duration-150 hover:bg-quill-accent-2"
             >
               <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
               New chat

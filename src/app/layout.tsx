@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Inter } from "next/font/google";
+import { Inter, Sora } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Providers } from "@/components/Providers";
@@ -9,6 +9,7 @@ import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
 import { viewportFitFor } from "@/lib/mobile-app";
 import "./globals.css";
 
+const sora = Sora({ variable: "--font-sora", subsets: ["latin"], weight: ["600"], display: "swap" });
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
@@ -156,7 +157,7 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body className={`${inter.variable} antialiased font-sans`}>
+      <body className={`${inter.variable} ${sora.variable} antialiased font-sans`}>
         <DeviceAwareness />
         <NativeSignInListener />
         <Providers>{children}</Providers>
