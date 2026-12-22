@@ -17,6 +17,7 @@ import {
   TrashIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
@@ -354,7 +355,7 @@ export default function AutopilotPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
+    <div className="flex h-dvh overflow-hidden bg-quill-bg text-quill-text">
       {/* Sidebar — mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex">
@@ -389,7 +390,7 @@ export default function AutopilotPage() {
 
           <Link
             href="/agent"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-quill-muted transition-colors hover:bg-quill-surface-2 hover:text-quill-text"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-quill-muted transition-colors md:flex hover:bg-quill-surface-2 hover:text-quill-text"
           >
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
@@ -397,7 +398,7 @@ export default function AutopilotPage() {
           <div className="flex flex-1 items-center gap-2 min-w-0">
             <ClockIcon className="h-4 w-4 shrink-0 text-quill-accent" />
             <span className="truncate text-sm font-medium text-quill-text">Autopilot</span>
-            <span className="text-xs text-quill-muted">Recurring AI workflows</span>
+            <span className="hidden text-xs text-quill-muted sm:inline">Recurring AI workflows</span>
           </div>
 
           <Button
@@ -767,13 +768,14 @@ export default function AutopilotPage() {
             </div>
           )}
         </main>
+        <MobileTabBar />
       </div>
 
       {/* Toast: a confirmation, or the error of a call that failed */}
       {toast && (
         <div
           role={toast.tone === "error" ? "alert" : "status"}
-          className={`fixed bottom-6 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-lg border bg-quill-surface px-4 py-2 text-xs font-medium shadow-lg ${
+          className={`fixed bottom-6 max-md:bottom-24 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-lg border bg-quill-surface px-4 py-2 text-xs font-medium shadow-lg ${
             toast.tone === "error"
               ? "border-quill-accent/30 text-quill-accent"
               : "border-quill-green/30 text-quill-green"
