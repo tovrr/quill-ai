@@ -88,6 +88,8 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
           size="sm"
           className="flex items-center gap-1.5 px-2 py-1.5"
           title={`${session.user.name ?? session.user.email}`}
+          aria-label={`Account menu, ${session.user.name ?? session.user.email}`}
+          aria-expanded={dropdownOpen}
         >
           <div className="w-6 h-6 rounded-full bg-quill-accent-2 flex items-center justify-center text-xs font-bold text-white">
             {userInitial}

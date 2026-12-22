@@ -1051,7 +1051,7 @@ export function CanvasPanel({ content, onClose, expanded = false, onToggleExpand
                 onClick={handleCopy}
                 className="h-9 rounded-lg border-quill-border text-quill-muted"
               >
-                Copy
+                {copied ? "Copied" : "Copy"}
               </Button>
               <Button
                 type="button"
