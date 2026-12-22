@@ -4,6 +4,8 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
+  ArrowsPointingInIcon,
+  ArrowsPointingOutIcon,
   ArrowTopRightOnSquareIcon,
   CheckIcon,
   CodeBracketIcon,
@@ -168,6 +170,9 @@ function MarkdownDocument({ text }: { text: string }) {
 interface CanvasPanelProps {
   content: string;
   onClose: () => void;
+  /** Wide screens only: below `lg` the Canvas already takes the whole width. */
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   isWorking?: boolean;
 }
 
@@ -349,7 +354,7 @@ function applyMobilePreviewGuardrails(html: string): string {
   return `${guardrails}${html}`;
 }
 
-export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanelProps) {
+export function CanvasPanel({ content, onClose, expanded = false, onToggleExpanded, isWorking = false }: CanvasPanelProps) {
   const [preferredTab, setPreferredTab] = useState<Tab>("preview");
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
@@ -800,6 +805,33 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
               >
                 Export PS
               </Button>
+            )}
+
+            {/* Expand */}
+            {onToggleExpanded && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onToggleExpanded}
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={expanded ? "Shrink canvas" : "Expand canvas"}
+                    className={`hidden h-7 w-7 rounded-lg transition-all lg:inline-flex ${
+                      dark
+                        ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
+                        : "text-quill-code-preview-muted hover:bg-quill-code-preview-bg hover:text-quill-code-preview-text"
+                    }`}
+                  >
+                    {expanded ? (
+                      <ArrowsPointingInIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ArrowsPointingOutIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{expanded ? "Shrink canvas" : "Expand canvas"}</TooltipContent>
+              </Tooltip>
             )}
 
             {/* Close */}

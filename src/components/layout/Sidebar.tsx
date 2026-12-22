@@ -30,7 +30,7 @@ import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { ShareChatDialog } from "@/components/agent/ShareChat";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { isConversationOpen } from "@/lib/chat/open-conversation";
+import { isConversationOpen, loadAnewIfNeeded } from "@/lib/chat/open-conversation";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -207,13 +207,161 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   }, [pendingDeleteChat, deleteChatFromHistory]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const sortedChats = [
-    ...recentChats.filter((c) => pinned.includes(c.id)),
-    ...recentChats.filter((c) => !pinned.includes(c.id)),
-  ];
-  const filteredChats = sortedChats.filter((chat) => matchesQuery(normalizedQuery, chat.title));
+  const filteredChats = recentChats.filter((chat) => matchesQuery(normalizedQuery, chat.title));
+  const pinnedChats = filteredChats.filter((chat) => pinned.includes(chat.id));
+  const otherChats = filteredChats.filter((chat) => !pinned.includes(chat.id));
 
   const accountName = session?.user ? session.user.name || session.user.email.split("@")[0] : "";
+
+  const renderChat = (chat: Chat) => {
+    const isPinned = pinned.includes(chat.id);
+    const isOpen = isConversationOpen(window.location, chat.id);
+    return (
+      <div
+        key={chat.id}
+        className={`group relative flex items-center rounded-lg transition-colors ${isOpen ? "bg-quill-border/60" : "hover:bg-quill-border/40"}`}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => openChat(chat.id)}
+          aria-current={isOpen ? "page" : undefined}
+          className="flex h-9 min-w-0 flex-1 items-center justify-start gap-2 px-2.5 pr-11 text-left hover:bg-transparent md:pr-2.5"
+        >
+          <span className={`truncate text-[13px] text-quill-text ${isOpen ? "font-semibold" : "font-normal"}`}>
+            {chat.title}
+          </span>
+        </Button>
+
+        <div className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md bg-quill-surface-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 md:flex">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  togglePin(chat.id);
+                }}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={isPinned ? "Unpin chat" : "Pin chat to top"}
+                className={`${sidebarHistoryActionClass} ${isPinned ? "text-quill-accent!" : ""}`}
+              >
+                {isPinned ? (
+                  <StarIconSolid className="h-2.75 w-2.75" aria-hidden="true" />
+                ) : (
+                  <StarIconOutline className="h-2.75 w-2.75" aria-hidden="true" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">{isPinned ? "Unpin" : "Pin to top"}</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSharedChatId(chat.id);
+                }}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Share chat"
+                className={sidebarHistoryActionClass}
+              >
+                <ShareIcon className="h-2.75 w-2.75" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Share chat</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  requestDeleteChat(chat);
+                }}
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={deletingChatId === chat.id}
+                aria-label="Delete chat"
+                className="h-7 w-7 rounded-md text-quill-muted transition-all hover:bg-quill-border hover:text-quill-accent-2 disabled:opacity-50"
+              >
+                <TrashIcon className="h-2.75 w-2.75" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Delete chat</TooltipContent>
+          </Tooltip>
+        </div>
+
+        <div className="absolute right-2 top-0.5 md:hidden">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpenChatMenuId((prev) => (prev === chat.id ? null : chat.id));
+                }}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="More chat actions"
+                className="h-8 w-8 rounded-md text-quill-muted hover:bg-quill-border hover:text-quill-muted"
+              >
+                <EllipsisHorizontalIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">More actions</TooltipContent>
+          </Tooltip>
+
+          {openChatMenuId === chat.id && (
+            <div className="absolute right-0 z-20 mt-1 w-36 rounded-lg border border-quill-border bg-quill-surface-2 p-1.5 shadow-xl">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  togglePin(chat.id);
+                  setOpenChatMenuId(null);
+                }}
+                className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
+              >
+                {isPinned ? "Unpin" : "Pin to top"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSharedChatId(chat.id);
+                  setOpenChatMenuId(null);
+                }}
+                className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
+              >
+                Share chat
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  requestDeleteChat(chat);
+                  setOpenChatMenuId(null);
+                }}
+                disabled={deletingChatId === chat.id}
+                className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-accent-2 hover:bg-quill-border disabled:opacity-50"
+              >
+                Delete chat
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <TooltipProvider delayDuration={500}>
@@ -314,7 +462,10 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                   <li key={href}>
                     <Link
                       href={href}
-                      onClick={onClose}
+                      onClick={(event) => {
+                        onClose?.();
+                        loadAnewIfNeeded(event, href);
+                      }}
                       aria-current={active ? "page" : undefined}
                       className={`${NAV_ROW_CLASS} ${active ? "bg-quill-border/60 font-semibold" : "font-medium hover:bg-quill-border/40"}`}
                     >
@@ -363,7 +514,15 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         </div>
 
         <div className="flex-1 px-3 py-3">
-          <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">Chats</h2>
+          {pinnedChats.length > 0 && (
+            <>
+              <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">Pinned</h2>
+              <div className="flex flex-col gap-0.5 pb-3">{pinnedChats.map(renderChat)}</div>
+            </>
+          )}
+          {(otherChats.length > 0 || pinnedChats.length === 0) && (
+            <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">Chats</h2>
+          )}
           <div className="flex flex-col gap-0.5 pb-3">
             {filteredChats.length === 0 &&
               (sessionStatus === "unauthenticated" ? (
@@ -378,158 +537,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 <p className="px-3 py-2 text-xs italic text-quill-muted">No conversations yet</p>
               ))}
 
-            {filteredChats.map((chat) => {
-              const isPinned = pinned.includes(chat.id);
-              const isOpen = isConversationOpen(window.location, chat.id);
-              return (
-                <div
-                  key={chat.id}
-                  className={`group relative flex items-center rounded-lg transition-colors ${isOpen ? "bg-quill-border/60" : "hover:bg-quill-border/40"}`}
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => openChat(chat.id)}
-                    aria-current={isOpen ? "page" : undefined}
-                    className="flex h-9 min-w-0 flex-1 items-center justify-start gap-2 px-2.5 pr-11 text-left hover:bg-transparent md:pr-2.5"
-                  >
-                    {isPinned && <StarIconSolid className="h-3 w-3 shrink-0 text-quill-muted" aria-hidden="true" />}
-                    <span className={`truncate text-[13px] text-quill-text ${isOpen ? "font-semibold" : "font-normal"}`}>
-                      {chat.title}
-                    </span>
-                  </Button>
-
-                  <div
-                    className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md bg-quill-surface-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 md:flex"
-                  >
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            togglePin(chat.id);
-                          }}
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={isPinned ? "Unpin chat" : "Pin chat to top"}
-                          className={`${sidebarHistoryActionClass} ${isPinned ? "text-quill-accent!" : ""}`}
-                        >
-                          {isPinned ? (
-                            <StarIconSolid className="h-2.75 w-2.75" aria-hidden="true" />
-                          ) : (
-                            <StarIconOutline className="h-2.75 w-2.75" aria-hidden="true" />
-                          )}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="left">{isPinned ? "Unpin" : "Pin to top"}</TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setSharedChatId(chat.id);
-                          }}
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Share chat"
-                          className={sidebarHistoryActionClass}
-                        >
-                          <ShareIcon className="h-2.75 w-2.75" aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="left">Share chat</TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            requestDeleteChat(chat);
-                          }}
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          disabled={deletingChatId === chat.id}
-                          aria-label="Delete chat"
-                          className="h-7 w-7 rounded-md text-quill-muted transition-all hover:bg-quill-border hover:text-quill-accent-2 disabled:opacity-50"
-                        >
-                          <TrashIcon className="h-2.75 w-2.75" aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="left">Delete chat</TooltipContent>
-                    </Tooltip>
-                  </div>
-
-                  <div className="absolute right-2 top-0.5 md:hidden">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setOpenChatMenuId((prev) => (prev === chat.id ? null : chat.id));
-                          }}
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label="More chat actions"
-                          className="h-8 w-8 rounded-md text-quill-muted hover:bg-quill-border hover:text-quill-muted"
-                        >
-                          <EllipsisHorizontalIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="left">More actions</TooltipContent>
-                    </Tooltip>
-
-                    {openChatMenuId === chat.id && (
-                      <div className="absolute right-0 z-20 mt-1 w-36 rounded-lg border border-quill-border bg-quill-surface-2 p-1.5 shadow-xl">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            togglePin(chat.id);
-                            setOpenChatMenuId(null);
-                          }}
-                          className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
-                        >
-                          {isPinned ? "Unpin" : "Pin to top"}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setSharedChatId(chat.id);
-                            setOpenChatMenuId(null);
-                          }}
-                          className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
-                        >
-                          Share chat
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            requestDeleteChat(chat);
-                            setOpenChatMenuId(null);
-                          }}
-                          disabled={deletingChatId === chat.id}
-                          className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-accent-2 hover:bg-quill-border disabled:opacity-50"
-                        >
-                          Delete chat
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            {otherChats.map(renderChat)}
           </div>
         </div>
 

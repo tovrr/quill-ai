@@ -15,6 +15,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { StopIcon } from "@heroicons/react/20/solid";
+import { fillDraft } from "@/lib/chat/home-draft";
 import { formatSearchesLeft, WEB_SEARCH_OFFER_TEXT, type WebSearchQuota } from "@/lib/chat/web-search-offer";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,6 +51,8 @@ interface TaskInputProps {
   isWorking?: boolean;
   placeholder?: string;
   initialDraft?: string;
+  /** A suggestion to put in the box, before what the user typed. A new object each time, so the same one can be asked for again. */
+  requestedDraft?: { text: string } | null;
   initialAttachedFile?: File | null;
   sendOnEnter?: boolean;
 }
@@ -89,6 +92,7 @@ export function TaskInput({
   isWorking,
   placeholder,
   initialDraft,
+  requestedDraft,
   initialAttachedFile,
   sendOnEnter = true,
 }: TaskInputProps) {
@@ -102,6 +106,7 @@ export function TaskInput({
   const initialDraftHydratedRef = useRef(false);
   const initialFileHydratedRef = useRef(false);
   const isComposingRef = useRef(false);
+  const lastRequestedRef = useRef<string | null>(null);
 
   const toFileList = (files: File[]): FileList => {
     const dt = new DataTransfer();
@@ -127,6 +132,14 @@ export function TaskInput({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(initialDraft.trim());
   }, [initialDraft]);
+
+  useEffect(() => {
+    if (!requestedDraft) return;
+    const previous = lastRequestedRef.current;
+    lastRequestedRef.current = requestedDraft.text;
+    setValue((current) => fillDraft(current, previous, requestedDraft.text));
+    textareaRef.current?.focus();
+  }, [requestedDraft]);
 
   useEffect(() => {
     if (initialFileHydratedRef.current) return;

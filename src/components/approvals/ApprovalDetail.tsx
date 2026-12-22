@@ -4,15 +4,6 @@ import { Button } from "@/components/ui/button";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 
-/** A workflow as GET /api/autopilot/workflows returns it: what the detail shows besides the decision. */
-export type ApprovalWorkflowDetail = ApprovalWorkflow & {
-  prompt: string;
-  cronExpression: string;
-  timezone: string;
-  status: "active" | "paused";
-  nextRunAt: string | null;
-};
-
 export type ApprovalRun = {
   id: string;
   workflowId: string;
@@ -28,7 +19,7 @@ const RUN_STATUS: Record<ApprovalRun["status"], { label: string; className: stri
   refused: { label: "Refused", className: "text-quill-yellow" },
 };
 
-export function scheduleText(workflow: Pick<ApprovalWorkflowDetail, "cronExpression">): string {
+export function scheduleText(workflow: Pick<ApprovalWorkflow, "cronExpression">): string {
   return describeCron(workflow.cronExpression) ?? workflow.cronExpression;
 }
 
@@ -42,9 +33,8 @@ function formatDateTime(value: string): string {
   });
 }
 
-function nextRunText(workflow: ApprovalWorkflowDetail, kind: ApprovalKind): string {
+function nextRunText(workflow: ApprovalWorkflow, kind: ApprovalKind): string {
   if (kind === "policy") return "On hold until you approve";
-  if (workflow.status === "paused") return "Paused";
   return workflow.nextRunAt ? formatDateTime(workflow.nextRunAt) : "—";
 }
 
@@ -59,7 +49,7 @@ export function ApprovalDetail({
   disabled,
   onApprove,
 }: {
-  workflow: ApprovalWorkflowDetail;
+  workflow: ApprovalWorkflow;
   kind: ApprovalKind;
   text: string;
   action: string;

@@ -49,7 +49,8 @@ function SettingSelect({
       <SelectTrigger className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      {/* Above the settings window, which is z-100: both are placed in <body>. */}
+      <SelectContent className="z-110">
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
             {o.label}

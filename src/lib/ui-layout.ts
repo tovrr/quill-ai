@@ -43,9 +43,16 @@ function subscribe(listener: () => void) {
   };
 }
 
+export function isSidebarHidden(): boolean {
+  return read(SIDEBAR_KEY) === "1";
+}
+
+export function setSidebarHidden(hidden: boolean) {
+  write(SIDEBAR_KEY, hidden ? "1" : "0");
+}
+
 export function useSidebarHidden(): [boolean, (hidden: boolean) => void] {
-  const hidden = useSyncExternalStore(subscribe, () => read(SIDEBAR_KEY) === "1", () => false);
-  return [hidden, (next) => write(SIDEBAR_KEY, next ? "1" : "0")];
+  return [useSyncExternalStore(subscribe, isSidebarHidden, () => false), setSidebarHidden];
 }
 
 /** The Canvas width as a percentage of the chat area, kept wide enough for both sides. */
