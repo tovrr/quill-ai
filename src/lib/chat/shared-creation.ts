@@ -7,9 +7,18 @@ const HTML = /"html"\s*:|<html|<!doctype html/i;
 const VERSION_KEY = /"artifactVersion"\s*:/i;
 const PAGE_TYPE = /"type"\s*:\s*"page"/i;
 const FILES_KEY = /"files"\s*:\s*\{\s*"/i;
-const FILE_ENTRY = /"([^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html))"\s*:\s*"/gi;
+/** The first file of a "files" key, with a quote or a colon missing around its name. */
+const BROKEN_FILE =
+  /"files"\s*:\s*\{\s*"[^"\n:]{1,200}(?::\s*"|"\s*"|"\s*:\s*\\"|"\s*:\s*[^\s"{[<.][^"\n]*(?:\\"|"\s*[,}]))/i;
+const TEXT_ENTRY = /"([^"\n]+)"(?=(\s*:\s*"))/g;
+const FILE_NAME = /\.(?:tsx?|jsx?|s?css|json|md|html)$/i;
+/** What follows the last file of a map for the chat: another file, or the end of the answer. */
+const NEXT_FILE = /"\s*,\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:/i;
 const JSON_START = /\{\s*"/;
 const TYPES: readonly string[] = ["page", "react-app", "nextjs-bundle", "document"] satisfies BuilderArtifactType[];
+
+/** What a path or a short text does not hold, and a line of code does. */
+const CODE_SIGN = /^\s*(?:import|export|const|let|function|class) |\w\(|[;{}<>]|\s=|=(?:[\s"'\\]|$)|\([^\s()]*$/;
 
 /** How far after its tag the content of a creation is looked for. */
 const TAG_REACH = 500;
@@ -33,12 +42,9 @@ export function readSharedCreation(content: string): SharedCreation | null {
 
 function hasCreation(content: string): boolean {
   const firstBrace = content.indexOf("{");
-  if (firstBrace >= 0) {
-    if (VERSION_KEY.test(content.slice(firstBrace))) return true;
-    if (FILES_KEY.test(content)) return true;
-  }
+  if (firstBrace >= 0 && VERSION_KEY.test(content.slice(firstBrace))) return true;
   if (PAGE_TYPE.test(content) && HTML.test(content)) return true;
-  if (hasFileEntry(content)) return true;
+  if (hasFileMap(content)) return true;
   return hasTaggedCreation(content);
 }
 
@@ -52,18 +58,57 @@ function hasTaggedCreation(content: string): boolean {
   return /<quill-artifact>/i.test(content) && HTML.test(content);
 }
 
-function hasFileEntry(content: string): boolean {
-  for (const [, path] of content.matchAll(FILE_ENTRY)) {
-    if (/[/\\]/.test(path)) return true;
+/**
+ * Files with their code, and not an extract of a package.json or another short JSON: either the
+ * chat shows a card for it, or a value is source code (several lines, signs of code, cut off, or
+ * badly quoted). Under a "files" key, any file name counts when its value is code.
+ */
+function hasFileMap(content: string): boolean {
+  if (BROKEN_FILE.test(content)) return true;
+  let first = -1;
+  let hasCode = false;
+  const filesKey = content.search(FILES_KEY);
+  for (const { index, 0: name, 1: path, 2: colon } of content.matchAll(TEXT_ENTRY)) {
+    const isFile = FILE_NAME.test(path);
+    const isListed = filesKey >= 0 && index > filesKey && /[./\\]|^(?:docker|make)file$/i.test(path);
+    if (!isFile && !isListed) continue;
+    const start = index + name.length + colon.length;
+    if (isFile && first < 0 && /[/\\]/.test(path)) first = start;
+    hasCode ||= isSourceCode(content, start);
+    // A name without a folder is a file when it is listed as one, or next to a path.
+    if (hasCode && (first >= 0 || filesKey >= 0)) return true;
   }
-  return false;
+  if (first < 0) return false;
+  // The value itself may be empty: its opening quote is not the one that ends it.
+  const rest = content.slice(first);
+  return NEXT_FILE.test(rest) || /"\s*(?:\}\s*)?$/.test(rest.slice(rest.lastIndexOf('"')));
+}
+
+/** Reads the JSON string that starts at `start`, after its opening quote. */
+function isSourceCode(content: string, start: number): boolean {
+  let end = start;
+  while (end < content.length && content[end] !== '"') {
+    if (content[end] === "\n" || (content[end] === "\\" && content[end + 1] === "n")) return true;
+    end += content[end] === "\\" ? 2 : 1;
+  }
+  if (end >= content.length) return true;
+  if (CODE_SIGN.test(content.slice(start, end))) return true;
+  // A word or an escape that touches the quote is still inside the value: `from "react"`.
+  return /^(?:[;)]*\\|[\p{L}\p{N}_$@#<]|[./-]+[\p{L}\p{N}_])/u.test(content.slice(end + 1, end + 200));
 }
 
 /** The forms accepted for an answer that is only JSON (see parseBuilderArtifact). */
 function isCreationRecord(record: Record<string, unknown>): boolean {
-  if (isRecord(record.files) || isRecord(record.artifact) || record.artifactVersion !== undefined) return true;
-  const paths = Object.keys(record);
-  return paths.length > 0 && paths.every((path) => /[/\\]/.test(path) && /\.(?:tsx?|jsx?|s?css|json|md|html)$/i.test(path));
+  if (record.artifactVersion !== undefined) return true;
+  const { files, ...rest } = isRecord(record.artifact) ? record.artifact : record;
+  if (isRecord(files)) return isTextMap(files);
+  const paths = Object.keys(rest);
+  return isTextMap(rest) && paths.every((path) => /[/\\]/.test(path) && FILE_NAME.test(path));
+}
+
+function isTextMap(record: Record<string, unknown>): boolean {
+  const values = Object.values(record);
+  return values.length > 0 && values.every((value) => typeof value === "string");
 }
 
 function creationType(artifact: Record<string, unknown> | null, content: string): BuilderArtifactType {
@@ -71,7 +116,7 @@ function creationType(artifact: Record<string, unknown> | null, content: string)
   if (typeof type === "string" && TYPES.includes(type)) return type as BuilderArtifactType;
   if (artifact && isRecord(artifact.files)) return inferBundleTypeFromFiles(artifact.files as Record<string, string>);
   if (/"(?:src\/)?app\/(?:layout|page)\.tsx"/.test(content)) return "nextjs-bundle";
-  if (FILES_KEY.test(content) || hasFileEntry(content)) return "react-app";
+  if (hasFileMap(content)) return "react-app";
   return HTML.test(content) ? "page" : "document";
 }
 
