@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { BookOpenIcon } from "@heroicons/react/24/outline";
-import { CopyShareLink } from "@/components/agent/CopyShareLink";
+import { ShareChatButton } from "@/components/agent/ShareChat";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
 
@@ -37,7 +37,7 @@ export function ChatHeaderActions({
         <span className="hidden sm:inline">Docs</span>
       </Button>
 
-      {sharedChatId && <CopyShareLink chatId={sharedChatId} />}
+      {sharedChatId && <ShareChatButton chatId={sharedChatId} />}
 
       {account === "signed-in" && (
         <div data-slot="header-account" className={inSidebar}>

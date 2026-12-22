@@ -32,6 +32,7 @@ import { containsMarkdownTable, parseMarkdownTable, tableToTsv, type MarkdownTab
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
+import { imageNotSharedText } from "@/lib/chat/shared-message";
 import { copyText } from "@/lib/clipboard";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -235,7 +236,7 @@ function ToolCallBadge({
 const INLINE_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
 
 function renderInline(text: string) {
-  const parts = text.split(/(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
+  const parts = text.split(/(\[[^[\]]+\]\([^)\s]{1,2048}\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, i) => {
     const link = part.match(INLINE_LINK);
     if (link) {
@@ -390,7 +391,8 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
   );
 }
 
-function MarkdownText({ text }: { text: string }) {
+/** `images={false}`: an image is named, not shown. */
+export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
   let i = 0;
@@ -416,6 +418,11 @@ function MarkdownText({ text }: { text: string }) {
     const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imageMatch) {
       const [, alt, src] = imageMatch;
+      if (!images) {
+        elements.push(<p key={i}>{imageNotSharedText(alt)}</p>);
+        i++;
+        continue;
+      }
       elements.push(
         <div key={i} className="my-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -491,14 +498,14 @@ function MarkdownText({ text }: { text: string }) {
   return <div className="text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
 }
 
-function hasMarkdownSyntax(text: string): boolean {
+export function hasMarkdownSyntax(text: string): boolean {
   return (
-    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^\]]*\]\([^)]*\)|\*\*|__/.test(text) ||
+    /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^[\]]*\]\(|\*\*|__/.test(text) ||
     containsMarkdownTable(text)
   );
 }
 
-const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
+export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
   page: "Page",
   "react-app": "React app",
   "nextjs-bundle": "Next.js bundle",

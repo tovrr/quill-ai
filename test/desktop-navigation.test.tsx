@@ -27,10 +27,10 @@ describe("chat header on wide screens", () => {
     expect(accountClasses(render(true))).toContain("md:hidden");
   });
 
-  it("offers the share link for a saved conversation only", () => {
-    expect(render(true)).not.toContain("Copy share link");
+  it("offers to share a saved conversation only", () => {
+    expect(render(true)).not.toContain("Share chat");
     const html = renderToStaticMarkup(<ChatHeaderActions sidebarShown account="signed-in" sharedChatId="c1" />);
-    expect(html).toContain('aria-label="Copy share link"');
+    expect(html).toContain('aria-label="Share chat"');
   });
 });
 

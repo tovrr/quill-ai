@@ -27,6 +27,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { ShareChatDialog } from "@/components/agent/ShareChat";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isConversationOpen, loadAnewIfNeeded } from "@/lib/chat/open-conversation";
@@ -87,7 +88,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
-  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [sharedChatId, setSharedChatId] = useState<string | null>(null);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -261,28 +262,18 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
               <Button
                 onClick={(event) => {
                   event.stopPropagation();
-                  const url = `${window.location.origin}/share/${chat.id}`;
-                  navigator.clipboard
-                    .writeText(url)
-                    .then(() => {
-                      setShareToast(chat.id);
-                      setTimeout(() => setShareToast(null), 1500);
-                    })
-                    .catch(() => {
-                      setShareToast(`error-${chat.id}`);
-                      setTimeout(() => setShareToast(null), 1500);
-                    });
+                  setSharedChatId(chat.id);
                 }}
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={shareToast === chat.id ? "Share link copied" : "Copy share link"}
-                className={`${sidebarHistoryActionClass} ${shareToast === chat.id ? "bg-quill-glow-green-10 text-quill-green" : "text-quill-muted hover:bg-quill-border hover:text-quill-muted"}`}
+                aria-label="Share chat"
+                className={sidebarHistoryActionClass}
               >
                 <ShareIcon className="h-2.75 w-2.75" aria-hidden="true" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="left">{shareToast === chat.id ? "Copied!" : "Copy share link"}</TooltipContent>
+            <TooltipContent side="left">Share chat</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -345,22 +336,12 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 variant="ghost"
                 onClick={(event) => {
                   event.stopPropagation();
-                  const url = `${window.location.origin}/share/${chat.id}`;
-                  navigator.clipboard
-                    .writeText(url)
-                    .then(() => {
-                      setShareToast(chat.id);
-                      setTimeout(() => setShareToast(null), 1500);
-                    })
-                    .catch(() => {
-                      setShareToast(`error-${chat.id}`);
-                      setTimeout(() => setShareToast(null), 1500);
-                    });
+                  setSharedChatId(chat.id);
                   setOpenChatMenuId(null);
                 }}
                 className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
               >
-                Copy share link
+                Share chat
               </Button>
               <Button
                 type="button"
@@ -600,6 +581,8 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         </div>
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+        {sharedChatId && <ShareChatDialog chatId={sharedChatId} onClose={() => setSharedChatId(null)} />}
 
         {pendingDeleteChat && (
           <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4">

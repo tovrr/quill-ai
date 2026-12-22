@@ -40,6 +40,7 @@ export default function PrivacyPage() {
             "Conversation history is stored in our Neon PostgreSQL database and linked to your account.",
             "Signed-in users can manage and delete conversation history directly in the app.",
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
+            "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account and all associated data at any time from Settings → Account.",
             "Upon deletion, all personal data is permanently removed within 30 days.",
           ],
