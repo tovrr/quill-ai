@@ -165,19 +165,17 @@ Check API health status.
 | Address | Answers 503 when |
 |---|---|
 | `/api/health` | the database is down (the address to monitor) |
-| `/api/health?readiness=1` | any check is not `ok`: database, sign-in or model provider |
+| `/api/health?readiness=1` | the database, sign-in or the model provider is not `ok` |
 | `/api/health?liveness=1` | never: 200 as long as the server answers, no check is run |
 
-**Response** (`?liveness=1` returns `status`, `mode` and `checkedAt` only):
+**Response** (`status` is `ok`, `degraded` or `down`; the cause is in the server log only, event
+`health.check.failed`):
 
 ```json
 {
   "status": "ok",
-  "mode": "health",
   "readinessStatus": "ok",
-  "checkedAt": "2026-12-22T04:00:00.000Z",
-  "checks": [{ "name": "database", "status": "ok", "durationMs": 40 }],
-  "degradedModeHints": []
+  "checkedAt": "2026-12-22T04:00:00.000Z"
 }
 ```
 

@@ -11,8 +11,8 @@ Required:
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 
 `scripts/check-deploy-env.mjs` runs before the build on Vercel (`buildCommand` in `vercel.json`) and stops the
-deployment when one is missing: all four in Production, `DATABASE_URL` and `BETTER_AUTH_SECRET` in Preview. The
-version already online stays up. `npm run build` alone, locally or in CI, does not run it.
+Production deployment when one is missing, naming it without its value. The version already online stays up.
+Previews are not checked. `npm run build` alone, locally or in CI, does not run it.
 
 Optional (feature flags/cost control):
 

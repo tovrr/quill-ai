@@ -19,12 +19,6 @@ type DependencyCheck = {
   degradedModeHint?: string;
 };
 
-type ReadinessSummary = {
-  status: CheckStatus;
-  checks: DependencyCheck[];
-  degradedModeHints: string[];
-};
-
 const DEFAULT_CHECK_TIMEOUT_MS = 1500;
 const DEFAULT_PROVIDER_PROBE_CACHE_MS = 30_000;
 
@@ -253,58 +247,49 @@ async function runProviderCheck(): Promise<DependencyCheck> {
   };
 }
 
-function summarize(checks: DependencyCheck[]): ReadinessSummary {
-  const hasDown = checks.some((check) => check.status === "down");
-  const degradedModeHints = checks
-    .map((check) => check.degradedModeHint)
-    .filter((hint): hint is string => Boolean(hint));
-
-  if (hasDown) return { status: "down", checks, degradedModeHints };
-
-  const hasDegraded = checks.some((check) => check.status === "degraded");
-  if (hasDegraded) return { status: "degraded", checks, degradedModeHints };
-
-  return { status: "ok", checks, degradedModeHints };
+function summarize(checks: DependencyCheck[]): CheckStatus {
+  if (checks.some((check) => check.status === "down")) return "down";
+  return checks.some((check) => check.status === "degraded") ? "degraded" : "ok";
 }
 
 /**
  * - `/api/health`: 503 when the database is down, 200 otherwise. The address an uptime monitor watches.
- * - `/api/health?readiness=1`: 503 as soon as one check is not ok, the model provider included.
+ * - `/api/health?readiness=1`: 503 as soon as one check is not ok, sign-in and model provider included.
  * - `/api/health?liveness=1`: 200 as long as the server answers, without any check (CI has no database).
+ *
+ * The address is public: the answer holds a status only. What failed, and why, goes to the server log.
  */
 export async function GET(req: Request) {
   const context = createApiRequestContext(req, "/api/health");
   logApiStart(context);
-  const url = new URL(req.url);
-  const strictReadiness = url.searchParams.get("readiness") === "1";
+  const params = new URL(req.url).searchParams;
 
-  if (!strictReadiness && url.searchParams.get("liveness") === "1") {
-    const alive = NextResponse.json({ status: "ok", mode: "liveness", checkedAt: new Date().toISOString() });
-    logApiCompletion(context, { status: 200 });
-    return withRequestHeaders(alive, context.requestId);
+  let checks: DependencyCheck[];
+  if (params.get("readiness") === "1") {
+    checks = await Promise.all([runDbCheck(), runAuthCheck(), runProviderCheck()]);
+  } else if (params.get("liveness") === "1") {
+    checks = [];
+  } else {
+    checks = [await runDbCheck()];
   }
 
-  const checks = await Promise.all([runDbCheck(), runAuthCheck(), runProviderCheck()]);
-  const readiness = summarize(checks);
+  const status = summarize(checks);
+  const statusCode = status === "ok" ? 200 : 503;
+  const response = NextResponse.json(
+    { status, readinessStatus: status, checkedAt: new Date().toISOString() },
+    { status: statusCode, headers: { "Cache-Control": "no-store" } },
+  );
 
-  const databaseDown = checks.some((check) => check.name === "database" && check.status === "down");
-  const unhealthy = strictReadiness ? readiness.status !== "ok" : databaseDown;
-  const statusCode = unhealthy ? 503 : 200;
-  const body = {
-    status: unhealthy ? readiness.status : "ok",
-    mode: strictReadiness ? "readiness" : "health",
-    readinessStatus: readiness.status,
-    checkedAt: new Date().toISOString(),
-    checks: readiness.checks,
-    degradedModeHints: readiness.degradedModeHints,
-  };
-  const response = NextResponse.json(body, { status: statusCode });
+  const failing = checks.filter((check) => check.status !== "ok");
+  if (failing.length > 0) {
+    console.warn(JSON.stringify({ event: "health.check.failed", requestId: context.requestId, checks: failing }));
+  }
 
   logApiCompletion(context, {
     status: statusCode,
-    error: unhealthy ? `health_${readiness.status}` : undefined,
+    error: status === "ok" ? undefined : `health_${status}`,
     // Only a provider outage is expected; a database or auth failure is ours and is reported.
-    expected: statusCode === 503 && isProviderOnlyReadinessFailure(readiness.checks),
+    expected: isProviderOnlyReadinessFailure(checks),
   });
 
   return withRequestHeaders(response, context.requestId);

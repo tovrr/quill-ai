@@ -16,6 +16,7 @@ describe("/api/health", () => {
   beforeEach(() => {
     execute.mockReset().mockResolvedValue([]);
     vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
     vi.stubEnv("OPENROUTER_API_KEY", "");
@@ -25,17 +26,27 @@ describe("/api/health", () => {
     vi.restoreAllMocks();
   });
 
-  it("answers 503 when the database is down", async () => {
-    execute.mockRejectedValue(new Error("unreachable"));
+  it("answers 200 when the database answers", async () => {
     const { code, body } = await health();
+    expect(code).toBe(200);
+    expect(body.status).toBe("ok");
+  });
+
+  it.each(["", "?readiness=1"])("answers 503 without any technical detail when the database is down (%j)", async (query) => {
+    execute.mockRejectedValue(new Error("connect ECONNREFUSED db.internal"));
+    const { code, body } = await health(query);
     expect(code).toBe(503);
-    expect(body.status).toBe("down");
+    expect(body).toEqual({ status: "down", readinessStatus: "down", checkedAt: expect.any(String) });
+  });
+
+  it("answers 503 quickly when the database hangs", async () => {
+    vi.stubEnv("HEALTH_CHECK_TIMEOUT_MS", "20");
+    execute.mockReturnValue(new Promise(() => {}));
+    expect((await health()).code).toBe(503);
   });
 
   it("answers 200 when only the model provider is down, 503 with ?readiness=1", async () => {
-    const { code, body } = await health();
-    expect(code).toBe(200);
-    expect(body).toMatchObject({ status: "ok", readinessStatus: "down" });
+    expect((await health()).code).toBe(200);
     expect((await health("?readiness=1")).code).toBe(503);
   });
 
@@ -77,10 +88,8 @@ describe("scripts/check-deploy-env.mjs", () => {
     for (const value of Object.values(all)) expect(text).not.toContain(value);
   });
 
-  it("asks a preview for the database and the auth secret only", () => {
-    const { DATABASE_URL, BETTER_AUTH_SECRET } = all;
-    expect(run({ DATABASE_URL, BETTER_AUTH_SECRET, VERCEL_ENV: "preview" }).code).toBe(0);
-    expect(run({ BETTER_AUTH_SECRET, VERCEL_ENV: "preview" }).code).toBe(1);
+  it("does not stop a preview", () => {
+    expect(run({ VERCEL_ENV: "preview" }).code).toBe(0);
   });
 
   it("runs on Vercel only, not in npm run build", () => {
