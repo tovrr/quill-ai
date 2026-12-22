@@ -343,58 +343,11 @@ function applyMobilePreviewGuardrails(html: string): string {
 }
 </style>`;
 
-  const onePageLinkGuard = `<script id="quill-onepage-link-guard">
-(function () {
-  const isBypassHref = (href) => {
-    const value = (href || "").trim();
-    return (
-      value.length === 0 ||
-      value.startsWith("#") ||
-      value.startsWith("javascript:") ||
-      value.startsWith("mailto:") ||
-      value.startsWith("tel:")
-    );
-  };
-
-  document.addEventListener("click", function (event) {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-
-    const anchor = target.closest("a");
-    if (!anchor) return;
-
-    const href = anchor.getAttribute("href") || "";
-    if (isBypassHref(href)) return;
-
-    if (/^https?:\/\//i.test(href)) {
-      anchor.setAttribute("target", "_blank");
-      anchor.setAttribute("rel", "noopener noreferrer");
-      return;
-    }
-
-    event.preventDefault();
-
-    const hashIndex = href.indexOf("#");
-    if (hashIndex >= 0) {
-      const rawId = href.slice(hashIndex + 1).trim();
-      if (rawId) {
-        const decodedId = decodeURIComponent(rawId);
-        const el = document.getElementById(decodedId);
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "start" });
-          history.replaceState(null, "", "#" + encodeURIComponent(decodedId));
-        }
-      }
-    }
-  }, true);
-})();
-</script>`;
-
   if (/<\/head>/i.test(html)) {
-    return html.replace(/<\/head>/i, `${guardrails}${onePageLinkGuard}</head>`);
+    return html.replace(/<\/head>/i, `${guardrails}</head>`);
   }
 
-  return `${guardrails}${onePageLinkGuard}${html}`;
+  return `${guardrails}${html}`;
 }
 
 export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanelProps) {
