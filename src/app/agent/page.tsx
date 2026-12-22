@@ -25,7 +25,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
-import { CopyShareLink } from "@/components/agent/CopyShareLink";
+import { ShareChatButton } from "@/components/agent/ShareChat";
 import {
   AgentStatusBar,
   getAgentStatusColor,
@@ -1694,7 +1694,7 @@ export default function AgentPage() {
               <span className="hidden sm:inline">Docs</span>
             </Button>
 
-            {isAuthenticated && messages.length > 0 && <CopyShareLink chatId={chatId} />}
+            {isAuthenticated && messages.length > 0 && <ShareChatButton chatId={chatId} />}
 
             {authResolved ? (
               isAuthenticated ? (

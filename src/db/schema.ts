@@ -112,6 +112,18 @@ export const messages = pgTable(
   ],
 );
 
+// The read-only link of a chat, made by its owner (src/lib/data/chat-shares.ts). No row: the chat
+// is private. Deleting the row, or the chat, turns the link off. Only messages up to `sharedAt`
+// are shown, so what is written afterwards stays private.
+// Migration: src/db/migrations/2026-12-22-chat-share.sql
+export const chatShares = pgTable("chat_share", {
+  chatId: text("chatId")
+    .primaryKey()
+    .references(() => chats.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique("chat_share_token_unique"),
+  sharedAt: timestamp("sharedAt").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 // One row per answered tool approval request: an approval is good for one answer only
 // (src/lib/tools/approvals.ts). The primary key makes the second answer fail. It is scoped to
 // the user and the chat, so an id sent in one chat can never use up an approval of another.

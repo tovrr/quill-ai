@@ -1,23 +1,28 @@
-import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowRightIcon, PlusIcon } from "@heroicons/react/24/outline";
-import { getChatById, getMessagesByChatId } from "@/lib/data/db-helpers";
+import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
-import { auth } from "@/lib/auth/server";
-import { headers as nextHeaders } from "next/headers";
+import { getSharedChat, type SharedChat } from "@/lib/data/chat-shares";
+import type { SharedMessage } from "@/lib/chat/shared-message";
+
+// Read on every visit: a link that was turned off must stop working at once.
+export const dynamic = "force-dynamic";
+
+// The address is the key to the chat: keep it out of search engines and of the sites it links to.
+export const metadata: Metadata = {
+  title: "Shared conversation — Nirlo",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
 
 interface Props {
-  params: Promise<{ chatId: string }>;
+  params: Promise<{ token: string }>;
 }
 
-function MessageBubble({
-  role,
-  content,
-}: {
-  role: string;
-  content: string;
-}) {
-  const isUser = role === "user";
+function MessageBubble({ message }: { message: SharedMessage }) {
+  const isUser = message.role === "user";
 
   return (
     <div className={`flex items-start gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
@@ -34,45 +39,29 @@ function MessageBubble({
 
       {/* Bubble */}
       <div
-        className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
+        className={`min-w-0 max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed ${
           isUser
             ? "rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text"
             : "rounded-tl-sm bg-quill-surface border border-quill-border text-quill-text"
         }`}
       >
-        {content}
+        <SharedMessageBody message={message} />
       </div>
     </div>
   );
 }
 
 export default async function SharePage({ params }: Props) {
-  const { chatId } = await params;
+  const { token } = await params;
 
-  const sessionData = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
-  if (!sessionData?.user?.id) {
-    redirect(`/login?callbackUrl=${encodeURIComponent(`/share/${chatId}`)}`);
-  }
-
-  let chat;
-  let msgs: Awaited<ReturnType<typeof getMessagesByChatId>> = [];
-
+  let chat: SharedChat | null = null;
   try {
-    chat = await getChatById(chatId);
-    if (chat) {
-      msgs = await getMessagesByChatId(chatId);
-    }
-  } catch {
-    // DB not available or chat not found
+    chat = await getSharedChat(token);
+  } catch (error) {
+    console.error("[chat-share] page failed", error instanceof Error ? error.name : "unknown error");
   }
 
-  if (!chat || chat.userId !== sessionData.user.id) {
-    notFound();
-  }
-
-  const visibleMessages = msgs.filter(
-    (m) => m.role === "user" || m.role === "assistant"
-  );
+  if (!chat) notFound();
 
   return (
     <div className="min-h-screen bg-quill-bg flex flex-col">
@@ -98,7 +87,7 @@ export default async function SharePage({ params }: Props) {
       <div className="max-w-3xl mx-auto w-full px-6 pt-8 pb-4">
         <h1 className="text-lg font-semibold text-quill-text">{chat.title}</h1>
         <p className="text-xs text-quill-muted mt-1">
-          {visibleMessages.length} message{visibleMessages.length !== 1 ? "s" : ""}
+          {chat.messages.length} message{chat.messages.length !== 1 ? "s" : ""}
           {chat.createdAt && (
             <>
               {" "}· {new Date(chat.createdAt).toLocaleDateString("en-US", {
@@ -113,7 +102,7 @@ export default async function SharePage({ params }: Props) {
 
       {/* Messages */}
       <div className="flex-1 max-w-3xl mx-auto w-full px-6 pb-12 space-y-5">
-        {visibleMessages.length === 0 ? (
+        {chat.messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
             <div className="w-12 h-12 rounded-2xl bg-quill-surface border border-quill-border flex items-center justify-center">
               <QuillLogo size={24} />
@@ -121,8 +110,8 @@ export default async function SharePage({ params }: Props) {
             <p className="text-sm text-quill-muted">No messages in this conversation.</p>
           </div>
         ) : (
-          visibleMessages.map((msg) => (
-            <MessageBubble key={msg.id} role={msg.role} content={msg.content} />
+          chat.messages.map((message, index) => (
+            <MessageBubble key={index} message={message} />
           ))
         )}
       </div>
@@ -131,7 +120,7 @@ export default async function SharePage({ params }: Props) {
       <div className="border-t border-quill-border bg-quill-surface-2 shrink-0">
         <div className="max-w-3xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-quill-text">Continue this conversation in Nirlo</p>
+            <p className="text-sm font-medium text-quill-text">Start your own conversation in Nirlo</p>
             <p className="text-xs text-quill-muted mt-0.5">Secure control center for AI agents.</p>
           </div>
           <Link

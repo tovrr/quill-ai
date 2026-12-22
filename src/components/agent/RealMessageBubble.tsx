@@ -432,7 +432,7 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
   );
 }
 
-function MarkdownText({ text }: { text: string }) {
+export function MarkdownText({ text }: { text: string }) {
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
   let i = 0;
@@ -533,14 +533,14 @@ function MarkdownText({ text }: { text: string }) {
   return <div className="text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
 }
 
-function hasMarkdownSyntax(text: string): boolean {
+export function hasMarkdownSyntax(text: string): boolean {
   return (
     /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|```|`[^`]|!?\[[^\]]*\]\([^)]*\)|\*\*|__/.test(text) ||
     containsMarkdownTable(text)
   );
 }
 
-const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
+export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
   page: "Page",
   "react-app": "React app",
   "nextjs-bundle": "Next.js bundle",

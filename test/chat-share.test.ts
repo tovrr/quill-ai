@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  userId: null as string | null,
+  sent: [] as Array<{ query: string; params: unknown[] }>,
+  answer: (() => []) as (query: string, params: unknown[]) => unknown[][],
+}));
+
+// The real queries are built by drizzle; only the HTTP call to Neon is replaced.
+vi.mock("@neondatabase/serverless", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@neondatabase/serverless")>()),
+  neon: () => {
+    const run = async (query: string, params: unknown[]) => {
+      mocks.sent.push({ query, params });
+      const rows = mocks.answer(query, params);
+      return { rows, fields: [], rowCount: rows.length };
+    };
+    return Object.assign(run, { query: run });
+  },
+}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/auth/server", () => ({
+  auth: { api: { getSession: async () => (mocks.userId ? { user: { id: mocks.userId } } : null) } },
+}));
+
+import { DELETE, GET, POST } from "@/app/api/chats/[chatId]/share/route";
+import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
+import { toSharedMessage } from "@/lib/chat/shared-message";
+import { getSharedChat } from "@/lib/data/chat-shares";
+
+const TOKEN = "t".repeat(43);
+const context = { params: Promise.resolve({ chatId: "chat-1" }) };
+const request = new Request("http://localhost/api/chats/chat-1/share");
+const writes = () => mocks.sent.filter(({ query }) => /^(insert|update|delete)/i.test(query));
+
+beforeEach(() => {
+  mocks.userId = "owner";
+  mocks.sent = [];
+  mocks.answer = (query) => {
+    if (/^insert/i.test(query)) return [[TOKEN]];
+    if (/from "chat_share"/.test(query)) return [[TOKEN]];
+    if (/"chat"/.test(query) && !/"message"/.test(query)) return [["chat-1", "owner", "Title", null, null]];
+    return [];
+  };
+});
+
+describe("/api/chats/[chatId]/share: only the owner", () => {
+  const methods = [
+    ["GET", GET],
+    ["POST", POST],
+    ["DELETE", DELETE],
+  ] as const;
+
+  it.each(methods)("%s refuses a guest without asking the database", async (_, handler) => {
+    mocks.userId = null;
+    expect((await handler(request, context)).status).toBe(401);
+    expect(mocks.sent).toHaveLength(0);
+  });
+
+  it.each(methods)("%s refuses another account and gives no link", async (_, handler) => {
+    mocks.userId = "someone-else";
+    const res = await handler(request, context);
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain(TOKEN);
+    expect(mocks.sent).toHaveLength(1);
+  });
+
+  it("creates a link with a random token, not the id of the chat", async () => {
+    const res = await POST(request, context);
+    expect(await res.json()).toEqual({ share: { path: `/share/${TOKEN}`, hasNewMessages: false } });
+    const [insert] = writes();
+    expect(insert.query).toContain('on conflict ("chatId") do update set "sharedAt" = CURRENT_TIMESTAMP');
+    expect(insert.params).toContainEqual(expect.stringMatching(/^[A-Za-z0-9_-]{43}$/));
+    await POST(request, context);
+    expect(writes()[1].params).not.toEqual(insert.params);
+  });
+
+  it("turns the link off for this chat only", async () => {
+    const res = await DELETE(request, context);
+    expect(await res.json()).toEqual({ share: null });
+    expect(writes()).toEqual([{ query: 'delete from "chat_share" where "chat_share"."chatId" = $1', params: ["chat-1"] }]);
+  });
+
+  it("answers with a general text when the database fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.answer = () => {
+      throw new Error('relation "chat_share" does not exist');
+    };
+    const res = await GET(request, context);
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("chat_share");
+  });
+});
+
+describe("the public page of a shared chat", () => {
+  it.each(["chat-1", "", `${TOKEN}x`, "3f0e8a52-0f5e-4a55-9d3e-1c2b3a4d5e6f"])(
+    "does not look for an address that is not a token (%s)",
+    async (token) => {
+      expect(await getSharedChat(token)).toBeNull();
+      expect(mocks.sent).toHaveLength(0);
+    },
+  );
+
+  it("shows nothing for an unknown or turned-off link", async () => {
+    mocks.answer = () => [];
+    expect(await getSharedChat(TOKEN)).toBeNull();
+    expect(mocks.sent).toHaveLength(1);
+  });
+
+  it("reads the messages through the link and only up to the moment it was made", async () => {
+    mocks.answer = (query) =>
+      /from "message"/.test(query)
+        ? [
+            ["user", "Hello", null],
+            ["user", APPROVAL_TURN_CONTENT, JSON.stringify(APPROVAL_TURN_PARTS)],
+            ["assistant", "Hi", null],
+          ]
+        : [["chat-1", "Title", null]];
+    expect(await getSharedChat(TOKEN)).toEqual({
+      title: "Title",
+      createdAt: null,
+      messages: [
+        { role: "user", kind: "text", text: "Hello" },
+        { role: "assistant", kind: "text", text: "Hi" },
+      ],
+    });
+    const { query, params } = mocks.sent[1];
+    expect(query).toContain('"message"."createdAt" <= "chat_share"."sharedAt"');
+    expect(params).toEqual([TOKEN, "user", "assistant"]);
+  });
+});
+
+describe("toSharedMessage", () => {
+  it("leaves out images of the chat and of other sites", () => {
+    expect(toSharedMessage("assistant", "![A cat](/api/files/img-1)\n![](https://example.com/x.png)")).toEqual({
+      role: "assistant",
+      kind: "text",
+      text: "[Image not shared: A cat]\n[Image not shared]",
+    });
+  });
+
+  it("names a created page without its code", () => {
+    const page = { artifactVersion: 1, type: "page", title: "My page", payload: { html: "<!doctype html><html><body>secret</body></html>" } };
+    const message = toSharedMessage("assistant", `<quill-artifact>${JSON.stringify(page)}</quill-artifact>`);
+    expect(message).toEqual({ role: "assistant", kind: "artifact", type: "page", title: "My page" });
+  });
+});
