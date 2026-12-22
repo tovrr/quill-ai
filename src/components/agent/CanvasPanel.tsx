@@ -661,7 +661,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-4 py-2.5 shrink-0"
+          className="flex flex-wrap items-center justify-between gap-y-1 px-4 py-2.5 shrink-0"
           style={{
             borderBottom: `1px solid ${dark ? "var(--color-quill-border)" : "var(--color-quill-code-preview-soft-border)"}`,
             background: dark ? "var(--color-quill-surface-2)" : "var(--color-quill-code-preview-soft-bg-2)",
@@ -708,7 +708,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
           </div>
 
           {/* Right: actions */}
-          <div className="flex items-center gap-px md:gap-0.5">
+          <div className="ml-auto flex items-center gap-px md:gap-0.5">
             {/* Open in new tab — HTML only */}
             {isHTML && content && (
               <Tooltip>

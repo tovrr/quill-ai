@@ -41,4 +41,29 @@ describe("isolated preview of generated pages", () => {
     // No static import or export in it, so it parses as the body of an async function.
     expect(() => new AsyncFunction(script)).not.toThrow();
   });
+
+  it("links a React file to the local files it imports, stylesheets included", async () => {
+    const files = {
+      "src/index.js": 'import App from "./App";\nApp();',
+      "src/App.js": 'import React from "react";\nimport "./App.css";\nexport default () => React;',
+      "src/App.css": "h1 { color: red }",
+    };
+    const script = generatePreviewHtml(files, "src/index.js").match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
+    const modules: string[] = [];
+    const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
+    const run = new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", ""));
+    await run(
+      { getElementById: () => ({ style: {} }) },
+      { addEventListener: () => {} },
+      { transform: (code: string) => ({ code }) },
+      class {
+        constructor(public parts: string[]) {}
+      },
+      { createObjectURL: (blob: { parts: string[] }) => `blob:${modules.push(blob.parts[0]) - 1}` },
+    );
+    expect(modules).toHaveLength(3);
+    expect(modules[1]).toContain('import React from "react"');
+    expect(modules[1]).toContain('import "blob:0"');
+    expect(modules[2]).toContain('from "blob:1"');
+  });
 });

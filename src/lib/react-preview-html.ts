@@ -149,6 +149,8 @@ export function generatePreviewHtml(
         };
         code = code.replace(/(import\\s+[\\s\\S]*?from\\s*['"])([^'"]+)(['"])/g, (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
         code = code.replace(/(export\\s+[\\s\\S]*?from\\s*['"])([^'"]+)(['"])/g, (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
+        // Side-effect imports, such as import "./App.css".
+        code = code.replace(/(import\\s*['"])([^'"]+)(['"])/g, (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
         code = code.replace(/(import\\(\\s*['"])([^'"]+)(['"]\\s*\\))/g,         (_, a, spec, c) => a + rewriteSpecifier(spec) + c);
         return code;
       };
