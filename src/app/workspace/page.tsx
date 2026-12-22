@@ -24,6 +24,7 @@ import {
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -438,7 +439,7 @@ function WorkspaceContent() {
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
+    <div className="flex h-dvh overflow-hidden bg-quill-bg text-quill-text">
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
@@ -463,7 +464,7 @@ function WorkspaceContent() {
           </Button>
           <Link
             href="/agent"
-            className="rounded-lg p-2 hover:bg-quill-surface text-quill-muted hover:text-quill-text transition-colors"
+            className="hidden rounded-lg p-2 hover:bg-quill-surface text-quill-muted hover:text-quill-text transition-colors md:block"
           >
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
@@ -471,7 +472,7 @@ function WorkspaceContent() {
             <h1 className="text-sm font-semibold truncate">Google Workspace</h1>
             <p className="text-xs text-quill-muted truncate">Docs, Drive, and Calendar</p>
           </div>
-          <AccountMenu />
+          <AccountMenu compact="below-lg" />
         </div>
 
         {/* Content */}
@@ -775,6 +776,7 @@ function WorkspaceContent() {
             </div>
           )}
         </div>
+        <MobileTabBar />
       </div>
 
       {/* ── Modals ───────────────────────────────────────────────────────────── */}
@@ -938,7 +940,7 @@ function WorkspaceContent() {
       )}
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-quill-surface border border-quill-border px-4 py-2 text-sm shadow-lg max-w-sm">
+        <div className="fixed bottom-4 max-md:bottom-24 right-4 z-50 rounded-lg bg-quill-surface border border-quill-border px-4 py-2 text-sm shadow-lg max-w-sm">
           {toast}
         </div>
       )}

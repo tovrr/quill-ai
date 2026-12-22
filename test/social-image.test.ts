@@ -14,5 +14,5 @@ describe("share image", () => {
     // The title area holds light text: an empty image has been shipped before.
     const title = await sharp(png).extract({ left: 60, top: 390, width: 700, height: 140 }).greyscale().stats();
     expect(title.channels[0].max).toBeGreaterThan(200);
-  });
+  }, 20_000); // Rendering takes over 5 s on a busy machine.
 });

@@ -24,6 +24,7 @@ import {
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
@@ -209,7 +210,7 @@ function SkillsContent() {
   const installedCount = skills.filter((s) => s.installed).length;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
+    <div className="flex h-dvh overflow-hidden bg-quill-bg text-quill-text">
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
@@ -226,7 +227,7 @@ function SkillsContent() {
           <Button type="button" variant="ghost" size="icon" className="lg:hidden rounded-lg" onClick={() => setSidebarOpen(true)}>
             <Bars3Icon className="h-5 w-5" />
           </Button>
-          <Link href="/agent" className="rounded-lg p-2 hover:bg-quill-surface text-quill-muted hover:text-quill-text transition-colors">
+          <Link href="/agent" className="hidden rounded-lg p-2 hover:bg-quill-surface text-quill-muted hover:text-quill-text transition-colors md:block">
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
           <div className="flex-1 min-w-0">
@@ -235,7 +236,7 @@ function SkillsContent() {
               {loading ? "Loading…" : `${installedCount} installed · ${skills.length} available`}
             </p>
           </div>
-          <AccountMenu />
+          <AccountMenu compact="below-lg" />
         </div>
 
         {/* Body */}
@@ -278,6 +279,7 @@ function SkillsContent() {
             </div>
           )}
         </div>
+        <MobileTabBar />
       </div>
 
       {/* Config drawer */}

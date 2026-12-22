@@ -15,7 +15,8 @@ type SessionData = {
 } | null;
 
 interface AccountMenuProps {
-  compact?: boolean;
+  /** The avatar and its menu. `"below-lg"`: only where the full card would take the page title's place. */
+  compact?: boolean | "below-lg";
 }
 
 export function AccountMenu({ compact = false }: AccountMenuProps) {
@@ -77,99 +78,99 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
 
   const userInitial = (session.user.name ?? session.user.email ?? "U")[0].toUpperCase();
 
-  if (compact) {
-    // Compact mode: just avatar + dropdown icon
-    return (
-      <>
-        <div className="relative">
-          <Button
-            onClick={() => setDropdownOpen(!dropdownOpen)}
-            variant="ghost"
-            size="sm"
-            className="flex items-center gap-1.5 px-2 py-1.5"
-            title={`${session.user.name ?? session.user.email}`}
-          >
-            <div className="w-6 h-6 rounded-full bg-quill-accent-2 flex items-center justify-center text-xs font-bold text-white">
-              {userInitial}
+  // Compact: just avatar + dropdown icon
+  const compactMenu = (
+    <>
+      <div className="relative">
+        <Button
+          onClick={() => setDropdownOpen(!dropdownOpen)}
+          variant="ghost"
+          size="sm"
+          className="flex items-center gap-1.5 px-2 py-1.5"
+          title={`${session.user.name ?? session.user.email}`}
+        >
+          <div className="w-6 h-6 rounded-full bg-quill-accent-2 flex items-center justify-center text-xs font-bold text-white">
+            {userInitial}
+          </div>
+          <ChevronDownIcon className="w-3.5 h-3.5 text-quill-muted" aria-hidden="true" />
+        </Button>
+
+        {/* Dropdown menu */}
+        {dropdownOpen && (
+          <div className="absolute right-0 mt-1 w-48 rounded-lg border border-quill-border bg-quill-surface shadow-lg z-50">
+            {/* User info */}
+            <div className="px-3 py-2.5 border-b border-quill-border">
+              <p className="text-sm font-medium text-quill-text truncate">
+                {session.user.name ?? session.user.email?.split("@")[0] ?? "User"}
+              </p>
+              <p className="text-[11px] text-quill-muted truncate">{session.user.email}</p>
             </div>
-            <ChevronDownIcon className="w-3.5 h-3.5 text-quill-muted" aria-hidden="true" />
-          </Button>
 
-          {/* Dropdown menu */}
-          {dropdownOpen && (
-            <div className="absolute right-0 mt-1 w-48 rounded-lg border border-quill-border bg-quill-surface shadow-lg z-50">
-              {/* User info */}
-              <div className="px-3 py-2.5 border-b border-quill-border">
-                <p className="text-sm font-medium text-quill-text truncate">
-                  {session.user.name ?? session.user.email?.split("@")[0] ?? "User"}
-                </p>
-                <p className="text-[11px] text-quill-muted truncate">{session.user.email}</p>
+            {/* Usage summary */}
+            <div className="px-3 py-2.5 border-b border-quill-border">
+              <div className="flex items-center justify-between text-[11px] text-quill-muted">
+                <span>{messagesUsedToday}/{recommendedDailyLimit} today</span>
+                <span>{planLabel}</span>
               </div>
-
-              {/* Usage summary */}
-              <div className="px-3 py-2.5 border-b border-quill-border">
-                <div className="flex items-center justify-between text-[11px] text-quill-muted">
-                  <span>{messagesUsedToday}/{recommendedDailyLimit} today</span>
-                  <span>{planLabel}</span>
-                </div>
-                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-quill-border">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${usagePercent}%`, background: "linear-gradient(to right, #EF4444, #F87171)" }}
-                  />
-                </div>
-                {planLabel === "Free" && (
-                  <Button
-                    onClick={() => {
-                      setDropdownOpen(false);
-                      router.push("/pricing");
-                    }}
-                    variant="ghost"
-                    size="sm"
-                    className="mt-2 h-auto px-0 py-0 text-[11px] text-quill-muted transition-colors hover:bg-transparent hover:text-quill-text"
-                  >
-                    Upgrade
-                  </Button>
-                )}
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-quill-border">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${usagePercent}%`, background: "linear-gradient(to right, #EF4444, #F87171)" }}
+                />
               </div>
-
-              {/* Actions */}
-              <div className="p-1.5 space-y-1">
+              {planLabel === "Free" && (
                 <Button
                   onClick={() => {
                     setDropdownOpen(false);
-                    router.push("/settings");
+                    router.push("/pricing");
                   }}
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start"
+                  className="mt-2 h-auto px-0 py-0 text-[11px] text-quill-muted transition-colors hover:bg-transparent hover:text-quill-text"
                 >
-                  <Cog6ToothIcon className="w-4 h-4" aria-hidden="true" />
-                  Settings
+                  Upgrade
                 </Button>
-
-                <Button
-                  onClick={() => {
-                    handleSignOut();
-                    setDropdownOpen(false);
-                  }}
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start text-quill-muted hover:text-quill-accent-2"
-                >
-                  <ArrowRightStartOnRectangleIcon className="w-4 h-4" aria-hidden="true" />
-                  Sign out
-                </Button>
-              </div>
+              )}
             </div>
-          )}
-        </div>
-      </>
-    );
-  }
 
-  // Full mode (for future use): include user card with profile details
-  return (
+            {/* Actions */}
+            <div className="p-1.5 space-y-1">
+              <Button
+                onClick={() => {
+                  setDropdownOpen(false);
+                  router.push("/settings");
+                }}
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+              >
+                <Cog6ToothIcon className="w-4 h-4" aria-hidden="true" />
+                Settings
+              </Button>
+
+              <Button
+                onClick={() => {
+                  handleSignOut();
+                  setDropdownOpen(false);
+                }}
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start text-quill-muted hover:text-quill-accent-2"
+              >
+                <ArrowRightStartOnRectangleIcon className="w-4 h-4" aria-hidden="true" />
+                Sign out
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  if (compact === true) return compactMenu;
+
+  // Full: user card with profile details
+  const fullCard = (
     <div className="space-y-3">
       <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-quill-accent-2 text-xs font-bold uppercase text-white">
@@ -201,5 +202,14 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
         </Button>
       </div>
     </div>
+  );
+
+  if (!compact) return fullCard;
+
+  return (
+    <>
+      <div className="lg:hidden">{compactMenu}</div>
+      <div className="hidden lg:block">{fullCard}</div>
+    </>
   );
 }

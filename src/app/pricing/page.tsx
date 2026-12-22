@@ -92,7 +92,7 @@ export default function PricingPage() {
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
-            <CheckoutButton plan="pro" />
+            <CheckoutButton plan="pro" className="mb-6" />
             <ul className="space-y-3">
               {PLANS.PRO.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
