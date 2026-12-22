@@ -43,6 +43,7 @@ async function runBuilder(modelMessages: ModelMessage[], compactionSummary: stri
       yield "draft";
     })(),
     usage: Promise.resolve({ inputTokens: 1, outputTokens: 1, totalTokens: 2 }),
+    finishReason: Promise.resolve("stop"),
     providerMetadata: Promise.resolve(undefined),
   }));
   const stream = buildTwoPassBuilderStream({

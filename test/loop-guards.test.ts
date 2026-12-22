@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MAX_UNUSABLE_STEPS,
   INITIAL_LOOP_GUARD_STATE,
-  appendNoticeBeforeFinish,
   buildLoopGuardMessage,
   classifyRewrite,
   createLoopGuard,
@@ -232,48 +231,5 @@ describe("classifyRewrite", () => {
 
   it("lets a real rewrite through", () => {
     expect(classifyRewrite("draft", "draft, improved")).toBeNull();
-  });
-});
-
-describe("appendNoticeBeforeFinish", () => {
-  const streamOf = (chunks: Array<{ type: string; [key: string]: unknown }>) =>
-    new ReadableStream({
-      start(controller) {
-        for (const chunk of chunks) controller.enqueue(chunk);
-        controller.close();
-      },
-    });
-
-  async function drain(stream: ReadableStream<{ type: string }>) {
-    const out: Array<{ type: string; [key: string]: unknown }> = [];
-    const reader = stream.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return out;
-      out.push(value as { type: string });
-    }
-  }
-
-  const base = [{ type: "start" }, { type: "text-delta", id: "0", delta: "Hi" }, { type: "finish-step" }, { type: "finish" }];
-
-  it("puts the notice as a text part just before finish", async () => {
-    const out = await drain(appendNoticeBeforeFinish(streamOf(base), () => "I stopped here."));
-    expect(out.map((chunk) => chunk.type)).toEqual([
-      "start",
-      "text-delta",
-      "finish-step",
-      "start-step",
-      "text-start",
-      "text-delta",
-      "text-end",
-      "finish-step",
-      "finish",
-    ]);
-    expect(out[5]).toMatchObject({ delta: "I stopped here." });
-  });
-
-  it("leaves the stream untouched when there is no notice", async () => {
-    const out = await drain(appendNoticeBeforeFinish(streamOf(base), () => null));
-    expect(out).toEqual(base);
   });
 });

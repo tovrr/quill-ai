@@ -173,11 +173,15 @@ async function chat({ apiUrl, apiKey, messages, mode, tier, onDelta, onDone, onE
       onDone(fullText, event.usage);
       return;
     } else if (event.type === "error") {
-      onError(event.message);
+      onError(event.message, { incomplete: event.incomplete, partial: fullText });
       return;
     }
   }
-  onDone(fullText, null);
+  // Neither "done" nor "error": the connection closed early, so the answer is not whole.
+  onError("Incomplete answer: the connection closed before the end. Ask again.", {
+    incomplete: "error",
+    partial: fullText,
+  });
 }
 
 // ─── REPL ─────────────────────────────────────────────────────────────────────
@@ -270,8 +274,15 @@ ${paint(c.bold, "Quill CLI Commands:")}
           history.push({ role: "assistant", content: full });
           ask();
         },
-        onError(msg) {
+        onError(msg, cut) {
           process.stdout.write("\n");
+          if (cut?.incomplete === "length" && cut.partial.trim()) {
+            // Keep the partial answer, so the model can go on from it.
+            console.error(paint(c.yellow, `${msg} Or type "continue" to get the rest.\n`));
+            history.push({ role: "assistant", content: cut.partial });
+            ask();
+            return;
+          }
           console.error(paint(c.red, `Error: ${msg}\n`));
           // Remove the last user message since the turn failed
           history.pop();
@@ -305,7 +316,9 @@ async function runOneShot(config, question) {
     onDone() {
       process.stdout.write("\n");
     },
-    onError(msg) {
+    onError(msg, cut) {
+      // The partial answer has no line end of its own.
+      if (cut?.partial) process.stdout.write("\n");
       console.error(paint(c.red, `Error: ${msg}`));
       process.exit(1);
     },
