@@ -66,7 +66,7 @@ export function ShareChatDialog({ chatId, onClose }: { chatId: string; onClose: 
         </DialogHeader>
 
         <p className="mt-3 text-sm text-quill-muted">
-          Files and images are not shared. Pages and apps appear by title only.
+          Files and images are not shared. Pages, documents and apps appear by title only.
         </p>
 
         {share && (
