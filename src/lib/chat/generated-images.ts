@@ -11,13 +11,19 @@ export const GENERATED_IMAGE_ID_PREFIX = "img-";
 /** How many generated images an account can keep. Deleting a conversation frees its images. */
 export const SAVED_IMAGE_LIMITS = { free: 50, pro: 500 } as const;
 
-/** A Vercel function cannot answer with more than 4.5 MB, so /api/files could not serve more. */
+/**
+ * A Vercel function cannot answer with more than 4.5 MB. This bounds the image /api/files serves,
+ * and the base64 text (a third larger than the image) sent when an image could not be saved.
+ */
 export const MAX_GENERATED_IMAGE_BYTES = 4_400_000;
 
 export const IMAGE_FAILED_TEXT = "Image generation failed. Please try again.";
 
 export const IMAGE_NOT_SAVED_TEXT =
   "This image could not be saved. Download it now: it will be gone when you reload the page.";
+
+export const IMAGE_TOO_LARGE_TEXT =
+  "This image is too large to be saved or shown. Please try again with a simpler description.";
 
 const MAX_CAPTION_CHARS = 300;
 const CHAT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;

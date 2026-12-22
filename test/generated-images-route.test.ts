@@ -35,7 +35,12 @@ vi.mock("@/lib/chat/cost-budgets", async (importOriginal) => ({
 }));
 
 import { POST } from "@/app/api/generate-image/route";
-import { IMAGE_FAILED_TEXT, IMAGE_NOT_SAVED_TEXT } from "@/lib/chat/generated-images";
+import {
+  IMAGE_FAILED_TEXT,
+  IMAGE_NOT_SAVED_TEXT,
+  IMAGE_TOO_LARGE_TEXT,
+  MAX_GENERATED_IMAGE_BYTES,
+} from "@/lib/chat/generated-images";
 
 const send = (body: object) =>
   POST(new Request("http://localhost/api/generate-image", { method: "POST", body: JSON.stringify(body) }));
@@ -121,7 +126,9 @@ describe("/api/generate-image: cap on saved images", () => {
 describe("/api/generate-image: failures", () => {
   it("records the failure, so the conversation still opens after a reload", async () => {
     mocks.generateImage.mockRejectedValue(new Error("provider down"));
-    expect((await send({ prompt: "a", chatId: "chat-1" })).status).toBe(500);
+    const res = await send({ prompt: "a", chatId: "chat-1" });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: IMAGE_FAILED_TEXT });
     expect(mocks.saveMessage).toHaveBeenLastCalledWith({ chatId: "chat-1", role: "assistant", content: IMAGE_FAILED_TEXT });
   });
 
@@ -135,6 +142,22 @@ describe("/api/generate-image: failures", () => {
     mocks.saveGeneratedImage.mockRejectedValue(new Error("db down"));
     const res = await send({ prompt: "a", chatId: "chat-1" });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ url: "data:image/png;base64,AAAA", warning: IMAGE_NOT_SAVED_TEXT });
+    expect(await res.json()).toMatchObject({ text: "![a](data:image/png;base64,AAAA)", warning: IMAGE_NOT_SAVED_TEXT });
+  });
+
+  it.each([
+    [MAX_GENERATED_IMAGE_BYTES, 200],
+    [MAX_GENERATED_IMAGE_BYTES + 4, 502],
+  ])("with %i base64 characters that cannot be saved, answers %i within the response limit", async (length, status) => {
+    mocks.saveGeneratedImage.mockRejectedValue(new Error("not saved"));
+    mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "A".repeat(length) }, usage: {} });
+    const res = await send({ prompt: "a", chatId: "chat-1" });
+    expect(res.status).toBe(status);
+    const body = await res.text();
+    expect(body.length).toBeLessThan(4_500_000);
+    if (status === 502) {
+      expect(JSON.parse(body)).toEqual({ error: IMAGE_TOO_LARGE_TEXT });
+      expect(mocks.saveMessage).toHaveBeenLastCalledWith({ chatId: "chat-1", role: "assistant", content: IMAGE_TOO_LARGE_TEXT });
+    }
   });
 });
