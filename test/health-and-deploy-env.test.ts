@@ -45,6 +45,44 @@ describe("/api/health", () => {
     expect((await health()).code).toBe(503);
   });
 
+  it("logs why the database failed, redacted, and keeps it out of the answer", async () => {
+    const warn = vi.mocked(console.warn);
+    const loggedCause = () => JSON.parse(String(warn.mock.lastCall?.[0])).checks[0].cause as string;
+    const answers: unknown[] = [];
+
+    const refused = new Error("password authentication failed at postgresql://owner:hunter2@db.example/main");
+    execute.mockRejectedValue(new Error("Failed query: select 1", { cause: refused }));
+    answers.push((await health()).body);
+    expect(loggedCause()).toContain("password authentication failed");
+    expect(loggedCause()).not.toContain("hunter2");
+
+    const dns = Object.assign(new Error("Error connecting to database"), {
+      sourceError: new TypeError("fetch failed", { cause: new Error("getaddrinfo ENOTFOUND db.example") }),
+    });
+    execute.mockRejectedValue(new Error("Failed query: select 1", { cause: dns }));
+    answers.push((await health()).body);
+    expect(loggedCause()).toContain("ENOTFOUND");
+
+    vi.stubEnv("HEALTH_CHECK_TIMEOUT_MS", "20");
+    execute.mockReturnValue(new Promise(() => {}));
+    answers.push((await health()).body);
+    expect(loggedCause()).toBe("timeout");
+
+    for (const body of answers) {
+      expect(body).toEqual({ status: "down", readinessStatus: "down", checkedAt: expect.any(String) });
+    }
+  });
+
+  it("tries the session table twice too", async () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "a-secret");
+    vi.stubEnv("BETTER_AUTH_URL", "https://example.com");
+    // First try of both queries fails, the second one works: only the provider is left down.
+    execute.mockRejectedValueOnce(new Error("waking up")).mockRejectedValueOnce(new Error("waking up"));
+    await health("?readiness=1");
+    const logged = JSON.parse(String(vi.mocked(console.warn).mock.lastCall?.[0])) as { checks: Array<{ name: string }> };
+    expect(logged.checks.map((check) => check.name)).toEqual(["provider"]);
+  });
+
   it("answers 200 when only the model provider is down, 503 with ?readiness=1", async () => {
     expect((await health()).code).toBe(200);
     expect((await health("?readiness=1")).code).toBe(503);
@@ -86,6 +124,11 @@ describe("scripts/check-deploy-env.mjs", () => {
     expect(code).toBe(1);
     expect(text).toContain(name);
     for (const value of Object.values(all)) expect(text).not.toContain(value);
+  });
+
+  it("checks a deployment whose target is unknown", () => {
+    expect(run(all).code).toBe(0);
+    expect(run({}).code).toBe(1);
   });
 
   it("does not stop a preview", () => {

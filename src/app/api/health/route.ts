@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { redactErrorMessage } from "@/lib/observability/error-reporting";
 import { isProviderOnlyReadinessFailure } from "@/lib/observability/readiness";
 import { db } from "@/db";
 import {
@@ -16,6 +17,8 @@ type DependencyCheck = {
   status: CheckStatus;
   durationMs: number;
   details?: string;
+  /** Redacted error text, for the server log only. */
+  cause?: string;
   degradedModeHint?: string;
 };
 
@@ -58,27 +61,46 @@ async function withTimeout<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
   }
 }
 
+/**
+ * Two tries: a sleeping Neon database can need more than one timeout to wake up, and a failure
+ * here answers 503, which sets off the uptime alert.
+ */
+async function queryWithRetry(query: SQL, timeoutMs: number): Promise<void> {
+  await withTimeout(db.execute(query), timeoutMs).catch(() => withTimeout(db.execute(query), timeoutMs));
+}
+
+/**
+ * Why a check query failed. Drizzle's own message only repeats the query; the reason (refused
+ * password, quota, DNS) is in the errors it wraps, under `cause` or Neon's `sourceError`.
+ */
+function describeDbFailure(error: unknown): string {
+  const messages: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    if (current.message && !current.message.startsWith("Failed query")) messages.push(current.message);
+    current = current.cause ?? (current as Error & { sourceError?: unknown }).sourceError;
+  }
+  return redactErrorMessage(messages.join(" < ") || "unknown error");
+}
+
 async function runDbCheck(): Promise<DependencyCheck> {
   const startedAt = Date.now();
   const timeoutMs = getCheckTimeoutMs();
 
   try {
-    // A second try: a sleeping Neon database can need more than one timeout to wake up, and a
-    // failure here answers 503, which sets off the uptime alert.
-    await withTimeout(db.execute(sql`select 1`), timeoutMs).catch(() =>
-      withTimeout(db.execute(sql`select 1`), timeoutMs),
-    );
+    await queryWithRetry(sql`select 1`, timeoutMs);
     return {
       name: "database",
       status: "ok",
       durationMs: Date.now() - startedAt,
     };
-  } catch {
+  } catch (error) {
     return {
       name: "database",
       status: "down",
       durationMs: Date.now() - startedAt,
       details: "db_unreachable_or_timeout",
+      cause: describeDbFailure(error),
     };
   }
 }
@@ -112,19 +134,20 @@ async function runAuthCheck(): Promise<DependencyCheck> {
   }
 
   try {
-    await withTimeout(db.execute(sql`select 1 from "session" limit 1`), timeoutMs);
+    await queryWithRetry(sql`select 1 from "session" limit 1`, timeoutMs);
     return {
       name: "auth",
       status: "ok",
       durationMs: Date.now() - startedAt,
       details: "auth_env_and_session_table_ok",
     };
-  } catch {
+  } catch (error) {
     return {
       name: "auth",
       status: "down",
       durationMs: Date.now() - startedAt,
       details: "session_store_unreachable_or_timeout",
+      cause: describeDbFailure(error),
       degradedModeHint: "Sign-in may load but session creation and validation are unavailable until the auth store recovers.",
     };
   }
