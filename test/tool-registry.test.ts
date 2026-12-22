@@ -21,10 +21,11 @@ const TIERS: ToolContext["tier"][] = ["free", "pro"];
 // `route.ts` @ 9f47546:
 //   ...(canRunCode ? { run_code } : {}),
 //   ...(userId !== "guest" ? { search_knowledge_base } : {}),
+// Since then run_code needs a signed-in user too.
 // Key order is part of it: it is the order the model receives the tools in.
 const TOOL_NAMES_BEFORE_THE_REGISTRY = [
   { label: "guest", userId: "guest", canRunCode: false, names: [] as string[] },
-  { label: "guest with code", userId: "guest", canRunCode: true, names: ["run_code"] },
+  { label: "guest with code", userId: "guest", canRunCode: true, names: [] },
   { label: "signed in, no code", userId: "user-1", canRunCode: false, names: ["search_knowledge_base"] },
   { label: "signed in, with code", userId: "user-1", canRunCode: true, names: ["run_code", "search_knowledge_base"] },
 ];
@@ -87,11 +88,15 @@ describe("buildToolsForRequest", () => {
   });
 
   it("gives run_code only when canRunCode is true", () => {
-    for (const userId of ["guest", "user-1"]) {
-      for (const tier of TIERS) {
-        expect(buildToolsForRequest({ userId, canRunCode: false, tier })).not.toHaveProperty("run_code");
-        expect(buildToolsForRequest({ userId, canRunCode: true, tier })).toHaveProperty("run_code");
-      }
+    for (const tier of TIERS) {
+      expect(buildToolsForRequest({ userId: "user-1", canRunCode: false, tier })).not.toHaveProperty("run_code");
+      expect(buildToolsForRequest({ userId: "user-1", canRunCode: true, tier })).toHaveProperty("run_code");
+    }
+  });
+
+  it("never gives a guest run_code", () => {
+    for (const tier of TIERS) {
+      expect(buildToolsForRequest({ userId: GUEST_USER_ID, canRunCode: true, tier })).not.toHaveProperty("run_code");
     }
   });
 

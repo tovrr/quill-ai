@@ -35,6 +35,8 @@ vi.mock("@/db", async (importOriginal) => {
 import {
   POSTGRES_COUNTER_BACKOFF_MS,
   POSTGRES_COUNTER_TIMEOUT_MS,
+  deleteCounterQuery,
+  deletePostgresCounter,
   incrementCounterQuery,
   incrementPostgresCounter,
   purgeCountersQuery,
@@ -78,6 +80,12 @@ describe("counter SQL", () => {
     expect(params).toEqual(["k", 1]);
   });
 
+  it("deletes one counter by its key", () => {
+    const { sql, params } = deleteCounterQuery("k").toSQL();
+    expect(sql).toBe('delete from "rate_limit_counter" where "rate_limit_counter"."key" = $1 returning "key"');
+    expect(params).toEqual(["k"]);
+  });
+
   it("purges counters whose window ended more than a day ago", () => {
     const now = new Date("2026-12-19T12:00:00Z");
     expect(rateLimitPurgeCutoff(now).toISOString()).toBe("2026-12-18T12:00:00.000Z");
@@ -87,6 +95,13 @@ describe("counter SQL", () => {
 });
 
 describe("counter results and failures", () => {
+  it("says whether a counter could be deleted, and never throws", async () => {
+    failing.mode = "rows";
+    expect(await deletePostgresCounter("k")).toBe(true);
+    failing.mode = "reject";
+    expect(await deletePostgresCounter("k")).toBe(false);
+  });
+
   it("returns the new count", async () => {
     failing.mode = "rows";
     const resetAt = new Date("2026-12-20T00:00:00Z");

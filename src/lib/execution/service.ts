@@ -28,6 +28,17 @@ export type ExecuteCodeResult = {
   error?: string;
 };
 
+/** The longest an execution may run, whatever the caller asks. */
+export const MAX_EXECUTION_TIMEOUT_MS = 20_000;
+const DEFAULT_EXECUTION_TIMEOUT_MS = 15_000;
+/** Extra time for the remote service to start and answer. */
+const REMOTE_MARGIN_MS = 5_000;
+
+function clampTimeout(timeoutMs: number | undefined): number {
+  const requested = timeoutMs && timeoutMs > 0 ? timeoutMs : DEFAULT_EXECUTION_TIMEOUT_MS;
+  return Math.min(requested, MAX_EXECUTION_TIMEOUT_MS);
+}
+
 // ─── Remote Execution (E2B / Modal / Custom / OpenClaw) ─────────────────────
 
 type RemoteExecutionConfig = {
@@ -105,7 +116,7 @@ function getRemoteExecutionConfig(): RemoteExecutionConfig | null {
   return null;
 }
 
-async function executeRemote(request: ExecuteCodeRequest, config: RemoteExecutionConfig): Promise<ExecuteCodeResult> {
+async function executeRemote(request: ExecuteCodeRequest & { timeoutMs: number }, config: RemoteExecutionConfig): Promise<ExecuteCodeResult> {
   if (!config.baseUrl && config.provider !== "e2b" && config.provider !== "modal") {
     return {
       ok: false,
@@ -133,9 +144,13 @@ async function executeRemote(request: ExecuteCodeRequest, config: RemoteExecutio
     try {
       const { Sandbox } = await import("@e2b/code-interpreter");
       const start = Date.now();
-      const sandbox = await Sandbox.create({ apiKey: config.apiKey });
+      const sandbox = await Sandbox.create({
+        apiKey: config.apiKey,
+        // The sandbox ends by itself if this instance stops before kill().
+        timeoutMs: request.timeoutMs + REMOTE_MARGIN_MS,
+      });
       try {
-        const timeoutSec = Math.ceil((request.timeoutMs ?? 15_000) / 1_000);
+        const timeoutSec = Math.ceil(request.timeoutMs / 1_000);
         const execution = await sandbox.runCode(request.code, { timeoutMs: timeoutSec * 1_000 });
         const durationMs = Date.now() - start;
         const stdout = execution.logs.stdout.join("");
@@ -188,6 +203,7 @@ async function executeRemote(request: ExecuteCodeRequest, config: RemoteExecutio
           "Content-Type": "application/json",
         },
         body: JSON.stringify(request),
+        signal: AbortSignal.timeout(request.timeoutMs + REMOTE_MARGIN_MS),
       });
 
       if (!response.ok) {
@@ -240,6 +256,7 @@ async function executeRemote(request: ExecuteCodeRequest, config: RemoteExecutio
         method: "POST",
         headers,
         body: JSON.stringify(request),
+        signal: AbortSignal.timeout(request.timeoutMs + REMOTE_MARGIN_MS),
       });
 
       if (!response.ok) {
@@ -295,6 +312,7 @@ async function executeRemote(request: ExecuteCodeRequest, config: RemoteExecutio
         method: "POST",
         headers,
         body: JSON.stringify(request),
+        signal: AbortSignal.timeout(request.timeoutMs + REMOTE_MARGIN_MS),
       });
 
       if (!response.ok) {
@@ -353,7 +371,8 @@ export const SUPPORTED_LANGUAGES = ["python"] as string[];
  * - Vercel staging: EXECUTION_SERVICE_PROVIDER=e2b (uses E2B)
  * - Multi-agent: Hermes/OpenClaw/Quill all POST to same endpoint
  */
-export async function executeCode(request: ExecuteCodeRequest): Promise<ExecuteCodeResult> {
+export async function executeCode(input: ExecuteCodeRequest): Promise<ExecuteCodeResult> {
+  const request = { ...input, timeoutMs: clampTimeout(input.timeoutMs) };
   const remoteConfig = getRemoteExecutionConfig();
 
   if (remoteConfig) {

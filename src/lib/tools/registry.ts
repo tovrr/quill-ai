@@ -74,7 +74,7 @@ export const TOOL_REGISTRY: readonly ToolSpec[] = [
     description: RUN_CODE_DESCRIPTION,
     inputSchema: runCodeInputSchema,
     risk: "exec",
-    requires: { auth: false, paid: false, codeExecution: true },
+    requires: { auth: true, paid: false, codeExecution: true },
     approval: "none",
     build: () => buildRunCodeTool(),
   },

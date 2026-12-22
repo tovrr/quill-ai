@@ -48,7 +48,6 @@
 ### Generation and Execution
 - `/api/generate-image`
 - `/api/sandbox/execute`
-- `/api/validate-bundle`
 - `/api/preview`
 
 ### System and Admin

@@ -3,13 +3,14 @@ import { headers as nextHeaders } from "next/headers";
 import { enhancedExecutionService } from "@/lib/execution/enhanced-service";
 import { codeValidator } from "@/lib/execution/validation";
 import { isExecutionAvailable, SUPPORTED_LANGUAGES } from "@/lib/execution/service";
+import { runWithExecutionLimits } from "@/lib/execution/limits";
 
 export const maxDuration = 35;
 
-function jsonResponse(payload: Record<string, unknown>, status: number) {
+function jsonResponse(payload: Record<string, unknown>, status: number, headers?: HeadersInit) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 }
 
@@ -86,12 +87,18 @@ export async function POST(req: Request) {
 
   // Execute with enhanced monitoring
   try {
-    const result = await enhancedExecutionService.execute({
-      code,
-      language: language.toLowerCase(),
-      timeoutMs: typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : undefined,
-      enablePerformanceTracking,
-    });
+    const limited = await runWithExecutionLimits(userId, () =>
+      enhancedExecutionService.execute({
+        code,
+        language: language.toLowerCase(),
+        timeoutMs: typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : undefined,
+        enablePerformanceTracking,
+      }),
+    );
+    if (!limited.ok) {
+      return jsonResponse({ error: limited.message }, 429, { "retry-after": String(limited.retryAfterSeconds) });
+    }
+    const { result } = limited;
 
     // Log enhanced metrics
     console.info("[sandbox/enhanced-execute]", {

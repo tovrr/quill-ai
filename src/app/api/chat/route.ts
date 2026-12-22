@@ -478,7 +478,8 @@ export async function POST(req: Request) {
     const effectiveWebSearchRequested = policyRuntime.effectiveWebSearchRequested;
     const canvasBuildIntent = policyRuntime.canvasBuildIntent;
     const sandboxStatus = policyRuntime.sandboxStatus;
-    const canRunCode = policyRuntime.canRunCode;
+    // Code runs for signed-in users only.
+    const canRunCode = policyRuntime.canRunCode && shouldPersist;
 
     // "auto" becomes one real mode here, before the access checks, which then apply unchanged.
     let selectedMode: ChatMode;
@@ -510,6 +511,7 @@ export async function POST(req: Request) {
     const access = await evaluateChatAccess({
       userId,
       userEmail,
+      clientIp: requestContext.ip,
       shouldPersist,
       selectedMode,
       effectiveWebSearchRequested: effectiveWebSearchRequested && !policyRuntime.webSearchAuto,

@@ -593,12 +593,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
   const streamContainerRef = useRef<HTMLDivElement>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [bundleValidation, setBundleValidation] = useState<{
-    running: boolean;
-    ok: boolean | null;
-    phase?: string;
-    output?: string;
-  }>({ running: false, ok: null });
   const [livePreview, setLivePreview] = useState<{
     status: "idle" | "booting" | "ready" | "error";
     url?: string;
@@ -841,53 +835,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
     a.download = "quill-nextjs-setup.ps1";
     a.click();
     URL.revokeObjectURL(url);
-  };
-
-  const handleValidateBundle = async () => {
-    if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
-
-    setBundleValidation({ running: true, ok: null, phase: "starting" });
-    try {
-      const response = await fetch("/api/validate-bundle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: fileBundle.type,
-          files: fileBundle.payload.files,
-        }),
-      });
-
-      const data = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        phase?: string;
-        output?: string;
-        error?: string;
-      } | null;
-
-      if (!response.ok) {
-        setBundleValidation({
-          running: false,
-          ok: false,
-          phase: data?.phase ?? "request",
-          output: data?.error ?? "Validation request failed.",
-        });
-        return;
-      }
-
-      setBundleValidation({
-        running: false,
-        ok: Boolean(data?.ok),
-        phase: data?.phase,
-        output: data?.output,
-      });
-    } catch (error) {
-      setBundleValidation({
-        running: false,
-        ok: false,
-        phase: "request",
-        output: error instanceof Error ? error.message : "Validation failed.",
-      });
-    }
   };
 
   const handleExportAsZip = async () => {
@@ -1133,19 +1080,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
               </Button>
             )}
 
-            {fileBundle?.type === "nextjs-bundle" && (
-              <Button
-                onClick={handleValidateBundle}
-                type="button"
-                variant="ghost"
-                disabled={bundleValidation.running}
-                aria-label="Validate bundle locally"
-                className="hidden md:flex px-2 py-1.5 rounded-lg text-[11px] font-medium text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all disabled:opacity-40"
-              >
-                {bundleValidation.running ? "Validating..." : "Validate"}
-              </Button>
-            )}
-
             {/* Close */}
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1324,22 +1258,6 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
                           <li key={warn}>• {warn}</li>
                         ))}
                       </ul>
-                    )}
-
-                    {bundleValidation.ok !== null && (
-                      <div className="mt-2 pt-2 border-t border-quill-border space-y-1">
-                        <p
-                          className={`text-xs font-medium ${bundleValidation.ok ? "text-quill-green" : "text-quill-accent-2"}`}
-                        >
-                          Local validation {bundleValidation.ok ? "passed" : "failed"}
-                          {bundleValidation.phase ? ` (${bundleValidation.phase})` : ""}
-                        </p>
-                        {bundleValidation.output && (
-                          <pre className="max-h-32 overflow-auto text-[10px] text-quill-code-preview-lighter bg-quill-surface-2 border border-quill-border rounded p-2 whitespace-pre-wrap break-all">
-                            {bundleValidation.output}
-                          </pre>
-                        )}
-                      </div>
                     )}
                   </div>
                 </details>

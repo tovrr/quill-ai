@@ -27,6 +27,7 @@ const access = () =>
   evaluateChatAccess({
     userId: "u1",
     userEmail: "u1@example.com",
+    clientIp: "203.0.113.1",
     shouldPersist: true,
     selectedMode: "fast",
     effectiveWebSearchRequested: false,

@@ -5,7 +5,8 @@
 Required:
 
 - `DATABASE_URL`
-- `BETTER_AUTH_SECRET` (high-entropy secret; avoid short hex-only values)
+- `BETTER_AUTH_SECRET` (high-entropy secret; avoid short hex-only values). The server does not start in
+  production without it, Preview deployments included; the build does not need it.
 - `BETTER_AUTH_URL`
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 
@@ -21,13 +22,14 @@ Optional (feature flags/cost control):
 - `ALLOW_ALL_AUTH_MODES`
 - `PAID_USER_EMAILS`
 - `PAID_USER_IDS`
+- `GUEST_DAILY_MESSAGES` (default: `10`; per IP address, for visitors who are not signed in)
+- `SANDBOX_DAILY_EXECUTIONS` (default: `50`; code executions per user and per day on the sandbox routes)
 - `FREE_DAILY_MESSAGES` (default: `60`)
 - `THINK_DAILY_MESSAGES` (default: `30`)
 - `PRO_DAILY_MESSAGES` (default: `100`)
 - `API_CHAT_REQUESTS_PER_MINUTE` (default: `20`)
 - `API_IMAGE_REQUESTS_PER_MINUTE` (default: `6`)
 - `API_METRICS_TOKEN` (required to access `/api/metrics`)
-- `BUILDER_LOCAL_VALIDATE_ENABLED` (default: disabled; enables `/api/validate-bundle` temp-workspace install/build validation)
 
 ## 2) Pre-Deploy Validation
 

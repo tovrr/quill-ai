@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const counter = vi.hoisted(() => ({
   increment: vi.fn(),
   read: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   isPostgresRateLimitEnabled: () => process.env.NODE_ENV === "production" && Boolean(process.env.DATABASE_URL),
   incrementPostgresCounter: counter.increment,
   readPostgresCounter: counter.read,
+  deletePostgresCounter: counter.remove,
 }));
 
 async function loadRateLimit(env: Record<string, string>) {
@@ -63,6 +65,12 @@ describe("rate limit with the Postgres counter", () => {
     counter.read.mockResolvedValue({ count: 5, resetAt: new Date(Date.now() + 3_600_000) });
     const { peekRateLimit } = await loadRateLimit(PROD_NO_UPSTASH);
     expect(await peekRateLimit(input)).toMatchObject({ limit: 20, used: 5, remaining: 15 });
+  });
+
+  it("releases a counter in Postgres", async () => {
+    const { releaseRateLimit } = await loadRateLimit(PROD_NO_UPSTASH);
+    await releaseRateLimit("slot");
+    expect(counter.remove).toHaveBeenCalledWith("slot");
   });
 
   it("falls back to the per-instance counter when Postgres fails, and shows no number", async () => {
