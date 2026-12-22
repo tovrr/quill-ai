@@ -1449,7 +1449,7 @@ export default function AgentPage() {
         const res = await fetch("/api/generate-image", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify({ prompt, chatId }),
         });
         const data = await res.json();
         if (!res.ok || data.error) throw new Error(data.error ?? "Image generation failed");
@@ -1459,14 +1459,15 @@ export default function AgentPage() {
           {
             id: crypto.randomUUID(),
             role: "assistant" as const,
-            parts: [{ type: "text" as const, text: `![${prompt}](${data.url})` }],
+            parts: [{ type: "text" as const, text: data.text }],
             metadata: {},
           },
         ]);
+        if (data.warning) setPageError(data.warning);
         setAgentStatus("done");
         setTimeout(() => setAgentStatus("idle"), 3000);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to generate image";
+        const msg = (err instanceof Error ? err.message : "Failed to generate image").replace(/\.$/, "");
         setPageError(`Image generation failed: ${msg}`);
         setMessages((msgs: UIMessage[]) => [
           ...msgs,
@@ -1483,7 +1484,7 @@ export default function AgentPage() {
         setIsGeneratingImage(false);
       }
     },
-    [setMessages],
+    [chatId, setMessages],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.

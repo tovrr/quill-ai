@@ -11,6 +11,16 @@ import {
 } from "@/lib/observability/logging";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { IMAGE_MODEL_ID } from "@/lib/chat/image-model";
+import {
+  IMAGE_FAILED_TEXT,
+  IMAGE_NOT_SAVED_TEXT,
+  SAVED_IMAGE_LIMITS,
+  generatedImageMarkdown,
+  isValidChatId,
+  newGeneratedImageRowId,
+  savedImageLimitText,
+} from "@/lib/chat/generated-images";
+import { countSavedImages, createChat, getChatById, saveGeneratedImage, saveMessage } from "@/lib/data/db-helpers";
 import { checkDollarBudget, startOfUtcDay } from "@/lib/chat/cost-budgets";
 import { estimateImageCostUsd } from "@/lib/observability/model-prices";
 import { readJsonBody } from "@/lib/observability/read-json-body";
@@ -106,7 +116,7 @@ export async function POST(req: Request) {
     return jsonResponse({ error: "Too many image requests. Please retry shortly." }, 429, headers);
   }
 
-  const parsed = await readJsonBody<{ prompt?: unknown }>(req);
+  const parsed = await readJsonBody<{ prompt?: unknown; chatId?: unknown }>(req);
   if (!parsed.ok) {
     logApiCompletion(requestContext, { status: parsed.status, error: parsed.error });
     return jsonResponse({ error: parsed.message }, parsed.status, { "x-request-id": requestContext.requestId });
@@ -116,6 +126,29 @@ export async function POST(req: Request) {
   if (!prompt || typeof prompt !== "string") {
     logApiCompletion(requestContext, { status: 400, error: "prompt_required" });
     return jsonResponse({ error: "Prompt is required" }, 400, {
+      "x-request-id": requestContext.requestId,
+    });
+  }
+
+  // A page loaded before this field existed sends no chat id: its image goes to a new conversation.
+  const requestedChatId = parsed.body.chatId;
+  if (requestedChatId !== undefined && !isValidChatId(requestedChatId)) {
+    logApiCompletion(requestContext, { status: 400, error: "invalid_chat_id" });
+    return jsonResponse({ error: "Invalid conversation id" }, 400, { "x-request-id": requestContext.requestId });
+  }
+  const chatId = requestedChatId ?? crypto.randomUUID();
+  const existingChat = requestedChatId ? await getChatById(chatId) : undefined;
+  if (existingChat && existingChat.userId !== sessionData.user.id) {
+    logApiCompletion(requestContext, { status: 403, error: "chat_forbidden" });
+    return jsonResponse({ error: "You do not have access to this chat." }, 403, {
+      "x-request-id": requestContext.requestId,
+    });
+  }
+
+  const savedImageLimit = SAVED_IMAGE_LIMITS[userTier];
+  if ((await countSavedImages(sessionData.user.id)) >= savedImageLimit) {
+    logApiCompletion(requestContext, { status: 429, error: "saved_image_limit_reached" });
+    return jsonResponse({ error: savedImageLimitText(savedImageLimit) }, 429, {
       "x-request-id": requestContext.requestId,
     });
   }
@@ -136,6 +169,17 @@ export async function POST(req: Request) {
     );
   }
 
+  // Saved before the model runs, like a chat message: the conversation can be reopened even if
+  // the image fails.
+  try {
+    if (!existingChat) await createChat(sessionData.user.id, prompt.trim().slice(0, 60) || "Image", chatId);
+    await saveMessage({ id: newGeneratedImageRowId(), chatId, role: "user", content: prompt });
+  } catch (error) {
+    console.error("[generate-image] could not save the request:", error);
+    logApiCompletion(requestContext, { status: 500, error: "image_request_not_saved" });
+    return jsonResponse({ error: IMAGE_FAILED_TEXT }, 500, { "x-request-id": requestContext.requestId });
+  }
+
   try {
     const { image, usage, providerMetadata } = await generateImage({
       model: google.image(modelId),
@@ -147,6 +191,7 @@ export async function POST(req: Request) {
 
     await recordModelUsage({
       userId: sessionData.user.id,
+      chatId,
       route: "/api/generate-image",
       feature: "image",
       budgetTier: userTier,
@@ -157,24 +202,29 @@ export async function POST(req: Request) {
       providerMetadata,
     });
 
-    logApiCompletion(requestContext, { status: 200 });
-    return new Response(
-      JSON.stringify({
-        url: `data:${image.mediaType};base64,${image.base64}`,
-        mediaType: image.mediaType,
-      }),
-      {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json",
-          "x-request-id": requestContext.requestId,
-        },
-      },
-    );
+    const headers = { "x-request-id": requestContext.requestId };
+    try {
+      const saved = await saveGeneratedImage({ chatId, prompt, mediaType: image.mediaType, base64: image.base64 });
+      logApiCompletion(requestContext, { status: 200 });
+      return jsonResponse({ ...saved, mediaType: image.mediaType, chatId }, 200, headers);
+    } catch (error) {
+      // The image is made and counted: show it once rather than lose it.
+      console.error("[generate-image] could not save the image:", error);
+      logApiCompletion(requestContext, { status: 200, error: "image_not_saved" });
+      const url = `data:${image.mediaType};base64,${image.base64}`;
+      return jsonResponse(
+        { url, text: generatedImageMarkdown(prompt, url), mediaType: image.mediaType, chatId, warning: IMAGE_NOT_SAVED_TEXT },
+        200,
+        headers,
+      );
+    }
   } catch (error) {
     console.error("Image generation error:", error);
     const message = error instanceof Error ? error.message : "Failed to generate image";
     logApiCompletion(requestContext, { status: 500, error: message });
+    await saveMessage({ chatId, role: "assistant", content: IMAGE_FAILED_TEXT }).catch((saveError) => {
+      console.error("[generate-image] could not save the failure:", saveError);
+    });
     return jsonResponse({ error: message }, 500, {
       "x-request-id": requestContext.requestId,
     });
