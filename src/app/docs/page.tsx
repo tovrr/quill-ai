@@ -28,7 +28,7 @@ const sections: DocsSection[] = [
       { title: "Artifact format", desc: "Understand Quill artifact envelopes and canvas rendering behavior.", slug: "artifact-format" },
       { title: "Web Search", desc: "How Nirlo searches the web and uses live results in responses.", slug: "web-search" },
       { title: "File attachments", desc: "Supported file types, size limits, and how Nirlo reads them.", slug: "file-attachments" },
-      { title: "Image generation", desc: "Generate images with Imagen 4 directly from the chat input.", slug: "image-generation" },
+      { title: "Image generation", desc: "Generate images with Nano Banana 3 directly from the chat input.", slug: "image-generation" },
       { title: "Canvas mode", desc: "Split-pane document view for reviewing long-form AI output.", slug: "canvas-mode" },
     ],
   },

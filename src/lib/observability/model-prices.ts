@@ -2,7 +2,7 @@
  * Model prices, in US dollars, used to estimate what each call costs.
  *
  * Source for Google: https://ai.google.dev/gemini-api/docs/pricing (paid tier, Standard),
- * read on 2026-12-18. Update the table when the provider changes its prices.
+ * read on 2026-12-22. Update the table when the provider changes its prices.
  *
  * A model missing from the table is never counted as free: it is charged at the highest
  * price in the table (UNPRICED_*), so an unknown model can only make the budget stricter.
@@ -15,6 +15,12 @@ export type PriceSource = "env" | "table" | "free-model" | "self-hosted" | "unpr
 /** Keyed by `${provider}:${model}`. */
 export const TEXT_MODEL_PRICES: Readonly<Record<string, TextPrice>> = {
   "google:gemini-2.5-flash-lite": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
+  "google:gemini-3.5-flash-lite": { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5 },
+  // Price from 2027-01-01. Until 2026-12-31 Google charges half of it, so the estimate is on the
+  // strict side for the last days of December.
+  "google:gemini-3.8-flash": { inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5 },
+  // No longer selected by default (Google reroutes both since 2026-12-01). Kept for the rows
+  // already saved and for the *_MODEL_OVERRIDE variables.
   "google:gemini-2.5-flash": { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5 },
   // Prompts up to 200k tokens; the largest chat context budget is 96k (token-budgets.ts).
   "google:gemini-2.5-pro": { inputPerMillionUsd: 1.25, outputPerMillionUsd: 10 },
@@ -25,11 +31,14 @@ export const UNPRICED_TEXT_PRICE: TextPrice = { inputPerMillionUsd: 2.5, outputP
 
 /** Keyed by `${provider}:${model}`, price per generated image. */
 export const IMAGE_MODEL_PRICES: Readonly<Record<string, number>> = {
+  // One 1K image; the few prompt tokens are not counted.
+  "google:gemini-nano-banana-3": 0.0336,
+  // Shut down on 2026-08-17. Kept for the rows already saved.
   "google:imagen-4.0-fast-generate-001": 0.02,
 };
 
 /** Highest image price in the table. */
-export const UNPRICED_IMAGE_PRICE_USD = 0.02;
+export const UNPRICED_IMAGE_PRICE_USD = 0.0336;
 
 /** Providers that run on our own or the customer's hardware: no per-token bill. */
 export const SELF_HOSTED_PROVIDERS: readonly string[] = ["apex", "hermes"];

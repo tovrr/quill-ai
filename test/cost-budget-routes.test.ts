@@ -151,7 +151,7 @@ describe("/api/generate-image: monthly spending limit", () => {
     const res = await imagePOST(imageRequest());
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: "Monthly usage limit reached", message: REASON });
-    expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.02);
+    expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.0336);
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });

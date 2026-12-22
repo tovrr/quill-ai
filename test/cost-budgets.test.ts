@@ -59,7 +59,7 @@ describe("model prices", () => {
     expect(price).toEqual(UNPRICED_TEXT_PRICE);
     const cost = estimateTextCostUsd({ provider: "google", model: "gemini-9-unknown", inputTokens: 1000, outputTokens: 1000 });
     expect(cost).toBeGreaterThan(0);
-    for (const known of ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"]) {
+    for (const known of ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-pro"]) {
       expect(cost).toBeGreaterThanOrEqual(estimateTextCostUsd({ provider: "google", model: known, inputTokens: 1000, outputTokens: 1000 }));
     }
     expect(estimateImageCostUsd({ provider: "google", model: "unknown-image", imageCount: 2 })).toBeGreaterThan(0);

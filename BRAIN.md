@@ -82,7 +82,7 @@ Pass 1: Reasoning → Pass 2: Response → Stream Output
 ### Provider Strategy
 - **Primary**: Google Gemini (quality/reliability)
 - **Secondary**: OpenRouter (extended model access)
-- **Specialized**: Imagen (image generation)
+- **Specialized**: Nano Banana 3 (image generation)
 
 ### Model Selection Logic
 ```typescript
@@ -90,8 +90,8 @@ Pass 1: Reasoning → Pass 2: Response → Stream Output
 resolveModelForMode(mode: ChatMode): Model {
   switch(mode) {
     case 'fast': return gemini-2.5-flash-lite;
-    case 'thinking': return gemini-2.5-flash;  
-    case 'advanced': return gemini-2.5-pro;
+    case 'thinking': return gemini-3.5-flash-lite;  
+    case 'advanced': return gemini-3.8-flash;
   }
 }
 ```

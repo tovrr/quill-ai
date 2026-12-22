@@ -10,6 +10,7 @@ import {
   logApiStart,
 } from "@/lib/observability/logging";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { IMAGE_MODEL_ID } from "@/lib/chat/image-model";
 import { checkDollarBudget, startOfUtcDay } from "@/lib/chat/cost-budgets";
 import { estimateImageCostUsd } from "@/lib/observability/model-prices";
 import { readJsonBody } from "@/lib/observability/read-json-body";
@@ -119,7 +120,7 @@ export async function POST(req: Request) {
     });
   }
 
-  const modelId = "imagen-4.0-fast-generate-001";
+  const modelId = IMAGE_MODEL_ID;
   const costCheck = await checkDollarBudget(
     sessionData.user.id,
     userTier,
@@ -140,6 +141,8 @@ export async function POST(req: Request) {
       model: google.image(modelId),
       prompt,
       aspectRatio: "1:1",
+      // The default level is medium, and thinking tokens are billed on top of the image.
+      providerOptions: { google: { thinkingConfig: { thinkingLevel: "minimal" } } },
     });
 
     await recordModelUsage({
