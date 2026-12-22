@@ -30,14 +30,17 @@ export function replacePageImages(text: string, address: (id: string) => string)
   return text.replace(REFERENCE, (_, id: string) => address(id));
 }
 
-function placeholder(label: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#e5e7eb"/><text x="200" y="156" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#4b5563">${label}</text></svg>`;
-  return `data:image/svg+xml;base64,${btoa(svg)}`;
-}
+/** Grey 400 x 300 PNGs that read "Image deleted" and "Image not available". */
+const PLACEHOLDERS = {
+  deleted:
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsBAMAAAAfmfjxAAAAMFBMVEXl5+tLVWPS1dt7g41ZYm+nrbXe4OW/w8mdo6vHy9GTmaKGjZdja3iytr5SW2lvd4PSGXLLAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC+ElEQVR42u3YP2gTYRjH8YfEXpKmRY5LsIdpEosIOpTEzc0UhFIFG6ggiBCwm6WmggqCmgzutUMHB2nrn6W12sWhopgK4iCSoEhBMmgt1LaoUXDRwfe9u9YOYtdr+X4ozXPP+w7vr3fv3aUiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8x83iplNCE15x9x+Dxn2fBMmXNp3SbHtrtrzGgQ3hA7u3cJChMb8GKTg/aqlOqyB/6/UgBS+IsRbEm+ujIKHFt7FiX/KRyDWzpyDGndi9FV2/dMYjjdRlWzWTh5wgut3y4UtGFd2i5074KIjV83RxZcqSpuRs45sEE5NHVR17XMno8avWgwVbzqVuJ4sqSGtytpJpzv4qOYXsTEwu+ChILB0yi0auEOyS6C7JZ2SvJZ1zcqZdj1eKUrZlvCRDz1SQwTkJtutLa7BLF3quj4KopXwSmRlWR01xaaSlyZJyVSJ6S+hfO2w5JhK1VZB8VQKWDuIWam7YR0HaRC9UBTEuTMVl1Vl99nS9vuomk6AdSNXr7+MqyIzTVkHcIqEeMj4MEmqYx+OSEudvbZpmTA2H2/VdK6KOTB0kqz6TOohTGClf3X7Xg3QuXWyN66tMn5GRjo4O74xE7YiljvbpIOd1WwdxCp+ekVpJwmqPDEvYkvGq93qi9kiLra835zlSrnoPRLd47c89UhuTgbjUvsstS/a8kNARPZ4blrwtM70S/GmstW+MeUX5ofT7MEj/8vyruESTv9ssaU5cn/6sx2vLp77a6iZ7opFRQcJOe7C7NxzTxYB18rkPg0Qq5hO1Jd78eKeupz4zpe/H0pqLzdsSyJrLzpNdtYsSyh12C9U+6JcgGwVGN7wI7k+7BxEnjzHivoG57UBhrRj17xeUs2qzt22Hb1pDS1emP26HIKGKtzu2vMClNP8BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALCF/QEIU7yKA6OqTQAAAABJRU5ErkJggg==",
+  unavailable:
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsBAMAAAAfmfjxAAAAMFBMVEXl5+tLVWPT1txyeoZTXWri5OhcZnOAh5JncHyTmqO3u8Lb3uOrsLfIzNKfpa2LkZuktVpDAAAACXBIWXMAAAsTAAALEwEAmpwYAAAD9UlEQVR42u3XX2hbZRjH8YeE2Db/6mnS9Jy0qVGmDEFsUAcigmG6daL24BTmxWRn1Nh6oTkXgribFYdDLdLArDcyF7xa0BKx4ECGKQoqOJcw54Wj0EL9czG1kzImiPV9T9JEZReC0DPL93Nx8vbkPUl+eZ/nvKkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/cLL+X19h30E53hr+7B2/qPoRpHTi389966pn5zMy2hoWvKObvdaDJK56NlC/ZoKEVC145RDyTtne8fGNGd6fIbsTJGS3r24NR1vzC94r6CARH4JEH1wx6yvJN0Q+NyZtiaylftqjx9P66cjYueS9IuFc6jtZM+7Xn/sJx6xFJtRK7JQnHXNJggdUkNCsnl/4MD/tBfk4vzu7+UEGJt3JsVlLelK/TRXllPnmbj1ed2Z03QzsvJKsysLYlYR9NrWuFyH3yuUhcesSH5bcc7PD0n2fCrLXfNupSWHHen5GBYlM3e0+vPlBTDuarAd2yQevSXeflFbla0sa98ipjA5i1MRdCqSyIXepWVqxpyUwKuVV6R4MHLUjhWaQb4qy7bA4d8ktGRWkd0jCic0PMiwB9a45W3VDT0bGq9JryaW6hC0dxBRprPYMidx4uNUjqg1yct0D0ijqoVv1gqhrg9eLU5eopYLMj6g52U0PMiSRAfXGVQnMXU7rTCrCkUrl3QGvtFSEYrBPJDi40ezf/mDYPWnvNnHrL/lsM0hszu2XcdHfiZttvFipuCd8CxKeMibSMTWMWeIYhpFoB+nuF+nqawX53jAdW50v2N6wGSTuGC/369tvSAcpq6sN/4I0HrkQ91ZElceRm5TOigx2ViRunrFVGd552pJo6oztNoMsT58Pdlak/Ku6uupbkFJNetMynpUuq72pNYOoQpL5A80gusymbFk4mZGujG4FL4jqCLVsGz3y/ogfG2I7yHJNtqVl+ZCULSk/L/FX20Fipi2lmeYGroKEDVsee2FEB4kZ7SBlFaQo+/RdK5iW0B22j6U1V0jL3uSOYUu6zIuXDraDSOn1z8yq5P5QHy5qfrnm2NKbr0k4dfFYq0cWps/uUj3y0ldqJ3KzgfzvP97g34qEneRx9VV+cnTRktAxI5HtBInnjUMi2w39U3nFeEb1SExtk/Kp8VCrR+L51Dv9MrHd2GPrsjxnJJd8/En/6IXmo95BQot/a9b93lMfefvIYrto/jLcf957uK111embff8H5fasqI15C1h4tuI+tRWCRJ1md/z/xd6rCgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABsDX8CK934gJaJ/l4AAAAASUVORK5CYII=",
+};
 
 export function pageImageDataUrl(image: PageImage | undefined): string {
-  if (image === "deleted") return placeholder("Image deleted");
-  if (!image || image === "unavailable") return placeholder("Image not available");
+  if (image === "deleted") return PLACEHOLDERS.deleted;
+  if (!image || image === "unavailable") return PLACEHOLDERS.unavailable;
   return `data:${image.mediaType};base64,${image.base64}`;
 }
 

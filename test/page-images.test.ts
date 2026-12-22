@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
+import sharp from "sharp";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -109,7 +110,11 @@ describe("preview: the app puts the images in the page", () => {
     fetchMock.mockClear();
     expect(await embedPageImages(`/api/files/${GONE}`, null)).toBe(DELETED);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(Buffer.from(DELETED.split(",")[1], "base64").toString()).toContain(">Image deleted<");
+    for (const url of [DELETED, UNAVAILABLE]) {
+      const { format, width, height } = await sharp(Buffer.from(url.split(",")[1], "base64")).metadata();
+      expect({ format, width, height }).toEqual({ format: "png", width: 400, height: 300 });
+    }
+    expect(DELETED).not.toBe(UNAVAILABLE);
   });
 
   it("refuses other formats, SVG included, and more than 10 images", async () => {
