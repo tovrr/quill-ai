@@ -22,6 +22,13 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { describeErrorForLog, isTimeoutOrAbort } from "@/lib/autopilot/errors";
 import { buildLoopGuardMessage, createLoopGuard, type LoopStopReason } from "@/lib/agent/loop-guards";
 import {
+  autopilotIncompleteText,
+  incompleteReason,
+  logIncompleteAnswer,
+  withNoticePart,
+  type IncompleteReason,
+} from "@/lib/agent/incomplete-answer";
+import {
   buildAutopilotTools,
   refuseIfPolicyChanged,
   type PolicySource,
@@ -39,6 +46,13 @@ export const WORKFLOW_MODEL_TIMEOUT_MS = 50_000;
 
 /** Model steps per run, when the run has tools. The loop guards can cut it shorter. */
 export const AUTOPILOT_MAX_STEPS = 5;
+
+/**
+ * Model attempts per run. Only a technical problem gets a second one: a length limit or a
+ * safety filter would stop the same prompt again. Both attempts share the run's timeout, and
+ * the budgets are checked again before the second. The next try is the next scheduled run.
+ */
+export const AUTOPILOT_MAX_ATTEMPTS = 2;
 
 const SUMMARY_MAX_CHARS = 2_000;
 const CHAT_TITLE_MAX_CHARS = 80;
@@ -59,7 +73,16 @@ export type WorkflowRow = {
 };
 
 /** Why a run was refused or ended abnormally; stored on the run. */
-export type RunReasonCode = "policy_changed" | "empty_response" | LoopStopReason;
+export type RunReasonCode = "policy_changed" | "empty_response" | LoopStopReason | IncompleteReasonCode;
+
+type IncompleteReasonCode = "incomplete_length" | "incomplete_filter" | "incomplete_error" | "incomplete_steps";
+
+const INCOMPLETE_REASON_CODE: Readonly<Record<IncompleteReason, IncompleteReasonCode>> = {
+  length: "incomplete_length",
+  "content-filter": "incomplete_filter",
+  error: "incomplete_error",
+  "step-limit": "incomplete_steps",
+};
 
 export type WorkflowRunResult = {
   status: "success" | "failed" | "refused";
@@ -83,6 +106,15 @@ function failed(
     ...(extra.reasonCode ? { reasonCode: extra.reasonCode } : {}),
     ...(extra.toolCalls?.length ? { toolCalls: extra.toolCalls } : {}),
   };
+}
+
+/** Why a budget refuses the model call; null when both allow it. */
+async function checkBudgets(userId: string, tier: "free" | "pro", prompt: string): Promise<string | null> {
+  const estimate = estimateTokens(prompt);
+  const budget = await checkTokenBudget(userId, tier, estimate);
+  if (!budget.allowed) return `Token budget exhausted: ${budget.reason ?? "limit reached"}`;
+  const costBudget = await checkDollarBudget(userId, tier, estimateRequestCostUsd(estimate));
+  return costBudget.allowed ? null : `Usage limit reached: ${costBudget.reason ?? "limit reached"}`;
 }
 
 function errorText(err: unknown): string {
@@ -115,34 +147,73 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
     if (refusal) return refusal;
 
     const tier = await resolveTier(userId);
-    const budget = await checkTokenBudget(userId, tier, estimateTokens(workflow.prompt));
-    if (!budget.allowed) {
-      return failed(`Token budget exhausted: ${budget.reason ?? "limit reached"}`, mode);
-    }
-    const costBudget = await checkDollarBudget(userId, tier, estimateRequestCostUsd(estimateTokens(workflow.prompt)));
-    if (!costBudget.allowed) {
-      return failed(`Usage limit reached: ${costBudget.reason ?? "limit reached"}`, mode);
-    }
+    const budgetRefusal = await checkBudgets(userId, tier, workflow.prompt);
+    if (budgetRefusal) return failed(budgetRefusal, mode);
 
     const resolved = await resolveModelForMode("fast", false);
 
     const tools = buildAutopilotTools({ userId, tier, workflowId: workflow.id }, { observe, calls: toolCalls }, policy);
-    const guard = createLoopGuard({ label: "autopilot" });
+    const abortSignal = AbortSignal.timeout(WORKFLOW_MODEL_TIMEOUT_MS);
+    const callModel = async () => {
+      const guard = createLoopGuard({ label: "autopilot" });
+      const result = await generateText({
+        model: resolved.model,
+        system:
+          "You are Nirlo running a scheduled Autopilot workflow for the user. " +
+          "Carry out the instruction and reply with the finished result only: " +
+          "no questions, no offers to continue, no mention of being scheduled. " +
+          `Current date and time (UTC): ${new Date().toISOString()}.`,
+        prompt: workflow.prompt,
+        ...(tools
+          ? { tools, stopWhen: [stepCountIs(AUTOPILOT_MAX_STEPS), guard.stopWhen], onStepFinish: guard.onStepFinish }
+          : {}),
+        abortSignal,
+      });
+      const stopReason = guard.stopReason();
+      const cut = stopReason
+        ? null
+        : incompleteReason({
+            finishReason: result.finishReason,
+            ...(tools ? { steps: result.steps.length, maxSteps: AUTOPILOT_MAX_STEPS } : {}),
+          });
+      return { result, stopReason, cut };
+    };
+    const recordUsage = (result: Awaited<ReturnType<typeof callModel>>["result"], chatId?: string) =>
+      recordModelUsage({
+        userId,
+        chatId,
+        route: "/api/autopilot/cron",
+        feature: "chat",
+        mode: "fast",
+        budgetTier: tier,
+        provider: resolved.provider,
+        model: resolved.modelId,
+        usage: result.totalUsage,
+        providerMetadata: result.providerMetadata,
+      });
 
-    const result = await generateText({
-      model: resolved.model,
-      system:
-        "You are Nirlo running a scheduled Autopilot workflow for the user. " +
-        "Carry out the instruction and reply with the finished result only: " +
-        "no questions, no offers to continue, no mention of being scheduled. " +
-        `Current date and time (UTC): ${new Date().toISOString()}.`,
-      prompt: workflow.prompt,
-      ...(tools
-        ? { tools, stopWhen: [stepCountIs(AUTOPILOT_MAX_STEPS), guard.stopWhen], onStepFinish: guard.onStepFinish }
-        : {}),
-      abortSignal: AbortSignal.timeout(WORKFLOW_MODEL_TIMEOUT_MS),
-    });
+    let attempt = 1;
+    let outcome = await callModel();
+    for (;;) {
+      if (!outcome.cut) break;
+      logIncompleteAnswer({
+        source: "autopilot",
+        reason: outcome.cut,
+        provider: resolved.provider,
+        model: resolved.modelId,
+        step: `attempt-${attempt}`,
+      });
+      // A run that called a tool is not repeated: the tool may have acted already.
+      if (outcome.cut !== "error" || attempt >= AUTOPILOT_MAX_ATTEMPTS || toolCalls.length > 0) break;
+      // Recorded first, so the budget check below counts what this attempt cost.
+      await recordUsage(outcome.result);
+      attempt += 1;
+      const refusal = await checkBudgets(userId, tier, workflow.prompt);
+      if (refusal) return failed(refusal, mode, { reasonCode: INCOMPLETE_REASON_CODE.error });
+      outcome = await callModel();
+    }
 
+    const { result, stopReason, cut } = outcome;
     const text = result.text.trim();
 
     // A dry run leaves no chat behind: the run record is its output.
@@ -154,8 +225,7 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
         await saveMessage({
           chatId,
           role: "assistant",
-          content: text,
-          parts: [{ type: "text", text }],
+          ...withNoticePart(text, cut ? autopilotIncompleteText(cut, true) : null),
         });
       } catch (err) {
         // The run summary still carries the result; do not lose the usage record below.
@@ -170,20 +240,21 @@ export async function runWorkflow(workflow: WorkflowRow, policy: PolicySource = 
       }
     }
 
-    await recordModelUsage({
-      userId,
-      chatId,
-      route: "/api/autopilot/cron",
-      feature: "chat",
-      mode: "fast",
-      budgetTier: tier,
-      provider: resolved.provider,
-      model: resolved.modelId,
-      usage: result.totalUsage,
-      providerMetadata: result.providerMetadata,
-    });
+    await recordUsage(result, chatId);
 
-    const stopReason = guard.stopReason();
+    if (cut) {
+      // The notice comes first: the summary is cut to a fixed length.
+      const notice = autopilotIncompleteText(cut, chatId !== undefined);
+      return {
+        status: "failed",
+        mode,
+        reasonCode: INCOMPLETE_REASON_CODE[cut],
+        summary: (text ? `${notice}\n\n${text}` : notice).slice(0, SUMMARY_MAX_CHARS),
+        chatId,
+        ...(toolCalls.length ? { toolCalls } : {}),
+      };
+    }
+
     if (stopReason) {
       const partial = text ? `${text}\n\n` : "";
       return {

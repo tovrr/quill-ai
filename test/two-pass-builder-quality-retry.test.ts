@@ -48,6 +48,7 @@ function modelSays(...texts: string[]) {
         yield text;
       })(),
       usage: Promise.resolve({ inputTokens: 10, outputTokens: 5, totalTokens: 15 }),
+      finishReason: Promise.resolve("stop"),
       providerMetadata: Promise.resolve(undefined),
     }));
   }

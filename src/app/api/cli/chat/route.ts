@@ -7,7 +7,8 @@
  * Response: text/event-stream — NDJSON SSE events:
  *   data: {"type":"text","delta":"..."}
  *   data: {"type":"done","usage":{...}}
- *   data: {"type":"error","message":"..."}
+ *   data: {"type":"error","message":"...","incomplete":"length"|"content-filter"|"error"}
+ * A cut answer ends with `error`, never `done`, so older CLIs do not take it for a whole one.
  */
 
 import { streamText, stepCountIs } from "ai";
@@ -15,6 +16,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { CLI_ROUTE, checkCliDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { CLI_INCOMPLETE_TEXT, incompleteReason, logIncompleteAnswer } from "@/lib/agent/incomplete-answer";
+import { describeErrorForLog } from "@/lib/autopilot/errors";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -90,7 +93,9 @@ export async function POST(req: NextRequest) {
         for await (const delta of result.textStream) {
           sendSSE(controller, { type: "text", delta });
         }
-        const usage = await result.usage;
+        // Both reject when the call failed before any output; textStream itself does not throw.
+        const finishReason = await Promise.resolve(result.finishReason).catch(() => undefined);
+        const usage = await Promise.resolve(result.usage).catch(() => undefined);
         await recordModelUsage({
           route: CLI_ROUTE,
           feature: "chat",
@@ -99,9 +104,22 @@ export async function POST(req: NextRequest) {
           model: resolved.modelId,
           usage,
         });
-        sendSSE(controller, { type: "done", usage });
+        const cut = incompleteReason({ finishReason });
+        if (cut) {
+          const incomplete = cut === "step-limit" ? "error" : cut;
+          logIncompleteAnswer({
+            source: "cli",
+            reason: incomplete,
+            provider: resolved.provider,
+            model: resolved.modelId,
+          });
+          sendSSE(controller, { type: "error", message: CLI_INCOMPLETE_TEXT[incomplete], incomplete });
+        } else {
+          sendSSE(controller, { type: "done", usage });
+        }
       } catch (e) {
-        sendSSE(controller, { type: "error", message: String(e) });
+        console.error(JSON.stringify({ event: "cli.chat.failed", ...describeErrorForLog(e) }));
+        sendSSE(controller, { type: "error", message: CLI_INCOMPLETE_TEXT.error, incomplete: "error" });
       } finally {
         controller.close();
       }

@@ -101,6 +101,10 @@ added there, never inline in `route.ts`.
 steps; the limit is `AGENT_MAX_UNUSABLE_STEPS`, default 3). The chat route and the Autopilot runner
 both use it; keep it free of runtime imports from `ai`.
 
+`src/lib/agent/incomplete-answer.ts` decides whether an answer is complete, from the model's stop
+reason, and holds the texts shown when it is not. Every new model call whose answer is shown or saved
+goes through `incompleteReason`: only a real `stop` is a complete answer.
+
 Autopilot runs unattended, so its tools are not the chat's: `src/lib/autopilot/tool-policy.ts`
 holds `AUTOPILOT_TOOL_ALLOWLIST` (empty today) and the hash of that policy. Adding a tool to the
 list, or editing a listed tool, changes the hash and refuses every active workflow until its owner

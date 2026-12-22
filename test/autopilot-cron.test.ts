@@ -149,6 +149,8 @@ beforeEach(() => {
   mocks.resolveModelForMode.mockResolvedValue({ model: { id: "fake-model" }, provider: "google", modelId: "fake-model-id" });
   mocks.generateText.mockResolvedValue({
     text: `  ${MODEL_TEXT}  `,
+    finishReason: "stop",
+    steps: [],
     totalUsage: { inputTokens: 12, outputTokens: 34, totalTokens: 46 },
     providerMetadata: undefined,
   });
@@ -375,7 +377,7 @@ describe("autopilot cron: failures", () => {
 
   it("fails an empty model answer without creating an empty chat", async () => {
     mocks.dueRows = [workflow(1)];
-    mocks.generateText.mockResolvedValue({ text: "   ", totalUsage: {}, providerMetadata: undefined });
+    mocks.generateText.mockResolvedValue({ text: "   ", finishReason: "stop", steps: [], totalUsage: {}, providerMetadata: undefined });
 
     await GET(cronRequest("GET", `Bearer ${SECRET}`));
 
@@ -738,7 +740,7 @@ describe("autopilot cron: tool policy hash", () => {
 
     // The registry changes after approval.
     vi.clearAllMocks();
-    mocks.generateText.mockResolvedValue({ text: MODEL_TEXT, totalUsage: {}, providerMetadata: undefined });
+    mocks.generateText.mockResolvedValue({ text: MODEL_TEXT, finishReason: "stop", steps: [], totalUsage: {}, providerMetadata: undefined });
     mocks.createAutopilotRun.mockResolvedValue({ id: "run-2" });
     mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf" });
     mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false });
@@ -824,7 +826,7 @@ describe("autopilot cron: observe mode", () => {
   function modelCallsFakeRead() {
     mocks.generateText.mockImplementation(async (args: { tools?: Record<string, Callable> }) => {
       await args.tools?.fake_read.execute({ q: "weekly revenue" }, { toolCallId: "c1", messages: [] });
-      return { text: "Plan: look up the weekly revenue, then summarize it.", totalUsage: {}, providerMetadata: undefined };
+      return { text: "Plan: look up the weekly revenue, then summarize it.", finishReason: "stop", steps: [], totalUsage: {}, providerMetadata: undefined };
     });
   }
 
@@ -909,7 +911,7 @@ describe("autopilot cron: loop guards record their code on the run", () => {
           const stops = await Promise.all(args.stopWhen.map((condition) => condition({ steps: taken })));
           if (stops.some(Boolean)) break;
         }
-        return { text: "", totalUsage: {}, providerMetadata: undefined };
+        return { text: "", finishReason: "stop", steps: [], totalUsage: {}, providerMetadata: undefined };
       },
     );
   }
@@ -948,7 +950,7 @@ describe("autopilot cron: loop guards record their code on the run", () => {
           const stops = await Promise.all(args.stopWhen.map((condition) => condition({ steps: taken.slice(0, n) })));
           expect(stops.some(Boolean)).toBe(false);
         }
-        return { text: MODEL_TEXT, totalUsage: {}, providerMetadata: undefined };
+        return { text: MODEL_TEXT, finishReason: "stop", steps: [], totalUsage: {}, providerMetadata: undefined };
       },
     );
     mocks.dueRows = [workflow(1, { mode: "active", policyHash: await currentAutopilotPolicyHash() })];
@@ -959,7 +961,7 @@ describe("autopilot cron: loop guards record their code on the run", () => {
   });
 
   it("records empty_response when a model with no tools returns nothing", async () => {
-    mocks.generateText.mockResolvedValue({ text: "   ", totalUsage: {}, providerMetadata: undefined });
+    mocks.generateText.mockResolvedValue({ text: "   ", finishReason: "stop", steps: [], totalUsage: {}, providerMetadata: undefined });
     mocks.dueRows = [workflow(1)];
 
     await GET(cronRequest("GET", `Bearer ${SECRET}`));

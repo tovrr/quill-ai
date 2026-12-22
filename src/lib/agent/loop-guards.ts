@@ -158,39 +158,6 @@ export function classifyRewrite(draft: string, rewrite: string): RewriteStop | n
   return next === draft.trim() ? "identical_rewrite" : null;
 }
 
-type UiChunk = { type: string; [key: string]: unknown };
-
-/**
- * Passes a UI message stream through and, just before its `finish` chunk, adds the
- * notice as one more text part. Nothing is added when `getNotice` returns null at that
- * point, which is the case for every stream a guard did not cut.
- */
-export function appendNoticeBeforeFinish<T extends UiChunk>(
-  stream: ReadableStream<T>,
-  getNotice: () => string | null,
-): ReadableStream<T> {
-  return stream.pipeThrough(
-    new TransformStream<T, T>({
-      transform(chunk, controller) {
-        const notice = chunk.type === "finish" ? getNotice() : null;
-        if (notice) {
-          const id = "loop-guard-notice";
-          for (const extra of [
-            { type: "start-step" },
-            { type: "text-start", id },
-            { type: "text-delta", id, delta: notice },
-            { type: "text-end", id },
-            { type: "finish-step" },
-          ]) {
-            controller.enqueue(extra as unknown as T);
-          }
-        }
-        controller.enqueue(chunk);
-      },
-    }),
-  );
-}
-
 export type LoopGuard = {
   /** For `stopWhen`: true once the unusable-step limit is reached. */
   stopWhen: StopCondition<any, any>;

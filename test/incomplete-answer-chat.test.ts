@@ -1,0 +1,237 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonSchema, simulateReadableStream, tool } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+
+// The chat route and the page builder with the real AI SDK and the real provider packages: only
+// the HTTP reply is scripted (helpers/provider-endings.ts).
+
+const mocks = vi.hoisted(() => ({
+  model: null as unknown,
+  provider: "google" as string,
+  canvasBuildIntent: false,
+  tools: {} as Record<string, unknown>,
+  recordModelUsage: vi.fn(),
+  saveMessage: vi.fn(),
+  createArtifactVersion: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "" } }) } } }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  createChat: vi.fn(),
+  saveMessage: mocks.saveMessage,
+  createArtifactVersion: mocks.createArtifactVersion,
+  updateChatTitle: vi.fn(),
+  getChatById: vi.fn(),
+}));
+vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
+vi.mock("@/lib/observability/rate-limit", () => ({
+  checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
+}));
+vi.mock("@/lib/integrations/web-search", () => ({
+  buildWebSearchContext: vi.fn(),
+  searchWeb: vi.fn(),
+  isWebSearchConfigured: () => false,
+}));
+vi.mock("@/lib/observability/analytics", () => ({
+  trackChatEvent: vi.fn(),
+  trackArtifactEvent: vi.fn(),
+  trackFeatureUsage: vi.fn(),
+  trackError: vi.fn(),
+}));
+vi.mock("@/lib/chat/access-gates", () => ({
+  evaluateChatAccess: async () => ({ userTier: "free" }),
+}));
+vi.mock("@/lib/chat/policy-runtime", () => ({
+  evaluatePolicyRuntime: async () => ({
+    killer: null,
+    policyWarnings: [],
+    effectiveWebSearchRequested: false,
+    canvasBuildIntent: mocks.canvasBuildIntent,
+    sandboxStatus: null,
+    canRunCode: false,
+  }),
+}));
+vi.mock("@/lib/chat/token-budgets", () => ({
+  checkTokenBudget: async () => ({ allowed: true }),
+  getContextTokenBudget: () => 2_500,
+}));
+vi.mock("@/lib/chat/cost-budgets", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat/cost-budgets")>()),
+  checkDollarBudget: async () => ({ allowed: true }),
+}));
+vi.mock("@/lib/chat/model-selection", () => ({
+  resolveModelForMode: async () => ({ model: mocks.model, modelId: "fake-model", provider: mocks.provider }),
+}));
+vi.mock("@/lib/tools/registry", () => ({
+  buildToolsForRequest: () => mocks.tools,
+  selectToolSpecs: () => [],
+  GUEST_USER_ID: "guest",
+}));
+
+import { POST } from "@/app/api/chat/route";
+
+import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { CUTS, PROVIDERS, providerModel, type Reply } from "./helpers/provider-endings";
+
+type Chunk = { type: string; delta?: string; finishReason?: string };
+
+async function run() {
+  const res = await POST(
+    new Request("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "chat-1",
+        messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "hello" }] }],
+        mode: "fast",
+      }),
+    }),
+  );
+  const chunks = (await res.text())
+    .split("\n")
+    .filter((line) => line.startsWith("data: {"))
+    .map((line) => JSON.parse(line.slice(6)) as Chunk);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const saved = mocks.saveMessage.mock.calls.map(([message]) => message).filter((message) => message.role === "assistant");
+  return { chunks, shown: chunks.map((chunk) => chunk.delta ?? "").join("\n"), saved };
+}
+
+const script = (provider: (typeof PROVIDERS)[number], replies: Reply[]) => {
+  const scripted = providerModel(provider, replies);
+  mocks.model = scripted.model;
+  mocks.provider = provider;
+  return scripted;
+};
+
+const page = (title: string) =>
+  `<quill-artifact>${JSON.stringify({
+    artifactVersion: 1,
+    artifact: {
+      type: "page",
+      title,
+      payload: { html: `<!doctype html><html><head><style>body{color:red}</style></head><body><h1>${title}</h1></body></html>` },
+    },
+  })}</quill-artifact>`;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.canvasBuildIntent = false;
+  mocks.tools = {};
+  for (const method of ["info", "log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation(() => {});
+});
+
+describe.each(PROVIDERS)("chat answers from %s", (provider) => {
+  it("shows and saves a complete answer with no notice", async () => {
+    script(provider, [{ text: "The whole answer.", ending: "complete" }]);
+    const { chunks, shown, saved } = await run();
+    expect(shown).not.toContain("incomplete");
+    expect(chunks.at(-1)).toMatchObject({ type: "finish", finishReason: "stop" });
+    expect(saved).toEqual([
+      expect.objectContaining({ content: "The whole answer.", parts: [{ type: "text", text: "The whole answer." }] }),
+    ]);
+  });
+
+  it.each(CUTS)("ending %s: shows and saves the partial answer with its notice", async (ending, reason) => {
+    script(provider, [{ text: "Half an ans", ending }]);
+    const { shown, saved } = await run();
+    const notice = CHAT_INCOMPLETE_TEXT[reason];
+    expect(shown).toContain("Half an ans");
+    expect(shown.split(notice)).toHaveLength(2);
+    expect(saved).toEqual([
+      expect.objectContaining({
+        content: `Half an ans\n\n${notice}`,
+        parts: [
+          { type: "text", text: "Half an ans" },
+          { type: "text", text: notice },
+        ],
+      }),
+    ]);
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(PROVIDERS)("page builder with %s", (provider) => {
+  beforeEach(() => {
+    mocks.canvasBuildIntent = true;
+  });
+
+  it.each(CUTS)("draft ending %s: stops after one call and saves the notice, no artifact", async (ending, reason) => {
+    const { calls } = script(provider, [{ text: page("Half").slice(0, 120), ending }]);
+    const { shown, saved } = await run();
+    const notice = BUILDER_INCOMPLETE_TEXT[reason];
+    expect(calls).toHaveLength(1);
+    expect(shown.trim()).toBe(notice);
+    expect(saved).toEqual([expect.objectContaining({ content: notice })]);
+    expect(mocks.createArtifactVersion).not.toHaveBeenCalled();
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(CUTS)("rewrite ending %s: keeps the complete draft, even if the cut text parses", async (ending) => {
+    const { calls } = script(provider, [
+      { text: page("Draft"), ending: "complete" },
+      { text: "- bigger title", ending: "complete" },
+      { text: page("Rewrite"), ending },
+    ]);
+    const { shown } = await run();
+    expect(calls).toHaveLength(3);
+    expect(shown).toContain("<h1>Draft</h1>");
+    expect(shown).not.toContain("Rewrite");
+    expect(mocks.createArtifactVersion).toHaveBeenCalledWith(expect.objectContaining({ title: "Draft" }));
+  });
+});
+
+describe("chat: other ways an answer ends", () => {
+  it("Apex/Hermes text-only path: a cut answer carries the notice", async () => {
+    mocks.model = providerModel("openrouter", [{ text: "Here is the first half of the list.", ending: "length" }]).model;
+    mocks.provider = "apex";
+    const { shown, saved } = await run();
+    expect(shown).toContain(CHAT_INCOMPLETE_TEXT.length);
+    expect(saved[0].parts.at(-1)).toEqual({ type: "text", text: CHAT_INCOMPLETE_TEXT.length });
+  });
+
+  it("a call refused by the provider before any text shows the notice", async () => {
+    mocks.provider = "google";
+    mocks.model = new MockLanguageModelV4({
+      doStream: async () => {
+        throw new Error("quota details");
+      },
+    });
+    const { shown } = await run();
+    expect(shown).toContain(CHAT_INCOMPLETE_TEXT.error);
+    expect(shown).not.toContain("quota details");
+  });
+
+  it("the step limit is not a finished answer", async () => {
+    mocks.provider = "google";
+    let call = 0;
+    mocks.tools = {
+      lookup: tool({
+        inputSchema: jsonSchema<{ q: string }>({ type: "object", properties: { q: { type: "string" } } }),
+        execute: async ({ q }) => ({ found: q }),
+      }),
+    };
+    mocks.model = new MockLanguageModelV4({
+      doStream: async () => {
+        call += 1;
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "stream-start", warnings: [] },
+              { type: "tool-call", toolCallId: `c${call}`, toolName: "lookup", input: JSON.stringify({ q: `page ${call}` }) },
+              {
+                type: "finish",
+                finishReason: { unified: "tool-calls", raw: undefined },
+                usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+              },
+            ] as never[],
+          }),
+        };
+      },
+    });
+    const { shown, saved } = await run();
+    expect(call).toBe(5);
+    expect(shown).toContain(CHAT_INCOMPLETE_TEXT["step-limit"]);
+    expect(saved).toEqual([expect.objectContaining({ content: CHAT_INCOMPLETE_TEXT["step-limit"] })]);
+  });
+});
