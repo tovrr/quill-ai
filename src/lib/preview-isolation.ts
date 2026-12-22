@@ -72,6 +72,7 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           document.write(data.html);
           document.close();
           document.addEventListener("click", submitWithoutNavigation);
+          document.addEventListener("click", keepLinkInPage);
         }
         // Without "allow-forms" the browser drops a submit before its event fires. Fire the event
         // for the page's own handler; nothing is ever sent. Not covered: Enter in a form that has
@@ -85,6 +86,20 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           button.form.dispatchEvent(
             new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: button }),
           );
+        }
+        // The preview is one page: a link to a section scrolls to it ("/#prices" too), and any other
+        // link does nothing. Followed, it would replace the page with the site or a blocked address.
+        function keepLinkInPage(event) {
+          if (event.defaultPrevented || !(event.target instanceof Element)) return;
+          var link = event.target.closest("a[href], area[href]");
+          if (!link) return;
+          var href = link.getAttribute("href").trim();
+          if (/^javascript:/i.test(href) || (href.charAt(0) === "#" && !link.getAttribute("target"))) return;
+          event.preventDefault();
+          if (!URL.canParse(href, location.href)) return;
+          var url = new URL(href, location.href);
+          // Not location.hash: setting the hash the page already has does not scroll.
+          if (url.origin === appOrigin && url.hash) location.href = url.hash;
         }
         window.addEventListener("message", receive);
         window.parent.postMessage({ type: "${PREVIEW_READY_MESSAGE}" }, appOrigin);
