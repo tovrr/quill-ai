@@ -14,6 +14,9 @@ const NEXT_FILE = /"\s*,\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:/i;
 const JSON_START = /\{\s*"/;
 const TYPES: readonly string[] = ["page", "react-app", "nextjs-bundle", "document"] satisfies BuilderArtifactType[];
 
+/** What a path or a short text does not hold, and a line of code does. */
+const CODE_SIGN = /[;{}<>]|\s=|=(?:[\s"'\\]|$)|\([^\s()]*$/;
+
 /** How far after its tag the content of a creation is looked for. */
 const TAG_REACH = 500;
 
@@ -36,10 +39,7 @@ export function readSharedCreation(content: string): SharedCreation | null {
 
 function hasCreation(content: string): boolean {
   const firstBrace = content.indexOf("{");
-  if (firstBrace >= 0) {
-    if (VERSION_KEY.test(content.slice(firstBrace))) return true;
-    if (FILES_KEY.test(content)) return true;
-  }
+  if (firstBrace >= 0 && VERSION_KEY.test(content.slice(firstBrace))) return true;
   if (PAGE_TYPE.test(content) && HTML.test(content)) return true;
   if (hasFileMap(content)) return true;
   return hasTaggedCreation(content);
@@ -57,14 +57,17 @@ function hasTaggedCreation(content: string): boolean {
 
 /**
  * Files with their code, and not an extract of a package.json or another short JSON: either the
- * chat shows a card for it, or a value is source code (several lines, cut off, or badly quoted).
+ * chat shows a card for it, or a value is source code (several lines, signs of code, cut off, or
+ * badly quoted). Under a "files" key, a name without a folder counts too when its value is code.
  */
 function hasFileMap(content: string): boolean {
   let first = -1;
+  const filesKey = content.search(FILES_KEY);
   for (const { index, 0: entry, 1: path } of content.matchAll(FILE_ENTRY)) {
-    if (!/[/\\]/.test(path)) continue;
+    const hasFolder = /[/\\]/.test(path);
+    if (!hasFolder && (filesKey < 0 || index < filesKey)) continue;
     const start = index + entry.length;
-    if (first < 0) first = start;
+    if (hasFolder && first < 0) first = start;
     if (isSourceCode(content, start)) return true;
   }
   if (first < 0) return false;
@@ -81,8 +84,9 @@ function isSourceCode(content: string, start: number): boolean {
     end += content[end] === "\\" ? 2 : 1;
   }
   if (end >= content.length) return true;
-  const next = content.slice(end + 1, end + 200).trimStart();
-  return !/^(?:[,}]|\/\/|$)/.test(next);
+  if (CODE_SIGN.test(content.slice(start, end))) return true;
+  // A word that touches the quote is still inside the value: `from "react"`.
+  return /^(?:[\p{L}\p{N}_$@#<]|[./-]+[\p{L}\p{N}_])/u.test(content.slice(end + 1, end + 200));
 }
 
 /** The forms accepted for an answer that is only JSON (see parseBuilderArtifact). */
@@ -104,7 +108,7 @@ function creationType(artifact: Record<string, unknown> | null, content: string)
   if (typeof type === "string" && TYPES.includes(type)) return type as BuilderArtifactType;
   if (artifact && isRecord(artifact.files)) return inferBundleTypeFromFiles(artifact.files as Record<string, string>);
   if (/"(?:src\/)?app\/(?:layout|page)\.tsx"/.test(content)) return "nextjs-bundle";
-  if (FILES_KEY.test(content) || hasFileMap(content)) return "react-app";
+  if (hasFileMap(content)) return "react-app";
   return HTML.test(content) ? "page" : "document";
 }
 

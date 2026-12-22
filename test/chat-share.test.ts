@@ -199,6 +199,14 @@ describe("toSharedMessage", () => {
     'The Gist API expects:\n```json\n{"files": {"docs/a.md": {"content": "Hello"}}}\n```',
     '{"files": {"a.md": {"content": "Hello"}}}',
     '```jsonc\n{\n  "src/a.css": "one" // the theme\n}\n```',
+    'Add `"./styles.css": "./dist/styles.css"` to exports.',
+    'Add this line:\n```json\n"./styles.css": "./dist/styles.css"\n```\nThen publish.',
+    'Put "./styles.css": "./dist/styles.css" in exports.',
+    'Set {"./styles.css": "./dist/styles.css" /* the theme */} and publish.',
+    'Set ("./styles.css": "./dist/styles.css"). Then publish.',
+    'Map {"lib/x.js": "https://cdn.example.com/x.js?v=1"} in the import map.',
+    'Use {"files": {"styles.css": "dist/styles.css"}} in the config.',
+    'Send this:\n```json\n{"files": {"docs/a.md": "Hello"}}\n```\nThe key is a path.',
   ])("keeps an answer that only mentions the format (%s)", (text) => {
     expect(toSharedMessage("assistant", text)).toEqual({ role: "assistant", kind: "text", text });
   });
@@ -219,7 +227,12 @@ describe("toSharedMessage", () => {
     ["file map", JSON.stringify(files)],
     ["Next.js file map", JSON.stringify({ "app/layout.tsx": "a", "app/page.tsx": "b" })],
     ["fenced files after text", `Here:\n\`\`\`json\n${JSON.stringify({ files })}\n\`\`\``],
-    ["files after text", `Here: ${JSON.stringify({ files: { "App.tsx": "a" } })}`],
+    ["files after text", `Here: ${JSON.stringify({ files: { "App.tsx": "a\nb" } })}`],
+    ["files badly quoted, then text", 'Here: {"files": {"App.tsx": "import x from "react";"}} Bye.'],
+    ["file that starts with a quote", 'Here: {"src/App.tsx": ""use client"; const x = 1;"} Bye.'],
+    ["one line of code, then text", 'Here: {"src/App.tsx": "export default () => null"} Bye.'],
+    ["files of one line, then text", 'Here: {"files": {"App.tsx": "export default () => null", "index.css": "body { margin: 0 }"}} Bye.'],
+    ["markup badly quoted", 'Here: {"src/App.tsx": "<div className=" box">"} Bye.'],
     ["file map after text", `Here you go:\n${JSON.stringify(files)}`],
     ["page without version after text", `Here:\n${JSON.stringify({ type: "page", title: "P", payload: page.payload })}`],
     ["version on the line of the text", `Here: ${JSON.stringify(doc)}`],
