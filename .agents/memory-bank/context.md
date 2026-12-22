@@ -86,7 +86,7 @@ Quill AI is a personal AI agent application (Manus AI-style) built on Next.js 16
 - [x] Upgraded `/api/health` into a readiness endpoint with DB ping, auth session-store probe, real provider reachability checks, timeout bounds, and degraded-mode hints
 - [x] Shipped builder artifacts V1-V5: typed parser (`builder-artifacts.ts`), target modes (auto/page/react-app/nextjs-bundle), iteration locks, refinement memory, and artifact metrics
 - [x] Fixed builder reliability regressions: OpenRouter fast mode is opt-in (`OPENROUTER_FAST_ENABLED`), parser now salvages loose file maps, and chat bubbles summarize artifacts instead of dumping raw code
-- [x] Added CSP-safe React preview sandbox: `/api/preview` generates runtime HTML and Canvas loads it via blob URL iframe
+- [x] Added CSP-safe React preview sandbox: `/api/preview` generates runtime HTML and Canvas runs it in the isolated `/api/preview/frame` iframe (`src/lib/preview-isolation.ts`)
 - [x] Completed Step 6 export-first hardening for `nextjs-bundle`: stricter generation rules, inferred bundle typing from file maps, export-readiness diagnostics in Canvas, and downloadable PowerShell setup script
 - [x] Added section-level partial regeneration for page artifacts using stable section IDs
 - [x] Added optional local Next.js bundle validator endpoint (`/api/validate-bundle`) gated by `BUILDER_LOCAL_VALIDATE_ENABLED`

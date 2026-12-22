@@ -29,6 +29,8 @@ describe("isolated preview of generated pages", () => {
     expect(csp.get("script-src")).not.toContain("'self'");
     expect(csp.get("default-src")).toEqual(["'none'"]);
     expect(csp.get("connect-src")).toEqual(["'none'"]);
+    expect(csp.get("img-src")).toEqual(["data:", "blob:"]);
+    expect(csp.get("media-src")).toEqual(["data:", "blob:"]);
     expect(csp.get("form-action")).toEqual(["'none'"]);
     expect(csp.get("frame-ancestors")).toEqual(["'self'"]);
   });

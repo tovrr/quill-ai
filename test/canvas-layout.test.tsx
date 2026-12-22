@@ -31,4 +31,9 @@ describe("CanvasLayout: Send stays visible with the Canvas open", () => {
   it("renders no Canvas area when it is closed", () => {
     expect(render(null)).not.toContain('data-slot="canvas"');
   });
+
+  it("hides the covered messages below lg only while the Canvas is open", () => {
+    expect(render("canvas")).toContain("max-lg:invisible");
+    expect(render(null)).not.toContain("max-lg:invisible");
+  });
 });

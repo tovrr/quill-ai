@@ -207,4 +207,14 @@ describe("two-pass builder: the page follows the request", () => {
     // The page rules no longer order a menu, a footer or a pricing section.
     expect(PAGE_QUALITY_RULES.join("\n")).not.toMatch(/include a fully responsive header|pricing|testimonials/i);
   });
+
+  it("keeps the same rules when it repairs an output that is not a valid artifact", async () => {
+    modelSays("A draft", "- fine", "Sorry, no artifact here.", envelope(COUNTER_HTML));
+
+    await run(COUNTER_REQUEST);
+
+    expect(promptOfCall(3)).toContain("Candidate output to repair:");
+    expect(promptOfCall(3)).toContain(COUNTER_REQUEST);
+    expect(promptOfCall(3)).toContain(REQUEST_FIDELITY_RULES);
+  });
 });

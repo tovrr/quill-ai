@@ -6,6 +6,13 @@
  * therefore written into a small document served by `/api/preview/frame`, which has a policy of
  * its own: inline scripts run, but the document has an opaque origin (no cookies, no storage, no
  * access to the parent page) and `connect-src 'none'` blocks fetch, XHR and WebSocket.
+ *
+ * What the policy allows, and nothing else:
+ * - scripts: inline, eval, blob:, and files from unpkg.com and esm.sh (Babel and React);
+ * - styles: inline and Google Fonts; fonts: data: and Google Fonts;
+ * - images and media: data: and blob: only, so a page cannot send data out in an image address.
+ * Remote images, frames, forms, pop-ups, storage and every other request are blocked. The hosts
+ * above still see the addresses that a page asks them for.
  */
 
 /** Exact `sandbox` value of every preview iframe. Never add `allow-same-origin`. */
@@ -25,8 +32,8 @@ export const PREVIEW_CSP = [
   "script-src 'unsafe-inline' 'unsafe-eval' blob: https://unpkg.com https://esm.sh",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
   "font-src data: https://fonts.gstatic.com",
-  "img-src data: blob: https:",
-  "media-src data: blob: https:",
+  "img-src data: blob:",
+  "media-src data: blob:",
   "connect-src 'none'",
   "form-action 'none'",
   "base-uri 'none'",
@@ -60,7 +67,8 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           document.addEventListener("click", submitWithoutNavigation);
         }
         // Without "allow-forms" the browser drops a submit before its event fires. Fire the event
-        // for the page's own handler; nothing is ever sent.
+        // for the page's own handler; nothing is ever sent. Not covered: Enter in a form that has
+        // no submit button, and form.requestSubmit().
         function submitWithoutNavigation(event) {
           if (event.defaultPrevented || !(event.target instanceof Element)) return;
           var button = event.target.closest("button, input[type=submit], input[type=image]");
@@ -77,3 +85,15 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
     </script>
   </body>
 </html>`;
+
+/** The app's side of the handshake: gives the HTML to `frame` when, and only when, it says it is ready. */
+export function answerPreviewReady(
+  event: Pick<MessageEvent, "source" | "data">,
+  frame: Pick<Window, "postMessage"> | null | undefined,
+  html: string,
+): void {
+  if (!frame || event.source !== frame) return;
+  if ((event.data as { type?: unknown } | null)?.type !== PREVIEW_READY_MESSAGE) return;
+  // The frame has an opaque origin, so no target origin can be named. It only gets its own HTML.
+  frame.postMessage({ type: PREVIEW_HTML_MESSAGE, html }, "*");
+}

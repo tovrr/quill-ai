@@ -49,6 +49,7 @@
 - `/api/generate-image`
 - `/api/sandbox/execute`
 - `/api/preview`
+- `/api/preview/frame`
 
 ### System and Admin
 - `/api/health`

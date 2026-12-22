@@ -317,6 +317,7 @@ function buildCanvasArtifactPrompt(input: string | null, requestedTarget: Builde
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
     "Page HTML must run in a sandboxed iframe with no local imports or build step.",
     "Scripts run there, but localStorage, sessionStorage, cookies, fetch and pop-ups are blocked: keep state in memory.",
+    "Remote images and videos do not load there either: use inline SVG, CSS or data: URLs.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
     "For react-app or nextjs-bundle, put a files object in payload.files where keys are file paths and values are full file contents.",

@@ -12,7 +12,8 @@ interface CanvasLayoutProps {
 
 /**
  * Chat, composer and Canvas. The composer has a grid row that the Canvas never enters, so Send
- * stays reachable: from `lg` the Canvas is a column beside the chat, below it covers the messages only.
+ * stays reachable: from `lg` the Canvas is a column beside the chat, below it covers the messages only,
+ * which are then hidden from the keyboard and screen readers too.
  */
 export function CanvasLayout({
   messages,
@@ -27,7 +28,7 @@ export function CanvasLayout({
       <div
         ref={messagesRef}
         onScroll={onMessagesScroll}
-        className={`agent-messages col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto ${messagesClassName}`}
+        className={`agent-messages col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto ${canvas ? "max-lg:invisible" : ""} ${messagesClassName}`}
       >
         {messages}
       </div>
