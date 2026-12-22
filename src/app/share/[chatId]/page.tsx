@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRightIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { getChatById, getMessagesByChatId } from "@/lib/data/db-helpers";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 
@@ -36,7 +36,7 @@ function MessageBubble({
       <div
         className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
           isUser
-            ? "rounded-tr-sm bg-quill-accent text-white"
+            ? "rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text"
             : "rounded-tl-sm bg-quill-surface border border-quill-border text-quill-text"
         }`}
       >
@@ -80,8 +80,7 @@ export default async function SharePage({ params }: Props) {
       <div className="border-b border-quill-border bg-quill-surface-2 shrink-0">
         <div className="max-w-3xl mx-auto px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <QuillLogo size={20} />
-            <span className="text-sm font-semibold gradient-text">Nirlo</span>
+            <NirloWordmark height={22} />
             <span className="text-quill-border-2">·</span>
             <span className="text-xs text-quill-muted">Shared conversation</span>
           </div>

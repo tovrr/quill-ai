@@ -14,7 +14,7 @@ import {
   PlayIcon,
 } from "@heroicons/react/24/outline";
 import { SparklesIcon } from "@heroicons/react/20/solid";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { KILLERS, type KillerIconKey } from "@/lib/ai/killers";
 
@@ -100,8 +100,7 @@ export default function AboutPage() {
       <nav className="fixed top-0 left-0 right-0 z-50 glass hero-nav-glass border-b border-quill-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <QuillLogo size={24} />
-            <span className="text-base font-semibold gradient-text tracking-tight">Nirlo</span>
+            <NirloWordmark height={26} />
           </Link>
 
           <div className="hidden md:flex items-center gap-6 text-sm text-quill-muted">
@@ -140,8 +139,8 @@ export default function AboutPage() {
           Research, write and build in one chat.
         </div>
 
-        <h1 className="relative text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight leading-[1.08] max-w-4xl">
-          Your secure control center for <span className="gradient-text">AI agents</span>
+        <h1 className="relative text-4xl sm:text-6xl md:text-7xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] leading-[1.08] max-w-4xl">
+          Your secure control center for AI agents
         </h1>
 
         <p className="relative mt-4 sm:mt-6 text-base sm:text-xl text-quill-muted max-w-2xl leading-relaxed px-2">
@@ -154,7 +153,6 @@ export default function AboutPage() {
             href="/login"
             className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-quill-accent hover:bg-quill-accent-2 text-white font-semibold text-base transition-all shadow-2xl shadow-[rgba(239,68,68,0.4)] active:scale-95"
           >
-            <QuillLogo size={20} />
             Start Free
           </Link>
           <Link
@@ -169,7 +167,7 @@ export default function AboutPage() {
         <div className="relative flex items-center gap-8 sm:gap-12 mt-8 sm:mt-16">
           {stats.map((stat) => (
             <div key={stat.label} className="text-center">
-              <div className="text-2xl sm:text-3xl font-bold gradient-text">{stat.value}</div>
+              <div className="text-2xl sm:text-3xl font-bold">{stat.value}</div>
               <div className="text-xs text-quill-muted mt-1">{stat.label}</div>
             </div>
           ))}
@@ -192,7 +190,7 @@ export default function AboutPage() {
           </div>
           <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div className="flex justify-end">
-              <div className="max-w-xs sm:max-w-lg px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-accent text-white text-sm leading-relaxed">
+              <div className="max-w-xs sm:max-w-lg px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text text-sm leading-relaxed">
                 Compare the top 3 project management tools and build me a landing page for the winner
               </div>
             </div>
@@ -400,7 +398,7 @@ export default function AboutPage() {
         <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ background: "radial-gradient(ellipse at 50% 50%, var(--color-quill-accent) 0%, transparent 70%)" }} />
         <div className="relative max-w-2xl mx-auto text-center">
           <h2 className="text-3xl sm:text-5xl font-bold tracking-tight mb-5 sm:mb-6">
-            Start <span className="gradient-text">free</span> today
+            Start free today
           </h2>
           <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
             Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.
@@ -409,7 +407,6 @@ export default function AboutPage() {
             href="/login"
             className="inline-flex items-center gap-2.5 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-quill-accent hover:bg-quill-accent-2 text-white font-semibold text-base sm:text-lg transition-all shadow-2xl shadow-[rgba(239,68,68,0.4)] active:scale-95"
           >
-            <QuillLogo size={20} />
             Start Free
           </Link>
         </div>
@@ -419,8 +416,7 @@ export default function AboutPage() {
       <footer className="border-t border-quill-border px-4 sm:px-6 py-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <QuillLogo size={18} />
-            <span className="text-sm font-semibold gradient-text">Nirlo</span>
+            <NirloWordmark height={20} />
           </div>
           <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. Secure control center for AI agents.</p>
           <div className="flex gap-5 text-xs text-quill-muted">
