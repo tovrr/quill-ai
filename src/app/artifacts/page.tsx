@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -46,6 +46,17 @@ export default function ArtifactsPage() {
   const [selected, setSelected] = useState<ArtifactVersion | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  // On a phone the preview and the list replace each other: focus follows, or it would be lost
+  // with the hidden button. When the list stays on screen, opening leaves the focus in it.
+  useEffect(() => {
+    const opener = openerRef.current;
+    if (!opener) return;
+    if (!selected) opener.focus();
+    else if (opener.offsetParent === null) closeButtonRef.current?.focus();
+  }, [selected]);
 
   useEffect(() => {
     authClient.getSession().then((s) => {
@@ -159,7 +170,10 @@ export default function ArtifactsPage() {
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => setSelected(v)}
+                        onClick={(event) => {
+                          openerRef.current = event.currentTarget;
+                          setSelected(v);
+                        }}
                         className="h-auto min-w-0 flex-1 items-start justify-start rounded p-0 text-left hover:bg-transparent"
                       >
                         <div className="w-full">
@@ -193,7 +207,7 @@ export default function ArtifactsPage() {
             )}
           </div>
 
-          <ArtifactPreview version={selected} onClose={() => setSelected(null)} />
+          <ArtifactPreview version={selected} onClose={() => setSelected(null)} closeButtonRef={closeButtonRef} />
         </div>
       </div>
 

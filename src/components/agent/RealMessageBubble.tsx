@@ -249,7 +249,7 @@ function renderInline(text: string) {
           href={href}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="text-quill-accent underline underline-offset-2 break-words"
+          className="text-quill-accent underline underline-offset-2"
         >
           {label}
         </a>
@@ -467,7 +467,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
       elements.push(
         <div key={i} className="flex gap-2 pl-2">
           <span className="text-quill-accent mt-0.5 shrink-0">•</span>
-          <span>{renderInline(line.slice(2))}</span>
+          <span className="min-w-0">{renderInline(line.slice(2))}</span>
         </div>,
       );
     } else if (/^\d+\. /.test(line)) {
@@ -476,7 +476,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
         elements.push(
           <div key={i} className="flex gap-2 pl-2">
             <span className="text-quill-accent shrink-0 tabular-nums">{match[1]}.</span>
-            <span>{renderInline(match[2])}</span>
+            <span className="min-w-0">{renderInline(match[2])}</span>
           </div>,
         );
       }

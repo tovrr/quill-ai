@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { EyeIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,15 @@ export function formatDate(dateString: string) {
 }
 
 /** Below `lg` there is room for one panel: the preview takes the place of the list until it is closed. */
-export function ArtifactPreview({ version, onClose }: { version: ArtifactVersion | null; onClose: () => void }) {
+export function ArtifactPreview({
+  version,
+  onClose,
+  closeButtonRef,
+}: {
+  version: ArtifactVersion | null;
+  onClose: () => void;
+  closeButtonRef?: Ref<HTMLButtonElement>;
+}) {
   if (!version) {
     return (
       <div className="hidden flex-1 flex-col items-center justify-center gap-3 text-quill-muted lg:flex">
@@ -67,12 +76,13 @@ export function ArtifactPreview({ version, onClose }: { version: ArtifactVersion
             </a>
           )}
           <Button
+            ref={closeButtonRef}
             type="button"
             variant="ghost"
             size="icon"
             onClick={onClose}
             aria-label="Close preview"
-            className="h-7 w-7 rounded text-quill-muted"
+            className="h-11 w-11 rounded text-quill-muted pointer-fine:h-7 pointer-fine:w-7"
           >
             <XMarkIcon className="h-4 w-4" />
           </Button>

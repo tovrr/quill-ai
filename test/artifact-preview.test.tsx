@@ -26,6 +26,13 @@ describe("artifact preview on a phone", () => {
     expect(html).toContain('aria-label="Close preview"');
   });
 
+  it("gives the way back a 44px target on touch screens", () => {
+    const button = render(version).match(/<button[^>]*aria-label="Close preview"[^>]*>/)?.[0] ?? "";
+    const classes = button.match(/class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(classes).toEqual(expect.arrayContaining(["h-11", "w-11", "pointer-fine:h-7", "pointer-fine:w-7"]));
+    expect(classes).not.toContain("h-7");
+  });
+
   it("leaves the whole screen to the list when nothing is chosen", () => {
     expect(rootClasses(render(null))).toEqual(expect.arrayContaining(["hidden", "lg:flex"]));
   });
