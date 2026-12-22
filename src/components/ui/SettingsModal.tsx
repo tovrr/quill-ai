@@ -330,7 +330,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             {section === "privacy" && (
               <>
                 <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Privacy</p>
-                <PrivacyPanel settings={settings} update={update} />
+                <PrivacyPanel />
               </>
             )}
 
@@ -385,24 +385,27 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
         {/* Footer */}
         <div className={`items-center justify-between px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:flex md:px-6 border-t border-quill-border shrink-0 ${phoneDetail ? "flex" : "hidden"}`}>
           <span className="text-[11px] text-quill-muted">Nirlo v1.0.0</span>
-          <Button
-            onClick={handleSave}
-            type="button"
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-              saved
-                ? "bg-quill-green text-white"
-                : "bg-quill-accent hover:bg-quill-accent-2 text-white"
-            }`}
-          >
-            {saved ? (
-              <>
-                <CheckIcon className="h-3.25 w-3.25" aria-hidden="true" />
-                Saved
-              </>
-            ) : (
-              "Save changes"
-            )}
-          </Button>
+          {/* The other sections have nothing to save. */}
+          {(section === "general" || section === "appearance") && (
+            <Button
+              onClick={handleSave}
+              type="button"
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                saved
+                  ? "bg-quill-green text-white"
+                  : "bg-quill-accent hover:bg-quill-accent-2 text-white"
+              }`}
+            >
+              {saved ? (
+                <>
+                  <CheckIcon className="h-3.25 w-3.25" aria-hidden="true" />
+                  Saved
+                </>
+              ) : (
+                "Save changes"
+              )}
+            </Button>
+          )}
         </div>
       </SettingsFrame>
     </DialogPrimitive.Root>
