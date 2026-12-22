@@ -28,6 +28,7 @@ function buildCspReportOnlyPolicy(): string {
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
+    "frame-src 'self' https://*.e2b.app",
     "report-uri /api/csp-report",
   ].join("; ");
 }

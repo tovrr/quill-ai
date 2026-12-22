@@ -989,6 +989,9 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
             <iframe
               key={livePreview.url}
               src={livePreview.url}
+              // Another origin than the site, so allow-same-origin only gives the preview its own
+              // storage (Next.js needs it). It cannot navigate this page or open windows.
+              sandbox="allow-scripts allow-same-origin allow-forms"
               className="w-full h-full border-0 bg-quill-surface-2"
               title="Next.js live preview"
             />
@@ -1004,7 +1007,7 @@ export function CanvasPanel({ content, onClose, isWorking = false }: CanvasPanel
             <div className="flex flex-col items-center justify-center h-full gap-3 px-6">
               <div className="max-w-md rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-4 text-center space-y-2">
                 <p className="text-sm font-semibold text-quill-accent-2">Preview sandbox failed</p>
-                <p className="text-xs text-quill-code-preview-lighter">{livePreview.error}</p>
+                <p className="text-xs text-quill-text">{livePreview.error}</p>
                 <Button
                   type="button"
                   variant="ghost"
