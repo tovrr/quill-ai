@@ -22,6 +22,7 @@ import {
   typeLabel,
   type ArtifactVersion,
 } from "@/components/artifacts/ArtifactPreview";
+import { focusAfterPreviewChange } from "@/lib/artifact-preview-focus";
 import { authClient } from "@/lib/auth/client";
 
 export const dynamic = "force-dynamic";
@@ -49,13 +50,15 @@ export default function ArtifactsPage() {
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  // On a phone the preview and the list replace each other: focus follows, or it would be lost
-  // with the hidden button. When the list stays on screen, opening leaves the focus in it.
   useEffect(() => {
     const opener = openerRef.current;
-    if (!opener) return;
-    if (!selected) opener.focus();
-    else if (opener.offsetParent === null) closeButtonRef.current?.focus();
+    const target = focusAfterPreviewChange({
+      previewOpen: selected !== null,
+      listHidden: opener?.offsetParent === null,
+      hasOpener: opener !== null,
+    });
+    if (target === "opener") opener?.focus();
+    else if (target === "close-button") closeButtonRef.current?.focus();
   }, [selected]);
 
   useEffect(() => {
