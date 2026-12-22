@@ -17,7 +17,7 @@ import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalRespons
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
-import type { UIMessage } from "ai";
+import type { ChatOnFinishCallback, UIMessage } from "ai";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import {
@@ -651,23 +651,11 @@ export default function AgentPage() {
     // The server ends every answer with a finish reason. Without one the connection was cut
     // (network, server time limit): what was received must not look like a whole answer. An
     // error the server sent itself came with its own text.
-    onFinish: ({
-      message,
-      isAbort,
-      isError,
-      isDisconnect,
-      finishReason,
-    }: {
-      message: UIMessage;
-      isAbort: boolean;
-      isError: boolean;
-      isDisconnect: boolean;
-      finishReason?: string;
-    }) => {
+    onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
-    },
+    }) satisfies ChatOnFinishCallback<UIMessage>,
   });
   const displayMessages = useMemo(
     () =>

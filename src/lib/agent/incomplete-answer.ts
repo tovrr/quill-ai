@@ -111,6 +111,52 @@ export function canContinueAfter(text: string): boolean {
   return notice === CHAT_INCOMPLETE_TEXT.length || notice === CHAT_INCOMPLETE_TEXT["step-limit"];
 }
 
+/** Every notice a saved message can hold, Autopilot's included (those get no buttons). */
+const ALL_NOTICES: ReadonlySet<string> = new Set([
+  ...REASON_BY_NOTICE.keys(),
+  ...(Object.keys(AUTOPILOT_INCOMPLETE_TEXT) as IncompleteReason[]).flatMap((reason) => [
+    autopilotIncompleteText(reason, true),
+    autopilotIncompleteText(reason, false),
+  ]),
+]);
+
+type HistoryMessage = { role?: unknown; content?: unknown; parts?: unknown };
+
+/**
+ * The history as the model must see it: its own answers without the notices, which are for the
+ * user. Otherwise "Continue" would go on from the notice, not from where the answer was cut.
+ * An answer that was only a notice is left out. User messages are never changed.
+ */
+export function withoutNotices<M extends HistoryMessage>(messages: readonly M[]): M[] {
+  return messages.flatMap((message) => {
+    if (message.role !== "assistant") return [message];
+    const next = { ...message };
+    let changed = false;
+
+    if (typeof message.content === "string") {
+      const content = message.content.trimEnd();
+      const notice = [...ALL_NOTICES].find((text) => content === text || content.endsWith(`\n\n${text}`));
+      if (notice) {
+        next.content = content.slice(0, -notice.length).trimEnd();
+        changed = true;
+      }
+    }
+    if (Array.isArray(message.parts)) {
+      const parts = (message.parts as Array<{ type?: unknown; text?: unknown } | null>).filter(
+        (part) => !(part?.type === "text" && typeof part.text === "string" && ALL_NOTICES.has(part.text.trim())),
+      );
+      if (parts.length < message.parts.length) {
+        next.parts = parts;
+        changed = true;
+      }
+    }
+    if (!changed) return [message];
+
+    const hasParts = Array.isArray(next.parts) && next.parts.some((part) => part?.type !== "step-start");
+    return hasParts || next.content ? [next] : [];
+  });
+}
+
 type MessageWithParts = { id: string; role: string; parts?: ReadonlyArray<{ type: string }> };
 
 /** Why the message is incomplete, from the notice it carries; null when it carries none. */

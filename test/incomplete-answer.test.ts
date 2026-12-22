@@ -13,6 +13,7 @@ import {
   withNoticePart,
 } from "@/lib/agent/incomplete-answer";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { extractModelMessages } from "@/lib/chat/request-utils";
 import { getMessageParts, sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 
 beforeEach(() => vi.restoreAllMocks());
@@ -129,5 +130,45 @@ describe("appendIncompleteNotice", () => {
 
   it("leaves the stream untouched when there is no notice", async () => {
     expect(await pass(base, () => null)).toEqual(base);
+  });
+});
+
+describe("the history sent to the model", () => {
+  const user = (text: string) => ({ id: "u", role: "user", parts: [{ type: "text", text }] });
+  const notices = [
+    ...Object.values(CHAT_INCOMPLETE_TEXT),
+    ...(["length", "content-filter", "error", "step-limit"] as const).map((reason) => autopilotIncompleteText(reason, true)),
+  ];
+  const seen = async (messages: unknown[]) =>
+    (await extractModelMessages({ messages } as never)).map(({ role, content }) => ({
+      role,
+      text: typeof content === "string" ? content : content.map((part) => (part.type === "text" ? part.text : "")).join("|"),
+    }));
+
+  it.each(notices)("keeps the cut text and drops the notice: %s", async (notice) => {
+    const saved = withNoticePart("1. Goal\n2. Assign an ow", notice);
+    const expected = [
+      { role: "user", text: "Plan" },
+      { role: "assistant", text: "1. Goal\n2. Assign an ow" },
+      { role: "user", text: "Continue exactly where you stopped." },
+    ];
+    const next = user("Continue exactly where you stopped.");
+    // Reloaded from the database, live from the stream, and as plain content.
+    expect(await seen([user("Plan"), { id: "a", role: "assistant", ...saved }, next])).toEqual(expected);
+    const live = [{ type: "step-start" }, saved.parts[0], { type: "step-start" }, saved.parts[1]];
+    expect(await seen([user("Plan"), { id: "a", role: "assistant", parts: live }, next])).toEqual(expected);
+    expect(await seen([user("Plan"), { role: "assistant", content: saved.content }, next])).toEqual(expected);
+  });
+
+  it("leaves out an answer that was only a notice", async () => {
+    const only = withNoticePart("", BUILDER_INCOMPLETE_TEXT.length);
+    expect(await seen([user("Build it"), { id: "a", role: "assistant", ...only }, user("Smaller")])).toEqual([
+      { role: "user", text: "Build it" },
+      { role: "user", text: "Smaller" },
+    ]);
+  });
+
+  it("does not change what the user wrote", async () => {
+    expect(await seen([user(CHAT_INCOMPLETE_TEXT.length)])).toEqual([{ role: "user", text: CHAT_INCOMPLETE_TEXT.length }]);
   });
 });

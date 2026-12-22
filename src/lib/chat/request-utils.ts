@@ -1,4 +1,5 @@
 import { convertToModelMessages, type ModelMessage } from "ai";
+import { withoutNotices } from "@/lib/agent/incomplete-answer";
 import {
   chatRequestSchema,
   type ChatRequestBody,
@@ -171,7 +172,8 @@ function sanitizePartsForModel(parts: ChatRequestPart[]): unknown[] {
   return output;
 }
 
-export async function extractModelMessages(body: ChatRequestBody): Promise<ModelMessage[]> {
+export async function extractModelMessages(request: ChatRequestBody): Promise<ModelMessage[]> {
+  const body = request.messages ? { ...request, messages: withoutNotices(request.messages) } : request;
   if (body.messages && body.messages.length > 0) {
     const normalized = body.messages
       .map((message) => {
