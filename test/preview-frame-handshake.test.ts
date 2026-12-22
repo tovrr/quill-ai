@@ -1,0 +1,140 @@
+import vm from "node:vm";
+import { describe, expect, it, vi } from "vitest";
+import {
+  answerPreviewReady,
+  PREVIEW_FRAME_HTML,
+  PREVIEW_HTML_MESSAGE,
+  PREVIEW_READY_MESSAGE,
+} from "@/lib/preview-isolation";
+
+// The project has no DOM library: the frame's real script runs in a vm with the few browser
+// objects it uses.
+const APP = "https://nirlo.app";
+const PAGE = "<h1>Hi</h1><script>window.ran = true</script>";
+const HTML_MESSAGE = { type: PREVIEW_HTML_MESSAGE, html: PAGE };
+
+class FakeElement {
+  closest(): unknown {
+    return null;
+  }
+}
+
+class FakeSubmitEvent {
+  submitter: unknown;
+  constructor(
+    public type: string,
+    init: { submitter?: unknown },
+  ) {
+    this.submitter = init.submitter;
+  }
+}
+
+type Listener = (event: unknown) => void;
+
+function openFrame() {
+  const parent = { postMessage: vi.fn() };
+  const messageListeners = new Set<Listener>();
+  const clickListeners: Listener[] = [];
+  const write = vi.fn();
+  const window = {
+    parent,
+    addEventListener: (_type: string, listener: Listener) => messageListeners.add(listener),
+    removeEventListener: (_type: string, listener: Listener) => messageListeners.delete(listener),
+  };
+  const document = {
+    open: vi.fn(),
+    write,
+    close: vi.fn(),
+    addEventListener: (_type: string, listener: Listener) => clickListeners.push(listener),
+  };
+  const script = PREVIEW_FRAME_HTML.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+  vm.runInNewContext(script, {
+    window,
+    document,
+    location: { origin: APP },
+    Element: FakeElement,
+    SubmitEvent: FakeSubmitEvent,
+  });
+  return {
+    parent,
+    write,
+    receive: (message: { source?: unknown; origin?: string; data?: unknown }) =>
+      [...messageListeners].forEach((listener) => listener({ source: parent, origin: APP, data: HTML_MESSAGE, ...message })),
+    click: (event: unknown) => clickListeners.forEach((listener) => listener(event)),
+  };
+}
+
+function submitButton(form: Record<string, unknown>, props: Record<string, unknown> = {}) {
+  const button = Object.assign(new FakeElement(), { tagName: "BUTTON", type: "submit", formNoValidate: false, form, ...props });
+  button.closest = () => button;
+  return button;
+}
+
+describe("preview frame script", () => {
+  it("tells the app that it is ready, and only the app", () => {
+    expect(openFrame().parent.postMessage).toHaveBeenCalledExactlyOnceWith({ type: PREVIEW_READY_MESSAGE }, APP);
+  });
+
+  it("writes the page it receives, scripts included, and only the first one", () => {
+    const frame = openFrame();
+    frame.receive({});
+    frame.receive({ data: { type: PREVIEW_HTML_MESSAGE, html: "second" } });
+    expect(frame.write).toHaveBeenCalledExactlyOnceWith(PAGE);
+  });
+
+  it.each([
+    ["another window", { source: { postMessage: () => {} } }],
+    ["another origin", { origin: "https://evil.example" }],
+    ["another message type", { data: { type: "other", html: PAGE } }],
+    ["no HTML", { data: { type: PREVIEW_HTML_MESSAGE } }],
+    ["no data", { data: null }],
+  ])("ignores a message with %s", (_name, message) => {
+    const frame = openFrame();
+    frame.receive(message);
+    expect(frame.write).not.toHaveBeenCalled();
+  });
+
+  it("fires the page's submit handler on a click, without a real submit", () => {
+    const frame = openFrame();
+    frame.receive({});
+    const form = { noValidate: false, reportValidity: () => true, dispatchEvent: vi.fn() };
+    const button = submitButton(form);
+    const preventDefault = vi.fn();
+    frame.click({ defaultPrevented: false, target: button, preventDefault });
+    expect(preventDefault).toHaveBeenCalled();
+    expect(form.dispatchEvent.mock.calls[0][0]).toMatchObject({ type: "submit", submitter: button });
+  });
+
+  it("fires no submit for an invalid form, a plain button or a click the page already handled", () => {
+    const frame = openFrame();
+    frame.receive({});
+    const dispatchEvent = vi.fn();
+    const valid = { noValidate: false, reportValidity: () => true, dispatchEvent };
+    const invalid = { ...valid, reportValidity: () => false };
+    const preventDefault = vi.fn();
+    frame.click({ defaultPrevented: false, target: submitButton(invalid), preventDefault });
+    frame.click({ defaultPrevented: false, target: submitButton(valid, { type: "button" }), preventDefault });
+    frame.click({ defaultPrevented: true, target: submitButton(valid), preventDefault });
+    expect(dispatchEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("app side of the handshake", () => {
+  it("sends the page to its own frame once it is ready", () => {
+    const frame = { postMessage: vi.fn() };
+    answerPreviewReady({ source: frame as never, data: { type: PREVIEW_READY_MESSAGE } }, frame, PAGE);
+    expect(frame.postMessage).toHaveBeenCalledExactlyOnceWith(HTML_MESSAGE, "*");
+  });
+
+  it("sends nothing for another window, another message or a missing frame", () => {
+    const frame = { postMessage: vi.fn() };
+    const other = { postMessage: vi.fn() };
+    const ready = { type: PREVIEW_READY_MESSAGE };
+    answerPreviewReady({ source: other as never, data: ready }, frame, PAGE);
+    answerPreviewReady({ source: frame as never, data: { type: "other" } }, frame, PAGE);
+    answerPreviewReady({ source: frame as never, data: null }, frame, PAGE);
+    answerPreviewReady({ source: null, data: ready }, null, PAGE);
+    expect(frame.postMessage).not.toHaveBeenCalled();
+    expect(other.postMessage).not.toHaveBeenCalled();
+  });
+});

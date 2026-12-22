@@ -20,6 +20,7 @@ vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordMo
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuilderMetric }));
 // The real validator runs: these tests cover the whole path from model output to the note.
 
+import { REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import {
   buildTwoPassBuilderStream,
   buildValidationRepairPrompt,
@@ -153,6 +154,7 @@ describe("validation helpers", () => {
 
   it("lists the errors with their place in the repair prompt", () => {
     const prompt = buildValidationRepairPrompt("A hello app", "react-app", "<quill-artifact>{}</quill-artifact>", syntax.issues!);
+    expect(prompt).toContain(REQUEST_FIDELITY_RULES);
     expect(prompt).toContain("src/App.jsx:2:10 TS17008");
     expect(prompt).toContain("Keep the same artifact type");
     expect(prompt).toContain("<quill-artifact>{}</quill-artifact>");

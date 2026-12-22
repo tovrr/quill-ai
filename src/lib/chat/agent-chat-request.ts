@@ -1,3 +1,4 @@
+import { withoutInlineImages } from "@/lib/chat/generated-images";
 import type { Mode } from "@/components/agent/TaskInput";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import type { UserInstructionProfile } from "@/lib/extensions/customization";
@@ -18,6 +19,17 @@ export type AgentChatRequestState = {
   killerId: string | null;
 };
 
+function withoutUnsavedImages(message: unknown): unknown {
+  const parts = (message as { parts?: unknown } | null)?.parts;
+  if (!Array.isArray(parts)) return message;
+  return {
+    ...(message as object),
+    parts: parts.map((part: { type?: unknown; text?: unknown } | null) =>
+      part?.type === "text" && typeof part.text === "string" ? { ...part, text: withoutInlineImages(part.text) } : part,
+    ),
+  };
+}
+
 export function buildAgentChatRequestBody(
   request: { body?: object; id: string; messages: unknown[] },
   state: AgentChatRequestState,
@@ -25,7 +37,7 @@ export function buildAgentChatRequestBody(
   const body = (request.body ?? {}) as Record<string, unknown>;
   return {
     ...body,
-    messages: request.messages,
+    messages: request.messages.map(withoutUnsavedImages),
     chatId: request.id,
     mode: state.mode,
     builderTarget: state.builderTarget,
