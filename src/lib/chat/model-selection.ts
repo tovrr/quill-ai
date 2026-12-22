@@ -55,8 +55,8 @@ const hermes = createOpenAI({
 
 // Tier IDs can be overridden per tier via env vars without redeploying.
 const FAST_MODEL_ID = process.env.FAST_MODEL_OVERRIDE ?? "gemini-2.5-flash-lite";
-const THINKING_MODEL_ID = process.env.THINKING_MODEL_OVERRIDE ?? "gemini-2.5-flash";
-const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-2.5-pro";
+const THINKING_MODEL_ID = process.env.THINKING_MODEL_OVERRIDE ?? "gemini-3.5-flash-lite";
+const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-3.8-flash";
 const OPENROUTER_FAST_ENABLED = process.env.OPENROUTER_FAST_ENABLED === "true";
 
 function mapModelIdForGateway(modelId: string): string {

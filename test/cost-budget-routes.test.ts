@@ -24,7 +24,7 @@ vi.mock("ai", async (importOriginal) => ({
   streamText: mocks.streamText,
   generateImage: mocks.generateImage,
 }));
-vi.mock("@ai-sdk/google", () => ({ google: Object.assign(() => ({}), { image: () => ({}) }) }));
+vi.mock("@ai-sdk/google", () => ({ google: Object.assign(() => ({}), { image: (modelId: string) => ({ modelId }) }) }));
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/db", () => ({
@@ -151,7 +151,7 @@ describe("/api/generate-image: monthly spending limit", () => {
     const res = await imagePOST(imageRequest());
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: "Monthly usage limit reached", message: REASON });
-    expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.02);
+    expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.0336);
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });
@@ -160,6 +160,13 @@ describe("/api/generate-image: monthly spending limit", () => {
     const res = await imagePOST(imageRequest());
     expect(res.status).toBe(200);
     expect(mocks.generateImage).toHaveBeenCalledTimes(1);
+    // Minimal thinking is a cost control: thinking tokens are billed on top of the image.
+    expect(mocks.generateImage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: { modelId: "gemini-nano-banana-3" },
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: "minimal" } } },
+      }),
+    );
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ feature: "image", budgetTier: "free" }));
   });
 });

@@ -32,15 +32,18 @@ const db = neon(DATABASE_URL);
 // Current pricing (USD per 1M tokens)
 const PRICING = {
   google: {
-    'gemini-2.5-flash-lite': { input: 0.075, output: 0.30 },
-    'gemini-2.5-flash': { input: 0.30, output: 1.20 },
+    'gemini-2.5-flash-lite': { input: 0.10, output: 0.40 },
+    'gemini-3.5-flash-lite': { input: 0.30, output: 2.50 },
+    'gemini-3.8-flash': { input: 1.50, output: 7.50 },
+    'gemini-2.5-flash': { input: 0.30, output: 2.50 },
     'gemini-2.5-pro': { input: 1.25, output: 10.00 },
   },
   openrouter: {
     ':free': { input: 0, output: 0 },
     default: { input: 0.50, output: 1.50 },
   },
-  imagen: {
+  image: {
+    'gemini-nano-banana-3': 0.0336,
     'imagen-4.0-fast-generate-001': 0.02,
   },
 };
@@ -49,7 +52,7 @@ function calculateCost(event) {
   const { provider, model, input_tokens = 0, output_tokens = 0, image_count = 0, feature } = event;
   
   if (feature === 'image') {
-    const pricePerImage = PRICING.imagen[model] || 0.02;
+    const pricePerImage = PRICING.image[model] || 0.0336;
     return image_count * pricePerImage;
   }
   
@@ -93,10 +96,10 @@ async function generateReport() {
       await db`
         INSERT INTO model_usage_events (provider, model, feature, inputtokens, outputtokens, imagecount, estimatedcostusd, route, createdat)
         VALUES 
-          ('google', 'gemini-2.5-flash', 'chat', 1500, 500, 0, 0.0006, '/chat', NOW()),
-          ('google', 'gemini-2.5-pro', 'chat', 8000, 1200, 0, 0.026, '/chat', NOW()),
+          ('google', 'gemini-3.5-flash-lite', 'chat', 1500, 500, 0, 0.0017, '/chat', NOW()),
+          ('google', 'gemini-3.8-flash', 'chat', 8000, 1200, 0, 0.021, '/chat', NOW()),
           ('google', 'gemini-2.5-flash-lite', 'chat', 2000, 300, 0, 0.00015, '/chat', NOW()),
-          ('google', 'imagen-4.0-fast-generate-001', 'image', 0, 0, 3, 0.06, '/image', NOW())
+          ('google', 'gemini-nano-banana-3', 'image', 0, 0, 3, 0.1008, '/image', NOW())
       `;
       console.log('✅ Sample data added');
       
@@ -199,7 +202,7 @@ async function processEvents(events) {
   
   console.log('\n💡 Optimization Tips:');
   
-  const proUsage = Object.values(byModel).filter(d => d.model === 'gemini-2.5-pro').reduce((sum, d) => sum + d.requests, 0);
+  const proUsage = Object.values(byModel).filter(d => ['gemini-3.8-flash', 'gemini-2.5-pro'].includes(d.model)).reduce((sum, d) => sum + d.requests, 0);
   if (proUsage > 0) {
     console.log(`  • ${proUsage} Pro model requests today - consider routing simple queries to Flash Lite`);
   }
