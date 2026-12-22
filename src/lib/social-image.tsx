@@ -48,7 +48,7 @@ export async function socialImage() {
             <span>for AI Agents</span>
           </div>
           <div style={{ display: "flex", fontSize: 26, color: "#b4b4bc" }}>
-            Cloud and local models, with usage policies, routing, identity and cost control.
+            Approvals, activity log, model routing and usage limits.
           </div>
         </div>
       </div>

@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Nirlo",
     short_name: "Nirlo",
-    description: "Secure control center for AI agents: cloud and local models, usage policies, routing and cost control.",
+    description: "Secure control center for AI agents: approvals, activity log, model routing and usage limits.",
     start_url: "/agent",
     scope: "/",
     display: "standalone",

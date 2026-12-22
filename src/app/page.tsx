@@ -3,6 +3,7 @@ import Link from "next/link";
 import { NirloBackdrop, NirloWordmark } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
+import { ControlPreview } from "@/components/home/ControlPreview";
 
 export const metadata: Metadata = {
   title: "Nirlo — Secure Control Center for AI Agents",
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
   },
 };
 
-// MiniMax-style minimal home: nav + centered input, nothing else.
+// Minimal home: nav + centered input, then three real screens of what the user controls.
 // Marketing content (features, specialist agents, how-it-works, examples, big CTA)
 // lives at /about. See ROADMAP.md Track B.1.
 export default function HomePage() {
@@ -80,7 +81,7 @@ export default function HomePage() {
         </div>
       </nav>
 
-      {/* Centered input, no marketing */}
+      {/* Centered input */}
       <main className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
           <NirloBackdrop />
@@ -104,6 +105,8 @@ export default function HomePage() {
           </p>
         </div>
       </main>
+
+      <ControlPreview />
 
       {/* Minimal footer */}
       <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">

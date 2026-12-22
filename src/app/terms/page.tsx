@@ -11,7 +11,7 @@ export default function TermsPage() {
     <LegalLayout
       title="Terms of Service"
       subtitle="The rules of the road for using Nirlo."
-      lastUpdated="December 18, 2026"
+      lastUpdated="December 22, 2026"
       sections={[
         {
           title: "Acceptance of Terms",
@@ -19,7 +19,7 @@ export default function TermsPage() {
         },
         {
           title: "Description of Service",
-          content: "Nirlo is a secure control center for AI agents. It lets you run AI agents on cloud and local models to research, write, code, analyze data, generate images and build pages and apps, with usage policies, model routing, identity and cost control. The service is offered with a free tier and paid monthly plans.",
+          content: "Nirlo is a secure control center for AI agents. It lets you run AI agents on cloud models to research, write, code, analyze data, generate images and build pages and apps, with usage policies, model routing, identity and cost control. The service is offered with a free tier and paid monthly plans.",
         },
         {
           title: "Account Registration",
