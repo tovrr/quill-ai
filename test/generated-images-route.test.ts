@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   generateImage: vi.fn(),
@@ -6,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   saveMessage: vi.fn(),
   getChatById: vi.fn(),
   countSavedImages: vi.fn(),
+  getStoredImageBytes: vi.fn(),
   saveGeneratedImage: vi.fn(),
   paid: false,
 }));
@@ -22,6 +25,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   saveMessage: mocks.saveMessage,
   getChatById: mocks.getChatById,
   countSavedImages: mocks.countSavedImages,
+  getStoredImageBytes: mocks.getStoredImageBytes,
   saveGeneratedImage: mocks.saveGeneratedImage,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
@@ -37,6 +41,7 @@ vi.mock("@/lib/chat/cost-budgets", async (importOriginal) => ({
 import { POST } from "@/app/api/generate-image/route";
 import {
   IMAGE_FAILED_TEXT,
+  IMAGE_NOT_KEPT_TEXT,
   IMAGE_NOT_SAVED_TEXT,
   IMAGE_TOO_LARGE_TEXT,
   MAX_GENERATED_IMAGE_BYTES,
@@ -52,6 +57,7 @@ beforeEach(() => {
   mocks.paid = false;
   for (const level of ["info", "log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
   mocks.countSavedImages.mockResolvedValue(0);
+  mocks.getStoredImageBytes.mockResolvedValue(0);
   mocks.saveMessage.mockResolvedValue({});
   mocks.saveGeneratedImage.mockResolvedValue(SAVED);
   mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "AAAA" }, usage: {} });
@@ -105,10 +111,10 @@ describe("/api/generate-image keeps the image with its conversation", () => {
 
 describe("/api/generate-image: cap on saved images", () => {
   it.each([
-    [false, 49, 200],
-    [false, 50, 429],
-    [true, 499, 200],
-    [true, 500, 429],
+    [false, 9, 200],
+    [false, 10, 429],
+    [true, 99, 200],
+    [true, 100, 429],
   ])("paid %s with %i images saved answers %i", async (paid, saved, status) => {
     mocks.paid = paid;
     mocks.countSavedImages.mockResolvedValue(saved);
@@ -120,6 +126,41 @@ describe("/api/generate-image: cap on saved images", () => {
         `You have reached your limit of ${saved} saved images. Delete a conversation that contains images to make room.`,
       );
     }
+  });
+});
+
+describe("/api/generate-image: storage brake for the whole app", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const expectShownOnce = async (res: Response) => {
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      text: "![a](data:image/png;base64,AAAA)",
+      mediaType: "image/png",
+      chatId: "chat-1",
+      warning: "This image could not be saved. Download it now: it will be gone when you reload the page.",
+    });
+    expect(mocks.saveGeneratedImage).not.toHaveBeenCalled();
+    expect(mocks.saveMessage).toHaveBeenLastCalledWith({ chatId: "chat-1", role: "assistant", content: IMAGE_NOT_KEPT_TEXT });
+  };
+
+  it("saves the image just under 500 MB", async () => {
+    mocks.getStoredImageBytes.mockResolvedValue(499_999_999);
+    expect(await (await send({ prompt: "a", chatId: "chat-1" })).json()).toMatchObject(SAVED);
+  });
+
+  it("shows the image once without saving it from 500 MB", async () => {
+    mocks.getStoredImageBytes.mockResolvedValue(500_000_000);
+    await expectShownOnce(await send({ prompt: "a", chatId: "chat-1" }));
+  });
+
+  it("follows MAX_STORED_IMAGE_BYTES, and ignores a value that is not a number", async () => {
+    mocks.getStoredImageBytes.mockResolvedValue(1000);
+    vi.stubEnv("MAX_STORED_IMAGE_BYTES", "abc");
+    expect(await (await send({ prompt: "a", chatId: "chat-1" })).json()).toMatchObject(SAVED);
+    mocks.saveGeneratedImage.mockClear();
+    vi.stubEnv("MAX_STORED_IMAGE_BYTES", "1000");
+    await expectShownOnce(await send({ prompt: "a", chatId: "chat-1" }));
   });
 });
 
@@ -145,19 +186,40 @@ describe("/api/generate-image: failures", () => {
     expect(await res.json()).toMatchObject({ text: "![a](data:image/png;base64,AAAA)", warning: IMAGE_NOT_SAVED_TEXT });
   });
 
-  it.each([
-    [MAX_GENERATED_IMAGE_BYTES, 200],
-    [MAX_GENERATED_IMAGE_BYTES + 4, 502],
-  ])("with %i base64 characters that cannot be saved, answers %i within the response limit", async (length, status) => {
-    mocks.saveGeneratedImage.mockRejectedValue(new Error("not saved"));
-    mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "A".repeat(length) }, usage: {} });
-    const res = await send({ prompt: "a", chatId: "chat-1" });
-    expect(res.status).toBe(status);
-    const body = await res.text();
-    expect(body.length).toBeLessThan(4_500_000);
-    if (status === 502) {
-      expect(JSON.parse(body)).toEqual({ error: IMAGE_TOO_LARGE_TEXT });
+  describe("with an image of more than 4 MB", () => {
+    // Noise does not compress, so the PNG is about as large as its pixels.
+    const bigPng = async () => {
+      const png = await sharp(randomBytes(1300 * 1300 * 3), { raw: { width: 1300, height: 1300, channels: 3 } }).png().toBuffer();
+      expect(png.length).toBeGreaterThan(4_500_000);
+      return { image: { mediaType: "image/png", base64: png.toString("base64") }, usage: {} };
+    };
+
+    it("recompresses it, then saves it", async () => {
+      mocks.generateImage.mockResolvedValue(await bigPng());
+      expect((await send({ prompt: "a", chatId: "chat-1" })).status).toBe(200);
+      const saved = mocks.saveGeneratedImage.mock.calls[0][0];
+      expect(saved.mediaType).toBe("image/webp");
+      expect(saved.base64.length).toBeLessThanOrEqual(MAX_GENERATED_IMAGE_BYTES);
+    });
+
+    it("still shows it once when it cannot be saved, within the response limit", async () => {
+      mocks.generateImage.mockResolvedValue(await bigPng());
+      mocks.getStoredImageBytes.mockResolvedValue(500_000_000);
+      const res = await send({ prompt: "a", chatId: "chat-1" });
+      const body = await res.text();
+      expect(res.status).toBe(200);
+      expect(body.length).toBeLessThan(4_500_000);
+      const base64 = /^!\[a\]\(data:image\/webp;base64,([^)]+)\)$/.exec(JSON.parse(body).text)?.[1] ?? "";
+      expect(await sharp(Buffer.from(base64, "base64")).metadata()).toMatchObject({ format: "webp", width: 1300 });
+    });
+
+    it("answers with a clear error, kept in the conversation, when it cannot be recompressed", async () => {
+      const base64 = "A".repeat(MAX_GENERATED_IMAGE_BYTES + 4);
+      mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64 }, usage: {} });
+      const res = await send({ prompt: "a", chatId: "chat-1" });
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({ error: IMAGE_TOO_LARGE_TEXT });
       expect(mocks.saveMessage).toHaveBeenLastCalledWith({ chatId: "chat-1", role: "assistant", content: IMAGE_TOO_LARGE_TEXT });
-    }
+    });
   });
 });

@@ -9,7 +9,20 @@
 export const GENERATED_IMAGE_ID_PREFIX = "img-";
 
 /** How many generated images an account can keep. Deleting a conversation frees its images. */
-export const SAVED_IMAGE_LIMITS = { free: 50, pro: 500 } as const;
+export const SAVED_IMAGE_LIMITS = { free: 10, pro: 100 } as const;
+
+/** Default of MAX_STORED_IMAGE_BYTES. */
+const DEFAULT_MAX_STORED_IMAGE_BYTES = 500_000_000;
+
+/**
+ * Brake for the whole app: once all images in `message_file`, attachments included, take this many
+ * bytes, a new image is shown once and not saved. The database is on a 1 GB plan, and once it is
+ * full nothing can be saved, not even a message or a sign-in.
+ */
+export function maxStoredImageBytes(): number {
+  const value = Number(process.env.MAX_STORED_IMAGE_BYTES || DEFAULT_MAX_STORED_IMAGE_BYTES);
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_MAX_STORED_IMAGE_BYTES;
+}
 
 /**
  * A Vercel function cannot answer with more than 4.5 MB. This bounds the image /api/files serves,
@@ -21,6 +34,9 @@ export const IMAGE_FAILED_TEXT = "Image generation failed. Please try again.";
 
 export const IMAGE_NOT_SAVED_TEXT =
   "This image could not be saved. Download it now: it will be gone when you reload the page.";
+
+/** Kept in the conversation in place of an image that was shown and not saved. */
+export const IMAGE_NOT_KEPT_TEXT = "This image was shown once but could not be saved.";
 
 export const IMAGE_TOO_LARGE_TEXT =
   "This image is too large to be saved or shown. Please try again with a simpler description.";
@@ -44,4 +60,12 @@ export function savedImageLimitText(limit: number): string {
 export function generatedImageMarkdown(prompt: string, url: string): string {
   const caption = prompt.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_CAPTION_CHARS);
   return `![${caption}](${url})`;
+}
+
+/**
+ * An image that was not saved lives in the page as a data: URL of several megabytes. It is left
+ * out of the next chat requests, which would otherwise be refused for their size.
+ */
+export function withoutInlineImages(text: string): string {
+  return text.replace(/!\[([^\]]*)\]\(data:image\/[^)]*\)/g, "[Image not saved: $1]");
 }

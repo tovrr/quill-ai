@@ -10,19 +10,28 @@ import {
   logApiStart,
 } from "@/lib/observability/logging";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { fitImageForResponse } from "@/lib/chat/fit-image";
 import { IMAGE_MODEL_ID } from "@/lib/chat/image-model";
 import {
   IMAGE_FAILED_TEXT,
+  IMAGE_NOT_KEPT_TEXT,
   IMAGE_NOT_SAVED_TEXT,
   IMAGE_TOO_LARGE_TEXT,
-  MAX_GENERATED_IMAGE_BYTES,
   SAVED_IMAGE_LIMITS,
   generatedImageMarkdown,
   isValidChatId,
+  maxStoredImageBytes,
   newGeneratedImageRowId,
   savedImageLimitText,
 } from "@/lib/chat/generated-images";
-import { countSavedImages, createChat, getChatById, saveGeneratedImage, saveMessage } from "@/lib/data/db-helpers";
+import {
+  countSavedImages,
+  createChat,
+  getChatById,
+  getStoredImageBytes,
+  saveGeneratedImage,
+  saveMessage,
+} from "@/lib/data/db-helpers";
 import { checkDollarBudget, startOfUtcDay } from "@/lib/chat/cost-budgets";
 import { estimateImageCostUsd } from "@/lib/observability/model-prices";
 import { readJsonBody } from "@/lib/observability/read-json-body";
@@ -182,9 +191,9 @@ export async function POST(req: Request) {
     return jsonResponse({ error: IMAGE_FAILED_TEXT }, 500, { "x-request-id": requestContext.requestId });
   }
 
-  const saveFailure = (content: string) =>
+  const saveNotice = (content: string) =>
     saveMessage({ chatId, role: "assistant", content }).catch((saveError) => {
-      console.error("[generate-image] could not save the failure:", saveError);
+      console.error("[generate-image] could not save the notice:", saveError);
     });
 
   try {
@@ -210,32 +219,35 @@ export async function POST(req: Request) {
     });
 
     const headers = { "x-request-id": requestContext.requestId };
+    const picture = await fitImageForResponse(image);
+    if (!picture) {
+      logApiCompletion(requestContext, { status: 502, error: "image_too_large" });
+      await saveNotice(IMAGE_TOO_LARGE_TEXT);
+      return jsonResponse({ error: IMAGE_TOO_LARGE_TEXT }, 502, headers);
+    }
+
     try {
-      const saved = await saveGeneratedImage({ chatId, prompt, mediaType: image.mediaType, base64: image.base64 });
-      logApiCompletion(requestContext, { status: 200 });
-      return jsonResponse({ ...saved, mediaType: image.mediaType, chatId }, 200, headers);
-    } catch (error) {
-      console.error("[generate-image] could not save the image:", error);
-      if (image.base64.length > MAX_GENERATED_IMAGE_BYTES) {
-        logApiCompletion(requestContext, { status: 502, error: "image_too_large" });
-        await saveFailure(IMAGE_TOO_LARGE_TEXT);
-        return jsonResponse({ error: IMAGE_TOO_LARGE_TEXT }, 502, headers);
+      const storedBytes = await getStoredImageBytes();
+      if (storedBytes >= maxStoredImageBytes()) {
+        throw new Error(`storage brake, ${storedBytes} bytes of images in the database`);
       }
+      const saved = await saveGeneratedImage({ chatId, prompt, ...picture });
+      logApiCompletion(requestContext, { status: 200 });
+      return jsonResponse({ ...saved, mediaType: picture.mediaType, chatId }, 200, headers);
+    } catch (error) {
       // The image is made and counted: show it once rather than lose it.
+      console.error("[generate-image] image not saved:", error);
       logApiCompletion(requestContext, { status: 200, error: "image_not_saved" });
-      const url = `data:${image.mediaType};base64,${image.base64}`;
-      return jsonResponse(
-        // Once only: a second copy of the image would go over the response limit.
-        { text: generatedImageMarkdown(prompt, url), mediaType: image.mediaType, chatId, warning: IMAGE_NOT_SAVED_TEXT },
-        200,
-        headers,
-      );
+      await saveNotice(IMAGE_NOT_KEPT_TEXT);
+      // Once only: a second copy of the image would go over the response limit.
+      const text = generatedImageMarkdown(prompt, `data:${picture.mediaType};base64,${picture.base64}`);
+      return jsonResponse({ text, mediaType: picture.mediaType, chatId, warning: IMAGE_NOT_SAVED_TEXT }, 200, headers);
     }
   } catch (error) {
     console.error("Image generation error:", error);
     const message = error instanceof Error ? error.message : "Failed to generate image";
     logApiCompletion(requestContext, { status: 500, error: message });
-    await saveFailure(IMAGE_FAILED_TEXT);
+    await saveNotice(IMAGE_FAILED_TEXT);
     // The provider's own message stays in the log.
     return jsonResponse({ error: IMAGE_FAILED_TEXT }, 500, {
       "x-request-id": requestContext.requestId,

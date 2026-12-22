@@ -241,6 +241,16 @@ export async function countSavedImages(userId: string): Promise<number> {
   return result[0]?.value ?? 0;
 }
 
+/** Bytes that all images of all users take in the database: base64 is a third larger than the file. */
+export async function getStoredImageBytes(): Promise<number> {
+  const result = await db
+    .select({ value: sql<string | null>`sum(${messageFiles.byteSize})` })
+    .from(messageFiles)
+    .where(like(messageFiles.mediaType, "image/%"));
+
+  return Math.ceil((Number(result[0]?.value ?? 0) * 4) / 3);
+}
+
 /** Saves a generated image and the assistant message that shows it, both or neither. */
 export async function saveGeneratedImage(input: {
   chatId: string;
