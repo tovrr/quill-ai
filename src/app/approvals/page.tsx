@@ -3,36 +3,26 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRightIcon, ClockIcon } from "@heroicons/react/24/outline";
-import {
-  ApprovalDetail,
-  scheduleText,
-  type ApprovalRun,
-  type ApprovalWorkflowDetail,
-} from "@/components/approvals/ApprovalDetail";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import { ApprovalDetail, scheduleText, type ApprovalRun } from "@/components/approvals/ApprovalDetail";
+import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
-import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import { approvalPatch, pendingApprovals, type ApprovalKind } from "@/lib/autopilot/pending-approvals";
-
-const COPY: Record<ApprovalKind, { text: string; action: string; done: string }> = {
-  policy: {
-    text: "The tools Autopilot may use changed. Nothing runs until you approve.",
-    action: "Approve",
-    done: "approved",
-  },
-  "dry-run": {
-    text: "Dry run only. Once turned on, its next run executes for real.",
-    action: "Turn on",
-    done: "turned on",
-  },
-};
+import { APPROVAL_COPY, ApprovalCard } from "@/components/autopilot/ApprovalCard";
+import {
+  approvalQuestion,
+  loadApprovalWorkflows,
+  pendingApprovals,
+  sendApproval,
+  type ApprovalKind,
+  type ApprovalWorkflow,
+} from "@/lib/autopilot/pending-approvals";
 
 export default function ApprovalsPage() {
   const router = useRouter();
-  const [workflows, setWorkflows] = useState<ApprovalWorkflowDetail[] | null>(null);
+  const [workflows, setWorkflows] = useState<ApprovalWorkflow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [runs, setRuns] = useState<ApprovalRun[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -49,10 +39,8 @@ export default function ApprovalsPage() {
         return;
       }
       try {
-        const res = await fetch("/api/autopilot/workflows", { cache: "no-store" });
-        if (!res.ok) throw new Error("load failed");
-        const data = (await res.json()) as { workflows: ApprovalWorkflowDetail[] };
-        if (!cancelled) setWorkflows(data.workflows);
+        const loaded = await loadApprovalWorkflows();
+        if (!cancelled) setWorkflows(loaded);
       } catch {
         if (!cancelled) setLoadFailed(true);
         return;
@@ -70,28 +58,22 @@ export default function ApprovalsPage() {
     };
   }, [router]);
 
-  const approve = useCallback(async (workflow: ApprovalWorkflowDetail, kind: ApprovalKind) => {
+  const approve = useCallback(async (workflow: ApprovalWorkflow, kind: ApprovalKind) => {
+    if (!window.confirm(approvalQuestion(kind, workflow.name))) return;
     setBusyId(workflow.id);
     setNotice(null);
-    try {
-      const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(approvalPatch(kind)),
-      });
-      if (!res.ok) throw new Error("approval failed");
-      const data = (await res.json()) as { workflow: ApprovalWorkflowDetail };
-      setWorkflows((prev) => prev?.map((w) => (w.id === workflow.id ? data.workflow : w)) ?? prev);
-      setNotice({ text: `"${workflow.name}" ${COPY[kind].done}.`, error: false });
-    } catch {
-      setNotice({ text: `Could not update "${workflow.name}". Please try again.`, error: true });
-    } finally {
-      setBusyId(null);
+    const outcome = await sendApproval(workflow, kind);
+    if (outcome.ok) {
+      setWorkflows((prev) => prev?.map((w) => (w.id === workflow.id ? outcome.workflow : w)) ?? prev);
+      setNotice({ text: `"${workflow.name}" ${APPROVAL_COPY[kind].done}.`, error: false });
+    } else {
+      setNotice({ text: outcome.error, error: true });
     }
+    setBusyId(null);
   }, []);
 
   const { blocked, dryRuns } = pendingApprovals(workflows ?? []);
-  const groups: { title: string; kind: ApprovalKind; items: ApprovalWorkflowDetail[] }[] = [
+  const groups: { title: string; kind: ApprovalKind; items: ApprovalWorkflow[] }[] = [
     { title: `Waiting for you · ${blocked.length}`, kind: "policy", items: blocked },
     { title: `Still a dry run · ${dryRuns.length}`, kind: "dry-run", items: dryRuns },
   ];
@@ -162,32 +144,14 @@ export default function ApprovalsPage() {
                           </span>
                           <ChevronRightIcon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
                         </Button>
-                        <article className="rounded-2xl border border-quill-border bg-quill-surface p-4 lg:hidden">
-                          <p className="flex items-center gap-2 text-[13px] text-quill-muted">
-                            <ClockIcon className="h-4 w-4" aria-hidden="true" />
-                            Autopilot
-                          </p>
-                          <h3 className="mt-2 break-words text-[17px] font-semibold leading-snug">{workflow.name}</h3>
-                          <p className="mt-1 text-sm text-quill-muted">{COPY[group.kind].text}</p>
-                          <div className="mt-3 flex gap-2.5">
-                            <Button
-                              asChild
-                              variant="outline"
-                              className="h-12 flex-1 rounded-xl text-[15px] font-semibold"
-                            >
-                              <Link href="/autopilot">Review</Link>
-                            </Button>
-                            <Button
-                              type="button"
-                              disabled={busyId !== null}
-                              onClick={() => void approve(workflow, group.kind)}
-                              aria-label={`${COPY[group.kind].action} "${workflow.name}"`}
-                              className="h-12 flex-1 rounded-xl bg-quill-text text-[15px] font-semibold text-quill-bg hover:bg-quill-text/90"
-                            >
-                              {busyId === workflow.id ? "Saving…" : COPY[group.kind].action}
-                            </Button>
-                          </div>
-                        </article>
+                        <div className="lg:hidden">
+                          <ApprovalCard
+                            workflow={workflow}
+                            kind={group.kind}
+                            busyId={busyId}
+                            onApprove={(w, kind) => void approve(w, kind)}
+                          />
+                        </div>
                       </Fragment>
                     ))}
                   </section>
@@ -210,8 +174,8 @@ export default function ApprovalsPage() {
             key={selected.workflow.id}
             workflow={selected.workflow}
             kind={selected.kind}
-            text={COPY[selected.kind].text}
-            action={COPY[selected.kind].action}
+            text={APPROVAL_COPY[selected.kind].text}
+            action={APPROVAL_COPY[selected.kind].action}
             runs={runs?.filter((run) => run.workflowId === selected.workflow.id).slice(0, 5) ?? null}
             saving={busyId === selected.workflow.id}
             disabled={busyId !== null}

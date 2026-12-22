@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ApprovalDetail, type ApprovalWorkflowDetail } from "@/components/approvals/ApprovalDetail";
+import { ApprovalDetail } from "@/components/approvals/ApprovalDetail";
+import type { ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 import { MODES } from "@/components/agent/TaskInput";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DEFAULT_SECTION, SETTINGS_SECTIONS, sectionFromHash } from "@/lib/settings/sections";
@@ -49,7 +50,7 @@ describe("Canvas width", () => {
 });
 
 describe("ApprovalDetail", () => {
-  const workflow: ApprovalWorkflowDetail = {
+  const workflow: ApprovalWorkflow = {
     id: "w1",
     name: "Morning brief",
     mode: "active",

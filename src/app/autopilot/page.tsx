@@ -25,6 +25,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
+import { readApiError } from "@/lib/autopilot/api-error";
+import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
 
 export const dynamic = "force-dynamic";
@@ -90,16 +92,6 @@ function formatUpcomingTime(dateString: string | null): string {
 type Toast = { message: string; tone: "success" | "error" };
 
 const NETWORK_ERROR_MESSAGE = "Network error. Please try again.";
-
-/** What an API refusal says, from its `error` field; the fallback when the body is not JSON. */
-async function readApiError(res: Response, fallback: string): Promise<string> {
-  try {
-    const data = (await res.json()) as { error?: unknown };
-    return typeof data.error === "string" && data.error ? data.error : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 type FormState = {
   name: string;
@@ -247,7 +239,7 @@ export default function AutopilotPage() {
   // Switching a dry run to active is the owner's approval: the server stores the tool
   // policy in force at that moment, and a later change of policy refuses the runs.
   async function handleActivate(workflow: Workflow) {
-    if (!window.confirm(`Switch "${workflow.name}" to active? Its next run will execute for real.`)) return;
+    if (!window.confirm(approvalQuestion("dry-run", workflow.name))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
@@ -270,7 +262,7 @@ export default function AutopilotPage() {
 
   // After a run was refused because the tools Autopilot may use changed.
   async function handleApprovePolicy(workflow: Workflow) {
-    if (!window.confirm(`Approve the current tool policy for "${workflow.name}" and let it run again?`)) return;
+    if (!window.confirm(approvalQuestion("policy", workflow.name))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
