@@ -96,10 +96,10 @@ async function generateReport() {
       await db`
         INSERT INTO model_usage_events (provider, model, feature, inputtokens, outputtokens, imagecount, estimatedcostusd, route, createdat)
         VALUES 
-          ('google', 'gemini-2.5-flash', 'chat', 1500, 500, 0, 0.0006, '/chat', NOW()),
-          ('google', 'gemini-2.5-pro', 'chat', 8000, 1200, 0, 0.026, '/chat', NOW()),
+          ('google', 'gemini-3.5-flash-lite', 'chat', 1500, 500, 0, 0.0017, '/chat', NOW()),
+          ('google', 'gemini-3.8-flash', 'chat', 8000, 1200, 0, 0.021, '/chat', NOW()),
           ('google', 'gemini-2.5-flash-lite', 'chat', 2000, 300, 0, 0.00015, '/chat', NOW()),
-          ('google', 'imagen-4.0-fast-generate-001', 'image', 0, 0, 3, 0.06, '/image', NOW())
+          ('google', 'gemini-nano-banana-3', 'image', 0, 0, 3, 0.1008, '/image', NOW())
       `;
       console.log('✅ Sample data added');
       
@@ -202,7 +202,7 @@ async function processEvents(events) {
   
   console.log('\n💡 Optimization Tips:');
   
-  const proUsage = Object.values(byModel).filter(d => d.model === 'gemini-2.5-pro').reduce((sum, d) => sum + d.requests, 0);
+  const proUsage = Object.values(byModel).filter(d => ['gemini-3.8-flash', 'gemini-2.5-pro'].includes(d.model)).reduce((sum, d) => sum + d.requests, 0);
   if (proUsage > 0) {
     console.log(`  • ${proUsage} Pro model requests today - consider routing simple queries to Flash Lite`);
   }

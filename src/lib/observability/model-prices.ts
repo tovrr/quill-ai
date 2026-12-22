@@ -31,7 +31,7 @@ export const UNPRICED_TEXT_PRICE: TextPrice = { inputPerMillionUsd: 2.5, outputP
 
 /** Keyed by `${provider}:${model}`, price per generated image. */
 export const IMAGE_MODEL_PRICES: Readonly<Record<string, number>> = {
-  // One 1K image; the few prompt tokens are not counted.
+  // One 1K image. Prompt and thinking tokens are billed on top and not counted, so this is slightly low.
   "google:gemini-nano-banana-3": 0.0336,
   // Shut down on 2026-08-17. Kept for the rows already saved.
   "google:imagen-4.0-fast-generate-001": 0.02,

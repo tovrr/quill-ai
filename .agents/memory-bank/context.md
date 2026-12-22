@@ -43,9 +43,9 @@ Quill AI is a personal AI agent application (Manus AI-style) built on Next.js 16
 - [x] Inter font, gradient text, glow borders, typing indicator, custom scrollbars
 - [x] **Migrated database from SQLite to Neon PostgreSQL** — updated schema (pg-core), driver (@neondatabase/serverless), drizzle config, and db helpers
 - [x] Added db scripts: `db:generate`, `db:push`, `db:studio`
-- [x] **3 model modes**: Fast (OpenRouter free model when available, otherwise `gemini-2.5-flash-lite`), Think (`gemini-2.5-flash`), Pro (`gemini-2.5-pro`)
+- [x] **3 model modes**: Fast (OpenRouter free model when available, otherwise `gemini-2.5-flash-lite`), Think (`gemini-3.5-flash-lite`), Pro (`gemini-3.8-flash`)
 - [x] **File upload**: multimodal file/image attachments via AI SDK `sendMessage({ text, files })`
-- [x] **Image generation**: `/api/generate-image` route using Imagen 4, dedicated image mode toggle in TaskInput
+- [x] **Image generation**: `/api/generate-image` route using Nano Banana 3, dedicated image mode toggle in TaskInput
 - [x] **Canvas mode**: split-pane document view (CanvasPanel) showing last AI response in clean document format
 - [x] Fixed chatId not being sent to API (was using `id` field, now injected via `prepareSendMessagesRequest`)
 - [x] Fixed chat payload and provider runtime issues (valid Gemini model mapping + robust message extraction)
