@@ -53,3 +53,24 @@ describe("CanvasLayout: an empty chat", () => {
     expect(render(null)).not.toContain('data-slot="home"');
   });
 });
+
+describe("CanvasLayout: expanded Canvas and the way back to the last message", () => {
+  const render = (props: { canvas?: string | null; canvasExpanded?: boolean; onJumpToLatest?: () => void }) =>
+    renderToStaticMarkup(createElement(CanvasLayout, { messages: "messages", composer: "Send", canvas: "canvas", ...props }));
+
+  it("takes the whole width without covering Send", () => {
+    const markup = render({ canvasExpanded: true });
+    const canvas = classesOf(markup, "canvas");
+    expect(canvas).toEqual(expect.arrayContaining(["col-start-1", "row-start-1"]));
+    expect(canvas).not.toContain("lg:row-span-2");
+    expect(classesOf(markup, "composer")).toContain("row-start-2");
+    expect(markup).not.toContain('role="separator"');
+  });
+
+  it("offers the jump only when asked, and hides it with the messages it leads to", () => {
+    const onJumpToLatest = () => {};
+    expect(render({ canvas: null })).not.toContain("Jump to latest");
+    expect(render({ canvas: null, onJumpToLatest })).toContain('aria-label="Jump to latest"');
+    expect(render({ canvasExpanded: true, onJumpToLatest })).toMatch(/<button[^>]*class="[^"]*(?<!:)invisible[^"]*"[^>]*aria-label="Jump to latest"|aria-label="Jump to latest"[^>]*class="[^"]* invisible/);
+  });
+});

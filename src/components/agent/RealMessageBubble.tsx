@@ -16,7 +16,6 @@ import type { UIMessage } from "ai";
 import { MessageAction, MessageActions } from "@/components/ai-elements/message";
 import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import Image from "next/image";
 import {
@@ -168,81 +167,40 @@ function ToolCallBadge({
   const hasDetails = Boolean(inputText || outputText || errorOutput);
   const statusLabel = isRunning ? "Running" : isDone ? "Done" : isError ? "Failed" : "Pending";
 
-  const containerClass = `w-full rounded-2xl border text-xs animate-fade-in ${
-    isRunning
-      ? "border-[rgba(239,68,68,0.26)] bg-quill-glow-10"
-      : isDone
-        ? "border-[rgba(52,211,153,0.22)] bg-quill-glow-green-06"
-        : isError
-          ? "border-[rgba(248,113,113,0.28)] bg-quill-glow-10"
-          : "border-quill-border bg-quill-overlay"
-  }`;
+  const label = getToolLabel(toolName, (input && typeof input === "object" ? input : {}) as Record<string, unknown>);
+  const containerClass = "w-full text-[13px] text-quill-muted animate-fade-in";
 
+  // One quiet line per step, so the answer stays in front. Only a failure stands out.
   const header = (
-    <div className="flex w-full items-start gap-3 px-4 py-3 text-left">
-      <div className="mt-0.5 shrink-0">
-        {isRunning ? (
-          <ArrowPathIcon className="h-3.5 w-3.5 animate-spin-slow text-quill-accent" aria-hidden="true" />
-        ) : isDone ? (
-          <CheckIcon className="h-3.5 w-3.5 text-quill-green" aria-hidden="true" />
-        ) : isError ? (
-          <ExclamationCircleIcon className="h-3.5 w-3.5 text-quill-accent-2" aria-hidden="true" />
-        ) : (
-          <span className="mt-0.5 block h-2.5 w-2.5 rounded-full bg-quill-muted" aria-hidden="true" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-semibold text-quill-text">
-            {getToolLabel(toolName, (input && typeof input === "object" ? input : {}) as Record<string, unknown>)}
-          </span>
-          <Badge
-            variant="secondary"
-            className={`px-2 py-0 text-[10px] ${
-              isRunning
-                ? "border-[rgba(239,68,68,0.16)] bg-quill-glow-10 text-quill-accent-2"
-                : isDone
-                  ? "border-[rgba(52,211,153,0.16)] bg-quill-glow-green-10 text-quill-green"
-                  : isError
-                    ? "border-[rgba(248,113,113,0.18)] bg-quill-glow-10 text-quill-accent-2"
-                    : "text-quill-muted"
-            }`}
-          >
-            {statusLabel}
-          </Badge>
-          <span className="text-[11px] text-quill-muted">Tool step</span>
-        </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-quill-muted">
-          {isRunning
-            ? "Nirlo is waiting for this tool to finish."
-            : isDone
-              ? "Tool result is ready."
-              : isError
-                ? "Tool returned an error."
-                : "Tool queued."}
-        </p>
-      </div>
-    </div>
+    <>
+      {isRunning ? (
+        <ArrowPathIcon className="h-3.5 w-3.5 shrink-0 animate-spin-slow" aria-hidden="true" />
+      ) : isDone ? (
+        <CheckIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      ) : isError ? (
+        <ExclamationCircleIcon className="h-3.5 w-3.5 shrink-0 text-quill-accent-2" aria-hidden="true" />
+      ) : (
+        <span className="mx-1 h-1.5 w-1.5 shrink-0 rounded-full bg-quill-muted" aria-hidden="true" />
+      )}
+      <span className="min-w-0 truncate">{label}</span>
+      <span className={isDone ? "sr-only" : `shrink-0 ${isError ? "text-quill-accent-2" : ""}`}>{statusLabel}</span>
+    </>
   );
 
   if (!hasDetails) {
-    return <div className={containerClass}>{header}</div>;
+    return <div className={`${containerClass} flex min-h-8 items-center gap-2`}>{header}</div>;
   }
 
   return (
     <Collapsible className={containerClass}>
-      <CollapsibleTrigger className="group w-full">
-        <div className="flex w-full items-start gap-3 text-left">
-          <div className="flex-1">{header}</div>
-          <div className="px-4 py-3">
-            <ChevronDownIcon
-              className="mt-0.5 h-3.5 w-3.5 text-quill-muted transition-transform group-data-[state=open]:rotate-180"
-              aria-hidden="true"
-            />
-          </div>
-        </div>
+      <CollapsibleTrigger className="group flex min-h-8 max-w-full items-center gap-2 rounded-md text-left hover:text-quill-text">
+        {header}
+        <ChevronDownIcon
+          className="h-3.5 w-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180"
+          aria-hidden="true"
+        />
       </CollapsibleTrigger>
-      <CollapsibleContent className="border-t border-quill-border/80 px-4 py-3">
+      <CollapsibleContent className="pb-2 pl-5.5 pt-1">
         <div className="grid gap-3">
           {inputText && (
             <div className="grid gap-1">

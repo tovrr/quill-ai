@@ -406,6 +406,8 @@ export default function AgentPage() {
   const isTrialPlan = planLabel.toLowerCase().startsWith("trial") || trialDaysLeft !== null;
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [canvasExpanded, setCanvasExpanded] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const isScrollingRef = useRef(false);
@@ -1199,6 +1201,12 @@ export default function AgentPage() {
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     shouldAutoScrollRef.current = distanceFromBottom < 80;
+    setAwayFromLatest(distanceFromBottom > 240);
+  }, []);
+
+  const handleJumpToLatest = useCallback(() => {
+    shouldAutoScrollRef.current = true;
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
   const handleLoadOlderMessages = useCallback(() => {
@@ -1276,6 +1284,8 @@ export default function AgentPage() {
       });
       // Any message sent closes the card, so it never holds a question the chat has moved past.
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
+      // The answer must be seen.
+      setCanvasExpanded(false);
       setActiveTaskTitle(text.trim().slice(0, 80) || "Task");
       setStatusStepCount(1);
       const shouldUseCanvas =
@@ -1927,9 +1937,20 @@ export default function AgentPage() {
             </div>
           }
           home={isHome && !activeKiller ? <ChatHomeSuggestions onPick={(text) => setRequestedDraft({ text })} /> : null}
+          onJumpToLatest={awayFromLatest && !isHome ? handleJumpToLatest : undefined}
+          canvasExpanded={canvasExpanded}
           canvas={
             canvasMode ? (
-              <CanvasPanel content={canvasContent} onClose={() => setCanvasMode(false)} isWorking={isLoading} />
+              <CanvasPanel
+                content={canvasContent}
+                onClose={() => {
+                  setCanvasMode(false);
+                  setCanvasExpanded(false);
+                }}
+                expanded={canvasExpanded}
+                onToggleExpanded={() => setCanvasExpanded((value) => !value)}
+                isWorking={isLoading}
+              />
             ) : null
           }
         />
