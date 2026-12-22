@@ -355,7 +355,7 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
       </div>
       {/* Wide tables scroll sideways inside the bubble instead of stretching the page on mobile. */}
       <div
-        className="max-w-full overflow-x-auto rounded-xl border border-quill-border"
+        className="wrap-normal max-w-full overflow-x-auto rounded-xl border border-quill-border"
         role="region"
         aria-label="Table"
         tabIndex={0}
@@ -495,7 +495,8 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
     i++;
   }
 
-  return <div className="text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
+  // A long link or inline code breaks anywhere, so that it never makes the message wider than the screen.
+  return <div className="wrap-anywhere text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
 }
 
 export function hasMarkdownSyntax(text: string): boolean {
@@ -625,7 +626,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
       const node = isUser ? (
         <div
           key={i}
-          className="px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text text-[15px] leading-[1.65]"
+          className="max-w-full wrap-anywhere px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text text-[15px] leading-[1.65]"
         >
           {text}
         </div>
