@@ -10,6 +10,10 @@ Required:
 - `BETTER_AUTH_URL`
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 
+`scripts/check-deploy-env.mjs` runs before the build on Vercel (`buildCommand` in `vercel.json`) and stops the
+deployment when one is missing: all four in Production, `DATABASE_URL` and `BETTER_AUTH_SECRET` in Preview. The
+version already online stays up. `npm run build` alone, locally or in CI, does not run it.
+
 Optional (feature flags/cost control):
 
 - `OPENROUTER_API_KEY`
@@ -65,7 +69,7 @@ request. The rest of the app is not affected. Run the file named in the answer, 
 ## 4) API Hardening Verification
 
 ```bash
-# Health
+# Health: 503 when the database is down (?readiness=1 also covers sign-in and the model provider)
 curl -si https://yourdomain.com/api/health | grep -E "HTTP|status"
 
 # Metrics (replace YOUR_TOKEN)

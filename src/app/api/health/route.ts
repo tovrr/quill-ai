@@ -69,7 +69,11 @@ async function runDbCheck(): Promise<DependencyCheck> {
   const timeoutMs = getCheckTimeoutMs();
 
   try {
-    await withTimeout(db.execute(sql`select 1`), timeoutMs);
+    // A second try: a sleeping Neon database can need more than one timeout to wake up, and a
+    // failure here answers 503, which sets off the uptime alert.
+    await withTimeout(db.execute(sql`select 1`), timeoutMs).catch(() =>
+      withTimeout(db.execute(sql`select 1`), timeoutMs),
+    );
     return {
       name: "database",
       status: "ok",
@@ -263,19 +267,32 @@ function summarize(checks: DependencyCheck[]): ReadinessSummary {
   return { status: "ok", checks, degradedModeHints };
 }
 
+/**
+ * - `/api/health`: 503 when the database is down, 200 otherwise. The address an uptime monitor watches.
+ * - `/api/health?readiness=1`: 503 as soon as one check is not ok, the model provider included.
+ * - `/api/health?liveness=1`: 200 as long as the server answers, without any check (CI has no database).
+ */
 export async function GET(req: Request) {
   const context = createApiRequestContext(req, "/api/health");
   logApiStart(context);
   const url = new URL(req.url);
   const strictReadiness = url.searchParams.get("readiness") === "1";
 
+  if (!strictReadiness && url.searchParams.get("liveness") === "1") {
+    const alive = NextResponse.json({ status: "ok", mode: "liveness", checkedAt: new Date().toISOString() });
+    logApiCompletion(context, { status: 200 });
+    return withRequestHeaders(alive, context.requestId);
+  }
+
   const checks = await Promise.all([runDbCheck(), runAuthCheck(), runProviderCheck()]);
   const readiness = summarize(checks);
 
-  const statusCode = strictReadiness && readiness.status !== "ok" ? 503 : 200;
+  const databaseDown = checks.some((check) => check.name === "database" && check.status === "down");
+  const unhealthy = strictReadiness ? readiness.status !== "ok" : databaseDown;
+  const statusCode = unhealthy ? 503 : 200;
   const body = {
-    status: strictReadiness ? readiness.status : "ok",
-    mode: strictReadiness ? "readiness" : "liveness",
+    status: unhealthy ? readiness.status : "ok",
+    mode: strictReadiness ? "readiness" : "health",
     readinessStatus: readiness.status,
     checkedAt: new Date().toISOString(),
     checks: readiness.checks,
@@ -285,10 +302,7 @@ export async function GET(req: Request) {
 
   logApiCompletion(context, {
     status: statusCode,
-    error:
-      strictReadiness && readiness.status !== "ok"
-        ? `health_${readiness.status}`
-        : undefined,
+    error: unhealthy ? `health_${readiness.status}` : undefined,
     // Only a provider outage is expected; a database or auth failure is ours and is reported.
     expected: statusCode === 503 && isProviderOnlyReadinessFailure(readiness.checks),
   });
