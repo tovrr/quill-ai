@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-const PLACEHOLDERS = [
+export const PLACEHOLDERS = [
   "Research top AI startups from Q1 2026 and write a report...",
   "Build a Next.js landing page with Tailwind and animations...",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...",
@@ -15,6 +15,17 @@ const PLACEHOLDERS = [
   "Create a 30-day social media content calendar for my startup...",
   "Explain quantum computing in simple terms with examples...",
 ];
+
+// What "Accept" puts in the box: the whole example, even while it is still being typed out.
+// Reduced motion always shows the first one. Null when the box already has text.
+export function suggestionToAccept(input: {
+  value: string;
+  placeholderIndex: number;
+  reducedMotion: boolean;
+}): string | null {
+  if (input.value.trim()) return null;
+  return PLACEHOLDERS[input.reducedMotion ? 0 : input.placeholderIndex] ?? null;
+}
 
 // One-click starters under the input. Each fills the box so the user can edit before sending;
 // Auto mode then picks the right model for it.
@@ -148,10 +159,8 @@ export function HeroInput() {
   };
 
   const acceptSuggestion = () => {
-    if (value.trim()) return;
-    const suggestion = (displayed || PLACEHOLDERS[placeholderIndex]).trim();
-    if (!suggestion) return;
-    setValue(suggestion);
+    const suggestion = suggestionToAccept({ value, placeholderIndex, reducedMotion: prefersReducedMotion });
+    if (suggestion) setValue(suggestion);
   };
 
   const applyStarter = (prompt: string) => {
@@ -242,7 +251,7 @@ export function HeroInput() {
                 aria-hidden={!showTabChip}
                 tabIndex={showTabChip ? 0 : -1}
               >
-                <kbd className="rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-quill-text">Tab</kbd>
+                <kbd className="keyboard-hint rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-quill-text">Tab</kbd>
                 Accept
               </Button>
 
@@ -296,7 +305,8 @@ export function HeroInput() {
 
       <div className="mt-2 min-h-9 text-center">
         <p className="text-[11px] text-quill-muted">
-          Press Tab to accept suggestion, Enter to send. No sign-in required
+          <span className="keyboard-hint">Press Tab to accept suggestion, Enter to send. </span>
+          No sign-in required
         </p>
         <p aria-live="polite" className="mt-1 min-h-4 text-[11px] text-quill-accent-2">
           {handoffError ?? ""}
