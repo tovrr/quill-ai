@@ -6,8 +6,11 @@ const TAG = /<quill-artifact[^<>]{0,200}>/gi;
 const HTML = /"html"\s*:|<html|<!doctype html/i;
 const VERSION_KEY = /"artifactVersion"\s*:/i;
 const PAGE_TYPE = /"type"\s*:\s*"page"/i;
-const FILES_KEY = /"files"\s*:\s*\{\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:\s*"/i;
-const FILE_ENTRY = /"([^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html))"\s*:\s*"/gi;
+const FILES_KEY = /"files"\s*:\s*\{\s*"/i;
+/** The first file of a "files" key, with a quote or a colon missing around its name. */
+const BROKEN_FILE =
+  /"files"\s*:\s*\{\s*"[^"\n:]{1,200}(?::\s*"|"\s*"|"\s*:\s*\\"|"\s*:\s*[^\s"{[<.][^"\n]*(?:\\"|"\s*[,}]))/i;
+const TEXT_ENTRY = /"([^"\n]+)"(?=(\s*:\s*"))/g;
 const FILE_NAME = /\.(?:tsx?|jsx?|s?css|json|md|html)$/i;
 /** What follows the last file of a map for the chat: another file, or the end of the answer. */
 const NEXT_FILE = /"\s*,\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:/i;
@@ -15,7 +18,7 @@ const JSON_START = /\{\s*"/;
 const TYPES: readonly string[] = ["page", "react-app", "nextjs-bundle", "document"] satisfies BuilderArtifactType[];
 
 /** What a path or a short text does not hold, and a line of code does. */
-const CODE_SIGN = /[;{}<>]|\s=|=(?:[\s"'\\]|$)|\([^\s()]*$/;
+const CODE_SIGN = /^\s*(?:import|export|const|let|function|class) |\w\(|[;{}<>]|\s=|=(?:[\s"'\\]|$)|\([^\s()]*$/;
 
 /** How far after its tag the content of a creation is looked for. */
 const TAG_REACH = 500;
@@ -58,17 +61,22 @@ function hasTaggedCreation(content: string): boolean {
 /**
  * Files with their code, and not an extract of a package.json or another short JSON: either the
  * chat shows a card for it, or a value is source code (several lines, signs of code, cut off, or
- * badly quoted). Under a "files" key, a name without a folder counts too when its value is code.
+ * badly quoted). Under a "files" key, any file name counts when its value is code.
  */
 function hasFileMap(content: string): boolean {
+  if (BROKEN_FILE.test(content)) return true;
   let first = -1;
+  let hasCode = false;
   const filesKey = content.search(FILES_KEY);
-  for (const { index, 0: entry, 1: path } of content.matchAll(FILE_ENTRY)) {
-    const hasFolder = /[/\\]/.test(path);
-    if (!hasFolder && (filesKey < 0 || index < filesKey)) continue;
-    const start = index + entry.length;
-    if (hasFolder && first < 0) first = start;
-    if (isSourceCode(content, start)) return true;
+  for (const { index, 0: name, 1: path, 2: colon } of content.matchAll(TEXT_ENTRY)) {
+    const isFile = FILE_NAME.test(path);
+    const isListed = filesKey >= 0 && index > filesKey && /[./\\]|^(?:docker|make)file$/i.test(path);
+    if (!isFile && !isListed) continue;
+    const start = index + name.length + colon.length;
+    if (isFile && first < 0 && /[/\\]/.test(path)) first = start;
+    hasCode ||= isSourceCode(content, start);
+    // A name without a folder is a file when it is listed as one, or next to a path.
+    if (hasCode && (first >= 0 || filesKey >= 0)) return true;
   }
   if (first < 0) return false;
   // The value itself may be empty: its opening quote is not the one that ends it.
@@ -85,8 +93,8 @@ function isSourceCode(content: string, start: number): boolean {
   }
   if (end >= content.length) return true;
   if (CODE_SIGN.test(content.slice(start, end))) return true;
-  // A word that touches the quote is still inside the value: `from "react"`.
-  return /^(?:[\p{L}\p{N}_$@#<]|[./-]+[\p{L}\p{N}_])/u.test(content.slice(end + 1, end + 200));
+  // A word or an escape that touches the quote is still inside the value: `from "react"`.
+  return /^(?:[;)]*\\|[\p{L}\p{N}_$@#<]|[./-]+[\p{L}\p{N}_])/u.test(content.slice(end + 1, end + 200));
 }
 
 /** The forms accepted for an answer that is only JSON (see parseBuilderArtifact). */
