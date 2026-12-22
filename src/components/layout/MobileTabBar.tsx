@@ -9,6 +9,7 @@ import {
   CpuChipIcon,
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
+import { loadAnewIfNeeded } from "@/lib/chat/open-conversation";
 
 type Tab = { label: string; href: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
 
@@ -37,6 +38,7 @@ export function MobileTabBar({ className = "" }: { className?: string }) {
             <li key={href} className="flex-1">
               <Link
                 href={href}
+                onClick={(event) => loadAnewIfNeeded(event, href)}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl text-xs ${
                   active ? "font-semibold text-quill-text" : "font-medium text-quill-muted"

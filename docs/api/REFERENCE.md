@@ -283,18 +283,19 @@ Delete a chat session.
 
 ---
 
-### POST `/api/share/:id`
+### `/api/chats/:id/share`
 
-Create a shareable link for a chat.
+The read-only link of a chat. **Authentication:** Required (must own the chat)
 
-**Authentication:** Required (must own the chat)
+- `GET`: the current link, or `null` when the chat is private.
+- `POST`: creates the link, or adds the messages sent since to the existing one.
+- `DELETE`: turns the link off. A link created later has a new address.
 
 **Response:**
 
 ```json
 {
-  "shareUrl": "https://quill-ai-xi.vercel.app/share/abc123",
-  "expiresAt": null
+  "share": { "path": "/share/<token>", "hasNewMessages": false }
 }
 ```
 

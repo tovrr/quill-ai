@@ -9,7 +9,7 @@ import {
   ExclamationTriangleIcon,
   PlayIcon,
 } from "@heroicons/react/24/outline";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,7 @@ export default function MissionDetailPage() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
-      <div className="hidden lg:flex lg:w-72 lg:flex-col lg:shrink-0">
-        <Sidebar />
-      </div>
+      <DesktopSidebar from="lg" />
       <div className="flex flex-1 min-w-0 flex-col">
         <div className="flex items-center gap-3 border-b border-quill-border px-4 py-3">
           <Link href="/missions" className="rounded-lg p-2 text-quill-muted transition-colors hover:bg-quill-surface hover:text-quill-text">

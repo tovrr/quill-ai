@@ -38,6 +38,7 @@ const workflow = (id: string, over: Partial<ApprovalWorkflow> = {}): ApprovalWor
   status: "active",
   mode: "active",
   lastRunStatus: null,
+  nextRunAt: null,
   ...over,
 });
 

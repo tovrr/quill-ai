@@ -1,0 +1,104 @@
+import crypto from "crypto";
+import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { chatShares, chats, messages } from "@/db/schema";
+import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
+import { toSharedMessage, toSharedTitle, type SharedMessage } from "@/lib/chat/shared-message";
+
+/** 256 random bits: the token is the only key of a shared chat, and never the chat's own id. */
+const TOKEN_BYTES = 32;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+const VISIBLE_ROLES: Array<"user" | "assistant"> = ["user", "assistant"];
+
+export type ChatShare = {
+  token: string;
+  /** Messages were added since the link was made: readers do not see them. */
+  hasNewMessages: boolean;
+};
+
+export type SharedChat = {
+  title: string;
+  createdAt: Date | null;
+  messages: SharedMessage[];
+};
+
+/** The caller checks that the user owns the chat. */
+export async function getChatShare(chatId: string): Promise<ChatShare | null> {
+  const [share] = await db
+    .select({ token: chatShares.token })
+    .from(chatShares)
+    .where(eq(chatShares.chatId, chatId))
+    .limit(1);
+  if (!share) return null;
+
+  // Compared in the database: a JavaScript date would lose the microseconds.
+  const newer = await db
+    .select({ partsJson: messages.partsJson, role: messages.role })
+    .from(messages)
+    .innerJoin(chatShares, eq(chatShares.chatId, messages.chatId))
+    .where(
+      and(
+        eq(messages.chatId, chatId),
+        inArray(messages.role, VISIBLE_ROLES),
+        gt(messages.createdAt, chatShares.sharedAt),
+      ),
+    );
+
+  return { token: share.token, hasNewMessages: newer.some((row) => !isApprovalTurn(row)) };
+}
+
+/** Makes the link, or moves an existing one to now. The caller checks that the user owns the chat. */
+export async function shareChat(chatId: string): Promise<ChatShare> {
+  const [share] = await db
+    .insert(chatShares)
+    .values({ chatId, token: crypto.randomBytes(TOKEN_BYTES).toString("base64url") })
+    .onConflictDoUpdate({ target: chatShares.chatId, set: { sharedAt: sql`CURRENT_TIMESTAMP` } })
+    .returning({ token: chatShares.token });
+  return { token: share.token, hasNewMessages: false };
+}
+
+/** The caller checks that the user owns the chat. */
+export async function unshareChat(chatId: string): Promise<void> {
+  await db.delete(chatShares).where(eq(chatShares.chatId, chatId));
+}
+
+/** What anyone with the link can read: no owner, no ids, no files, nothing after `sharedAt`. */
+export async function getSharedChat(token: string): Promise<SharedChat | null> {
+  if (!TOKEN_PATTERN.test(token)) return null;
+
+  const [chat] = await db
+    .select({ id: chats.id, title: chats.title, createdAt: chats.createdAt })
+    .from(chatShares)
+    .innerJoin(chats, eq(chats.id, chatShares.chatId))
+    .where(eq(chatShares.token, token))
+    .limit(1);
+  if (!chat) return null;
+
+  // Joined on the token again: a link turned off between the two reads shows nothing.
+  const rows = await db
+    .select({ role: messages.role, content: messages.content, partsJson: messages.partsJson })
+    .from(messages)
+    .innerJoin(chatShares, eq(chatShares.chatId, messages.chatId))
+    .where(
+      and(
+        eq(chatShares.token, token),
+        inArray(messages.role, VISIBLE_ROLES),
+        lte(messages.createdAt, chatShares.sharedAt),
+      ),
+    )
+    .orderBy(asc(messages.createdAt));
+
+  return {
+    title: toSharedTitle(chat.title),
+    createdAt: chat.createdAt,
+    messages: rows
+      .filter((row) => !isApprovalTurn(row))
+      .map((row) => toSharedMessage(row.role === "user" ? "user" : "assistant", row.content, row.partsJson)),
+  };
+}
+
+/** An answer to a tool approval request is not a message the user wrote. */
+function isApprovalTurn(row: { role: string; partsJson: unknown }): boolean {
+  return row.role === "user" && isApprovalTurnMarker(row.partsJson);
+}
