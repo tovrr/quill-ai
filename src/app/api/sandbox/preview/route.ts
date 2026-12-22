@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { runWithPreviewLimits } from "@/lib/execution/limits";
+import { allowPreviewHost } from "@/lib/execution/next-preview";
 import { createPreviewSandbox, isPreviewSandboxAvailable, E2B_PREVIEW_TEMPLATES } from "@/lib/execution/service";
 
 // Preview sandbox boot can take 30–60 s (npm install + dev server start)
@@ -8,6 +9,8 @@ export const maxDuration = 90;
 
 const START_COMMAND = "npm install --legacy-peer-deps && npm run dev";
 const PORT = 3000;
+/** Install and first compile, within maxDuration with room to start and stop the sandbox. */
+const READY_TIMEOUT_MS = 70_000;
 const MAX_TOTAL_BYTES = 4_000_000;
 
 function jsonResponse(payload: Record<string, unknown>, status: number, headers?: HeadersInit) {
@@ -99,7 +102,14 @@ export async function POST(req: Request) {
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
   const limited = await runWithPreviewLimits(userId, () =>
-    createPreviewSandbox({ template, files, startCommand: START_COMMAND, port: PORT }),
+    createPreviewSandbox({
+      template,
+      files,
+      prepareFiles: artifactType === "nextjs-bundle" ? allowPreviewHost : undefined,
+      startCommand: START_COMMAND,
+      port: PORT,
+      readyTimeoutMs: READY_TIMEOUT_MS,
+    }),
   );
   if (!limited.ok) {
     return jsonResponse({ error: limited.message }, 429, { "retry-after": String(limited.retryAfterSeconds) });

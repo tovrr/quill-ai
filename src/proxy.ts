@@ -39,6 +39,9 @@ function buildCsp(nonce: string, isDev: boolean): string {
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
+    // Live Preview (CanvasPanel) frames an E2B sandbox. Its host is "<port>-<random id>.e2b.app",
+    // and CSP has no narrower pattern than the wildcard; the iframe's sandbox limits the rest.
+    "frame-src 'self' https://*.e2b.app",
     "report-uri /api/csp-report",
   ];
 

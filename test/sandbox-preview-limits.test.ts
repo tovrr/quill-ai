@@ -10,9 +10,10 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/execution/service", () => ({
   createPreviewSandbox: mocks.createPreviewSandbox,
   isPreviewSandboxAvailable: () => true,
-  E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "nextjs", node: "base" },
+  E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "code-interpreter-v1", node: "base" },
 }));
 
+import { allowPreviewHost } from "@/lib/execution/next-preview";
 import { POST } from "@/app/api/sandbox/preview/route";
 
 const RESULT = { ok: true, sbxId: "sbx", previewUrl: "https://preview.example.test" };
@@ -44,10 +45,12 @@ it("answers 401 without a session and starts nothing", async () => {
 it("starts with the command and port of the server, whatever the request says", async () => {
   expect((await send({ startCommand: "echo other", port: 22 })).status).toBe(200);
   expect(mocks.createPreviewSandbox).toHaveBeenCalledWith({
-    template: "nextjs",
+    template: "code-interpreter-v1",
     files: FILES,
+    prepareFiles: allowPreviewHost,
     startCommand: "npm install --legacy-peer-deps && npm run dev",
     port: 3000,
+    readyTimeoutMs: 70_000,
   });
 });
 
