@@ -87,11 +87,11 @@ const PATTERNS = SYSTEM_TEXTS.filter((text) => text.includes("{")).map((text) =>
 });
 
 /**
- * The text in the language of `messages`. A text not known here (a network error, a code of GitHub)
- * gives the translated `fallback`, or is returned as it is without one. English pages show it as it is.
+ * The text in the language of `messages`; `null` is English. A text not known here (a network error,
+ * a code of GitHub) gives the `fallback`, or is returned as it is without one.
  */
 export function systemText(messages: Messages | null, text: string, fallback?: Message): string {
-  if (!messages) return text;
+  if (!messages && !fallback) return text;
   const known = text.trim();
   if (EXACT.has(known)) return translate(messages, known);
   for (const { text: pattern, names, regex } of PATTERNS) {

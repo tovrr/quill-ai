@@ -55,6 +55,7 @@ export function GithubRepoPicker() {
       try {
         const statusRes = await fetch("/api/github/status");
         const statusData = await statusRes.json();
+        if (!statusRes.ok) throw new Error(statusData.error);
         if (cancelled) return;
 
         setConfigured(Boolean(statusData.configured));
@@ -190,6 +191,10 @@ export function GithubRepoView({
     );
   }
 
+  if (state === "error") {
+    return errorLine;
+  }
+
   if (configured === false) {
     return <p className="text-xs text-quill-muted">{t("GitHub integration is not configured on this deployment yet.")}</p>;
   }
@@ -203,10 +208,6 @@ export function GithubRepoView({
         </Button>
       </div>
     );
-  }
-
-  if (state === "error") {
-    return errorLine;
   }
 
   if (repos.length === 0) {

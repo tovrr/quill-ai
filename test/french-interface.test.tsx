@@ -68,8 +68,9 @@ const NOT_SHOWN = new Set([
 const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
 const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "hint", "alt", "name", "description", "cta"]);
 
-/** Functions whose argument ends up on the screen: `setError(…)`, `toast(…)`, `toast.error(…)`. */
-const SHOWN_BY = /^(set\w*(Error|Message|Notice|Text|Label)|toast(\.\w+)?)$/;
+/** `setError(…)` keeps a text that is shown later; `toast(…)` and `toast.error(…)` show it as it is. */
+const KEEPS_TEXT = /^set\w*(Error|Message|Notice|Text|Label)$/;
+const SHOWS_TEXT = /^toast(\.\w+)?$/;
 
 /** The texts an expression can give, as they are written: the calls (`t(…)`) and variables are left out. */
 function textsOf(node: ts.Node | undefined): string[] {
@@ -98,7 +99,10 @@ function textsOf(node: ts.Node | undefined): string[] {
   return [];
 }
 
-/** Texts shown without `t`. An error kept in English must be one that `systemText` translates. */
+/**
+ * Texts shown without `t`. An error can be kept in English when `systemText` knows it, and the file
+ * uses `systemText` to show it.
+ */
 function rawTexts(source: string): string[] {
   const file = ts.createSourceFile("x.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
@@ -107,7 +111,7 @@ function rawTexts(source: string): string[] {
     if (/[A-Za-z]{2}/.test(clean) && !NAMES.has(clean)) found.push(clean);
   };
   const addError = (text: string) => {
-    if (systemText(FR, text) === text) add(text);
+    if (!source.includes("systemText(") || systemText(FR, text) === text) add(text);
   };
   const visit = (node: ts.Node) => {
     if (ts.isJsxText(node)) add(node.text);
@@ -116,7 +120,11 @@ function rawTexts(source: string): string[] {
       textsOf(value).forEach(add);
     }
     if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) textsOf(node.expression).forEach(add);
-    if (ts.isCallExpression(node) && SHOWN_BY.test(node.expression.getText())) node.arguments.flatMap(textsOf).forEach(addError);
+    if (ts.isCallExpression(node)) {
+      const name = node.expression.getText();
+      if (SHOWS_TEXT.test(name)) node.arguments.flatMap(textsOf).forEach(add);
+      if (KEEPS_TEXT.test(name)) node.arguments.flatMap(textsOf).forEach(addError);
+    }
     if (ts.isNewExpression(node) && node.expression.getText() === "Error") node.arguments?.flatMap(textsOf).forEach(addError);
     ts.forEachChild(node, visit);
   };
@@ -155,7 +163,9 @@ describe("French texts", () => {
     ["a toast method", 'toast.error("It broke")', ["It broke"]],
     ["an error", "throw new Error(data.error ?? `It broke (${status})`)", ["It broke (0)"]],
     ["nothing, for a translated text", '<p title={t("No")} className={on ? "flex gap-2" : "grid"}>{on && t("Yes")}</p>', []],
-    ["nothing, for an error translated when shown", "throw new Error(`Failed to load repos (${status})`)", []],
+    ["a known error, in a toast", 'toast({ title: "Unauthorized" }); systemText(error)', ["Unauthorized"]],
+    ["a known error, in a file that does not translate errors", 'setError("Unauthorized")', ["Unauthorized"]],
+    ["nothing, for an error translated when shown", "setError(`Failed to load repos (${status})`); systemText(error)", []],
   ])("left in English are found: %s", (_form, source, expected) => {
     expect(rawTexts(source)).toEqual(expected);
   });
@@ -244,8 +254,27 @@ describe("the errors of the GitHub repos", () => {
     expect(html).toContain("acme/site");
   });
 
-  it("stay as they are in English", () => {
-    expect(renderToStaticMarkup(view("error", "Failed to fetch"))).toContain(">Failed to fetch<");
+  it("are shown before the invitation to connect, when the connection could not be read", () => {
+    const html = renderToStaticMarkup(
+      <GithubRepoView
+        state="error"
+        configured={null}
+        connected={false}
+        repos={[]}
+        error={{ text: "Failed to fetch", fallback: "Failed to load GitHub repos" }}
+        pendingId={null}
+        pullingId={null}
+        onToggle={() => {}}
+        onPull={() => {}}
+      />,
+    );
+    expect(html).toContain("Failed to load GitHub repos");
+    expect(html).not.toContain("Connect GitHub");
+  });
+
+  it("are the same in English, with the general one for a text not known", () => {
+    expect(renderToStaticMarkup(view("error", "GitHub not connected"))).toContain(">GitHub not connected<");
+    expect(renderToStaticMarkup(view("ready", "github_branch_lookup_failed_404"))).toContain(">Failed to pull repo into Canvas<");
     expect(renderToStaticMarkup(view("ready", "Failed to pull repo (500)"))).toContain(">Failed to pull repo (500)<");
   });
 });
