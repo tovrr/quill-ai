@@ -65,7 +65,7 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
-import { conversationLoadErrorText, fetchSavedConversation, hasPendingApproval, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, questionSent } from "@/lib/chat/answer-turn";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
@@ -954,15 +954,14 @@ export default function AgentPage() {
   const reloadConversation = async () => {
     // Neither is saved yet: reloading would take it off the screen.
     if (isGeneratingImage || hasPendingApproval(messages)) throw new Error("The conversation is not ready");
-    const { title, messages: saved } = await fetchSavedConversation<PersistedMessage>(chatId);
-    // Its first load may have failed, or be cut short by the messages shown here.
-    setPageError(null);
-    if (title) {
-      setChatTitle(title);
-      setChatTitleDraft(title);
-    }
-    setMessages((prev: UIMessage[]) => withUnsavedAnswer(toUiMessages(saved), prev));
-    return saved.map((message) => message.id);
+    return showSavedConversation<PersistedMessage>(chatId, {
+      clearError: () => setPageError(null),
+      setTitle: (title) => {
+        setChatTitle(title);
+        setChatTitleDraft(title);
+      },
+      setMessages: (saved) => setMessages((prev: UIMessage[]) => withUnsavedAnswer(toUiMessages(saved), prev)),
+    });
   };
 
   // Persist exactly one active guest conversation locally.

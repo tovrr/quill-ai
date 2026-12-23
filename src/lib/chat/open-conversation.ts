@@ -21,6 +21,22 @@ export async function fetchSavedConversation<T extends { id: string }>(
   return { title: chat?.title?.trim() || null, messages };
 }
 
+/**
+ * Puts the saved conversation on screen and gives the ids of its messages. Its first load may have
+ * failed: once this one works, the error goes away and the title is shown. When it fails, it throws
+ * and leaves the screen as it is.
+ */
+export async function showSavedConversation<T extends { id: string }>(
+  chatId: string,
+  screen: { clearError: () => void; setTitle: (title: string) => void; setMessages: (saved: T[]) => void },
+): Promise<string[]> {
+  const { title, messages } = await fetchSavedConversation<T>(chatId);
+  screen.clearError();
+  if (title) screen.setTitle(title);
+  screen.setMessages(messages);
+  return messages.map((message) => message.id);
+}
+
 /** The saved messages, then the answer on screen when it is not saved yet: being written, or stopped. */
 export function withUnsavedAnswer<T extends { role: string }>(saved: T[], onScreen: T[]): T[] {
   const last = onScreen.at(-1);
