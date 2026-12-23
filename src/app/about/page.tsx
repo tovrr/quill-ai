@@ -309,7 +309,7 @@ export default function AboutPage() {
                 step: "3",
                 title: "Iterate or schedule",
                 desc: "Ask for changes, or turn a recurring task into an Autopilot workflow from one sentence.",
-                example: '"Every Monday at 9am, summarize AI news"',
+                example: '"Every Monday, draft a weekly update for my clients"',
                 color: "#10b981",
               },
             ].map((item, i) => (
