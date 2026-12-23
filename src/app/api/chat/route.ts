@@ -145,6 +145,14 @@ const RESPONSE_STYLE_PROMPT = [
   "- Avoid emoji overuse in technical/code-heavy responses.",
 ].join("\n");
 
+// The light models sometimes decline an ordinary question because of its "12 sections of 100 words".
+const REQUESTED_FORMAT_PROMPT = [
+  "Requested length and format:",
+  "- A length, word count or layout that is hard to meet exactly is never a reason to decline. Write the complete answer and get as close to it as you can.",
+  "- If the result clearly differs from what was asked, say so in one short sentence after the answer.",
+  "- This is only about form. It does not change what you must refuse for safety, and it never justifies inventing facts: when you do not know something, say so.",
+].join("\n");
+
 function isCanvasBuildIntent(input: string | null): boolean {
   if (!input) return false;
 
@@ -597,6 +605,8 @@ export async function POST(req: Request) {
     const isApexProvider = process.env.APEX_CHAT_ENABLED === "true";
     const baseSystemPrompt = killer ? killer.systemPrompt : isApexProvider ? APEX_SYSTEM_PROMPT : SYSTEM_PROMPT;
     const systemPromptParts = [baseSystemPrompt, RESPONSE_STYLE_PROMPT];
+    // Not for build requests: the builder could write the note about the format into the page.
+    if (!canvasBuildIntent) systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
 
     if (killer) {
       systemPromptParts.push(buildExecutionPolicyGuidance(killer.executionPolicy));

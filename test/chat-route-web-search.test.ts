@@ -362,3 +362,21 @@ describe("chat route: answer language", () => {
     expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("in French, even when");
   });
 });
+
+describe("chat route: requested length and format", () => {
+  const FORMAT_RULE = "is never a reason to decline";
+
+  it("asks for a best effort in the chat, within the safety and honesty rules", async () => {
+    await POST(chatRequest("Explain how a sailing boat works, in exactly 12 sections of 100 words.", false));
+    const { system } = mocks.streamText.mock.calls[0][0];
+    expect(system).toContain(FORMAT_RULE);
+    expect(system).toContain("It does not change what you must refuse for safety");
+    expect(system).toContain("never justifies inventing facts");
+  });
+
+  it("leaves it out of a build request", async () => {
+    mocks.policy.canvasBuildIntent = true;
+    await POST(chatRequest("Build a landing page.", false));
+    expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).not.toContain(FORMAT_RULE);
+  });
+});
