@@ -249,7 +249,7 @@ function renderInline(text: string) {
           href={href}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="text-quill-accent underline underline-offset-2 break-words"
+          className="text-quill-accent underline underline-offset-2"
         >
           {label}
         </a>
@@ -355,7 +355,7 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
       </div>
       {/* Wide tables scroll sideways inside the bubble instead of stretching the page on mobile. */}
       <div
-        className="max-w-full overflow-x-auto rounded-xl border border-quill-border"
+        className="wrap-normal max-w-full overflow-x-auto rounded-xl border border-quill-border"
         role="region"
         aria-label="Table"
         tabIndex={0}
@@ -467,7 +467,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
       elements.push(
         <div key={i} className="flex gap-2 pl-2">
           <span className="text-quill-accent mt-0.5 shrink-0">•</span>
-          <span>{renderInline(line.slice(2))}</span>
+          <span className="min-w-0">{renderInline(line.slice(2))}</span>
         </div>,
       );
     } else if (/^\d+\. /.test(line)) {
@@ -476,7 +476,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
         elements.push(
           <div key={i} className="flex gap-2 pl-2">
             <span className="text-quill-accent shrink-0 tabular-nums">{match[1]}.</span>
-            <span>{renderInline(match[2])}</span>
+            <span className="min-w-0">{renderInline(match[2])}</span>
           </div>,
         );
       }
@@ -495,7 +495,8 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
     i++;
   }
 
-  return <div className="text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
+  // A long link or inline code breaks anywhere, so that it never makes the message wider than the screen.
+  return <div className="wrap-anywhere text-[15px] leading-[1.65] space-y-1.5">{elements}</div>;
 }
 
 export function hasMarkdownSyntax(text: string): boolean {
@@ -625,7 +626,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
       const node = isUser ? (
         <div
           key={i}
-          className="px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text text-[15px] leading-[1.65]"
+          className="max-w-full wrap-anywhere px-4 py-3 rounded-2xl rounded-tr-sm bg-quill-surface-2 border border-quill-border-2 text-quill-text text-[15px] leading-[1.65]"
         >
           {text}
         </div>

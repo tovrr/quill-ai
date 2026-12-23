@@ -1654,9 +1654,9 @@ export default function AgentPage() {
             )}
           </div>
 
-          {/* Mobile-only: truncated chat title in header center */}
+          {/* Mobile-only: chat title, cut before the buttons */}
           {chatTitle && (
-            <span className="pointer-events-none absolute left-12 right-12 md:hidden truncate text-center text-xs text-quill-muted">
+            <span className="min-w-0 flex-1 truncate px-2 text-center text-xs text-quill-muted md:hidden">
               {chatTitle}
             </span>
           )}
