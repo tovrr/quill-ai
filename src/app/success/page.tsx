@@ -52,7 +52,7 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
     return {
       planName,
       confirmed,
-      features,
+      features: confirmed ? features : null,
       message: confirmed
         ? `Your ${planName} subscription is now active.`
         : "Your payment is processing. It can take a moment for billing status to refresh.",

@@ -48,6 +48,16 @@ async function stripeHasOpenSubscription(customerId: string): Promise<boolean> {
   return subscriptions.data.some((subscription) => isOpenStripeSubscription(subscription.status));
 }
 
+/** Closes a page. A simultaneous request may have closed it first; one just paid still fails. */
+async function expireCheckoutSession(sessionId: string): Promise<void> {
+  const { sessions } = stripeClient.stripe.checkout;
+  try {
+    await sessions.expire(sessionId);
+  } catch (error) {
+    if ((await sessions.retrieve(sessionId)).status !== "expired") throw error;
+  }
+}
+
 /**
  * Closes the customer's checkout pages still open (another tab, a double click), so only the
  * newest one can be paid: two open pages could otherwise both be paid. Returns the newest page,
@@ -56,7 +66,7 @@ async function stripeHasOpenSubscription(customerId: string): Promise<boolean> {
 async function closeOpenCheckoutSessions(customerId: string): Promise<string | null> {
   const sessions = await stripeClient.stripe.checkout.sessions.list({ customer: customerId, limit: 100 });
   for (const session of sessions.data) {
-    if (session.status === "open") await stripeClient.stripe.checkout.sessions.expire(session.id);
+    if (session.status === "open") await expireCheckoutSession(session.id);
   }
   return sessions.data[0]?.id ?? null;
 }

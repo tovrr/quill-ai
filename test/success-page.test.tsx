@@ -57,5 +57,6 @@ describe("page shown after a payment", () => {
     const html = await render("cs_test");
     expect(html).not.toContain("is now active");
     expect(html).toContain("Your payment is processing.");
+    expect(html).not.toContain("Your new features");
   });
 });

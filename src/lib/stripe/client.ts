@@ -20,8 +20,9 @@ function ensureStripe(): Stripe {
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * The same request within ten minutes gets the same key, so Stripe answers with the same object
- * instead of creating a second one. Not longer: Stripe also replays an error saved under a key.
+ * The same request in the same ten-minute slot of the clock gets the same key, so Stripe answers
+ * with the same object instead of creating a second one. Two requests on either side of a slot's
+ * end get different keys. Not longer slots: Stripe also replays an error saved under a key.
  */
 function idempotencyKey(kind: string, params: unknown): string {
   const window = Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS);
