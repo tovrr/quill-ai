@@ -37,6 +37,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { usePlanText, useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
 type SessionData = {
   user: { id: string; name: string; email: string; image?: string | null } | null;
@@ -47,7 +49,7 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
 interface CommandLink {
   id: string;
-  label: string;
+  label: Message;
   href: string;
   icon: IconComponent;
 }
@@ -84,6 +86,8 @@ function matchesQuery(query: string, ...values: Array<string | undefined>) {
 }
 
 export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: SidebarProps = {}) {
+  const t = useT();
+  const planText = usePlanText();
   const pathname = usePathname();
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
@@ -248,7 +252,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={isPinned ? "Unpin chat" : "Pin chat to top"}
+                aria-label={isPinned ? t("Unpin chat") : t("Pin chat to top")}
                 className={`${sidebarHistoryActionClass} ${isPinned ? "text-quill-accent!" : ""}`}
               >
                 {isPinned ? (
@@ -258,7 +262,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="left">{isPinned ? "Unpin" : "Pin to top"}</TooltipContent>
+            <TooltipContent side="left">{isPinned ? t("Unpin") : t("Pin to top")}</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -271,13 +275,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Share chat"
+                aria-label={t("Share chat")}
                 className={sidebarHistoryActionClass}
               >
                 <ShareIcon className="h-2.75 w-2.75" aria-hidden="true" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="left">Share chat</TooltipContent>
+            <TooltipContent side="left">{t("Share chat")}</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -291,13 +295,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 variant="ghost"
                 size="icon"
                 disabled={deletingChatId === chat.id}
-                aria-label="Delete chat"
+                aria-label={t("Delete chat")}
                 className="h-7 w-7 rounded-md text-quill-muted transition-all hover:bg-quill-border hover:text-quill-accent-2 disabled:opacity-50"
               >
                 <TrashIcon className="h-2.75 w-2.75" aria-hidden="true" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="left">Delete chat</TooltipContent>
+            <TooltipContent side="left">{t("Delete chat")}</TooltipContent>
           </Tooltip>
         </div>
 
@@ -312,13 +316,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="More chat actions"
+                aria-label={t("More chat actions")}
                 className="h-8 w-8 rounded-md text-quill-muted hover:bg-quill-border hover:text-quill-muted"
               >
                 <EllipsisHorizontalIcon className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="left">More actions</TooltipContent>
+            <TooltipContent side="left">{t("More actions")}</TooltipContent>
           </Tooltip>
 
           {openChatMenuId === chat.id && (
@@ -333,7 +337,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 }}
                 className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
               >
-                {isPinned ? "Unpin" : "Pin to top"}
+                {isPinned ? t("Unpin") : t("Pin to top")}
               </Button>
               <Button
                 type="button"
@@ -345,7 +349,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 }}
                 className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
               >
-                Share chat
+                {t("Share chat")}
               </Button>
               <Button
                 type="button"
@@ -358,7 +362,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 disabled={deletingChatId === chat.id}
                 className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-accent-2 hover:bg-quill-border disabled:opacity-50"
               >
-                Delete chat
+                {t("Delete chat")}
               </Button>
             </div>
           )}
@@ -384,13 +388,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Hide sidebar"
+                    aria-label={t("Hide sidebar")}
                     className="size-9 rounded-lg text-quill-muted hover:bg-quill-surface hover:text-quill-text"
                   >
                     <ViewColumnsIcon className="h-4.5 w-4.5" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">Hide sidebar</TooltipContent>
+                <TooltipContent side="bottom">{t("Hide sidebar")}</TooltipContent>
               </Tooltip>
             )}
             {onClose && (
@@ -401,13 +405,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Close sidebar"
+                    aria-label={t("Close sidebar")}
                     className="size-8 rounded-lg text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text md:hidden"
                   >
                     <XMarkIcon className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">Close sidebar</TooltipContent>
+                <TooltipContent side="bottom">{t("Close sidebar")}</TooltipContent>
               </Tooltip>
             )}
           </div>
@@ -420,7 +424,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
               className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"
             >
               <PlusIcon className="h-4 w-4" aria-hidden="true" />
-              New chat
+              {t("New chat")}
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -432,14 +436,14 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label="Search chats"
+                  aria-label={t("Search chats")}
                   aria-expanded={searchOpen}
                   className="size-10 rounded-xl border-quill-border-2 bg-quill-surface text-quill-muted hover:bg-quill-bg hover:text-quill-text"
                 >
                   <MagnifyingGlassIcon className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">Search chats</TooltipContent>
+              <TooltipContent side="bottom">{t("Search chats")}</TooltipContent>
             </Tooltip>
           </div>
           {searchOpen && (
@@ -452,13 +456,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 setSearchOpen(false);
                 setSearchQuery("");
               }}
-              placeholder="Search chats"
-              aria-label="Search chats"
+              placeholder={t("Search chats")}
+              aria-label={t("Search chats")}
               className="mt-2 h-10 rounded-xl border-quill-border-2 bg-quill-surface text-sm"
             />
           )}
 
-          <nav aria-label="Main" className="mt-3">
+          <nav aria-label={t("Main")} className="mt-3">
             <ul className="flex flex-col gap-0.5">
               {NAV_LINKS.map(({ label, href, icon: Icon }) => {
                 const active = pathname === href;
@@ -474,10 +478,10 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                       className={`${NAV_ROW_CLASS} ${active ? "bg-quill-border/60 font-semibold" : "font-medium hover:bg-quill-border/40"}`}
                     >
                       <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={active ? 2 : 1.6} aria-hidden="true" />
-                      <span className="flex-1">{label}</span>
+                      <span className="flex-1">{t(label)}</span>
                       {href === "/approvals" && approvalWaiting && (
                         <span className="h-2 w-2 rounded-full bg-quill-accent">
-                          <span className="sr-only">Waiting for you</span>
+                          <span className="sr-only">{t("Waiting for you")}</span>
                         </span>
                       )}
                     </Link>
@@ -493,7 +497,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                       className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
                     >
                       <EllipsisHorizontalIcon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-                      More
+                      {t("More")}
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56 border-quill-border bg-quill-surface">
@@ -506,7 +510,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                           className="cursor-pointer gap-2.5 px-2.5 py-2 text-sm"
                         >
                           <Icon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
-                          {item.label}
+                          {t(item.label)}
                         </DropdownMenuItem>
                       );
                     })}
@@ -520,25 +524,25 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         <div className="flex-1 px-3 py-3">
           {pinnedChats.length > 0 && (
             <>
-              <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">Pinned</h2>
+              <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">{t("Pinned")}</h2>
               <div className="flex flex-col gap-0.5 pb-3">{pinnedChats.map(renderChat)}</div>
             </>
           )}
           {(otherChats.length > 0 || pinnedChats.length === 0) && (
-            <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">Chats</h2>
+            <h2 className="px-2.5 pb-1.5 text-[13px] text-quill-muted">{t("Chats")}</h2>
           )}
           <div className="flex flex-col gap-0.5 pb-3">
             {filteredChats.length === 0 &&
               (sessionStatus === "unauthenticated" ? (
                 <div className="px-2 py-2">
                   <p className="text-xs leading-relaxed text-quill-muted">
-                    Sign in to save and search conversation history.
+                    {t("Sign in to save and search conversation history.")}
                   </p>
                 </div>
               ) : normalizedQuery ? (
-                <p className="px-3 py-2 text-xs italic text-quill-muted">No chats match your search</p>
+                <p className="px-3 py-2 text-xs italic text-quill-muted">{t("No chats match your search")}</p>
               ) : (
-                <p className="px-3 py-2 text-xs italic text-quill-muted">No conversations yet</p>
+                <p className="px-3 py-2 text-xs italic text-quill-muted">{t("No conversations yet")}</p>
               ))}
 
             {otherChats.map(renderChat)}
@@ -550,7 +554,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
             <Link
               href="/settings"
               onClick={onClose}
-              aria-label="Settings"
+              aria-label={t("Settings")}
               aria-current={pathname === "/settings" ? "page" : undefined}
               className={`flex items-center gap-3 rounded-xl px-2 py-2 ${pathname === "/settings" ? "bg-quill-border/60" : "hover:bg-quill-border/40"}`}
             >
@@ -564,7 +568,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 <span className="block truncate text-[13px] font-semibold text-quill-text">{accountName}</span>
                 {planLabel && (
                   <span className="block truncate text-xs text-quill-muted">
-                    {planLabel === "Free" ? "Free plan" : planLabel}
+                    {planLabel === "Free" ? t("Free plan") : planText(planLabel)}
                   </span>
                 )}
               </span>
@@ -579,7 +583,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
               className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
             >
               <AdjustmentsHorizontalIcon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-              Settings
+              {t("Settings")}
             </Button>
           )}
         </div>
@@ -589,9 +593,9 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         {pendingDeleteChat && (
           <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-sm rounded-2xl border border-quill-border bg-quill-surface-2 p-4 shadow-2xl">
-              <h3 className="text-sm font-semibold text-quill-text">Delete this chat?</h3>
+              <h3 className="text-sm font-semibold text-quill-text">{t("Delete this chat?")}</h3>
               <p className="mt-2 text-xs leading-relaxed text-quill-muted">
-                This action cannot be undone. The conversation will be removed from your history.
+                {t("This action cannot be undone. The conversation will be removed from your history.")}
               </p>
               <p className="mt-2 line-clamp-2 text-xs text-quill-muted">{pendingDeleteChat.title}</p>
 
@@ -602,7 +606,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                   onClick={() => setPendingDeleteChat(null)}
                   className="h-auto rounded-lg px-3 py-1.5 text-xs text-quill-muted hover:border-quill-border-2 hover:text-quill-text"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </Button>
                 <Button
                   type="button"
@@ -612,7 +616,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                   disabled={deletingChatId === pendingDeleteChat.id}
                   className="h-auto rounded-lg bg-quill-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-quill-accent-2 disabled:opacity-60"
                 >
-                  {deletingChatId === pendingDeleteChat.id ? "Deleting..." : "Delete"}
+                  {deletingChatId === pendingDeleteChat.id ? t("Deleting...") : t("Delete")}
                 </Button>
               </div>
             </div>

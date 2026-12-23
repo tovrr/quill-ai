@@ -43,15 +43,17 @@ import { getWebSearchQuotaUsage } from "@/lib/chat/web-search-quota";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { listAgentActions } from "@/lib/data/agent-actions";
 import type { ActionLogRow } from "@/lib/agent/action-log";
+import { getTranslator } from "@/lib/i18n/server";
+import { dateLocale, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
 
-export const metadata: Metadata = {
-  title: "Settings — Nirlo",
-  description: "Manage your account settings and billing information.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getTranslator();
+  return { title: t("Settings — Nirlo"), description: t("Manage your account settings and billing information.") };
+}
 
-function formatDate(value: Date | null | undefined): string {
+function formatDate(value: Date | null | undefined, locale: Locale): string {
   if (!value) return "—";
-  return value.toLocaleDateString(undefined, {
+  return value.toLocaleDateString(dateLocale(locale), {
     month: "long",
     day: "numeric",
     year: "numeric",
@@ -65,7 +67,7 @@ function loadSettingsSection<T>(section: string, task: () => Promise<T>, fallbac
 /** Actions shown on this page; the CSV export holds more. */
 const AGENT_ACTIONS_SHOWN = 20;
 
-const ACTION_STATUS_LABELS: Record<ActionLogRow["status"], string> = {
+const ACTION_STATUS_LABELS: Record<ActionLogRow["status"], Message> = {
   requested: "Requested",
   approved: "Approved",
   denied: "Denied",
@@ -73,14 +75,14 @@ const ACTION_STATUS_LABELS: Record<ActionLogRow["status"], string> = {
   failed: "Failed",
 };
 
-const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], string> = {
+const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], Message> = {
   chat: "Chat",
   autopilot: "Autopilot",
   audit: "Account",
 };
 
-function formatDateTime(value: Date): string {
-  return value.toLocaleString(undefined, {
+function formatDateTime(value: Date, locale: Locale): string {
+  return value.toLocaleString(dateLocale(locale), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -88,11 +90,17 @@ function formatDateTime(value: Date): string {
   });
 }
 
-function planLabel(plan: string): string {
+function planLabel(plan: string, t: Translate): string {
   if (plan === "team") return PLANS.TEAM.name;
   if (plan === "pro") return PLANS.PRO.name;
-  if (plan === "trial") return "Trial";
+  if (plan === "trial") return t("Trial");
   return "Free";
+}
+
+const SUBSCRIPTION_STATUSES = ["active", "past_due", "canceled", "unpaid", "incomplete", "expired"] as const satisfies readonly Message[];
+
+function isSubscriptionStatus(status: string): status is (typeof SUBSCRIPTION_STATUSES)[number] {
+  return SUBSCRIPTION_STATUSES.some((known) => known === status);
 }
 
 type IntegrationStatus = "configured" | "not-configured" | "managed";
@@ -103,7 +111,7 @@ function statusClasses(status: IntegrationStatus): string {
   return "bg-quill-surface-2 text-quill-muted";
 }
 
-function statusLabel(status: IntegrationStatus): string {
+function statusLabel(status: IntegrationStatus): Message {
   if (status === "configured") return "Configured";
   if (status === "managed") return "Managed";
   return "Not configured";
@@ -114,25 +122,27 @@ function IntegrationRow({
   description,
   status,
   href,
-  cta = "Manage",
+  cta,
+  t,
 }: {
   name: string;
   description: string;
   status: IntegrationStatus;
   href: string;
   cta?: string;
+  t: Translate;
 }) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-xl border border-quill-border bg-quill-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-sm font-medium">{name}</p>
-          <span className={`px-2 py-0.5 text-[11px] rounded-full ${statusClasses(status)}`}>{statusLabel(status)}</span>
+          <span className={`px-2 py-0.5 text-[11px] rounded-full ${statusClasses(status)}`}>{t(statusLabel(status))}</span>
         </div>
         <p className="text-xs text-quill-muted mt-0.5">{description}</p>
       </div>
       <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
-        <Link href={href}>{cta}</Link>
+        <Link href={href}>{cta ?? t("Manage")}</Link>
       </Button>
     </div>
   );
@@ -144,6 +154,7 @@ export default async function SettingsPage() {
     redirect("/login?callbackUrl=/settings");
   }
 
+  const { locale, t } = await getTranslator();
   const userId = sessionData.user.id;
 
   const loadAccess = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" }).then(
@@ -219,6 +230,11 @@ export default async function SettingsPage() {
   const isFreePlan = activePlan === "free" && !canUsePaidModes;
   const mcpConnectedCount = mcpServers.filter((server) => server.status === "connected").length;
 
+  // A value the map does not know, for example an older row, is shown as it is.
+  const statusText = isSubscriptionStatus(activeStatus) ? t(activeStatus) : activeStatus;
+  const sourceText = (source: ActionLogRow["source"]) => (ACTION_SOURCE_LABELS[source] ? t(ACTION_SOURCE_LABELS[source]) : source);
+  const actionStatusText = (status: ActionLogRow["status"]) => (ACTION_STATUS_LABELS[status] ? t(ACTION_STATUS_LABELS[status]) : status);
+
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text md:flex md:h-dvh md:overflow-hidden">
       <DesktopSidebar />
@@ -231,7 +247,7 @@ export default async function SettingsPage() {
         </Link>
         <div className="flex items-center gap-3">
           <Button asChild variant="outline" size="sm">
-            <Link href="/agent">Back to Nirlo</Link>
+            <Link href="/agent">{t("Back to Nirlo")}</Link>
           </Button>
           <AccountMenu compact />
         </div>
@@ -240,24 +256,26 @@ export default async function SettingsPage() {
       <main className="min-w-0 flex-1 md:overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 pt-8 pb-28 sm:px-6 md:max-w-190 md:py-8">
           <SettingsLoadNotice show={someSectionFailed} />
-          <SettingsIndex plan={planLabel(activePlan)} usagePercent={budgetStatus?.percent ?? null} />
+          <SettingsIndex plan={planLabel(activePlan, t)} usagePercent={budgetStatus?.percent ?? null} />
 
-          <SettingsSection id="billing" title="Plan and usage">
+          <SettingsSection id="billing" title={t("Plan and usage")}>
             <div className="flex flex-col gap-7">
               <div>
-                <h3 className="mb-2 px-1 text-sm text-quill-muted">Your plan</h3>
+                <h3 className="mb-2 px-1 text-sm text-quill-muted">{t("Your plan")}</h3>
                 <div className="rounded-2xl border border-quill-border bg-quill-surface px-5 py-4">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="font-semibold">{planLabel(activePlan)} plan</p>
+                      <p className="font-semibold">{t("{plan} plan", { plan: planLabel(activePlan, t) })}</p>
                       <p className="mt-0.5 text-sm text-quill-muted">
                         {paidSubscriptionEnded
-                          ? "Subscription ended. Your account is on the Free plan."
+                          ? t("Subscription ended. Your account is on the Free plan.")
                           : activePlan === "trial"
-                            ? `Free trial of Pro, ends ${formatDate(entitlement?.trialEndsAt)}`
+                            ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
                             : isFreePlan
-                              ? "Higher limits with Pro."
-                              : `$${(activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price}/month`}
+                              ? t("Higher limits with Pro.")
+                              : t("${price}/month", {
+                                  price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                })}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -271,12 +289,12 @@ export default async function SettingsPage() {
                                 : "bg-quill-surface-2 text-quill-muted"
                           }`}
                         >
-                          {activeStatus}
+                          {statusText}
                         </span>
                       )}
                       {canManageBilling ? (
                         <Button asChild variant="outline" className="h-10 rounded-xl">
-                          <Link href="/api/stripe/portal">Manage</Link>
+                          <Link href="/api/stripe/portal">{t("Manage")}</Link>
                         </Button>
                       ) : (
                         isFreePlan && (
@@ -284,7 +302,7 @@ export default async function SettingsPage() {
                             asChild
                             className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
                           >
-                            <Link href="/pricing">See plans</Link>
+                            <Link href="/pricing">{t("See plans")}</Link>
                           </Button>
                         )
                       )}
@@ -295,16 +313,16 @@ export default async function SettingsPage() {
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">
                       {!paidSubscriptionEnded && (
                         <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">Next billing date</span>
-                          <span className="text-sm">{formatDate(billingDate)}</span>
+                          <span className="text-sm text-quill-muted">{t("Next billing date")}</span>
+                          <span className="text-sm">{formatDate(billingDate, locale)}</span>
                         </div>
                       )}
                       <div className="flex justify-between">
-                        <span className="text-sm text-quill-muted">Payment method</span>
-                        <span className="text-sm">Managed in Stripe portal</span>
+                        <span className="text-sm text-quill-muted">{t("Payment method")}</span>
+                        <span className="text-sm">{t("Managed in Stripe portal")}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-sm text-quill-muted">Billing email</span>
+                        <span className="text-sm text-quill-muted">{t("Billing email")}</span>
                         <span className="text-sm">{sessionData.user.email ?? "—"}</span>
                       </div>
                     </div>
@@ -314,18 +332,18 @@ export default async function SettingsPage() {
 
               {budgetStatus && (
                 <div>
-                  <h3 className="mb-2 px-1 text-sm text-quill-muted">This month</h3>
+                  <h3 className="mb-2 px-1 text-sm text-quill-muted">{t("This month")}</h3>
                   <div className="rounded-2xl border border-quill-border bg-quill-surface">
                     {/* A percentage only: the dollar caps are internal. */}
                     <UsageMeter
-                      label="Plan usage"
-                      value={`${budgetStatus.percent}% used`}
+                      label={t("Plan usage")}
+                      value={t("{percent}% used", { percent: budgetStatus.percent })}
                       percent={budgetStatus.percent}
                       alert={budgetStatus.alert}
                       hint={
                         budgetStatus.exhausted
-                          ? "You have reached this month's usage limit. Chat and images resume on the 1st of next month (UTC)."
-                          : "Resets on the 1st of each month (UTC)."
+                          ? t("You have reached this month's usage limit. Chat and images resume on the 1st of next month (UTC).")
+                          : t("Resets on the 1st of each month (UTC).")
                       }
                     />
                   </div>
@@ -334,20 +352,20 @@ export default async function SettingsPage() {
 
               {messagesToday !== null && (
                 <div>
-                  <h3 className="mb-2 px-1 text-sm text-quill-muted">Today</h3>
+                  <h3 className="mb-2 px-1 text-sm text-quill-muted">{t("Today")}</h3>
                   <div className="divide-y divide-quill-border rounded-2xl border border-quill-border bg-quill-surface">
                     <UsageMeter
-                      label="Messages"
-                      value={`${messagesToday} of ${messageLimit}`}
+                      label={t("Messages")}
+                      value={t("{used} of {limit}", { used: messagesToday, limit: messageLimit })}
                       percent={(messagesToday / Math.max(1, messageLimit)) * 100}
-                      hint="All modes together."
+                      hint={t("All modes together.")}
                     />
                     {webSearches && (
                       <UsageMeter
-                        label="Web searches"
-                        value={`${webSearches.used} of ${webSearches.limit}`}
+                        label={t("Web searches")}
+                        value={t("{used} of {limit}", { used: webSearches.used, limit: webSearches.limit })}
                         percent={(webSearches.used / Math.max(1, webSearches.limit)) * 100}
-                        hint={`${webSearches.remaining} left today.`}
+                        hint={t("{n} left today.", { n: webSearches.remaining })}
                       />
                     )}
                   </div>
@@ -357,16 +375,15 @@ export default async function SettingsPage() {
               {/* Only for a paid plan with a Stripe subscription to cancel. */}
               {showCancelSubscription && (
                 <div>
-                  <h3 className="mb-2 px-1 text-sm text-quill-red">Danger Zone</h3>
+                  <h3 className="mb-2 px-1 text-sm text-quill-red">{t("Danger Zone")}</h3>
 
                   <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-4">
                     <Button asChild variant="destructive" className="w-full">
-                      <Link href="/api/stripe/portal">Cancel Subscription</Link>
+                      <Link href="/api/stripe/portal">{t("Cancel Subscription")}</Link>
                     </Button>
 
                     <div className="text-xs text-quill-muted">
-                      Your plan remains active until the end of your current billing period. You can cancel or update
-                      billing in Stripe.
+                      {t("Your plan remains active until the end of your current billing period. You can cancel or update billing in Stripe.")}
                     </div>
                   </div>
                 </div>
@@ -374,32 +391,32 @@ export default async function SettingsPage() {
             </div>
           </SettingsSection>
 
-          <SettingsSection id="limits" title="Daily limits" desktopOnly>
-            <h3 className="mb-2 px-1 text-sm text-quill-muted">Messages per mode</h3>
+          <SettingsSection id="limits" title={t("Daily limits")} desktopOnly>
+            <h3 className="mb-2 px-1 text-sm text-quill-muted">{t("Messages per mode")}</h3>
             <DailyLimits limits={modeLimits} canUsePaidModes={canUsePaidModes} />
           </SettingsSection>
 
           <SettingsPreferences />
 
           {/* Account Section */}
-          <SettingsSection id="account" title="Account">
+          <SettingsSection id="account" title={t("Account")}>
             <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-4">
               <div>
-                <h3 className="text-lg font-semibold mb-2">Email</h3>
+                <h3 className="text-lg font-semibold mb-2">{t("Email")}</h3>
                 <p className="text-sm text-quill-muted">{sessionData.user.email ?? "—"}</p>
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold mb-2">Account created</h3>
+                <h3 className="text-lg font-semibold mb-2">{t("Account created")}</h3>
                 <p className="text-sm text-quill-muted">
-                  {formatDate(sessionData.user.createdAt ? new Date(sessionData.user.createdAt) : null)}
+                  {formatDate(sessionData.user.createdAt ? new Date(sessionData.user.createdAt) : null, locale)}
                 </p>
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold mb-2">Subscription status</h3>
+                <h3 className="text-lg font-semibold mb-2">{t("Subscription status")}</h3>
                 <p className="text-sm text-quill-muted">
-                  {planLabel(activePlan)} plan {activeStatus}
+                  {t("{plan} plan {status}", { plan: planLabel(activePlan, t), status: statusText })}
                 </p>
               </div>
 
@@ -409,16 +426,16 @@ export default async function SettingsPage() {
           </SettingsSection>
 
           {/* Agent Activity Section */}
-          <SettingsSection id="agent-activity" title="Agent activity">
+          <SettingsSection id="agent-activity" title={t("Agent activity")}>
             <p className="text-sm text-quill-muted mb-6">
-              What your agents did for you: tool calls in chats and Autopilot, approvals and account changes. Read only.
+              {t("What your agents did for you: tool calls in chats and Autopilot, approvals and account changes. Read only.")}
             </p>
 
             <div className="bg-quill-surface rounded-2xl border border-quill-border p-6">
               {agentActions === null ? (
-                <p className="text-sm text-quill-muted">The activity log is not available right now.</p>
+                <p className="text-sm text-quill-muted">{t("The activity log is not available right now.")}</p>
               ) : agentActions.length === 0 ? (
-                <p className="text-sm text-quill-muted">No agent activity yet.</p>
+                <p className="text-sm text-quill-muted">{t("No agent activity yet.")}</p>
               ) : (
                 <>
                   <ul className="divide-y divide-quill-border sm:hidden">
@@ -427,49 +444,49 @@ export default async function SettingsPage() {
                         <div className="min-w-0">
                           <p className="break-words font-mono text-[13px]">{row.action}</p>
                           <p className="mt-0.5 text-xs text-quill-muted">
-                            {ACTION_SOURCE_LABELS[row.source] ?? row.source} · {formatDateTime(row.createdAt)}
+                            {sourceText(row.source)} · {formatDateTime(row.createdAt, locale)}
                           </p>
                         </div>
                         <span
                           className={`shrink-0 text-sm ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : "text-quill-muted"}`}
                         >
-                          {ACTION_STATUS_LABELS[row.status] ?? row.status}
+                          {actionStatusText(row.status)}
                         </span>
                       </li>
                     ))}
                   </ul>
                   <div className="hidden overflow-x-auto sm:block">
                     <table className="w-full text-sm">
-                      <caption className="sr-only">Your {AGENT_ACTIONS_SHOWN} most recent agent actions</caption>
+                      <caption className="sr-only">{t("Your {n} most recent agent actions", { n: AGENT_ACTIONS_SHOWN })}</caption>
                       <thead>
                         <tr className="text-left text-quill-muted border-b border-quill-border">
                           <th scope="col" className="py-2 pr-4 font-medium">
-                            When
+                            {t("When")}
                           </th>
                           <th scope="col" className="py-2 pr-4 font-medium">
-                            Where
+                            {t("Where")}
                           </th>
                           <th scope="col" className="py-2 pr-4 font-medium">
-                            Action
+                            {t("Action")}
                           </th>
                           <th scope="col" className="py-2 pr-4 font-medium">
-                            Status
+                            {t("Status")}
                           </th>
                           <th scope="col" className="py-2 font-medium text-right">
-                            Duration
+                            {t("Duration")}
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {agentActions.map((row) => (
                           <tr key={row.id} className="border-b border-quill-border last:border-0">
-                            <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(row.createdAt)}</td>
-                            <td className="py-2 pr-4">{ACTION_SOURCE_LABELS[row.source] ?? row.source}</td>
+                            <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(row.createdAt, locale)}</td>
+                            <td className="py-2 pr-4">{sourceText(row.source)}</td>
                             <td className="py-2 pr-4 font-mono text-xs">{row.action}</td>
                             <td
                               className={`py-2 pr-4 ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : ""}`}
                             >
-                              {ACTION_STATUS_LABELS[row.status] ?? row.status}
+                              {actionStatusText(row.status)}
                             </td>
                             <td className="py-2 text-right whitespace-nowrap">
                               {row.durationMs == null ? "—" : `${(row.durationMs / 1000).toFixed(1)} s`}
@@ -486,7 +503,7 @@ export default async function SettingsPage() {
                 <div className="mt-4">
                   <Button asChild variant="outline" size="sm">
                     <a href="/api/me/agent-actions" download>
-                      Download CSV
+                      {t("Download CSV")}
                     </a>
                   </Button>
                 </div>
@@ -495,28 +512,31 @@ export default async function SettingsPage() {
           </SettingsSection>
 
           {/* Connections Section */}
-          <SettingsSection id="connections" title="Connections">
-            <p className="text-sm text-quill-muted mb-6">All integration and channel settings in one place.</p>
+          <SettingsSection id="connections" title={t("Connections")}>
+            <p className="text-sm text-quill-muted mb-6">{t("All integration and channel settings in one place.")}</p>
 
             <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-8">
               <div>
-                <h3 className="text-lg font-semibold mb-3">Messaging Channels</h3>
+                <h3 className="text-lg font-semibold mb-3">{t("Messaging Channels")}</h3>
                 <div className="space-y-3">
                   <IntegrationRow
+                    t={t}
                     name="Telegram"
-                    description="Connect your Telegram bot through OpenClaw or Hermes bridge"
+                    description={t("Connect your Telegram bot through OpenClaw or Hermes bridge")}
                     status="managed"
                     href="/agent?connect=openclaw"
                   />
                   <IntegrationRow
+                    t={t}
                     name="Discord"
-                    description="Route Discord workflows through your external agent bridge"
+                    description={t("Route Discord workflows through your external agent bridge")}
                     status="managed"
                     href="/agent?connect=hermes"
                   />
                   <IntegrationRow
+                    t={t}
                     name="Slack"
-                    description="Channel automation via Skills and bridge tooling"
+                    description={t("Channel automation via Skills and bridge tooling")}
                     status={slackStatus}
                     href="/skills"
                   />
@@ -524,17 +544,19 @@ export default async function SettingsPage() {
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold mb-3">Productivity</h3>
+                <h3 className="text-lg font-semibold mb-3">{t("Productivity")}</h3>
                 <div className="space-y-3">
                   <IntegrationRow
-                    name="Google Account"
-                    description="Access Gmail, Calendar, and Docs from Workspace"
+                    t={t}
+                    name={t("Google Account")}
+                    description={t("Access Gmail, Calendar, and Docs from Workspace")}
                     status={googleStatus}
                     href="/workspace"
                   />
                   <IntegrationRow
+                    t={t}
                     name="Notion"
-                    description="Read and update Notion pages and databases"
+                    description={t("Read and update Notion pages and databases")}
                     status={notionStatus}
                     href="/skills"
                   />
@@ -542,23 +564,29 @@ export default async function SettingsPage() {
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold mb-3">Developer Tools</h3>
+                <h3 className="text-lg font-semibold mb-3">{t("Developer Tools")}</h3>
                 <div className="space-y-3">
                   <IntegrationRow
-                    name="GitHub Skill (MCP)"
-                    description="Code operations and repository workflows via Skills"
+                    t={t}
+                    name={t("GitHub Skill (MCP)")}
+                    description={t("Code operations and repository workflows via Skills")}
                     status={githubStatus}
                     href="/skills"
                   />
                   <IntegrationRow
+                    t={t}
                     name="Linear"
-                    description="Issue tracking and cycle workflows"
+                    description={t("Issue tracking and cycle workflows")}
                     status={linearStatus}
                     href="/skills"
                   />
                   <IntegrationRow
-                    name="MCP Servers"
-                    description={`${mcpConnectedCount} connected of ${mcpServers.length} configured`}
+                    t={t}
+                    name={t("MCP Servers")}
+                    description={t("{connected} connected of {total} configured", {
+                      connected: mcpConnectedCount,
+                      total: mcpServers.length,
+                    })}
                     status={mcpStatus}
                     href="/mcp"
                   />
@@ -567,9 +595,9 @@ export default async function SettingsPage() {
                 <div className="mt-6 rounded-xl border border-quill-border bg-quill-surface px-4 py-4">
                   <div className="mb-3 flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium">GitHub App (Publish & Pull)</p>
+                      <p className="text-sm font-medium">{t("GitHub App (Publish & Pull)")}</p>
                       <p className="text-xs text-quill-muted mt-0.5">
-                        Push generated code to a branch and open a PR, or pull an existing repo into Canvas.
+                        {t("Push generated code to a branch and open a PR, or pull an existing repo into Canvas.")}
                       </p>
                     </div>
                     <span
@@ -579,7 +607,7 @@ export default async function SettingsPage() {
                           : "bg-quill-surface-2 text-quill-muted"
                       }`}
                     >
-                      {githubConnected ? "Connected" : "Not connected"}
+                      {githubConnected ? t("Connected") : t("Not connected")}
                     </span>
                   </div>
                   <GithubRepoPicker />
@@ -587,18 +615,22 @@ export default async function SettingsPage() {
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold mb-3">Secrets and Keys</h3>
+                <h3 className="text-lg font-semibold mb-3">{t("Secrets and Keys")}</h3>
                 <div className="space-y-3">
                   <IntegrationRow
-                    name="Mission API Keys"
-                    description={`${apiKeys.length} key${apiKeys.length === 1 ? "" : "s"} available for agent ingest`}
+                    t={t}
+                    name={t("Mission API Keys")}
+                    description={t(apiKeys.length === 1 ? "{n} key available for agent ingest" : "{n} keys available for agent ingest", {
+                      n: apiKeys.length,
+                    })}
                     status={apiKeyStatus}
                     href="/missions"
-                    cta="Open Missions"
+                    cta={t("Open Missions")}
                   />
                   <IntegrationRow
-                    name="Webhooks and Triggers"
-                    description="Configure trigger flows through autopilot and external bridges"
+                    t={t}
+                    name={t("Webhooks and Triggers")}
+                    description={t("Configure trigger flows through autopilot and external bridges")}
                     status="managed"
                     href="/autopilot"
                   />

@@ -1,3 +1,5 @@
+import type { Message } from "@/lib/i18n/translate";
+
 export type UserPresetId =
   | "custom"
   | "saas-marketer"
@@ -35,7 +37,7 @@ export const DEFAULT_USER_PROFILE: UserInstructionProfile = {
   additionalInstructions: "",
 };
 
-export const USER_PRESET_TEMPLATES: Record<UserPresetId, { label: string; instructions: string }> = {
+export const USER_PRESET_TEMPLATES: Record<UserPresetId, { label: Message; instructions: string }> = {
   custom: {
     label: "Custom",
     instructions: "",

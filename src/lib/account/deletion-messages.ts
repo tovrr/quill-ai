@@ -1,5 +1,7 @@
 // Shared by the server hook (deletion.ts) and the button: no server import here.
 
+import type { Message } from "@/lib/i18n/translate";
+
 export const ACCOUNT_DELETION_CODES = {
   subscriptionActive: "SUBSCRIPTION_ACTIVE",
   subscriptionUnlinked: "SUBSCRIPTION_UNLINKED",
@@ -9,7 +11,7 @@ export const ACCOUNT_DELETION_CODES = {
 /** What the user types to confirm. */
 export const DELETE_CONFIRMATION = "DELETE";
 
-export type DeletionProblem = { text: string; action?: "billing" | "sign-in" };
+export type DeletionProblem = { text: Message; action?: "billing" | "sign-in" };
 
 /** The text shown for an error of /api/auth/delete-user. */
 export function deletionProblem(code: string | undefined): DeletionProblem {

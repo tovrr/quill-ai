@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckIcon, ArrowPathIcon, ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/components/LocaleProvider";
 
 const GITHUB_PULL_HANDOFF_PREFIX = "quill_github_pull_handoff_v1:";
 
@@ -28,6 +29,7 @@ type LoadState = "idle" | "loading" | "ready" | "error";
  * the user picked when installing the GitHub App on github.com.
  */
 export function GithubRepoPicker() {
+  const t = useT();
   const router = useRouter();
   const [state, setState] = useState<LoadState>("idle");
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -58,7 +60,7 @@ export function GithubRepoPicker() {
         const reposRes = await fetch("/api/github/repos");
         if (!reposRes.ok) {
           const data = await reposRes.json().catch(() => ({}));
-          throw new Error(data.error ?? `Failed to load repos (${reposRes.status})`);
+          throw new Error(data.error ?? "");
         }
         const reposData = await reposRes.json();
         if (cancelled) return;
@@ -66,7 +68,7 @@ export function GithubRepoPicker() {
         setState("ready");
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Failed to load GitHub repos");
+        setError((err instanceof Error && err.message) || null);
         setState("error");
       }
     }
@@ -82,7 +84,7 @@ export function GithubRepoPicker() {
     try {
       if (repo.selected) {
         const res = await fetch(`/api/github/repos/${repo.id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error("Failed to remove selection");
+        if (!res.ok) throw new Error(t("Failed to remove selection"));
       } else {
         const res = await fetch("/api/github/repos", {
           method: "POST",
@@ -93,11 +95,11 @@ export function GithubRepoPicker() {
             defaultBranch: repo.defaultBranch,
           }),
         });
-        if (!res.ok) throw new Error("Failed to save selection");
+        if (!res.ok) throw new Error(t("Failed to save selection"));
       }
       setRepos((prev) => prev.map((r) => (r.id === repo.id ? { ...r, selected: !r.selected } : r)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update repo selection");
+      setError(err instanceof Error ? err.message : t("Failed to update repo selection"));
     } finally {
       setPendingId(null);
     }
@@ -114,14 +116,14 @@ export function GithubRepoPicker() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error ?? `Failed to pull repo (${res.status})`);
+        throw new Error(data.error ?? t("Failed to pull repo into Canvas"));
       }
 
       const handoffId = crypto.randomUUID();
       sessionStorage.setItem(`${GITHUB_PULL_HANDOFF_PREFIX}${handoffId}`, JSON.stringify(data.artifact));
       router.push(`/agent?ghp=${handoffId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to pull repo into Canvas");
+      setError(err instanceof Error ? err.message : t("Failed to pull repo into Canvas"));
       setPullingId(null);
     }
   }
@@ -130,34 +132,34 @@ export function GithubRepoPicker() {
     return (
       <div className="flex items-center gap-2 text-xs text-quill-muted">
         <ArrowPathIcon className="h-3.5 w-3.5 animate-spin-slow" aria-hidden="true" />
-        Loading GitHub connection…
+        {t("Loading GitHub connection…")}
       </div>
     );
   }
 
   if (configured === false) {
-    return <p className="text-xs text-quill-muted">GitHub integration is not configured on this deployment yet.</p>;
+    return <p className="text-xs text-quill-muted">{t("GitHub integration is not configured on this deployment yet.")}</p>;
   }
 
   if (!connected) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className="text-xs text-quill-muted">Connect GitHub to publish generated code and pull existing repos.</p>
+        <p className="text-xs text-quill-muted">{t("Connect GitHub to publish generated code and pull existing repos.")}</p>
         <Button asChild variant="outline" size="sm">
-          <a href="/api/github/auth">Connect GitHub</a>
+          <a href="/api/github/auth">{t("Connect GitHub")}</a>
         </Button>
       </div>
     );
   }
 
   if (state === "error") {
-    return <p className="text-xs text-quill-accent-2">{error ?? "Failed to load GitHub repos."}</p>;
+    return <p className="text-xs text-quill-accent-2">{error ?? t("Failed to load GitHub repos.")}</p>;
   }
 
   if (repos.length === 0) {
     return (
       <p className="text-xs text-quill-muted">
-        No repos found for this installation. Manage repo access from GitHub&apos;s installation settings.
+        {t("No repos found for this installation. Manage repo access from GitHub's installation settings.")}
       </p>
     );
   }
@@ -172,7 +174,7 @@ export function GithubRepoPicker() {
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{repo.fullName}</p>
             <p className="text-xs text-quill-muted">
-              {repo.private ? "Private" : "Public"} · {repo.defaultBranch}
+              {repo.private ? t("Private") : t("Public")} · {repo.defaultBranch}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -188,7 +190,7 @@ export function GithubRepoPicker() {
                 ) : (
                   <ArrowDownTrayIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                Pull to Canvas
+                {t("Pull to Canvas")}
               </Button>
             )}
             <Button
@@ -200,10 +202,10 @@ export function GithubRepoPicker() {
               {repo.selected ? (
                 <>
                   <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  Selected
+                  {t("Selected")}
                 </>
               ) : (
-                "Select"
+                t("Select")
               )}
             </Button>
           </div>
