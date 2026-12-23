@@ -198,7 +198,7 @@ function UsageAnalyticsRow() {
   return (
     <Row
       label="Usage analytics"
-      hint="Lets Vercel count page views and measure page speed. Applies right away, in this browser only. Usage counted for your plan limits is not affected."
+      hint="Lets us count page views and measure page speed. Applies right away, in this browser only. Usage counted for your plan limits is not affected."
     >
       <Toggle label="Usage analytics" on={on} onChange={setUsageAnalytics} />
     </Row>
