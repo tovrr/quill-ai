@@ -34,7 +34,7 @@ import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotic
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
 import { imageNotSharedText } from "@/lib/chat/shared-message";
 import { copyText } from "@/lib/clipboard";
-import { useSystemText, useT } from "@/components/LocaleProvider";
+import { useAnswerText, useSystemText, useT } from "@/components/LocaleProvider";
 import type { Message, Translate } from "@/lib/i18n/translate";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -587,6 +587,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 }) {
   const t = useT();
   const systemText = useSystemText();
+  const answerText = useAnswerText();
   const [copied, setCopied] = useState(false);
   const [reaction, setReaction] = useState<"like" | "dislike" | null>(null);
   const isUser = message.role === "user";
@@ -653,9 +654,9 @@ export const RealMessageBubble = memo(function RealMessageBubble({
           {hasArtifact ? (
             <ArtifactSummary text={text} onOpenCanvas={onOpenCanvasFromMessage} />
           ) : hasMarkdownSyntax(text) ? (
-            <MarkdownText text={systemText(text)} />
+            <MarkdownText text={answerText(text)} />
           ) : (
-            <p className="text-[15px] leading-[1.65] whitespace-pre-wrap wrap-break-word">{systemText(text)}</p>
+            <p className="text-[15px] leading-[1.65] whitespace-pre-wrap wrap-break-word">{answerText(text)}</p>
           )}
         </div>
       );
@@ -911,7 +912,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               )}
               {/* Copy */}
               <MessageAction
-                tooltip={copied ? "Copied!" : "Copy"}
+                tooltip={copied ? t("Copied!") : t("Copy")}
                 label={t("Copy assistant message")}
                 onClick={handleCopy}
                 className={`${actionButtonBaseClass} ${

@@ -15,6 +15,23 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Nothing was built: the AI provider's safety filter stopped it. Rephrase your request, or select Try again.",
   "Nothing was built: a technical problem interrupted it. Select Try again.",
   "Working on it…",
+  "Something went wrong on our end.",
+  "An error occurred.",
+  "This tool approval was already answered, so nothing ran again. Ask again to get a new approval request.",
+  "This tool approval is not valid for this chat, so nothing ran. Ask again to get a new approval request.",
+  "Tool approvals are not available on this server.",
+  "I stopped here because the assistant kept returning empty answers and more steps would not have helped. You can rephrase the request or try again.",
+  "I stopped here because the assistant kept repeating the same step and more steps would not have helped. You can rephrase the request or try again.",
+  "I stopped here because its tools kept failing and more steps would not have helped. You can rephrase the request or try again.",
+  "Authentication required.",
+  "Authentication required",
+  "Another live preview is still starting. Please retry in a moment.",
+  "Daily live preview limit reached ({n}/day).",
+  "Too many files (max {n})",
+  "Too many files (max {n}).",
+  "Files are too large (max 4 MB in total).",
+  "File \"{name}\" exceeds the 200 KB limit",
+  "Total artifact size exceeds the 2 MB limit",
   "I could not render that response. Please retry.",
   "I could not complete that response. Please retry, or switch to a different mode.",
   "The answer did not reach your browser. Please retry, or reload the page.",
@@ -103,4 +120,16 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
     }
   }
   return fallback ? translate(messages, fallback) : text;
+}
+
+const LOOP_NOTICE_START = "I stopped here because ";
+
+/**
+ * An answer of the model, shown. A saved answer that a loop guard cut ends with the guard's notice
+ * in the same text (`withLoopGuardNotice`): only that last paragraph is translated.
+ */
+export function answerText(messages: Messages | null, text: string): string {
+  const start = text.lastIndexOf(`\n\n${LOOP_NOTICE_START}`);
+  if (start < 0) return systemText(messages, text);
+  return `${text.slice(0, start)}\n\n${systemText(messages, text.slice(start + 2))}`;
 }

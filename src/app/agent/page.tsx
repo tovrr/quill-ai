@@ -1506,9 +1506,11 @@ export default function AgentPage() {
 
   const saveChatTitle = useCallback(async () => {
     const normalized = chatTitleDraft.replace(/\s+/g, " ").trim();
-    const nextTitle = normalized || "New chat";
+    // The field shows an unnamed chat in the page's language: that text is not a name.
+    const nextTitle = normalized && normalized !== t("New chat") ? normalized : "New chat";
 
     if (nextTitle === chatTitle) {
+      setChatTitleDraft(chatTitle);
       setIsEditingChatTitle(false);
       return;
     }
@@ -1545,7 +1547,7 @@ export default function AgentPage() {
       setIsSavingChatTitle(false);
       setIsEditingChatTitle(false);
     }
-  }, [chatId, chatTitle, chatTitleDraft, isAuthenticated]);
+  }, [chatId, chatTitle, chatTitleDraft, isAuthenticated, t]);
 
   const handleRegenerate = useCallback(() => {
     if (isLoading) return;
@@ -1659,7 +1661,10 @@ export default function AgentPage() {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setIsEditingChatTitle(true)}
+                onClick={() => {
+                  setChatTitleDraft(shownChatTitle);
+                  setIsEditingChatTitle(true);
+                }}
                 className="group h-8 max-w-md justify-start gap-1.5 rounded-lg px-2 text-sm font-semibold text-quill-text hover:bg-quill-surface-2"
               >
                 <span className="truncate">{shownChatTitle}</span>

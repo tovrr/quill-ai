@@ -14,7 +14,10 @@ import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incom
 import { ASSISTANT_PENDING_TEXT, NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT } from "@/lib/ai/assistant-message-utils";
 import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { FR } from "@/lib/i18n/fr";
-import { systemText } from "@/lib/i18n/system-texts";
+import { answerText, systemText } from "@/lib/i18n/system-texts";
+import { getErrorResponse } from "@/lib/observability/logging";
+import { buildLoopGuardMessage, withLoopGuardNotice, type LoopStopReason } from "@/lib/agent/loop-guards";
+import { TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE, TOOL_APPROVAL_REFUSED_MESSAGE } from "@/lib/tools/approvals";
 import { parseLocale, planText, translate } from "@/lib/i18n/translate";
 import { DEFAULT_SETTINGS } from "@/lib/ui-settings";
 
@@ -64,9 +67,29 @@ const NOT_SHOWN = new Set([
   "code",
 ]);
 
+/** Answers to a malformed request, which the app's own screens never send, and texts only the model reads. */
+const STILL_ENGLISH = new Set([
+  "Invalid request body at 0: 0",
+  "No messages provided",
+  "Prompt is required",
+  "Invalid conversation id",
+  "Invalid JSON",
+  "Invalid JSON body.",
+  "Invalid request body",
+  "File keys and values must be strings",
+  "File value for '0' must be a string.",
+  "Missing 'artifactType' field.",
+  "Missing or empty 'files' field.",
+  "Unsupported artifactType '0'. Supported: 0",
+  "Another code execution is still running. Please retry when it finishes.",
+  "Daily code execution limit reached (0/day).",
+]);
+
+const LOOP_STOP_REASONS: LoopStopReason[] = ["empty_steps", "repeated_steps", "tool_failures"];
+
 /** The same in every language. */
 const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
-const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "hint", "alt", "name", "description", "cta"]);
+const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "tooltip", "hint", "alt", "name", "description", "cta"]);
 
 /** `setError(…)` keeps a text that is shown later; `toast(…)` and `toast.error(…)` show it as it is. */
 const KEEPS_TEXT = /^set\w*(Error|Message|Notice|Text|Label)$/;
@@ -156,6 +179,7 @@ describe("French texts", () => {
     ["a text inside a template", '<p>{`${on ? "Yes" : t("No")} ${n}`}</p>', ["Yes"]],
     ["an attribute with a template", "<a aria-label={`Open ${name}`} />", ["Open 0"]],
     ["an attribute with a condition", '<a title={on ? "Hide" : t("Show")} />', ["Hide"]],
+    ["a tooltip", '<a tooltip={copied ? "Copied!" : t("Copy")} />', ["Copied!"]],
     ["an attribute with a fallback", '<a title={name ?? "Untitled"} />', ["Untitled"]],
     ["a setter", 'setError("It broke")', ["It broke"]],
     ["a setter with a fallback", 'setSaveError(err instanceof Error ? err.message : "It broke")', ["It broke"]],
@@ -291,8 +315,37 @@ describe("texts that arrive as data", () => {
       NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT,
       conversationLoadErrorText(404),
       conversationLoadErrorText(500),
+      getErrorResponse("internal_error", "r1").error,
+      TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE,
+      TOOL_APPROVAL_REFUSED_MESSAGE,
+      ...LOOP_STOP_REASONS.map(buildLoopGuardMessage),
     ];
     for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+  });
+
+  it.each([
+    "app/api/chat/route.ts",
+    "app/api/generate-image/route.ts",
+    "app/api/preview/route.ts",
+    "app/api/sandbox/preview/route.ts",
+    "lib/chat/access-gates.ts",
+    "lib/execution/limits.ts",
+  ])("translates the errors written in %s", (file) => {
+    const source = readFileSync(path.resolve(__dirname, "../src", file), "utf8");
+    const texts = [...source.matchAll(/(?:error|message|Message|STREAM_ERROR_TEXT)(?::| =)\s*(["`])([A-Z].*?)\1/g)]
+      .map((match) => match[2].replace(/\$\{[^}]*\}/g, "0"))
+      .filter((text) => !STILL_ENGLISH.has(text));
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+  });
+
+  it("translates the notice at the end of a saved answer, not the answer", () => {
+    for (const reason of LOOP_STOP_REASONS) {
+      const html = answer(withLoopGuardNotice("Settings\n\nDone", reason));
+      expect(html).toContain("Settings\n\nDone\n\nJ’ai arrêté ici");
+      expect(html).not.toContain("I stopped here");
+    }
+    expect(answerText(null, withLoopGuardNotice("Done", "empty_steps"))).toBe(withLoopGuardNotice("Done", "empty_steps"));
   });
 
   it("keeps the numbers, and translates an error inside another", () => {
