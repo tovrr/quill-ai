@@ -114,6 +114,7 @@ const page = (title: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.saveMessage.mockReset();
   mocks.canvasBuildIntent = false;
   mocks.signedIn = true;
   mocks.tools = {};
@@ -235,6 +236,23 @@ describe("chat: other ways an answer ends", () => {
   });
 });
 
+describe("an answer that cannot be saved", () => {
+  it.each(["chat", "text-only", "builder"])("still has its cost recorded (%s)", async (path) => {
+    script("google", path === "builder"
+      ? [{ text: page("Draft").slice(0, 120), ending: "length" }]
+      : [{ text: "The whole answer.", ending: "complete" }]);
+    mocks.canvasBuildIntent = path === "builder";
+    if (path === "text-only") mocks.provider = "apex";
+    mocks.saveMessage.mockImplementation(async ({ role }) => {
+      if (role === "assistant") throw new Error("the chat was deleted");
+      return { id: "row-1" };
+    });
+    await run();
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ role: "assistant" }));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("an answer the reader stops", () => {
   /** An answer in slow pieces; `sent` counts the ones the model really gave. */
   function slowModel() {
@@ -287,6 +305,22 @@ describe("an answer the reader stops", () => {
       expect.objectContaining({ userId: "user-1", usage: expect.objectContaining({ inputTokens: 10, outputTokens: 20 }) }),
     );
     expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ role: "assistant", content: state.words.join("").trim() }));
+  });
+
+  it("stays the answer to its own question when a new message is sent while it ends", async () => {
+    let row = 0;
+    mocks.saveMessage.mockImplementation(async () => ({ id: `row-${++row}` }));
+    slowModel();
+    await stopAfterFirstPiece();
+    script("google", [{ text: "The second answer.", ending: "complete" }]);
+    await (await ask()).text();
+    await vi.waitFor(() => expect(mocks.recordModelUsage).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledTimes(4));
+
+    const saved = mocks.saveMessage.mock.calls.map(([message]) => message);
+    expect(saved.slice(0, 2).map((message) => message.role)).toEqual(["user", "user"]);
+    expect(saved.find((message) => message.content.startsWith("word0"))).toMatchObject({ answerTo: "row-1" });
+    expect(saved.find((message) => message.content === "The second answer.")).toMatchObject({ answerTo: "row-2" });
   });
 
   it("is not carried on for a guest, who has no budget", async () => {

@@ -50,6 +50,8 @@ type TwoPassBuilderParams = {
   budgetTier?: UserTier;
   /** The budget reserved for the whole build. */
   reservation?: BudgetReservation | null;
+  /** The saved message the page answers. */
+  questionId?: string;
   /** Called for a model stream error or a failure of the builder itself (for error reports). */
   onStreamError?: (error: unknown) => void;
 };
@@ -355,6 +357,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     shouldPersist,
     userId,
     chatId,
+    questionId,
     selectedMode,
     budgetTier,
     reservation,
@@ -406,9 +409,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         writer.write({ type: "text-start", id: "final" });
         writer.write({ type: "text-delta", id: "final", delta: notice });
         writer.write({ type: "text-end", id: "final" });
-        if (shouldPersist && chatId) {
-          await saveMessage({ chatId, role: "assistant", content: notice, parts: [{ type: "text", text: notice }] });
-        }
+        // Before the message is saved: the cost counts even if that fails.
         await recordModelUsage({
           userId: shouldPersist ? userId : undefined,
           chatId: shouldPersist ? chatId : undefined,
@@ -422,6 +423,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           usage: aggregatedUsage,
           providerMetadata: { ...draft.providerMetadata, builderTwoPass: true, builderIncomplete: draft.incomplete },
         });
+        if (shouldPersist && chatId) {
+          await saveMessage({ chatId, role: "assistant", answerTo: questionId, content: notice, parts: [{ type: "text", text: notice }] });
+        }
         writer.write({ type: "finish-step" });
         writer.write({ type: "finish", finishReason: "stop" });
         return;
@@ -574,10 +578,32 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         writer.write({ type: "text-end", id: "validation-note" });
       }
 
+      // Before the message is saved: the cost counts even if that fails.
+      await recordModelUsage({
+        userId: shouldPersist ? userId : undefined,
+        chatId: shouldPersist ? chatId : undefined,
+        route: "/api/chat",
+        feature: "chat",
+        mode: selectedMode,
+        budgetTier: shouldPersist ? budgetTier : undefined,
+        reservation,
+        provider,
+        model: modelId,
+        usage: aggregatedUsage,
+        providerMetadata: {
+          ...finalMetadata,
+          builderTwoPass: true,
+          ...(rewriteStop ? { builderLoopGuard: rewriteStop } : {}),
+          artifactValidation: artifactValidationResult,
+          ...(validationRepair ? { artifactValidationRepair: validationRepair } : {}),
+        },
+      });
+
       if (finalText.trim() && shouldPersist && chatId) {
         await saveMessage({
           chatId,
           role: "assistant",
+          answerTo: questionId,
           content: validationNote ? `${finalText}\n\n${validationNote}` : finalText,
           parts: validationNote
             ? [
@@ -601,25 +627,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           console.warn("[two-pass-builder] artifact version save failed:", err instanceof Error ? err.message : err);
         }
       }
-      await recordModelUsage({
-        userId: shouldPersist ? userId : undefined,
-        chatId: shouldPersist ? chatId : undefined,
-        route: "/api/chat",
-        feature: "chat",
-        mode: selectedMode,
-        budgetTier: shouldPersist ? budgetTier : undefined,
-        reservation,
-        provider,
-        model: modelId,
-        usage: aggregatedUsage,
-        providerMetadata: {
-          ...finalMetadata,
-          builderTwoPass: true,
-          ...(rewriteStop ? { builderLoopGuard: rewriteStop } : {}),
-          artifactValidation: artifactValidationResult,
-          ...(validationRepair ? { artifactValidationRepair: validationRepair } : {}),
-        },
-      });
 
       writer.write({ type: "finish-step" });
       writer.write({ type: "finish", finishReason: "stop" });

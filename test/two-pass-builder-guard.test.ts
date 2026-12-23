@@ -57,6 +57,7 @@ async function run() {
     chatId: "chat-1",
     selectedMode: "advanced",
     reservation: HELD,
+    questionId: "question-1",
   });
   const chunks: Array<{ type: string }> = [];
   const reader = stream.getReader();
@@ -120,6 +121,14 @@ describe("two-pass builder: the budget reservation", () => {
     await run();
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ reservation: HELD }));
     expect(mocks.releaseBudget).not.toHaveBeenCalled();
+  });
+
+  it("has the cost recorded before the page is saved under its question", async () => {
+    modelSays(DRAFT, "- add a hero image", DRAFT);
+    mocks.saveMessage.mockRejectedValueOnce(new Error("the chat was deleted"));
+    await run();
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ answerTo: "question-1" }));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
   });
 
   it("is released when the build fails before its usage is recorded", async () => {

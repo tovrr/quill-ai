@@ -694,6 +694,8 @@ export async function POST(req: Request) {
       });
     }
 
+    // The message this request answers, once saved.
+    let question: { id: string } | undefined;
     if (shouldPersist) {
       // Ensure chat exists
       const existing = await getChatById(id);
@@ -745,9 +747,9 @@ export async function POST(req: Request) {
             "x-request-id": requestContext.requestId,
           });
         }
-        await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
+        question = await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
       } else if (persistedUserContent) {
-        await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
+        question = await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
 
         const userTurnCount = Array.isArray(body.messages)
           ? body.messages.filter((message) => message.role === "user").length
@@ -788,6 +790,7 @@ export async function POST(req: Request) {
         shouldPersist,
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
+        questionId: question?.id,
         selectedMode,
         budgetTier: userTier,
         reservation,
@@ -870,10 +873,7 @@ export async function POST(req: Request) {
             writer.write({ type: "text-end", id: "1" });
           }
 
-          if (shouldPersist) {
-            await saveMessage({ chatId: id, role: "assistant", ...withNoticePart(sanitizedText, incompleteNotice) });
-          }
-
+          // Before the answer is saved: its cost counts even if that fails.
           await recordModelUsage({
             userId: shouldPersist ? userId : undefined,
             chatId: shouldPersist ? id : undefined,
@@ -887,6 +887,9 @@ export async function POST(req: Request) {
             usage: await Promise.resolve(result.usage).catch(() => undefined),
             providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
+          if (shouldPersist) {
+            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...withNoticePart(sanitizedText, incompleteNotice) });
+          }
           writer.write({ type: "finish-step" });
           writer.write({ type: "finish", finishReason: "stop" });
         },
@@ -924,10 +927,7 @@ export async function POST(req: Request) {
             reason ? CHAT_INCOMPLETE_TEXT[reason] : null,
           );
 
-          if (answer.content && shouldPersist) {
-            await saveMessage({ chatId: id, role: "assistant", ...answer });
-          }
-
+          // Before the answer is saved: its cost counts even if that fails.
           await recordModelUsage({
             userId: shouldPersist ? userId : undefined,
             chatId: shouldPersist ? id : undefined,
@@ -941,6 +941,10 @@ export async function POST(req: Request) {
             usage: totalUsage,
             providerMetadata,
           });
+
+          if (answer.content && shouldPersist) {
+            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
+          }
         } catch (error) {
           reportStreamError(requestContext, error);
         }

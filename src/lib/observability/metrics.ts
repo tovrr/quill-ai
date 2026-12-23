@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { modelUsageEvents } from "@/db/schema";
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { estimateImageCostUsd, estimateTextCostUsd } from "@/lib/observability/model-prices";
 import { reportBudgetAlertIfCrossed } from "@/lib/chat/cost-budgets";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
@@ -50,7 +50,8 @@ export async function recordModelUsage(input: ModelUsageInput) {
   try {
     await db.insert(modelUsageEvents).values({
       userId: input.userId,
-      chatId: input.chatId,
+      // Null when the chat was deleted while the answer was running: its cost still counts.
+      chatId: input.chatId ? sql`(SELECT "id" FROM "chat" WHERE "id" = ${input.chatId})` : undefined,
       route: input.route,
       feature: input.feature,
       mode: input.mode,

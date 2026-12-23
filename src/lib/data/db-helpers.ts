@@ -149,12 +149,26 @@ export async function getMessagesByChatId(chatId: string) {
     }));
 }
 
+/**
+ * The date of an answer: now, or just before the user's next message when one was sent while the
+ * answer was still running (it goes on after Stop), so that it stays under its own question.
+ */
+export function answerDate(chatId: string, questionId: string) {
+  return sql`COALESCE((
+    SELECT MIN(later."createdAt") - INTERVAL '1 microsecond'
+    FROM "message" AS later
+    WHERE later."chatId" = ${chatId} AND later."role" = 'user'
+      AND later."createdAt" > (SELECT question."createdAt" FROM "message" AS question WHERE question."id" = ${questionId})
+  ), CURRENT_TIMESTAMP)`;
+}
+
 export async function saveMessage({
   id,
   chatId,
   role,
   content,
   parts,
+  answerTo,
 }: {
   /** Only for ids made by the server, never one sent by a client. */
   id?: string;
@@ -162,6 +176,8 @@ export async function saveMessage({
   role: "user" | "assistant" | "system" | "tool";
   content: string;
   parts?: unknown[];
+  /** For an answer: the id of the message it answers. */
+  answerTo?: string;
 }) {
   const durableParts = await persistDurableFileParts(chatId, parts);
   const normalized = sanitizeStoredMessage({
@@ -181,7 +197,14 @@ export async function saveMessage({
 
   const [msg] = await db
     .insert(messages)
-    .values({ ...(id ? { id } : {}), chatId, role, content: normalized.content, partsJson: partsJsonString })
+    .values({
+      ...(id ? { id } : {}),
+      chatId,
+      role,
+      content: normalized.content,
+      partsJson: partsJsonString,
+      ...(answerTo ? { createdAt: answerDate(chatId, answerTo) } : {}),
+    })
     .returning();
 
   return {
