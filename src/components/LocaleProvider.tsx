@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
-import { systemText } from "@/lib/i18n/system-texts";
+import { answerText, systemText } from "@/lib/i18n/system-texts";
 import { planText, translate, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
 
 const MessagesContext = createContext<Messages | null>(null);
@@ -26,4 +26,10 @@ export function usePlanText(): (label: string) => string {
 export function useSystemText(): (text: string, fallback?: Message) => string {
   const messages = useContext(MessagesContext);
   return useCallback((text, fallback) => systemText(messages, text, fallback), [messages]);
+}
+
+/** For the text of an answer, which can end with a notice. */
+export function useAnswerText(): (text: string) => string {
+  const messages = useContext(MessagesContext);
+  return useCallback((text) => answerText(messages, text), [messages]);
 }

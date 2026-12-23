@@ -34,6 +34,8 @@ import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotic
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
 import { imageNotSharedText } from "@/lib/chat/shared-message";
 import { copyText } from "@/lib/clipboard";
+import { useAnswerText, useSystemText, useT } from "@/components/LocaleProvider";
+import type { Message, Translate } from "@/lib/i18n/translate";
 
 type ConversationLayoutMode = "workspace" | "chat";
 
@@ -45,7 +47,7 @@ function shortenPath(p: string): string {
   return segments.slice(-2).join("/");
 }
 
-function getToolLabel(name: string, input: Record<string, unknown>): string {
+function getToolLabel(name: string, input: Record<string, unknown>, t: Translate): string {
   const inp = input ?? {};
   if (name.startsWith("mcp__")) {
     const match = name.match(/^mcp__(.+?)__(.+)$/);
@@ -54,27 +56,27 @@ function getToolLabel(name: string, input: Record<string, unknown>): string {
   const n = name.toLowerCase();
   if (n === "read" || n === "read_file") {
     const p = String(inp.file_path ?? inp.path ?? "");
-    return p ? `Read ${shortenPath(p)}` : "Read file";
+    return p ? t("Read {path}", { path: shortenPath(p) }) : t("Read file");
   }
   if (n === "write" || n === "write_file") {
     const p = String(inp.file_path ?? inp.path ?? "");
-    return p ? `Write ${shortenPath(p)}` : "Write file";
+    return p ? t("Write {path}", { path: shortenPath(p) }) : t("Write file");
   }
   if (n === "edit" || n === "edit_file") {
     const p = String(inp.file_path ?? inp.path ?? "");
-    return p ? `Edit ${shortenPath(p)}` : "Edit file";
+    return p ? t("Edit {path}", { path: shortenPath(p) }) : t("Edit file");
   }
   if (n === "bash" || n === "execute_command") {
     const cmd = String(inp.command ?? inp.cmd ?? "");
     if (cmd) return `$ ${cmd.length > 60 ? cmd.slice(0, 57) + "..." : cmd}`;
-    return "Run command";
+    return t("Run command");
   }
   if (n === "glob") return inp.pattern ? `Glob ${String(inp.pattern)}` : "Glob";
   if (n === "grep") return inp.pattern ? `Grep "${String(inp.pattern)}"` : "Grep";
-  if (n === "websearch") return inp.query ? `Search "${String(inp.query)}"` : "Web search";
+  if (n === "websearch") return inp.query ? t('Search "{query}"', { query: String(inp.query) }) : t("Web search");
   if (n === "webfetch") {
     const url = String(inp.url ?? "");
-    return url ? `Fetch ${url.length > 50 ? url.slice(0, 47) + "..." : url}` : "Fetch URL";
+    return url ? t("Fetch {url}", { url: url.length > 50 ? url.slice(0, 47) + "..." : url }) : t("Fetch URL");
   }
   return name;
 }
@@ -102,6 +104,7 @@ function renderReasoningPreview(raw: string): React.ReactNode[] {
 
 // ── Reasoning block — collapsible with 80-char preview ───────────────────────
 function ReasoningBlock({ text }: { text: string }) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   const preview = text.length > 80 ? text.slice(0, 77) + "..." : text;
   const previewNodes = renderReasoningPreview(preview);
@@ -112,7 +115,7 @@ function ReasoningBlock({ text }: { text: string }) {
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center gap-2.5 px-4 py-2.5 text-left hover:bg-quill-surface/40 transition-colors"
       >
-        <span className="text-[11px] font-medium uppercase tracking-wide text-quill-muted shrink-0">Reasoning</span>
+        <span className="text-[11px] font-medium uppercase tracking-wide text-quill-muted shrink-0">{t("Reasoning")}</span>
         {!expanded && (
           <span className="text-[11px] text-quill-muted/60 truncate flex-1 min-w-0 italic">{previewNodes}</span>
         )}
@@ -159,6 +162,7 @@ function ToolCallBadge({
   output?: unknown;
   errorText?: unknown;
 }) {
+  const t = useT();
   const isRunning = state === "input-streaming" || state === "input-available" || state === "call";
   const isDone = state === "result" || state === "output-available";
   const isError = state === "output-error";
@@ -166,9 +170,9 @@ function ToolCallBadge({
   const outputText = prettyJson(output);
   const errorOutput = prettyJson(errorText);
   const hasDetails = Boolean(inputText || outputText || errorOutput);
-  const statusLabel = isRunning ? "Running" : isDone ? "Done" : isError ? "Failed" : "Pending";
+  const statusLabel = isRunning ? t("Running") : isDone ? t("Done") : isError ? t("Failed") : t("Pending");
 
-  const label = getToolLabel(toolName, (input && typeof input === "object" ? input : {}) as Record<string, unknown>);
+  const label = getToolLabel(toolName, (input && typeof input === "object" ? input : {}) as Record<string, unknown>, t);
   const containerClass = "w-full text-[13px] text-quill-muted animate-fade-in";
 
   // One quiet line per step, so the answer stays in front. Only a failure stands out.
@@ -205,7 +209,7 @@ function ToolCallBadge({
         <div className="grid gap-3">
           {inputText && (
             <div className="grid gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-quill-muted">Input</span>
+              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-quill-muted">{t("Input")}</span>
               <pre className="overflow-x-auto rounded-xl border border-quill-border bg-quill-surface-2 p-3 font-mono text-[11px] leading-relaxed text-quill-muted">
                 {inputText}
               </pre>
@@ -213,7 +217,7 @@ function ToolCallBadge({
           )}
           {outputText && (
             <div className="grid gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-quill-muted">Output</span>
+              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-quill-muted">{t("Output")}</span>
               <pre className="overflow-x-auto rounded-xl border border-quill-border bg-quill-surface-2 p-3 font-mono text-[11px] leading-relaxed text-quill-muted">
                 {outputText}
               </pre>
@@ -221,7 +225,7 @@ function ToolCallBadge({
           )}
           {errorOutput && (
             <div className="grid gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-quill-accent-2">Error</span>
+              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-quill-accent-2">{t("Error")}</span>
               <pre className="overflow-x-auto rounded-xl border border-[rgba(248,113,113,0.24)] bg-quill-glow-10 p-3 font-mono text-[11px] leading-relaxed text-quill-accent-2">
                 {errorOutput}
               </pre>
@@ -281,6 +285,7 @@ function renderInline(text: string) {
 }
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -296,8 +301,8 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
         <span className="text-[10px] text-quill-muted font-mono uppercase tracking-wide">{lang || "code"}</span>
         <MessageActions>
           <MessageAction
-            tooltip={copied ? "Copied!" : "Copy code"}
-            label={copied ? "Copied" : "Copy code"}
+            tooltip={copied ? t("Copied!") : t("Copy code")}
+            label={copied ? t("Copied") : t("Copy code")}
             onClick={handleCopy}
           >
             {copied ? (
@@ -326,6 +331,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 const TABLE_ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
 
 function MarkdownTableView({ table }: { table: MarkdownTable }) {
+  const t = useT();
   const alignClass = (c: number) => TABLE_ALIGN_CLASS[table.align[c] ?? "left"];
   const [copied, setCopied] = useState(false);
 
@@ -341,8 +347,8 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
       <div className="flex justify-end">
         <MessageActions>
           <MessageAction
-            tooltip={copied ? "Copied!" : "Copy table"}
-            label={copied ? "Copied" : "Copy table"}
+            tooltip={copied ? t("Copied!") : t("Copy table")}
+            label={copied ? t("Copied") : t("Copy table")}
             onClick={handleCopy}
           >
             {copied ? (
@@ -357,7 +363,7 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
       <div
         className="wrap-normal max-w-full overflow-x-auto rounded-xl border border-quill-border"
         role="region"
-        aria-label="Table"
+        aria-label={t("Table")}
         tabIndex={0}
       >
         <table className="min-w-full border-collapse text-[13px] leading-snug">
@@ -393,6 +399,7 @@ function MarkdownTableView({ table }: { table: MarkdownTable }) {
 
 /** `images={false}`: an image is named, not shown. */
 export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
+  const t = useT();
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
   let i = 0;
@@ -428,7 +435,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
-            alt={alt || "Generated image"}
+            alt={alt || t("Generated image")}
             className="rounded-xl max-w-full max-h-100 object-contain border border-quill-border"
           />
           {alt && <p className="text-[11px] text-quill-muted mt-1.5 italic">{alt}</p>}
@@ -506,7 +513,7 @@ export function hasMarkdownSyntax(text: string): boolean {
   );
 }
 
-export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
+export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, Message> = {
   page: "Page",
   "react-app": "React app",
   "nextjs-bundle": "Next.js bundle",
@@ -514,10 +521,11 @@ export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, string> = {
 };
 
 function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {
+  const t = useT();
   const artifact = parseBuilderArtifact(text);
   if (!artifact) return null;
 
-  const kind = ARTIFACT_KIND_LABELS[artifact.type];
+  const kind = t(ARTIFACT_KIND_LABELS[artifact.type]);
 
   return (
     <div className="flex w-full items-center gap-3 rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
@@ -531,9 +539,9 @@ function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: 
           variant="outline"
           size="sm"
           className="shrink-0 rounded-lg"
-          aria-label="Open this artifact"
+          aria-label={t("Open this artifact")}
         >
-          Open
+          {t("Open")}
         </Button>
       )}
     </div>
@@ -546,7 +554,8 @@ export const CONTEXTUAL_ACTIONS_VISIBILITY_CLASS =
   "opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100";
 
 function SpeakerLabel({ isUser }: { isUser: boolean }) {
-  return isUser ? <span className="sr-only">You</span> : <NirloWordmark height={16} />;
+  const t = useT();
+  return isUser ? <span className="sr-only">{t("You")}</span> : <NirloWordmark height={16} />;
 }
 
 export const RealMessageBubble = memo(function RealMessageBubble({
@@ -576,6 +585,9 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   /** Set on the latest assistant message only: answers its tool approval requests. */
   onToolApprovalResponse?: ToolApprovalResponder;
 }) {
+  const t = useT();
+  const systemText = useSystemText();
+  const answerText = useAnswerText();
   const [copied, setCopied] = useState(false);
   const [reaction, setReaction] = useState<"like" | "dislike" | null>(null);
   const isUser = message.role === "user";
@@ -642,9 +654,9 @@ export const RealMessageBubble = memo(function RealMessageBubble({
           {hasArtifact ? (
             <ArtifactSummary text={text} onOpenCanvas={onOpenCanvasFromMessage} />
           ) : hasMarkdownSyntax(text) ? (
-            <MarkdownText text={text} />
+            <MarkdownText text={answerText(text)} />
           ) : (
-            <p className="text-[15px] leading-[1.65] whitespace-pre-wrap wrap-break-word">{text}</p>
+            <p className="text-[15px] leading-[1.65] whitespace-pre-wrap wrap-break-word">{answerText(text)}</p>
           )}
         </div>
       );
@@ -666,7 +678,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             <div key={i} className="rounded-xl overflow-hidden border border-quill-border max-w-70">
               <Image
                 src={filePart.url}
-                alt={filePart.filename ?? "Attached image"}
+                alt={filePart.filename ?? t("Attached image")}
                 width={280}
                 height={280}
                 className="object-contain w-full"
@@ -686,11 +698,11 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             target="_blank"
             rel="noreferrer noopener"
             download={filePart.filename ?? true}
-            title="Open attachment"
+            title={t("Open attachment")}
             className="flex items-center gap-2 px-3 py-2 rounded-xl bg-quill-border border border-quill-border-2 text-xs text-quill-muted"
           >
             <PaperClipIcon className="h-3.25 w-3.25 text-quill-accent" aria-hidden="true" />
-            <span className="max-w-40 truncate">{filePart.filename ?? "Attached file"}</span>
+            <span className="max-w-40 truncate">{filePart.filename ?? t("Attached file")}</span>
           </a>
         ),
       };
@@ -713,7 +725,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         approval?: { id?: unknown; approved?: unknown };
       };
       const name =
-        normalizeVisibleText(toolPart.toolName) || normalizeVisibleText(part.type.replace(/^tool-/, "")) || "Tool";
+        normalizeVisibleText(toolPart.toolName) || normalizeVisibleText(part.type.replace(/^tool-/, "")) || t("Tool");
 
       if (
         toolPart.state === "approval-requested" ||
@@ -782,7 +794,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 
   if (renderedParts.length === 0) {
     if (isAssistant) {
-      const fallbackText = resolveAssistantFallbackText(assistantPlainText, isStreaming);
+      const fallbackText = systemText(resolveAssistantFallbackText(assistantPlainText, isStreaming));
 
       return (
         <div className="group flex items-start gap-3 animate-fade-in">
@@ -809,7 +821,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   }
 
   if (isAssistant && !hasPrimaryAssistantContent) {
-    const fallbackText = resolveAssistantFallbackText(assistantPlainText, isStreaming);
+    const fallbackText = systemText(resolveAssistantFallbackText(assistantPlainText, isStreaming));
 
     return (
       <div className="group flex items-start gap-3 animate-fade-in">
@@ -863,8 +875,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             <MessageActions className="-ml-2 gap-px sm:gap-0.5">
               {/* Like */}
               <MessageAction
-                tooltip="Good response"
-                label="Like assistant message"
+                tooltip={t("Good response")}
+                label={t("Like assistant message")}
                 onClick={() => setReaction((r) => (r === "like" ? null : "like"))}
                 className={`${actionButtonBaseClass} ${
                   reaction === "like"
@@ -876,8 +888,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               </MessageAction>
               {/* Dislike */}
               <MessageAction
-                tooltip="Bad response"
-                label="Dislike assistant message"
+                tooltip={t("Bad response")}
+                label={t("Dislike assistant message")}
                 onClick={() => setReaction((r) => (r === "dislike" ? null : "dislike"))}
                 className={`${actionButtonBaseClass} ${
                   reaction === "dislike"
@@ -890,8 +902,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               {/* Regenerate */}
               {onRegenerate && (
                 <MessageAction
-                  tooltip="Regenerate response"
-                  label="Regenerate response"
+                  tooltip={t("Regenerate response")}
+                  label={t("Regenerate response")}
                   onClick={onRegenerate}
                   className={`${actionButtonBaseClass} text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2`}
                 >
@@ -900,8 +912,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               )}
               {/* Copy */}
               <MessageAction
-                tooltip={copied ? "Copied!" : "Copy"}
-                label="Copy assistant message"
+                tooltip={copied ? t("Copied!") : t("Copy")}
+                label={t("Copy assistant message")}
                 onClick={handleCopy}
                 className={`${actionButtonBaseClass} ${
                   copied
@@ -921,7 +933,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                 className="absolute -top-7 right-2 rounded-md border border-[rgba(52,211,153,0.25)] bg-quill-glow-green-10 px-2 py-0.5 text-[10px] font-medium text-quill-green whitespace-nowrap pointer-events-none"
                 aria-live="polite"
               >
-                Copied!
+                {t("Copied!")}
               </span>
             )}
           </div>

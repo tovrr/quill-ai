@@ -1,4 +1,5 @@
 import { detectResearchIntent } from "@/lib/chat/research-intent";
+import { translate, type Message, type Translate } from "@/lib/i18n/translate";
 
 // Client-side decision for the "Search the web?" card. A free account whose message asks for
 // current facts is asked before a search is used; the server never searches on its own for
@@ -32,10 +33,10 @@ export function shouldOfferWebSearch(input: WebSearchOfferInput): boolean {
 }
 
 /** "3 searches left today" (null when the count is unknown). */
-export function formatSearchesLeft(quota: WebSearchQuota | null): string | null {
+export function formatSearchesLeft(quota: WebSearchQuota | null, t: Translate = (text, values) => translate(null, text, values)): string | null {
   if (!quota) return null;
-  if (quota.remaining <= 0) return "No searches left today";
-  return `${quota.remaining} search${quota.remaining === 1 ? "" : "es"} left today`;
+  if (quota.remaining <= 0) return t("No searches left today");
+  return t(quota.remaining === 1 ? "{n} search left today" : "{n} searches left today", { n: quota.remaining });
 }
 
 export const WEB_SEARCH_OFFER_TEXT = {
@@ -44,7 +45,7 @@ export const WEB_SEARCH_OFFER_TEXT = {
   skip: "Answer without searching",
   noneLeft: "No searches left today, back tomorrow.",
   upgrade: "Upgrade",
-} as const;
+} as const satisfies Record<string, Message>;
 
 /** The message held by the "Search the web?" card, tied to the chat it was typed in. */
 export type PendingSearchOffer = {

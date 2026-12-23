@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 export type AgentStatus = "idle" | "thinking" | "running" | "done" | "error";
 
 interface AgentStatusBarProps {
@@ -10,7 +12,7 @@ interface AgentStatusBarProps {
   compact?: boolean;
 }
 
-export const AGENT_STATUS_MESSAGES: Record<AgentStatus, string> = {
+export const AGENT_STATUS_MESSAGES: Record<AgentStatus, Message> = {
   idle: "Ready",
   thinking: "Planning...",
   running: "Building...",
@@ -26,7 +28,7 @@ export const AGENT_STATUS_COLORS: Record<AgentStatus, string> = {
   error: "#f87171",
 };
 
-export function getAgentStatusMessage(status: AgentStatus): string {
+export function getAgentStatusMessage(status: AgentStatus): Message {
   return AGENT_STATUS_MESSAGES[status];
 }
 
@@ -35,6 +37,7 @@ export function getAgentStatusColor(status: AgentStatus): string {
 }
 
 export function AgentStatusBar({ status, taskTitle, stepCount, totalSteps, compact = false }: AgentStatusBarProps) {
+  const t = useT();
   const color = getAgentStatusColor(status);
   const message = getAgentStatusMessage(status);
   const hasStepData = typeof stepCount === "number" && typeof totalSteps === "number" && totalSteps > 0;
@@ -51,7 +54,7 @@ export function AgentStatusBar({ status, taskTitle, stepCount, totalSteps, compa
           style={{ background: color }}
         />
         <span className={`${compact ? "text-[11px]" : "text-xs"} font-medium`} style={{ color }}>
-          {message}
+          {t(message)}
         </span>
       </div>
 
@@ -66,7 +69,7 @@ export function AgentStatusBar({ status, taskTitle, stepCount, totalSteps, compa
       {/* Step counter */}
       {!compact && stepCount !== undefined && totalSteps !== undefined && (
         <span className="ml-auto text-xs text-quill-muted shrink-0">
-          Step {stepCount}/{totalSteps}
+          {t("Step {step}", { step: `${stepCount}/${totalSteps}` })}
         </span>
       )}
 

@@ -46,7 +46,13 @@ function openWindow(server: (method?: string) => { share: Share | null } | "fail
   const states: ShareState[] = [INITIAL_SHARE_STATE];
   const controller = createShareController("a/b", reload, (state) => states.push(state));
   const state = () => states.at(-1)!;
-  const panel = () => ShareChatPanel({ state: state(), controller });
+  // Called inside a render, because the panel uses hooks.
+  const panel = () => {
+    let tree: ReactNode = null;
+    const Probe = () => (tree = ShareChatPanel({ state: state(), controller }));
+    renderToStaticMarkup(<Probe />);
+    return tree;
+  };
 
   const buttons = () => {
     const found: Record<string, ButtonProps> = {};
@@ -69,7 +75,7 @@ function openWindow(server: (method?: string) => { share: Share | null } | "fail
     state,
     labels: () => Object.keys(buttons()),
     disabled: () => Object.values(buttons()).every((button) => button.disabled),
-    html: () => renderToStaticMarkup(panel()),
+    html: () => renderToStaticMarkup(<ShareChatPanel state={state()} controller={controller} />),
     click: async (label: string) => {
       buttons()[label].onClick?.();
       // The request is on its way: nothing can be clicked twice.
