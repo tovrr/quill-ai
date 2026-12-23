@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { TemplateGallery } from "@/components/templates";
 import { Template } from "@/lib/builder/templates";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 
 function TemplatesContent() {
   const searchParams = useSearchParams();
@@ -19,7 +20,7 @@ function TemplatesContent() {
   };
 
   return (
-    <div className="min-h-screen bg-quill-bg">
+    <div className="min-h-screen bg-quill-bg pb-20 md:pb-0">
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-quill-border bg-quill-bg/95 backdrop-blur supports-backdrop-filter:bg-quill-bg/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
@@ -34,7 +35,7 @@ function TemplatesContent() {
               <p className="text-xs text-quill-muted hidden sm:block">Choose from pre-built templates</p>
             </div>
           </div>
-          <AccountMenu />
+          <AccountMenu compact="below-lg" />
         </div>
       </header>
 
@@ -57,6 +58,7 @@ function TemplatesContent() {
           </div>
         </div>
       </footer>
+      <MobileTabBar className="fixed inset-x-0 bottom-0 z-30" />
     </div>
   );
 }

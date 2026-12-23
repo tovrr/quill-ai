@@ -61,7 +61,7 @@ export function DocsExplorer({ sections }: DocsExplorerProps) {
   return (
     <>
       {/* Search */}
-      <div className="mt-6 max-w-md mx-auto">
+      <div className="mt-6 mb-10 max-w-md mx-auto">
         <div className="flex items-center gap-3 px-4 py-1 rounded-xl bg-quill-surface border border-quill-border focus-within:border-quill-border-2 focus-within:bg-quill-surface-2 transition-colors">
           <MagnifyingGlassIcon className="h-3.5 w-3.5 shrink-0 text-quill-muted" aria-hidden="true" />
           <Input

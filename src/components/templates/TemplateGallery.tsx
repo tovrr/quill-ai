@@ -212,9 +212,9 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
       </CardHeader>
 
       <CardContent>
-        <div className="flex items-center justify-between text-xs text-quill-muted">
-          <span>{template.sections.length} sections</span>
-          <div className="flex gap-1">
+        <div className="flex items-center justify-between gap-2 text-xs text-quill-muted">
+          <span className="shrink-0">{template.sections.length} sections</span>
+          <div className="flex min-w-0 flex-wrap gap-1">
             {template.tags.slice(0, 3).map((tag) => (
               <Badge key={tag} variant="outline" className="text-xs">
                 {tag}
@@ -229,7 +229,7 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
   const renderTemplateRow = (template: Template) => (
     <div
       key={template.id}
-      className="flex items-center gap-4 p-4 border border-quill-border rounded-lg hover:bg-quill-surface transition-colors cursor-pointer"
+      className="flex flex-wrap items-center gap-4 p-4 border sm:flex-nowrap border-quill-border rounded-lg hover:bg-quill-surface transition-colors cursor-pointer"
       onClick={() => handleTemplateSelect(template)}
     >
       <div className="w-20 h-16 bg-linear-to-br from-quill-surface to-quill-surface-2 rounded-lg overflow-hidden shrink-0 relative">
@@ -237,7 +237,7 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
       </div>
 
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex flex-wrap items-center gap-2 mb-1">
           <h3 className="font-semibold text-sm">{template.name}</h3>
           <Badge variant="secondary" className="text-xs">
             {template.category}
@@ -248,9 +248,9 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
           </Badge>
         </div>
         <p className="text-xs text-quill-muted line-clamp-2">{template.description}</p>
-        <div className="flex items-center gap-2 mt-2">
-          <span className="text-xs text-quill-muted">{template.sections.length} sections</span>
-          <div className="flex gap-1">
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          <span className="shrink-0 text-xs text-quill-muted">{template.sections.length} sections</span>
+          <div className="flex min-w-0 flex-wrap gap-1">
             {template.tags.slice(0, 3).map((tag) => (
               <Badge key={tag} variant="outline" className="text-xs">
                 {tag}
@@ -260,7 +260,7 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-end">
         <Button variant="outline" size="sm" className="text-xs">
           Select
         </Button>
@@ -338,7 +338,7 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">Template Marketplace</h1>
           <p className="text-quill-muted">Choose from our curated collection of templates</p>

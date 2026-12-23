@@ -274,7 +274,7 @@ export function TaskInput({
         placeholder={currentPlaceholder}
         aria-label={currentPlaceholder}
         rows={1}
-        className="block min-h-12 w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed text-quill-text outline-none placeholder:text-quill-muted"
+        className="block min-h-12 w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed text-quill-text outline-none pointer-coarse:text-base placeholder:text-quill-muted"
         style={{ maxHeight: "160px" }}
       />
 
