@@ -15,9 +15,11 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
+  useRouter: () => ({ push: () => {} }),
 }));
 
 import SharePage, { dynamic, metadata } from "@/app/share/[token]/page";
+import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import { ShareChatDialog, ShareChatPanel } from "@/components/agent/ShareChat";
 import { INITIAL_SHARE_STATE, createShareController, type ShareState } from "@/lib/chat/share-controller";
 
@@ -82,6 +84,24 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("the share window before the messages are on screen", () => {
+  const header = () =>
+    renderToStaticMarkup(
+      <ChatHeaderActions sidebarShown account="guest" sharedChatId="c1" shareButtonShown={false} reloadConversation={async () => []} />,
+    );
+
+  it("opens when the page was opened to share, without the button of the header", () => {
+    vi.stubGlobal("window", { location: { search: "?chat=c1&share=1" } });
+    expect(header()).toContain("Create link");
+    expect(header()).not.toContain('aria-label="Share chat"');
+  });
+
+  it("stays closed otherwise", () => {
+    vi.stubGlobal("window", { location: { search: "?chat=c1" } });
+    expect(header()).not.toContain("Create link");
+  });
 });
 
 describe("share window", () => {
