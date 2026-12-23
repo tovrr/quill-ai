@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
-import { getStripePriceId, type PlanId } from "@/lib/stripe/types";
+import { getProPriceId, type PlanId } from "@/lib/stripe/types";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { hasOpenPaidSubscription, isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
 
@@ -50,13 +50,15 @@ async function stripeHasOpenSubscription(customerId: string): Promise<boolean> {
 
 /**
  * Closes the customer's checkout pages still open (another tab, a double click), so only the
- * newest one can be paid: two open pages could otherwise both be paid.
+ * newest one can be paid: two open pages could otherwise both be paid. Returns the newest page,
+ * open or not.
  */
-async function expireOpenCheckoutSessions(customerId: string): Promise<void> {
-  const sessions = await stripeClient.stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 20 });
+async function closeOpenCheckoutSessions(customerId: string): Promise<string | null> {
+  const sessions = await stripeClient.stripe.checkout.sessions.list({ customer: customerId, limit: 100 });
   for (const session of sessions.data) {
-    await stripeClient.stripe.checkout.sessions.expire(session.id);
+    if (session.status === "open") await stripeClient.stripe.checkout.sessions.expire(session.id);
   }
+  return sessions.data[0]?.id ?? null;
 }
 
 export async function POST(req: NextRequest) {
@@ -69,8 +71,15 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as CheckoutRequestBody;
     const plan = body.plan;
 
-    if (plan !== "pro" && plan !== "team") {
+    if (plan === "team") {
+      return NextResponse.json({ error: "The Team plan is not available yet." }, { status: 403 });
+    }
+    if (plan !== "pro") {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
+    }
+    const priceId = getProPriceId();
+    if (!priceId) {
+      return NextResponse.json({ error: "Plan is not configured for checkout" }, { status: 503 });
     }
 
     // One subscription per account: a second checkout would charge twice. A change of plan or
@@ -79,27 +88,23 @@ export async function POST(req: NextRequest) {
     if (hasOpenPaidSubscription(entitlement)) {
       return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }
-    const customerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, sessionData.user.email ?? null);
-    if (customerId) {
-      if (await stripeHasOpenSubscription(customerId)) {
-        return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
-      }
-      await expireOpenCheckoutSessions(customerId);
+    const email = sessionData.user.email ?? null;
+    const existingCustomerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, email);
+    if (existingCustomerId && (await stripeHasOpenSubscription(existingCustomerId))) {
+      return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }
-
-    const priceId = getStripePriceId(plan);
-    if (!priceId) {
-      return NextResponse.json({ error: "Plan is not configured for checkout" }, { status: 503 });
-    }
+    const customerId =
+      existingCustomerId ??
+      (await stripeClient.createCustomer({ id: sessionData.user.id, email: email ?? undefined })).id;
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? req.nextUrl.origin;
     const checkoutSession = await stripeClient.createCheckoutSession({
       userId: sessionData.user.id,
-      customerEmail: sessionData.user.email ?? undefined,
+      customerId,
       priceId,
-      mode: "subscription",
       successUrl: `${appUrl}/success?session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${appUrl}/pricing`,
+      previousSessionId: existingCustomerId ? await closeOpenCheckoutSessions(existingCustomerId) : null,
     });
 
     if (!checkoutSession.url) {

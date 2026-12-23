@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import Stripe from "stripe";
 
 let stripeInstance: Stripe | null = null;
@@ -16,6 +17,17 @@ function ensureStripe(): Stripe {
   return stripeInstance;
 }
 
+const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * The same request within ten minutes gets the same key, so Stripe answers with the same object
+ * instead of creating a second one. Not longer: Stripe also replays an error saved under a key.
+ */
+function idempotencyKey(kind: string, params: unknown): string {
+  const window = Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS);
+  return `${kind}-${window}-${createHash("sha256").update(JSON.stringify(params)).digest("hex")}`;
+}
+
 export const stripeClient = {
   // note: Stripe is created lazily to avoid build-time throws when env vars are absent
 
@@ -28,71 +40,40 @@ export const stripeClient = {
     return ensureStripe();
   },
 
+  /** Two requests at the same moment (a double click) get the same customer. */
   createCustomer: async (user: { id: string; email?: string; name?: string }) => {
-    const stripe = ensureStripe();
-    return stripe.customers.create({
-      email: user.email,
-      name: user.name,
-      metadata: {
-        userId: user.id,
-      },
-    });
+    const params: Stripe.CustomerCreateParams = { email: user.email, name: user.name, metadata: { userId: user.id } };
+    return ensureStripe().customers.create(params, { idempotencyKey: idempotencyKey("customer", params) });
   },
 
-  createCheckoutSession: async (params: {
+  /**
+   * Opens the payment page of a subscription. `previousSessionId` is the customer's newest
+   * checkout page, whatever its state: two requests at the same moment see the same one and get
+   * the same page, while a later request sees a new one and gets a new page.
+   */
+  createCheckoutSession: async (input: {
     userId: string;
-    customerEmail?: string;
+    customerId: string;
     priceId: string;
-    mode: "subscription" | "payment";
     successUrl: string;
     cancelUrl: string;
+    previousSessionId: string | null;
   }) => {
-    const { userId, customerEmail, priceId, mode, successUrl, cancelUrl } = params;
-
-    const stripe = ensureStripe();
-    let customerId: string | undefined;
-
-    if (customerEmail) {
-      const existingCustomer = await stripe.customers.list({
-        email: customerEmail,
-        limit: 1,
-      });
-
-      if (existingCustomer.data.length > 0) {
-        customerId = existingCustomer.data[0].id;
-      } else {
-        const customer = await stripe.customers.create({
-          email: customerEmail,
-          metadata: {
-            userId,
-          },
-        });
-        customerId = customer.id;
-      }
-    }
-
-    return stripe.checkout.sessions.create({
-      customer: customerId,
-      customer_email: customerId ? undefined : customerEmail,
-      mode,
+    const params: Stripe.Checkout.SessionCreateParams = {
+      customer: input.customerId,
+      mode: "subscription",
       payment_method_types: ["card"],
-      line_items: [
-        {
-          price: priceId,
-          quantity: 1,
-        },
-      ],
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      metadata: {
-        userId,
-      },
+      line_items: [{ price: input.priceId, quantity: 1 }],
+      success_url: input.successUrl,
+      cancel_url: input.cancelUrl,
+      metadata: { userId: input.userId },
       // apiVersion 2026-08-26.dahlia defaults new subscriptions to "flexible"
       // billing mode, which changes proration/trial/cancellation math. Pin
       // "classic" to keep existing billing behavior unchanged by this SDK bump.
-      ...(mode === "subscription"
-        ? { subscription_data: { billing_mode: { type: "classic" as const } } }
-        : {}),
+      subscription_data: { billing_mode: { type: "classic" } },
+    };
+    return ensureStripe().checkout.sessions.create(params, {
+      idempotencyKey: idempotencyKey("checkout", { ...params, previousSessionId: input.previousSessionId }),
     });
   },
 

@@ -43,9 +43,12 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
     const lineItem = checkout.line_items?.data?.[0];
     const stripePriceId = typeof lineItem?.price === "string" ? lineItem.price : lineItem?.price?.id;
     const plan = getPlanFromStripePriceId(stripePriceId);
+    // A price this app does not know opens no plan (see the webhook): announce none.
+    if (!plan) throw new Error("Unknown price");
     const { name: planName, features } = plan === "team" ? PLANS.TEAM : PLANS.PRO;
 
-    const confirmed = checkout.payment_status === "paid" || checkout.status === "complete";
+    // A completed page may still wait for its payment.
+    const confirmed = checkout.payment_status === "paid" || checkout.payment_status === "no_payment_required";
     return {
       planName,
       confirmed,
