@@ -6,12 +6,31 @@ export type UserPresetId =
   | "analyst-reporting"
   | "creative-copywriter";
 
+/** The languages the answers can be set to. `name` goes to the model, `label` is shown in Settings. */
+export const ANSWER_LANGUAGES = {
+  en: { name: "English", label: "English" },
+  fr: { name: "French", label: "Français" },
+  es: { name: "Spanish", label: "Español" },
+  de: { name: "German", label: "Deutsch" },
+  pt: { name: "Portuguese", label: "Português" },
+  it: { name: "Italian", label: "Italiano" },
+  ja: { name: "Japanese", label: "日本語" },
+  zh: { name: "Chinese", label: "中文" },
+  ar: { name: "Arabic", label: "العربية" },
+  ko: { name: "Korean", label: "한국어" },
+} as const;
+
+/** "auto" gives the model no instruction: it follows the language of the message. */
+export type AnswerLanguage = "auto" | keyof typeof ANSWER_LANGUAGES;
+
 export type UserInstructionProfile = {
+  language: AnswerLanguage;
   preset: UserPresetId;
   additionalInstructions: string;
 };
 
 export const DEFAULT_USER_PROFILE: UserInstructionProfile = {
+  language: "auto",
   preset: "custom",
   additionalInstructions: "",
 };
@@ -62,7 +81,14 @@ export function normalizeUserProfile(value: unknown): UserInstructionProfile {
       ? candidate.preset
       : "custom";
 
+  // Only a known code is kept: the value comes from the browser and ends up in the system prompt.
+  const language =
+    typeof candidate.language === "string" && Object.hasOwn(ANSWER_LANGUAGES, candidate.language)
+      ? candidate.language
+      : "auto";
+
   return {
+    language,
     preset,
     additionalInstructions:
       typeof candidate.additionalInstructions === "string"
@@ -74,12 +100,19 @@ export function normalizeUserProfile(value: unknown): UserInstructionProfile {
 export function buildUserCustomizationPrompt(profile: UserInstructionProfile): string | null {
   const presetInstructions = USER_PRESET_TEMPLATES[profile.preset]?.instructions ?? "";
   const additional = profile.additionalInstructions.trim();
-  const hasCustom = Boolean(presetInstructions || additional);
+  const language = profile.language === "auto" ? null : ANSWER_LANGUAGES[profile.language].name;
+  const hasCustom = Boolean(language || presetInstructions || additional);
   if (!hasCustom) return null;
 
   const lines: string[] = [
     "User customization profile (follow these unless they conflict with system safety rules or active Killer specialization):",
   ];
+
+  if (language) {
+    lines.push(
+      `Answer language: write your answers, and the visible text of the pages you create, in ${language}, even when the user writes in another language. Use another language only when the user asks for it, for example for a translation. Keep code, commands and quotes as they are.`,
+    );
+  }
 
   if (profile.preset !== "custom") {
     lines.push(`Preset: ${USER_PRESET_TEMPLATES[profile.preset].label}`);

@@ -1,7 +1,12 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { USER_PRESET_TEMPLATES, type UserInstructionProfile } from "@/lib/extensions/customization";
+import {
+  ANSWER_LANGUAGES,
+  USER_PRESET_TEMPLATES,
+  type AnswerLanguage,
+  type UserInstructionProfile,
+} from "@/lib/extensions/customization";
 import { DownloadData } from "@/components/settings/DownloadData";
 import { Button } from "@/components/ui/button";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -39,17 +44,19 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
 }
 
 function SettingSelect({
+  label,
   value,
   onChange,
   options,
 }: {
+  label?: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
 }) {
   return (
     <UiSelect value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
+      <SelectTrigger aria-label={label} className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
         <SelectValue />
       </SelectTrigger>
       {/* Above the settings window, which is z-100: both are placed in <body>. */}
@@ -74,6 +81,23 @@ interface PanelProps {
 export function GeneralPanel({ settings, update }: PanelProps) {
   return (
     <div>
+      <Row
+        label="Answer language"
+        hint="Automatic follows the language you write in. Menus and buttons stay in English."
+      >
+        <SettingSelect
+          label="Answer language"
+          value={settings.instructionProfile.language}
+          onChange={(v) =>
+            update("instructionProfile", { ...settings.instructionProfile, language: v as AnswerLanguage })
+          }
+          options={[
+            { value: "auto", label: "Automatic" },
+            ...Object.entries(ANSWER_LANGUAGES).map(([value, { label }]) => ({ value, label })),
+          ]}
+        />
+      </Row>
+
       <Row label="Send on Enter" hint="Press Enter to send; Shift+Enter for new line">
         <Toggle on={settings.sendOnEnter} onChange={(v) => update("sendOnEnter", v)} />
       </Row>
