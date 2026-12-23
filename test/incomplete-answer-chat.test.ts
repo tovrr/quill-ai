@@ -323,6 +323,23 @@ describe("an answer the reader stops", () => {
     expect(saved.find((message) => message.content === "The second answer.")).toMatchObject({ answerTo: "row-2" });
   });
 
+  it("stays under its own question in the page builder too", async () => {
+    let row = 0;
+    mocks.saveMessage.mockImplementation(async () => ({ id: `row-${++row}` }));
+    mocks.canvasBuildIntent = true;
+    slowModel();
+    void (await ask()).body!.cancel();
+    script("google", [{ text: page("Second").slice(0, 120), ending: "length" }]);
+    await (await ask()).text();
+    await vi.waitFor(() => expect(mocks.recordModelUsage).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledTimes(4));
+
+    const saved = mocks.saveMessage.mock.calls.map(([message]) => message);
+    expect(saved.slice(0, 2).map((message) => message.role)).toEqual(["user", "user"]);
+    expect(saved.find((message) => message.role === "assistant" && message.content.includes("word0"))).toMatchObject({ answerTo: "row-1" });
+    expect(saved.find((message) => message.content === BUILDER_INCOMPLETE_TEXT.length)).toMatchObject({ answerTo: "row-2" });
+  });
+
   it("is not carried on for a guest, who has no budget", async () => {
     mocks.signedIn = false;
     const state = slowModel();

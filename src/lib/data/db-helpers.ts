@@ -149,17 +149,30 @@ export async function getMessagesByChatId(chatId: string) {
     }));
 }
 
+/** Saving an answer and moving the link of its chat wait for each other, so each sees the other's date. */
+export function chatDatesLock(chatId: string) {
+  return db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`chat-dates:${chatId}`}, 0))`);
+}
+
 /**
  * The date of an answer: now, or just before the user's next message when one was sent while the
  * answer was still running (it goes on after Stop), so that it stays under its own question.
+ * It is never moved to or before the date of the chat's link (`sharedAt`). Runs after chatDatesLock.
  */
 export function answerDate(chatId: string, questionId: string) {
+  // clock_timestamp(): CURRENT_TIMESTAMP is the start of the transaction, before the lock.
   return sql`COALESCE((
-    SELECT MIN(later."createdAt") - INTERVAL '1 microsecond'
-    FROM "message" AS later
-    WHERE later."chatId" = ${chatId} AND later."role" = 'user'
-      AND later."createdAt" > (SELECT question."createdAt" FROM "message" AS question WHERE question."id" = ${questionId})
-  ), CURRENT_TIMESTAMP)`;
+    SELECT moved."date"
+    FROM (
+      SELECT MIN(later."createdAt") - INTERVAL '1 microsecond' AS "date"
+      FROM "message" AS later
+      WHERE later."chatId" = ${chatId} AND later."role" = 'user'
+        AND later."createdAt" > (SELECT question."createdAt" FROM "message" AS question WHERE question."id" = ${questionId})
+    ) AS moved
+    WHERE NOT EXISTS (
+      SELECT 1 FROM "chat_share" AS link WHERE link."chatId" = ${chatId} AND link."sharedAt" >= moved."date"
+    )
+  ), clock_timestamp())`;
 }
 
 export async function saveMessage({
@@ -195,7 +208,7 @@ export async function saveMessage({
 
   const partsJsonString = normalized.parts ? JSON.stringify(normalized.parts) : null;
 
-  const [msg] = await db
+  const insert = db
     .insert(messages)
     .values({
       ...(id ? { id } : {}),
@@ -206,6 +219,7 @@ export async function saveMessage({
       ...(answerTo ? { createdAt: answerDate(chatId, answerTo) } : {}),
     })
     .returning();
+  const [msg] = answerTo ? (await db.batch([chatDatesLock(chatId), insert]))[1] : await insert;
 
   return {
     ...msg,

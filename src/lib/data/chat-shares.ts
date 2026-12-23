@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chatShares, chats, messages } from "@/db/schema";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
+import { chatDatesLock } from "@/lib/data/db-helpers";
 import { toSharedMessage, toSharedTitle, type SharedMessage } from "@/lib/chat/shared-message";
 
 /** 256 random bits: the token is the only key of a shared chat, and never the chat's own id. */
@@ -50,11 +51,12 @@ export async function getChatShare(chatId: string): Promise<ChatShare | null> {
 
 /** Makes the link, or moves an existing one to now. The caller checks that the user owns the chat. */
 export async function shareChat(chatId: string): Promise<ChatShare> {
-  const [share] = await db
+  const move = db
     .insert(chatShares)
     .values({ chatId, token: crypto.randomBytes(TOKEN_BYTES).toString("base64url") })
     .onConflictDoUpdate({ target: chatShares.chatId, set: { sharedAt: sql`CURRENT_TIMESTAMP` } })
     .returning({ token: chatShares.token });
+  const [, [share]] = await db.batch([chatDatesLock(chatId), move]);
   return { token: share.token, hasNewMessages: false };
 }
 

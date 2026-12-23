@@ -15,7 +15,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) => ({
       const rows = mocks.answer(query, params);
       return { rows, fields: [], rowCount: rows.length };
     };
-    return Object.assign(run, { query: run });
+    return Object.assign(run, { query: run, transaction: (queries: Promise<unknown>[]) => Promise.all(queries) });
   },
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -70,6 +70,7 @@ describe("/api/chats/[chatId]/share: only the owner", () => {
   it("creates a link with a random token, not the id of the chat", async () => {
     const res = await POST(request, context);
     expect(await res.json()).toEqual({ share: { path: `/share/${TOKEN}`, hasNewMessages: false } });
+    expect(mocks.sent.some(({ query, params }) => query.includes("pg_advisory_xact_lock") && params[0] === "chat-dates:chat-1")).toBe(true);
     const [insert] = writes();
     expect(insert.query).toContain('on conflict ("chatId") do update set "sharedAt" = CURRENT_TIMESTAMP');
     expect(insert.params).toContainEqual(expect.stringMatching(/^[A-Za-z0-9_-]{43}$/));
