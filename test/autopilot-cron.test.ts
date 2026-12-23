@@ -146,7 +146,7 @@ beforeEach(() => {
   mocks.dueQueryError = undefined;
   mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false });
   mocks.checkTokenBudget.mockResolvedValue({ allowed: true, dailyUsed: 0, monthlyUsed: 0 });
-  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, spentUsd: 0, limitUsd: 1 });
+  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation: null });
   mocks.resolveModelForMode.mockResolvedValue({ model: { id: "fake-model" }, provider: "google", modelId: "fake-model-id" });
   mocks.generateText.mockResolvedValue({
     text: `  ${MODEL_TEXT}  `,
@@ -310,8 +310,7 @@ describe("autopilot cron: failures", () => {
     mocks.reserveDollarBudget.mockResolvedValue({
       allowed: false,
       reason: "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
-      spentUsd: 1,
-      limitUsd: 1,
+      reservation: null,
     });
 
     const res = await GET(cronRequest("GET", `Bearer ${SECRET}`));

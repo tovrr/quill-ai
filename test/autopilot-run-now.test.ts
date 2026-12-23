@@ -95,7 +95,7 @@ beforeEach(() => {
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf-1" });
   mocks.generateText.mockResolvedValue(answer());
   mocks.checkTokenBudget.mockResolvedValue({ allowed: true });
-  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true });
+  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation: null });
   mocks.createChat.mockResolvedValue({ id: "chat-1" });
 });
 
@@ -118,7 +118,7 @@ describe("POST /api/autopilot/workflows/[id]/run: the workflow really runs", () 
   it("does not call the model when a budget is used up, and records a failure", async () => {
     mocks.checkTokenBudget.mockResolvedValueOnce({ allowed: false, reason: "daily limit" });
     await runNow();
-    mocks.reserveDollarBudget.mockResolvedValueOnce({ allowed: false, reason: "monthly limit" });
+    mocks.reserveDollarBudget.mockResolvedValueOnce({ allowed: false, reason: "monthly limit", reservation: null });
     await runNow();
 
     expect(mocks.generateText).not.toHaveBeenCalled();

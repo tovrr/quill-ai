@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
   buildTwoPassBuilderStream: vi.fn(),
   canvasBuildIntent: false,
+  provider: "google",
   generateImage: vi.fn(),
   reserveDollarBudget: vi.fn(),
   releaseBudget: vi.fn(),
@@ -83,7 +84,7 @@ vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
   releaseBudget: mocks.releaseBudget,
 }));
 vi.mock("@/lib/chat/model-selection", () => ({
-  resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
+  resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: mocks.provider }),
 }));
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
@@ -117,6 +118,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.wheres = [];
   mocks.canvasBuildIntent = false;
+  mocks.provider = "google";
   mocks.buildTwoPassBuilderStream.mockImplementation(emptyStream);
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -162,6 +164,18 @@ describe("/api/chat: monthly spending limit", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await chatPOST(chatRequest());
     await mocks.streamText.mock.calls[0][0].onError({ error: new Error("provider down") });
+    expect(mocks.releaseBudget).toHaveBeenCalledWith(HELD);
+  });
+
+  it("releases the reservation when a text-only answer fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.provider = "apex";
+    mocks.streamText.mockImplementation(() => ({
+      textStream: new ReadableStream({ start: (controller) => controller.error(new Error("provider down")) }),
+    }));
+    const body = await (await chatPOST(chatRequest())).text();
+    expect(body).toContain('"type":"error"');
+    expect(mocks.recordModelUsage).not.toHaveBeenCalled();
     expect(mocks.releaseBudget).toHaveBeenCalledWith(HELD);
   });
 

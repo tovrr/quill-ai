@@ -14,7 +14,7 @@
 import { streamText, stepCountIs } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
-import { estimateCallCostUsd, reserveCliDollarBudget } from "@/lib/chat/budget-reservations";
+import { estimateCallCostUsd, releaseBudget, reserveCliDollarBudget } from "@/lib/chat/budget-reservations";
 import { CLI_ROUTE } from "@/lib/chat/cost-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { CLI_INCOMPLETE_TEXT, incompleteReason, logIncompleteAnswer } from "@/lib/agent/incomplete-answer";
@@ -94,6 +94,8 @@ export async function POST(req: NextRequest) {
     stopWhen: stepCountIs(1),
   });
 
+  // Held until recordModelUsage takes it over.
+  let held = costCheck.reservation;
   const stream = new ReadableStream({
     async start(controller) {
       try {
@@ -112,6 +114,7 @@ export async function POST(req: NextRequest) {
           usage,
           reservation: costCheck.reservation,
         });
+        held = null;
         const cut = incompleteReason({ finishReason });
         if (cut) {
           const incomplete = cut === "step-limit" ? "error" : cut;
@@ -126,6 +129,7 @@ export async function POST(req: NextRequest) {
           sendSSE(controller, { type: "done", usage });
         }
       } catch (e) {
+        await releaseBudget(held);
         console.error(JSON.stringify({ event: "cli.chat.failed", ...describeErrorForLog(e) }));
         sendSSE(controller, { type: "error", message: CLI_INCOMPLETE_TEXT.error, incomplete: "error" });
       } finally {
