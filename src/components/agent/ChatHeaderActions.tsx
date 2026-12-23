@@ -6,6 +6,7 @@ import { ShareChatButton } from "@/components/agent/ShareChat";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
 import type { ReloadConversation } from "@/lib/chat/share-controller";
+import { useT } from "@/components/LocaleProvider";
 
 /**
  * The right side of the chat header. From `md` the sidebar has the docs and the account, so they
@@ -27,6 +28,7 @@ export function ChatHeaderActions({
   shareButtonShown: boolean;
   reloadConversation: ReloadConversation;
 }) {
+  const t = useT();
   const router = useRouter();
   const inSidebar = sidebarShown ? "md:hidden" : "";
 
@@ -37,10 +39,10 @@ export function ChatHeaderActions({
         variant="outline"
         size="sm"
         className={`h-8 gap-1.5 rounded-lg border-quill-border bg-quill-surface px-2.5 text-[11px] ${inSidebar}`}
-        title="Open docs"
+        title={t("Open docs")}
       >
         <BookOpenIcon className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Docs</span>
+        <span className="hidden sm:inline">{t("Docs")}</span>
       </Button>
 
       {sharedChatId && (
@@ -60,7 +62,7 @@ export function ChatHeaderActions({
           className="h-8 rounded-lg border-quill-border bg-quill-surface px-2.5 text-[11px] md:h-9 md:px-3 md:text-xs"
           onClick={() => router.push("/login?callbackUrl=/agent")}
         >
-          Sign in
+          {t("Sign in")}
         </Button>
       )}
     </div>

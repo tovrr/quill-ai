@@ -12,6 +12,7 @@ import {
 import { ArrowDownIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { CANVAS_WIDTH, useCanvasWidth } from "@/lib/ui-layout";
+import { useT } from "@/components/LocaleProvider";
 
 interface CanvasLayoutProps {
   messages: ReactNode;
@@ -49,6 +50,7 @@ export function CanvasLayout({
   canvasExpanded = false,
   onJumpToLatest,
 }: CanvasLayoutProps) {
+  const t = useT();
   const gridRef = useRef<HTMLDivElement>(null);
   const [canvasWidth, setCanvasWidth] = useCanvasWidth();
 
@@ -95,8 +97,8 @@ export function CanvasLayout({
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Jump to latest"
-            title="Jump to latest"
+            aria-label={t("Jump to latest")}
+            title={t("Jump to latest")}
             onClick={onJumpToLatest}
             className={`absolute -top-12 left-1/2 z-10 size-10 -translate-x-1/2 rounded-full border-quill-border bg-quill-surface text-quill-text shadow-md hover:bg-quill-surface-2 ${coveredClass}`}
           >
@@ -119,7 +121,7 @@ export function CanvasLayout({
             <div
               role="separator"
               aria-orientation="vertical"
-              aria-label="Resize canvas"
+              aria-label={t("Resize canvas")}
               aria-valuemin={CANVAS_WIDTH.min}
               aria-valuemax={CANVAS_WIDTH.max}
               aria-valuenow={canvasWidth}

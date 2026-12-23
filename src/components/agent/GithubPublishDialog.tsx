@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useSystemText, useT } from "@/components/LocaleProvider";
 
 type SelectedRepo = {
   repoId: string;
@@ -41,6 +42,9 @@ interface GithubPublishDialogProps {
  * branch ref).
  */
 export function GithubPublishDialog({ open, onClose, files, chatId, defaultTitle }: GithubPublishDialogProps) {
+  const t = useT();
+  const systemText = useSystemText();
+  const fileCount = Object.keys(files).length;
   const [stage, setStage] = useState<Stage>("loading");
   const [repos, setRepos] = useState<SelectedRepo[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string>("");
@@ -128,22 +132,21 @@ export function GithubPublishDialog({ open, onClose, files, chatId, defaultTitle
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Publish to GitHub</DialogTitle>
+          <DialogTitle>{t("Publish to GitHub")}</DialogTitle>
           <DialogDescription>
-            Opens a new branch and pull request in a repo you&apos;ve connected. Nirlo never pushes directly to a
-            default branch.
+            {t("Opens a new branch and pull request in a repo you've connected. Nirlo never pushes directly to a default branch.")}
           </DialogDescription>
         </DialogHeader>
 
-        {stage === "loading" && <p className="text-sm text-quill-muted py-4">Loading GitHub connection…</p>}
+        {stage === "loading" && <p className="text-sm text-quill-muted py-4">{t("Loading GitHub connection…")}</p>}
 
         {stage === "no-connection" && (
           <div className="py-4 space-y-3">
             <p className="text-sm text-quill-muted">
-              Connect GitHub first from Settings before publishing.
+              {t("Connect GitHub first from Settings before publishing.")}
             </p>
             <Button asChild variant="outline" size="sm">
-              <a href="/settings">Open Settings</a>
+              <a href="/settings">{t("Open Settings")}</a>
             </Button>
           </div>
         )}
@@ -151,10 +154,10 @@ export function GithubPublishDialog({ open, onClose, files, chatId, defaultTitle
         {stage === "no-repos" && (
           <div className="py-4 space-y-3">
             <p className="text-sm text-quill-muted">
-              No repos selected yet. Select at least one repo in Settings before publishing.
+              {t("No repos selected yet. Select at least one repo in Settings before publishing.")}
             </p>
             <Button asChild variant="outline" size="sm">
-              <a href="/settings">Open Settings</a>
+              <a href="/settings">{t("Open Settings")}</a>
             </Button>
           </div>
         )}
@@ -162,7 +165,7 @@ export function GithubPublishDialog({ open, onClose, files, chatId, defaultTitle
         {(stage === "form" || stage === "publishing") && (
           <div className="py-2 space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-quill-muted">Repository</label>
+              <label className="text-xs font-medium text-quill-muted">{t("Repository")}</label>
               <Select value={selectedRepoId} onValueChange={setSelectedRepoId} disabled={stage === "publishing"}>
                 <SelectTrigger className="w-full h-9 rounded-lg border-quill-border bg-quill-surface text-sm">
                   <SelectValue />
@@ -177,48 +180,52 @@ export function GithubPublishDialog({ open, onClose, files, chatId, defaultTitle
               </Select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-quill-muted">PR title</label>
+              <label className="text-xs font-medium text-quill-muted">{t("PR title")}</label>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} disabled={stage === "publishing"} />
             </div>
             <p className="text-xs text-quill-muted">
-              {Object.keys(files).length} file{Object.keys(files).length === 1 ? "" : "s"} will be committed to a new
-              branch.
+              {t(
+                fileCount === 1
+                  ? "{n} file will be committed to a new branch."
+                  : "{n} files will be committed to a new branch.",
+                { n: fileCount },
+              )}
             </p>
           </div>
         )}
 
         {stage === "success" && prUrl && (
           <div className="py-4 space-y-3">
-            <p className="text-sm text-quill-green">Pull request opened successfully.</p>
+            <p className="text-sm text-quill-green">{t("Pull request opened successfully.")}</p>
             <Button asChild variant="outline" size="sm">
               <a href={prUrl} target="_blank" rel="noopener noreferrer">
-                View PR on GitHub
+                {t("View PR on GitHub")}
               </a>
             </Button>
           </div>
         )}
 
-        {stage === "error" && <p className="text-sm text-quill-accent-2 py-4">{error ?? "Something went wrong."}</p>}
+        {stage === "error" && <p className="text-sm text-quill-accent-2 py-4">{error ? systemText(error, "Failed to publish") : t("Something went wrong.")}</p>}
 
         <DialogFooter>
           {stage === "form" && (
             <>
               <Button variant="ghost" onClick={onClose}>
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button onClick={handlePublish} disabled={!selectedRepoId || !title.trim()}>
-                Publish
+                {t("Publish")}
               </Button>
             </>
           )}
           {stage === "publishing" && (
             <Button disabled>
-              Publishing…
+              {t("Publishing…")}
             </Button>
           )}
           {(stage === "success" || stage === "error" || stage === "no-connection" || stage === "no-repos") && (
             <Button variant="outline" onClick={onClose}>
-              Close
+              {t("Close")}
             </Button>
           )}
         </DialogFooter>
