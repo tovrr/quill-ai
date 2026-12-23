@@ -1,4 +1,4 @@
-import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
@@ -53,6 +53,7 @@ import {
   type BudgetReservation,
 } from "@/lib/chat/budget-reservations";
 import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
+import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
@@ -765,6 +766,12 @@ export async function POST(req: Request) {
     // From here the model call owns the reservation: recordModelUsage releases it, or the error.
     const reservation = pendingReservation;
     pendingReservation = null;
+    // Signed in: an answer stopped by its reader still ends here, and its cost counts in the budget.
+    const respond = (stream: ReadableStream<UIMessageChunk>) =>
+      withRequestHeaders(
+        createUIMessageStreamResponse({ stream: shouldPersist ? finishAfterDisconnect(stream) : stream }),
+        requestContext.requestId,
+      );
 
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
@@ -788,7 +795,7 @@ export async function POST(req: Request) {
       });
 
       logApiCompletion(requestContext, { status: 200 });
-      return withRequestHeaders(createUIMessageStreamResponse({ stream }), requestContext.requestId);
+      return respond(stream);
     }
 
     // Cuts a tool loop that makes no progress (empty, repeated or failing steps).
@@ -886,7 +893,7 @@ export async function POST(req: Request) {
       });
 
       logApiCompletion(requestContext, { status: 200 });
-      return withRequestHeaders(createUIMessageStreamResponse({ stream }), requestContext.requestId);
+      return respond(stream);
     }
 
     const result = streamText({
@@ -941,25 +948,22 @@ export async function POST(req: Request) {
     });
 
     logApiCompletion(requestContext, { status: 200 });
-    return withRequestHeaders(
-      createUIMessageStreamResponse({
-        stream: appendIncompleteNotice(
-          result.toUIMessageStream({
-            originalMessages,
-            // Also called for tool errors and invalid tool calls, which are not server failures:
-            // real stream errors are reported by streamText's onError above. The text goes to the
-            // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
-            onError: (error) => toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT,
-          }),
-          ({ errorText, ...info }) => {
-            // A refused tool approval has its own error text, which says what to do.
-            if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
-            const reason = cutReason(info);
-            return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
-          },
-        ),
-      }),
-      requestContext.requestId,
+    return respond(
+      appendIncompleteNotice(
+        result.toUIMessageStream({
+          originalMessages,
+          // Also called for tool errors and invalid tool calls, which are not server failures:
+          // real stream errors are reported by streamText's onError above. The text goes to the
+          // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
+          onError: (error) => toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT,
+        }),
+        ({ errorText, ...info }) => {
+          // A refused tool approval has its own error text, which says what to do.
+          if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
+          const reason = cutReason(info);
+          return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
+        },
+      ),
     );
   } catch (error) {
     if (error instanceof Error && error.message.toLowerCase().includes("aborted")) {

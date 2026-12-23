@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { estimateCallCostUsd, releaseBudget, reserveCliDollarBudget } from "@/lib/chat/budget-reservations";
 import { CLI_ROUTE } from "@/lib/chat/cost-budgets";
+import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { CLI_INCOMPLETE_TEXT, incompleteReason, logIncompleteAnswer } from "@/lib/agent/incomplete-answer";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
@@ -138,7 +139,8 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  return new Response(stream, {
+  // Stopped from the terminal, the answer still ends here and its cost is saved.
+  return new Response(finishAfterDisconnect(stream), {
     headers: {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",

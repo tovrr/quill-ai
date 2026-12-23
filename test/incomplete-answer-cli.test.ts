@@ -31,16 +31,20 @@ beforeEach(() => {
 });
 
 describe.each(PROVIDERS)("/api/cli/chat with %s", (provider) => {
-  async function events(ending: Parameters<typeof providerModel>[1][number]["ending"]) {
+  type Ending = Parameters<typeof providerModel>[1][number]["ending"];
+  function ask(ending: Ending) {
     mocks.model = providerModel(provider, [{ text: "Some text", ending }]).model;
     mocks.provider = provider;
-    const res = await POST(
+    return POST(
       new NextRequest("http://localhost/api/cli/chat", {
         method: "POST",
         headers: { authorization: "Bearer test-cli-key" },
         body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
       }),
     );
+  }
+  async function events(ending: Ending) {
+    const res = await ask(ending);
     return (await res.text())
       .split("\n\n")
       .filter(Boolean)
@@ -57,6 +61,16 @@ describe.each(PROVIDERS)("/api/cli/chat with %s", (provider) => {
     expect(all.map((event) => event.type)).toEqual(["text", "error"]);
     expect(all[1]).toEqual({ type: "error", message: CLI_INCOMPLETE_TEXT[reason], incomplete: reason });
     expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("still records the usage when the terminal stops the answer", async () => {
+    const res = await ask("complete");
+    void res.body!.cancel();
+    await vi.waitFor(() =>
+      expect(mocks.recordModelUsage).toHaveBeenCalledWith(
+        expect.objectContaining({ usage: expect.objectContaining({ inputTokens: 10, outputTokens: 5 }) }),
+      ),
+    );
   });
 });
 

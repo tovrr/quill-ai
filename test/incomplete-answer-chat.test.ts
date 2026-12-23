@@ -7,6 +7,7 @@ import { MockLanguageModelV4 } from "ai/test";
 
 const mocks = vi.hoisted(() => ({
   model: null as unknown,
+  signedIn: true,
   provider: "google" as string,
   canvasBuildIntent: false,
   tools: {} as Record<string, unknown>,
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   createArtifactVersion: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "" } }) } } }));
+vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => (mocks.signedIn ? { user: { id: "user-1", email: "" } } : null) } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: vi.fn(),
@@ -70,8 +71,8 @@ import { CUTS, PROVIDERS, providerModel, type Reply } from "./helpers/provider-e
 
 type Chunk = { type: string; delta?: string; finishReason?: string };
 
-async function run() {
-  const res = await POST(
+const ask = () =>
+  POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -82,6 +83,9 @@ async function run() {
       }),
     }),
   );
+
+async function run() {
+  const res = await ask();
   const chunks = (await res.text())
     .split("\n")
     .filter((line) => line.startsWith("data: {"))
@@ -111,6 +115,7 @@ const page = (title: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.canvasBuildIntent = false;
+  mocks.signedIn = true;
   mocks.tools = {};
   for (const method of ["info", "log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation(() => {});
 });
@@ -227,5 +232,69 @@ describe("chat: other ways an answer ends", () => {
     expect(call).toBe(5);
     expect(shown).toContain(CHAT_INCOMPLETE_TEXT["step-limit"]);
     expect(saved).toEqual([expect.objectContaining({ content: CHAT_INCOMPLETE_TEXT["step-limit"] })]);
+  });
+});
+
+describe("an answer the reader stops", () => {
+  /** An answer in slow pieces; `sent` counts the ones the model really gave. */
+  function slowModel() {
+    const words = Array.from({ length: 20 }, (_, i) => `word${i} `);
+    const state = { sent: 0, words };
+    mocks.model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunkDelayInMs: 2,
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "t" },
+            ...words.map((delta) => ({ type: "text-delta" as const, id: "t", delta })),
+            { type: "text-end", id: "t" },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: "STOP" },
+              usage: {
+                inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+                outputTokens: { total: 20, text: 20, reasoning: undefined },
+              },
+            },
+          ],
+        }).pipeThrough(
+          new TransformStream({
+            transform(chunk, controller) {
+              if (chunk.type === "text-delta") state.sent += 1;
+              controller.enqueue(chunk);
+            },
+          }),
+        ),
+      }),
+    });
+    return state;
+  }
+
+  async function stopAfterFirstPiece() {
+    const reader = (await ask()).body!.getReader();
+    await reader.read();
+    // Not awaited: it settles only once the other reading of the answer ends too.
+    void reader.cancel();
+  }
+
+  it("still ends, so its real cost is saved once", async () => {
+    const state = slowModel();
+    await stopAfterFirstPiece();
+    expect(state.sent).toBeLessThan(state.words.length);
+    await vi.waitFor(() => expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1));
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1", usage: expect.objectContaining({ inputTokens: 10, outputTokens: 20 }) }),
+    );
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ role: "assistant", content: state.words.join("").trim() }));
+  });
+
+  it("is not carried on for a guest, who has no budget", async () => {
+    mocks.signedIn = false;
+    const state = slowModel();
+    await stopAfterFirstPiece();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(state.sent).toBeLessThan(state.words.length);
+    expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });
 });
