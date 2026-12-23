@@ -1,37 +1,69 @@
 # Nirlo
 
-[![CI Smoke](https://github.com/tovrr/quill-ai/actions/workflows/ci-smoke.yml/badge.svg)](https://github.com/tovrr/quill-ai/actions/workflows/ci-smoke.yml)
+**The secure control center for AI agents.** Approve what runs, see what happened, and keep usage under a limit. Hosted, nothing to install.
 
-Nirlo (formerly Quill AI) is a personal AI agent and builder experience for research, writing, coding, and app/page generation.
+[Try it free](https://nirlo.app) · [Guides](https://nirlo.app/docs)
 
-Research, write, code, and build in one flow. Ask Nirlo for a result, inspect it in Canvas, and iterate fast.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./public/home/approvals-dark.webp">
+  <img src="./public/home/approvals-light.webp" width="420" alt="Approvals: an Autopilot workflow in dry run, with the buttons Review and Turn on">
+</picture>
 
-Live app: <https://nirlo.app> (the old <https://quill-ai-xi.vercel.app> still works)
+- **Approvals.** New Autopilot workflows start as a dry run. You approve them before they go live.
+- **Agent activity.** Every tool call is logged. See what ran, when, and whether it worked. Download it as CSV.
+- **Usage limits.** Each plan has a monthly cap, and you can follow it in Settings.
 
-## Who Nirlo Is For
+## What you can do
 
-- Founders and indie builders shipping landing pages and MVP UI quickly
-- Developers who want AI-generated app artifacts with inspectable code
-- Teams that need one assistant for research, writing, and technical execution
+- Research the web, with numbered sources you can open.
+- Write emails, posts and documents.
+- Build pages, React apps and Next.js projects, with a live preview.
+- Schedule recurring tasks with Autopilot.
 
-## Product Demo
+Not available yet: connecting your own local model, shared workspaces for a team, and using the tools of a connected MCP server in the chat.
 
-![Quill AI Demo Preview](./public/demo-preview.svg)
+## Run it locally
 
-Demo note: the repository currently includes a static preview image.
-When ready, add a short `public/demo.gif` and use `scripts/prepare-demo-gif.ps1` to optimize capture/output.
+You need Node.js 22 (22.19 or later), a [Neon](https://neon.tech) Postgres database and a [Google AI Studio](https://aistudio.google.com/app/apikey) key.
 
-## Modern Local Setup (Step-by-Step)
+1. Install the packages and create your settings file.
 
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
+   ```bash
+   npm install
+   cp .env.example .env.local
+   ```
 
-Open <http://localhost:3000>
+2. In `.env.local`, fill in:
 
-Recommended validation before opening PRs (the rules are in [AGENTS.md](./AGENTS.md)):
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | the connection string of a new, empty Neon database |
+   | `BETTER_AUTH_SECRET` | a long random value, for example from `openssl rand -base64 48` |
+   | `BETTER_AUTH_URL` | `http://localhost:3000` |
+   | `GOOGLE_GENERATIVE_AI_API_KEY` | your Google AI Studio key |
+
+   Web search also needs `TAVILY_API_KEY`. The other variables are optional and explained in [.env.example](./.env.example).
+
+3. In the Neon SQL editor, turn on the vector type that the knowledge base uses:
+
+   ```sql
+   CREATE EXTENSION IF NOT EXISTS vector;
+   ```
+
+4. Create the tables, then start the app.
+
+   ```bash
+   npm run db:push
+   npm run dev
+   ```
+
+5. Open <http://localhost:3000>.
+
+`db:push` changes the database named in `DATABASE_URL`. Never point it at a database in use.
+
+## Contributing
+
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) first. Before you open a pull request, run:
 
 ```bash
 npm run guardrails:check
@@ -41,264 +73,23 @@ npx vitest run
 npm run build
 ```
 
-What is being built next, and why, is in [ROADMAP.md](./ROADMAP.md).
+| To find | Look in |
+|---|---|
+| Pages and API routes | `src/app/` |
+| Chat, tools, Autopilot and builder logic | `src/lib/` |
+| How the parts fit together | [ARCHITECTURE.md](./ARCHITECTURE.md) |
+| What comes next | [ROADMAP.md](./ROADMAP.md) |
+| Release steps and database changes | [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) |
+| Terminal client, for your own server. Set `QUILL_URL=http://localhost:3000` and `QUILL_CLI_KEY` first: without `QUILL_URL`, it sends your key to nirlo.app | `cli/`, `npm run cli` |
+| Desktop app (Tauri) | `desktop/` |
+| Android app | `mobile/` |
 
-## Use Cases
+Built with Next.js 16, React 19, TypeScript, Tailwind CSS 4, Drizzle ORM, Neon Postgres, Better Auth and the AI SDK.
 
-- Build a polished landing page artifact and refine sections one by one
-- Generate a React app artifact and inspect code/preview in Canvas
-- Export a Next.js bundle artifact for local setup and validation
-- Run research and writing workflows in the same conversation
+The repository keeps the product's former name, Quill AI.
 
-## Why Quill
+## Security and license
 
-- Auto mode picks fast, thinking or advanced for each message, within your plan
-- Web search as a tool, with numbered, cited sources
-- Builder artifacts for page, react-app, and nextjs-bundle workflows
-- Live canvas with code/preview flows
-- Image generation support
-- Auth, entitlement gating, and usage tracking foundations
+Report a vulnerability as described in [SECURITY.md](./SECURITY.md). Everyone who takes part follows the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
-## Core Capabilities
-
-- Agent chat with streaming responses, and long conversations compacted to fit the context budget
-- Artifact parser and quality/readiness checks; generated code is validated in memory and repaired
-  once when it has syntax, JSON or import errors
-- React preview sandbox generation
-- Next.js bundle export workflow
-- Autopilot: scheduled workflows, created from a plain-language sentence, that start in observe mode
-- MCP servers reached with the real protocol (Streamable HTTP), behind an outbound URL guard
-- API health and smoke test coverage
-
-## Credibility Signals
-
-- CI smoke checks on push and pull requests
-- Typed artifact parsing and readiness checks
-- Deployment hardening checklist and operational guidance
-- Security and contribution policy docs for public collaboration
-
-## Quick Start
-
-### 1) Install
-
-```bash
-npm install
-```
-
-### 2) Configure env
-
-Copy `.env.example` to `.env.local` and fill required values.
-
-Required keys:
-
-- `DATABASE_URL`
-- `BETTER_AUTH_SECRET` (use a long high-entropy value, for example `openssl rand -base64 48`)
-- `BETTER_AUTH_URL`
-- `GOOGLE_GENERATIVE_AI_API_KEY`
-
-Optional AI routing keys:
-
-- `OPENROUTER_API_KEY` (fast-mode OpenRouter selection)
-- `AI_GATEWAY_API_KEY` (route OpenAI-compatible calls through Vercel AI Gateway)
-- `AI_GATEWAY_BASE_URL` (default: `https://ai-gateway.vercel.sh/v1`)
-- `AI_GATEWAY_MODEL_PREFIX` (optional prefix for gateway model ids, for example `openrouter/`)
-
-CLI and desktop keys:
-
-- `QUILL_CLI_KEY` (required for `/api/cli/chat` and CLI client auth)
-
-Web search keys (optional):
-
-- `TAVILY_API_KEY` (enables the `web_search` tool for signed-in users)
-- `WEB_SEARCH_MAX_RESULTS` (results per search, default 5, at most 8)
-
-MCP key (optional):
-
-- `MCP_OAUTH_ENCRYPTION_KEY` (encrypts stored MCP tokens; falls back to `BETTER_AUTH_SECRET`)
-
-Operational safety keys:
-
-- `ALLOW_INMEMORY_RATELIMIT_FALLBACK` (defaults to enabled outside production; keep disabled in production)
-- `ENABLE_IN_MEMORY_METRICS` (disabled in production by default; enable only for temporary diagnostics)
-
-### 3) Run app
-
-```bash
-npm run dev
-```
-
-Open <http://localhost:3000>
-
-## Repo Navigation
-
-- App source: `src/`
-- API routes: `src/app/api/`
-- Builder and parsing logic: `src/lib/`
-- CI workflow: `.github/workflows/ci-smoke.yml`
-- Deployment runbook: `DEPLOYMENT_CHECKLIST.md`
-
-### Chat Backend Module Map
-
-To reduce regressions and AI-assistant hallucinations, `/api/chat` is intentionally split into focused helpers:
-
-- `src/app/api/chat/route.ts`: orchestration only
-- `src/lib/chat/request-utils.ts`: request validation + message normalization
-- `src/lib/chat/model-selection.ts`: mode limits + model/provider resolution
-- `src/lib/chat/access-gates.ts`: entitlements and quota enforcement
-- `src/lib/chat/policy-runtime.ts`: killer policy decisions + sandbox runtime flags
-- `src/lib/chat/two-pass-builder.ts`: two-pass builder streaming flow, validation and repair
-- `src/lib/chat/token-budgets.ts`: per-tier token and context budgets
-- `src/lib/chat/context-compaction.ts`: deterministic summary of the oldest turns over the budget
-- `src/lib/chat/auto-mode.ts`: the `auto` mode, which picks fast, thinking or advanced per message
-- `src/lib/tools/registry.ts`: the model's tools; `buildToolsForRequest` decides which a request gets
-- `src/lib/agent/loop-guards.ts`: stops a tool loop that makes no progress
-
-When changing chat behavior, update the owning module first and keep route logic thin.
-
-## Scripts
-
-- `npm run dev` - Start development server
-- `npm run build` - Build production app
-- `npm run start` - Start production server
-- `npm run lint` - Run lint checks
-- `npm run typecheck` - Run TypeScript checks
-- `npm run test -- --run` - Run unit tests in non-watch mode (CI-friendly)
-- `npm run test:cli` - Run CLI/API contract checks for `/api/cli/chat`
-- `npm run bundle:check` - Enforce bundle budgets
-- `npm run audit:ui-standards` - Generate UI standards debt report
-- `npm run enforce:ui-standards` - Enforce UI no-regression guardrails
-- `npm run cli` - Launch the terminal CLI client
-- `npm run cli:setup` - Create `~/.quillrc` starter config for CLI usage
-- `npm run desktop:icons` - Generate Tauri desktop icons from `public/favicon.svg`
-- `npm run desktop:dev` - Start the Tauri desktop shell in development mode
-- `npm run desktop:build` - Build desktop bundles (`.exe`, `.dmg`, Linux targets)
-
-Unit tests are Vitest files under `test/`. Run them once with `npx vitest run` (`npm test` alone
-stays in watch mode).
-
-Database scripts:
-
-- `npm run db:generate`
-- `npm run db:push`
-- `npm run db:studio`
-
-A change that adds a column needs its SQL (`src/db/migrations/`) or `db:push` applied **before** the pull
-request is merged: see the release checklist in `DEPLOYMENT_CHECKLIST.md` (section 3).
-
-## Terminal CLI
-
-Quill includes a terminal client in `cli/index.mjs` backed by `POST /api/cli/chat`.
-
-Quick usage:
-
-```bash
-# one-shot
-npm run cli -- "What is 2+2?"
-
-# REPL
-npm run cli
-```
-
-The CLI endpoint requires `QUILL_CLI_KEY` on server and client.
-
-Supported config sources:
-
-- `--url`, `--key`, `--mode` flags
-- env vars: `QUILL_URL`, `QUILL_CLI_KEY`, `QUILL_MODE`
-- `~/.quillrc` JSON file (generated via `npm run cli:setup`)
-
-Run regression checks:
-
-```bash
-npm run test:cli
-```
-
-## Desktop App (Tauri v2)
-
-Quill includes a desktop shell under `desktop/`.
-
-Current behavior:
-
-- Loads the hosted app URL in a native webview
-- System tray controls (Open/Hide/Quit)
-- Single-instance behavior
-- Global hotkey toggle (`Ctrl+Shift+Q`)
-
-Build prerequisites:
-
-- Rust toolchain (`rustup`, `cargo`)
-- Tauri CLI dependencies (`cd desktop && npm install`)
-
-Build commands:
-
-```bash
-npm run desktop:icons
-npm run desktop:dev
-npm run desktop:build
-```
-
-## Reliability
-
-- CI smoke workflow: `.github/workflows/ci-smoke.yml`
-- UI standards workflow: `.github/workflows/ui-standards.yml`
-- Deployment hardening checklist: `DEPLOYMENT_CHECKLIST.md`
-- UI standards policy: `UI_STANDARDS.md`
-
-## Tech Stack
-
-- Next.js 16 (App Router)
-- React 19
-- TypeScript
-- Tailwind CSS 4
-- Drizzle ORM + Neon Postgres
-- Better Auth
-- AI SDK + Google/OpenAI providers
-
-## Contributing
-
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening pull requests.
-
-## AI Prompt Templates
-
-This repository includes reusable prompt templates for local agents and tooling under files named `.prompt.*.md`.
-
-Quick commands (from repo root):
-
-- List prompts: `node scripts/prompts.mjs --list`
-- Show prompt: `node scripts/prompts.mjs --show .prompt` (replace name)
-- Show example invocation: `node scripts/prompts.mjs --example organize`
-- Validate examples present: `node scripts/prompts.mjs --run-examples`
-
-Examples for each prompt live in the `examples/` folder as `prompt.<name>.json`.
-
-## Security
-
-Please read [SECURITY.md](SECURITY.md) to report vulnerabilities responsibly.
-
-## Code of Conduct
-
-All contributors are expected to follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-
-## License
-
-MIT - see [LICENSE](LICENSE).
-
-## If This Helps You
-
-Please star the repository and share it with one builder or developer who would benefit from this workflow.
-
-## Launch Messaging Snippets
-
-Short launch post (X/LinkedIn):
-
-I shipped Quill AI: a personal AI agent + builder canvas for research, writing, coding, and app artifact generation.
-It can generate page, react-app, and nextjs-bundle outputs, then let you inspect and iterate fast.
-Open source: <https://github.com/tovrr/quill-ai>
-
-Indie community post:
-
-Built Quill AI to reduce the gap between prompt and production-ready output.
-Main loop: ask -> generate artifact -> inspect in canvas -> refine sections.
-Would love feedback from builders shipping MVPs fast.
-
-For a release-ready checklist, see RELEASE_CHECKLIST.md.
+MIT, see [LICENSE](./LICENSE).
