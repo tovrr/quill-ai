@@ -123,7 +123,7 @@ export function GeneralPanel({ settings, update }: PanelProps) {
 function ThemeRow() {
   const { theme, setTheme } = useTheme();
   return (
-    <Row label="Theme" hint="System follows your device">
+    <Row label="Theme" hint="Applies right away. System follows your device.">
       <div role="group" aria-label="Theme" className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
         {themeOptions(theme, setTheme).map(({ mode, label, selected, onSelect }) => (
           <Button
