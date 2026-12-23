@@ -81,9 +81,14 @@ export function DeleteAccount({ initiallyOpen = false }: { initiallyOpen?: boole
             </a>
           )}
           {problem.action === "sign-in" && (
-            <button type="button" onClick={() => void signOutToLogin()} className="underline underline-offset-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void signOutToLogin()}
+              className="h-auto p-0 text-xs font-normal underline underline-offset-2 hover:bg-transparent"
+            >
               Sign in again
-            </button>
+            </Button>
           )}
         </div>
       )}
