@@ -19,6 +19,13 @@ describe("/privacy", () => {
     expect(html).toContain("Nirlo creates a branch and a pull request in your repository.");
   });
 
+  it("names every AI provider that can receive messages", () => {
+    expect(html).toContain("Your messages are sent to the AI providers listed on this page, and their own terms apply.");
+    for (const provider of ["Google (Gemini API)", "OpenRouter", "Vercel AI Gateway", "OpenAI:"]) {
+      expect(html).toContain(provider);
+    }
+  });
+
   it("says what the search provider may do with the queries", () => {
     expect(html).toContain("Tavily may use search queries to improve its service");
   });

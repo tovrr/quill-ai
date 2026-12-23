@@ -50,6 +50,7 @@ export default function PrivacyPage() {
           title: "Third-Party Services",
           content: [
             "AI model providers: your prompts are sent to the provider that serves the model chosen for your message. This is Google (Gemini API), or OpenRouter or the Vercel AI Gateway, which pass the request to the model's own vendor. Each provider's data processing terms apply.",
+            "Nirlo does not train AI models on your conversations. Your messages are sent to the AI providers listed on this page, and their own terms apply.",
             "OpenAI: if you use the knowledge base, your documents and search queries are sent to OpenAI to create embeddings.",
             "Tavily: when web search is on, your search queries are sent to Tavily to fetch results.",
             "Tavily may use search queries to improve its service, so avoid putting personal information in a web search.",
