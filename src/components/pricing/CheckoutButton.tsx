@@ -4,13 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PLANS } from "@/lib/stripe/types";
 
-const PLAN_CONFIG = {
-  pro: PLANS.PRO,
-  team: PLANS.TEAM,
-} as const;
-
 interface CheckoutButtonProps {
-  plan: "pro" | "team";
+  /** Team is not for sale yet: the checkout route refuses it. */
+  plan: "pro";
   size?: "default" | "sm";
   className?: string;
 }
@@ -61,7 +57,7 @@ export function CheckoutButton({ plan, size = "sm", className }: CheckoutButtonP
         disabled={isLoading}
         onClick={handleCheckout}
       >
-        {isLoading ? "Processing..." : `Start ${PLAN_CONFIG[plan].name}`}
+        {isLoading ? "Processing..." : `Start ${PLANS.PRO.name}`}
       </Button>
       {error && <div className="text-red-400 text-sm mt-2">{error}</div>}
     </div>

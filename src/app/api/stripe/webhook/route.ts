@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { db } from "@/db";
-import { userEntitlements } from "@/db/schema";
+import { userEntitlements, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { stripeClient } from "@/lib/stripe/client";
 import { getPlanFromStripePriceId } from "@/lib/stripe/types";
@@ -43,11 +43,18 @@ async function handleCheckoutCompleted(event: Stripe.Event) {
   const customerId = asString(subscription.customer);
   const { start: periodStart, end: periodEnd } = getSubscriptionPeriod(subscription);
   const stripePriceId = subscription.items.data[0]?.price.id ?? null;
-  const inferredPlan = getPlanFromStripePriceId(stripePriceId) ?? "pro";
+  const plan = getPlanFromStripePriceId(stripePriceId);
+  // Refused with an error, so that Stripe shows the event as failed and sends it again: the
+  // access opens by itself once the price is configured.
+  if (!plan) throw new Error(`Unknown price ${stripePriceId} on subscription ${subscription.id}: no plan opened`);
+  if (!(await db.query.users.findFirst({ where: eq(users.id, userId), columns: { id: true } }))) {
+    throw new Error(`Subscription ${subscription.id} was paid for an account that no longer exists`);
+  }
+  const status = entitlementStatusFromStripe(subscription.status);
 
   const values = {
-    plan: inferredPlan,
-    status: entitlementStatusFromStripe(subscription.status),
+    plan,
+    status,
     paidStartsAt: periodStart ? new Date(periodStart * 1000) : null,
     paidEndsAt: periodEnd ? new Date(periodEnd * 1000) : null,
     stripeCustomerId: customerId,
@@ -63,79 +70,39 @@ async function handleCheckoutCompleted(event: Stripe.Event) {
   await db
     .insert(userEntitlements)
     .values({ userId, ...values })
-    .onConflictDoUpdate({ target: userEntitlements.userId, set: values });
-
-  return { received: true };
-}
-
-async function handleInvoicePaid(event: Stripe.Event) {
-  const invoice = event.data.object as Stripe.Invoice;
-  const subscriptionId = invoiceSubscriptionId(invoice);
-
-  if (!subscriptionId) {
-    return { received: true };
-  }
-
-  const subscription = (await stripeClient.stripe.subscriptions.retrieve(
-    subscriptionId,
-  )) as unknown as Stripe.Subscription;
-  const { start: periodStart, end: periodEnd } = getSubscriptionPeriod(subscription);
-  await db
-    .update(userEntitlements)
-    .set({
-      status: "active",
-      paidStartsAt: periodStart ? new Date(periodStart * 1000) : null,
-      paidEndsAt: periodEnd ? new Date(periodEnd * 1000) : null,
-      stripeInvoiceId: invoice.id,
-      webhookProcessedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(userEntitlements.stripeSubscriptionId, subscription.id));
-
-  return { received: true };
-}
-
-async function handleInvoicePaymentFailed(event: Stripe.Event) {
-  const invoice = event.data.object as Stripe.Invoice;
-  const subscriptionId = invoiceSubscriptionId(invoice);
-
-  if (!subscriptionId) {
-    return { received: true };
-  }
-
-  await db
-    .update(userEntitlements)
-    .set({
-      status: "past_due",
-      stripeInvoiceId: invoice.id,
-      webhookProcessedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(userEntitlements.stripeSubscriptionId, subscriptionId));
+    .onConflictDoUpdate({
+      target: userEntitlements.userId,
+      set: values,
+      // An old event sent again for a subscription that ended since must not replace a newer one.
+      setWhere: status === "canceled" ? eq(userEntitlements.stripeSubscriptionId, subscription.id) : undefined,
+    });
 
   return { received: true };
 }
 
 /**
- * A change made in Stripe (plan switched in the portal, payment recovered or given up, trial
- * ended): the row of that subscription follows Stripe's current status, plan and period.
+ * Makes the row of a subscription follow Stripe's current status, plan and period. Stripe does
+ * not deliver events in order, and a late one must not undo a newer change (an old "active" after
+ * "deleted", an old "payment failed" after the payment), so the subscription is read again, as it
+ * is now, rather than taken from the event.
  */
-async function handleSubscriptionUpdated(event: Stripe.Event) {
-  // Stripe does not deliver events in order: a late "updated" must not undo a newer change
-  // (an old "active" after "deleted"). The subscription is read again, as it is now.
-  const fromEvent = event.data.object as Stripe.Subscription;
+async function syncSubscription(subscriptionId: string, invoiceId?: string) {
   const subscription = (await stripeClient.stripe.subscriptions.retrieve(
-    fromEvent.id,
+    subscriptionId,
   )) as unknown as Stripe.Subscription;
   const { start: periodStart, end: periodEnd } = getSubscriptionPeriod(subscription);
   const stripePriceId = subscription.items.data[0]?.price.id ?? null;
   const plan = getPlanFromStripePriceId(stripePriceId);
+  if (!plan) {
+    console.error(`Unknown price ${stripePriceId} on subscription ${subscription.id}: stored plan kept`);
+  }
 
   await db
     .update(userEntitlements)
     .set({
-      // An unknown price keeps the plan already stored rather than guessing.
+      // An unknown price opens nothing: the plan already paid for stays, with Stripe's status.
       ...(plan ? { plan } : {}),
+      ...(invoiceId ? { stripeInvoiceId: invoiceId } : {}),
       status: entitlementStatusFromStripe(subscription.status),
       paidStartsAt: periodStart ? new Date(periodStart * 1000) : null,
       paidEndsAt: periodEnd ? new Date(periodEnd * 1000) : null,
@@ -144,8 +111,18 @@ async function handleSubscriptionUpdated(event: Stripe.Event) {
       updatedAt: new Date(),
     })
     .where(eq(userEntitlements.stripeSubscriptionId, subscription.id));
+}
 
-  return { received: true };
+/** A payment that worked or failed. */
+async function handleInvoice(event: Stripe.Event) {
+  const invoice = event.data.object as Stripe.Invoice;
+  const subscriptionId = invoiceSubscriptionId(invoice);
+  if (subscriptionId) await syncSubscription(subscriptionId, invoice.id);
+}
+
+/** A change made in Stripe: plan switched in the portal, payment given up, trial ended. */
+async function handleSubscriptionUpdated(event: Stripe.Event) {
+  await syncSubscription((event.data.object as Stripe.Subscription).id);
 }
 
 async function handleSubscriptionDeleted(event: Stripe.Event) {
@@ -179,10 +156,8 @@ export async function POST(req: NextRequest) {
         await handleCheckoutCompleted(event);
         break;
       case "invoice.payment_succeeded":
-        await handleInvoicePaid(event);
-        break;
       case "invoice.payment_failed":
-        await handleInvoicePaymentFailed(event);
+        await handleInvoice(event);
         break;
       case "customer.subscription.updated":
         await handleSubscriptionUpdated(event);
