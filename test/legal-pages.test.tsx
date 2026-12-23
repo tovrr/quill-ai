@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import PricingPage from "@/app/pricing/page";
 import PrivacyPage from "@/app/privacy/page";
 import TermsPage from "@/app/terms/page";
 
@@ -47,5 +48,11 @@ describe("/terms", () => {
     expect(html).toContain("The monthly limit resets on the 1st of each month (UTC).");
     expect(html).toContain("once any subscription that renews has been cancelled.");
     expect(html).not.toContain("grace period");
+  });
+});
+
+describe("/pricing", () => {
+  it("names the settings section where a plan is cancelled", () => {
+    expect(text(renderToStaticMarkup(<PricingPage />))).toContain("Cancel from Settings → Plan and usage at any time.");
   });
 });

@@ -47,12 +47,6 @@ vi.mock("@/lib/integrations/web-search", () => ({
   buildWebSearchContext: mocks.buildWebSearchContext,
   isWebSearchConfigured: () => mocks.searchConfigured,
 }));
-vi.mock("@/lib/observability/analytics", () => ({
-  trackChatEvent: vi.fn(),
-  trackArtifactEvent: vi.fn(),
-  trackFeatureUsage: vi.fn(),
-  trackError: vi.fn(),
-}));
 vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: mocks.evaluateChatAccess }));
 vi.mock("@/lib/chat/policy-runtime", () => ({ evaluatePolicyRuntime: mocks.evaluatePolicyRuntime }));
 vi.mock("@/lib/chat/token-budgets", () => ({
