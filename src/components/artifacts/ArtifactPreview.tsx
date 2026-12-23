@@ -90,7 +90,13 @@ export function ArtifactPreview({
       </div>
       <div className="flex-1 overflow-auto">
         {version.artifactType === "page" && typeof html === "string" ? (
-          <PreviewFrame key={version.id} html={html} className="h-full w-full border-0" title="Artifact preview" />
+          <PreviewFrame
+            key={version.id}
+            html={html}
+            chatId={version.chatId}
+            className="h-full w-full border-0"
+            title="Artifact preview"
+          />
         ) : (
           <pre className="h-full overflow-auto whitespace-pre-wrap wrap-anywhere p-4 font-mono text-xs text-quill-text">
             {JSON.stringify(version.payload, null, 2)}

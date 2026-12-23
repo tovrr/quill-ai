@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { headers as nextHeaders } from "next/headers";
+import { auth } from "@/lib/auth/server";
+import { findPageImageIds } from "@/lib/builder/page-images";
+import { extractPageImages } from "@/lib/builder/page-images-server";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { createApiRequestContext, logApiCompletion, logApiStart } from "@/lib/observability/logging";
 
@@ -9,6 +13,7 @@ interface ExportRequest {
   artifactType: "page" | "document" | "react-app" | "nextjs-bundle";
   artifactTitle: string;
   files: Record<string, string>;
+  chatId?: unknown;
 }
 
 /**
@@ -45,11 +50,18 @@ export async function POST(req: NextRequest) {
     const JSZip = (await import("jszip")).default;
     const zip = new JSZip();
 
+    const textFiles = Object.fromEntries(Object.entries(body.files).filter(([, content]) => typeof content === "string"));
+    const hasImages = findPageImageIds(Object.values(textFiles).join("\n")).length > 0;
+    const session = hasImages ? await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null) : null;
+    const { files, images } = await extractPageImages(textFiles, {
+      userId: session?.user?.id,
+      chatId: body.chatId,
+      isApp: body.artifactType === "react-app" || body.artifactType === "nextjs-bundle",
+    });
+
     // Add files to ZIP
-    for (const [path, content] of Object.entries(body.files)) {
-      if (typeof content === "string") {
-        zip.file(path, content);
-      }
+    for (const [path, content] of Object.entries({ ...files, ...images })) {
+      zip.file(path, content);
     }
 
     // Generate ZIP buffer
@@ -67,7 +79,8 @@ export async function POST(req: NextRequest) {
 
     logApiCompletion(requestContext, { status: 200 });
 
-    return new NextResponse(buffer, {
+    // Streamed: with images, a ZIP can be over the 4.5 MB a Vercel function sends in one piece.
+    return new NextResponse(new Blob([buffer]).stream(), {
       status: 200,
       headers: {
         "Content-Type": "application/zip",

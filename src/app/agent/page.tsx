@@ -1914,6 +1914,7 @@ export default function AgentPage() {
             canvasMode ? (
               <CanvasPanel
                 content={canvasContent}
+                chatId={chatId}
                 onClose={() => {
                   setCanvasMode(false);
                   setCanvasExpanded(false);
