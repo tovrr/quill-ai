@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { themeOptions } from "@/lib/theme";
 import type { AppSettings } from "@/lib/ui-settings";
 import { isUsageAnalyticsOn, setUsageAnalytics, subscribeToUsageAnalytics } from "@/lib/usage-analytics";
+import { useT } from "@/components/LocaleProvider";
 
 // The preferences kept in this browser. The settings page and the settings window both show them.
 
@@ -82,38 +83,39 @@ interface PanelProps {
 }
 
 export function GeneralPanel({ settings, update }: PanelProps) {
+  const t = useT();
   return (
     <div>
       <Row
-        label="Answer language"
-        hint="Automatic follows the language you write in. Menus and buttons stay in English."
+        label={t("Answer language")}
+        hint={t("Automatic follows the language you write in. Menus and buttons stay in English.")}
       >
         <SettingSelect
-          label="Answer language"
+          label={t("Answer language")}
           value={settings.instructionProfile.language}
           onChange={(v) =>
             update("instructionProfile", { ...settings.instructionProfile, language: v as AnswerLanguage })
           }
           options={[
-            { value: "auto", label: "Automatic" },
+            { value: "auto", label: t("Automatic") },
             ...Object.entries(ANSWER_LANGUAGES).map(([value, { label }]) => ({ value, label })),
           ]}
         />
       </Row>
 
-      <Row label="Send on Enter" hint="Press Enter to send; Shift+Enter for new line">
+      <Row label={t("Send on Enter")} hint={t("Press Enter to send; Shift+Enter for new line")}>
         <Toggle on={settings.sendOnEnter} onChange={(v) => update("sendOnEnter", v)} />
       </Row>
 
-      <Row label="Auto-open Canvas" hint="Automatically open canvas when a page is generated">
+      <Row label={t("Auto-open Canvas")} hint={t("Automatically open canvas when a page is generated")}>
         <Toggle on={settings.autoOpenCanvas} onChange={(v) => update("autoOpenCanvas", v)} />
       </Row>
 
       <div className="pt-4">
-        <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pb-2">Nirlo customization</p>
+        <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pb-2">{t("Nirlo customization")}</p>
         <div className="p-3 rounded-xl bg-quill-surface border border-quill-border space-y-3">
           <div>
-            <p className="text-xs text-quill-muted mb-1.5">Preset profile</p>
+            <p className="text-xs text-quill-muted mb-1.5">{t("Preset profile")}</p>
             <SettingSelect
               value={settings.instructionProfile.preset}
               onChange={(v) =>
@@ -122,12 +124,12 @@ export function GeneralPanel({ settings, update }: PanelProps) {
                   preset: v as UserInstructionProfile["preset"],
                 })
               }
-              options={Object.entries(USER_PRESET_TEMPLATES).map(([value, meta]) => ({ value, label: meta.label }))}
+              options={Object.entries(USER_PRESET_TEMPLATES).map(([value, meta]) => ({ value, label: t(meta.label) }))}
             />
           </div>
 
           <div>
-            <p className="text-xs text-quill-muted mb-1.5">Additional instructions</p>
+            <p className="text-xs text-quill-muted mb-1.5">{t("Additional instructions")}</p>
             <Textarea
               value={settings.instructionProfile.additionalInstructions}
               onChange={(e) =>
@@ -136,7 +138,7 @@ export function GeneralPanel({ settings, update }: PanelProps) {
                   additionalInstructions: e.target.value,
                 })
               }
-              placeholder="Example: Always keep responses concise, avoid placeholders, and prioritize practical execution steps."
+              placeholder={t("Example: Always keep responses concise, avoid placeholders, and prioritize practical execution steps.")}
               className="h-22 resize-none rounded-lg bg-quill-surface-2 text-xs"
             />
           </div>
@@ -148,10 +150,11 @@ export function GeneralPanel({ settings, update }: PanelProps) {
 
 /** Applied and kept in this browser as soon as it is chosen: "Save changes" is not needed. */
 function ThemeRow() {
+  const t = useT();
   const { theme, setTheme } = useTheme();
   return (
-    <Row label="Theme" hint="Applies right away. System follows your device.">
-      <div role="group" aria-label="Theme" className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
+    <Row label={t("Theme")} hint={t("Applies right away. System follows your device.")}>
+      <div role="group" aria-label={t("Theme")} className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
         {themeOptions(theme, setTheme).map(({ mode, label, selected, onSelect }) => (
           <Button
             key={mode}
@@ -163,7 +166,7 @@ function ThemeRow() {
               selected ? CHOICE_ON : "text-quill-muted hover:text-quill-text"
             }`}
           >
-            {label}
+            {t(label)}
           </Button>
         ))}
       </div>
@@ -172,15 +175,16 @@ function ThemeRow() {
 }
 
 export function AppearancePanel({ settings, update }: PanelProps) {
+  const t = useT();
   return (
     <div>
       <ThemeRow />
 
-      <Row label="Compact messages" hint="Reduce padding between messages for a denser view">
+      <Row label={t("Compact messages")} hint={t("Reduce padding between messages for a denser view")}>
         <Toggle on={settings.compactMessages} onChange={(v) => update("compactMessages", v)} />
       </Row>
 
-      <Row label="Conversation layout" hint="Workspace uses Gemini-style assistant rendering">
+      <Row label={t("Conversation layout")} hint={t("Workspace uses Gemini-style assistant rendering")}>
         <div className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
           {(
             [
@@ -197,29 +201,29 @@ export function AppearancePanel({ settings, update }: PanelProps) {
                 settings.conversationLayout === layout.value ? CHOICE_ON : "text-quill-muted hover:text-quill-muted"
               }`}
             >
-              {layout.label}
+              {t(layout.label)}
             </Button>
           ))}
         </div>
       </Row>
 
-      <Row label="Assistant avatar" hint="Show assistant avatar on each response row">
+      <Row label={t("Assistant avatar")} hint={t("Show assistant avatar on each response row")}>
         <Toggle on={settings.showAssistantAvatar} onChange={(v) => update("showAssistantAvatar", v)} />
       </Row>
 
-      <Row label="Assistant bubbles" hint="Wrap assistant responses in chat bubbles">
+      <Row label={t("Assistant bubbles")} hint={t("Wrap assistant responses in chat bubbles")}>
         <Toggle on={settings.assistantBubbles} onChange={(v) => update("assistantBubbles", v)} />
       </Row>
 
-      <Row label="Contextual actions" hint="Only reveal response actions on hover/focus">
+      <Row label={t("Contextual actions")} hint={t("Only reveal response actions on hover/focus")}>
         <Toggle on={settings.contextualActions} onChange={(v) => update("contextualActions", v)} />
       </Row>
 
-      <Row label="Focus mode" hint="Collapse sidebar and secondary chrome for deep work">
+      <Row label={t("Focus mode")} hint={t("Collapse sidebar and secondary chrome for deep work")}>
         <Toggle on={settings.focusMode} onChange={(v) => update("focusMode", v)} />
       </Row>
 
-      <Row label="Status surface" hint="Choose where live execution status appears">
+      <Row label={t("Status surface")} hint={t("Choose where live execution status appears")}>
         <div className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
           {(
             [
@@ -236,7 +240,7 @@ export function AppearancePanel({ settings, update }: PanelProps) {
                 settings.statusSurface === surface.value ? CHOICE_ON : "text-quill-muted hover:text-quill-muted"
               }`}
             >
-              {surface.label}
+              {t(surface.label)}
             </Button>
           ))}
         </div>
@@ -247,25 +251,27 @@ export function AppearancePanel({ settings, update }: PanelProps) {
 
 /** Applied and kept in this browser as soon as it is switched: "Save changes" is not needed. */
 function UsageAnalyticsRow() {
+  const t = useT();
   const on = useSyncExternalStore(subscribeToUsageAnalytics, isUsageAnalyticsOn, () => true);
   return (
     <Row
-      label="Usage analytics"
-      hint="Lets us count page views and measure page speed. Applies right away, in this browser only. Usage counted for your plan limits is not affected."
+      label={t("Usage analytics")}
+      hint={t("Lets us count page views and measure page speed. Applies right away, in this browser only. Usage counted for your plan limits is not affected.")}
     >
-      <Toggle label="Usage analytics" on={on} onChange={setUsageAnalytics} />
+      <Toggle label={t("Usage analytics")} on={on} onChange={setUsageAnalytics} />
     </Row>
   );
 }
 
 export function PrivacyPanel() {
+  const t = useT();
   return (
     <div>
       <UsageAnalyticsRow />
       <div className="mt-4 space-y-3 rounded-xl border border-quill-border bg-quill-surface p-3">
-        <p className="text-xs font-medium text-quill-muted">Data & Privacy</p>
+        <p className="text-xs font-medium text-quill-muted">{t("Data & Privacy")}</p>
         <p className="text-xs text-quill-muted">
-          Your conversations are encrypted and stored securely. We never sell your data.
+          {t("Your conversations are encrypted and stored securely. We never sell your data.")}
         </p>
         <DownloadData />
       </div>

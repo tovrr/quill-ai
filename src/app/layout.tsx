@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Inter, Sora } from "next/font/google";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { Providers } from "@/components/Providers";
 import { UsageAnalytics } from "@/components/UsageAnalytics";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
 import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
+import { getLocaleMessages } from "@/lib/i18n/server";
 import { viewportFitFor } from "@/lib/mobile-app";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -131,8 +133,10 @@ export default async function RootLayout({
   // client-component pages from hydrating and the page stays blank.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
 
+  const { locale, messages } = await getLocaleMessages();
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         {/* Preconnect for performance */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -149,7 +153,9 @@ export default async function RootLayout({
       <body className={`${inter.variable} ${sora.variable} antialiased font-sans`}>
         <DeviceAwareness />
         <NativeSignInListener />
-        <Providers>{children}</Providers>
+        <LocaleProvider messages={messages}>
+          <Providers>{children}</Providers>
+        </LocaleProvider>
         <UsageAnalytics />
       </body>
     </html>

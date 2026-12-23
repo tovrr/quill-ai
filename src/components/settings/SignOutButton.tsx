@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signOutToLogin } from "@/lib/auth/sign-out";
+import { useT } from "@/components/LocaleProvider";
 
 export function SignOutButton() {
+  const t = useT();
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
   return (
     <div>
@@ -17,11 +19,11 @@ export function SignOutButton() {
           if (!(await signOutToLogin())) setState("failed");
         }}
       >
-        Sign out
+        {t("Sign out")}
       </Button>
       {state === "failed" && (
         <p role="alert" className="mt-2 text-xs text-quill-muted">
-          Could not sign out. Please try again.
+          {t("Could not sign out. Please try again.")}
         </p>
       )}
     </div>

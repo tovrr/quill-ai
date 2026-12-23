@@ -5,6 +5,7 @@ import { AppearancePanel, GeneralPanel, PrivacyPanel } from "@/components/settin
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { loadAppSettings, saveAppSettings, type AppSettings } from "@/lib/ui-settings";
+import { useT } from "@/components/LocaleProvider";
 
 const subscribeToNothing = () => () => {};
 
@@ -16,6 +17,7 @@ export function SettingsPreferences() {
 }
 
 function Preferences() {
+  const t = useT();
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [saved, setSaved] = useState(false);
 
@@ -35,20 +37,20 @@ function Preferences() {
         }}
         className="mt-6 h-10 rounded-xl bg-quill-text px-4 font-semibold text-quill-bg hover:bg-quill-text/90"
       >
-        {saved ? "Saved" : "Save changes"}
+        {saved ? t("Saved") : t("Save changes")}
       </Button>
     </>
   );
 
   return (
     <>
-      <SettingsSection id="general" title="General" desktopOnly>
+      <SettingsSection id="general" title={t("General")} desktopOnly>
         {withSave(<GeneralPanel settings={settings} update={update} />)}
       </SettingsSection>
-      <SettingsSection id="appearance" title="Appearance" desktopOnly>
+      <SettingsSection id="appearance" title={t("Appearance")} desktopOnly>
         {withSave(<AppearancePanel settings={settings} update={update} />)}
       </SettingsSection>
-      <SettingsSection id="privacy" title="Privacy" desktopOnly>
+      <SettingsSection id="privacy" title={t("Privacy")} desktopOnly>
         <PrivacyPanel />
       </SettingsSection>
     </>
