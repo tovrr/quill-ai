@@ -28,3 +28,17 @@ export function resolveThemeMode(
   if (theme === "dark") return "dark";
   return systemPrefersDark ? "dark" : "light";
 }
+
+/**
+ * Runs in <head> before the first paint, so the page does not flash in the wrong theme.
+ * "theme" is the key next-themes writes; anything but "light" or "dark" follows the device.
+ */
+export const THEME_BOOT_SCRIPT = `
+(function() {
+  try {
+    var stored = localStorage.getItem('theme');
+    var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (stored === 'dark' || (stored !== 'light' && systemDark)) document.documentElement.classList.add('dark');
+  } catch (_) {}
+})();
+`;

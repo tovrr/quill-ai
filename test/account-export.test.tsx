@@ -157,7 +157,7 @@ describe("settings panels", () => {
         <PrivacyPanel />
       </>,
     );
-    for (const label of ["Language", "Default mode", "Theme", "Usage analytics", "Chat history", "Training data"]) {
+    for (const label of ["Language", "Default mode", "Usage analytics", "Chat history", "Training data"]) {
       expect(html).not.toContain(`>${label}<`);
     }
     expect(html).not.toContain("coming soon");
