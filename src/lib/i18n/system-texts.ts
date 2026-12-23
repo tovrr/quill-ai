@@ -122,14 +122,16 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
   return fallback ? translate(messages, fallback) : text;
 }
 
-const LOOP_NOTICE_START = "I stopped here because ";
+/** How the notices start that are saved after the text of an answer (`loop-guards.ts`, `incomplete-answer.ts`). */
+const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothing was built:) /;
 
 /**
- * An answer of the model, shown. A saved answer that a loop guard cut ends with the guard's notice
- * in the same text (`withLoopGuardNotice`): only that last paragraph is translated.
+ * An answer of the model, shown. A saved answer that was cut can end with notices in the same text,
+ * one paragraph each: only those are translated.
  */
 export function answerText(messages: Messages | null, text: string): string {
-  const start = text.lastIndexOf(`\n\n${LOOP_NOTICE_START}`);
-  if (start < 0) return systemText(messages, text);
-  return `${text.slice(0, start)}\n\n${systemText(messages, text.slice(start + 2))}`;
+  const end = text.lastIndexOf("\n\n");
+  const last = text.slice(end + 2);
+  if (end < 0 || !NOTICE_START.test(last)) return systemText(messages, text);
+  return `${answerText(messages, text.slice(0, end))}\n\n${systemText(messages, last)}`;
 }

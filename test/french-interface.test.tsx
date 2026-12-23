@@ -10,11 +10,12 @@ import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { GithubRepoView } from "@/components/settings/GithubRepoPicker";
 import { AppearancePanel, GeneralPanel, PrivacyPanel } from "@/components/settings/PreferencePanels";
-import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT, withNoticePart } from "@/lib/agent/incomplete-answer";
 import { ASSISTANT_PENDING_TEXT, NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT } from "@/lib/ai/assistant-message-utils";
 import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { FR } from "@/lib/i18n/fr";
 import { answerText, systemText } from "@/lib/i18n/system-texts";
+import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { getErrorResponse } from "@/lib/observability/logging";
 import { buildLoopGuardMessage, withLoopGuardNotice, type LoopStopReason } from "@/lib/agent/loop-guards";
 import { TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE, TOOL_APPROVAL_REFUSED_MESSAGE } from "@/lib/tools/approvals";
@@ -346,6 +347,18 @@ describe("texts that arrive as data", () => {
       expect(html).not.toContain("I stopped here");
     }
     expect(answerText(null, withLoopGuardNotice("Done", "empty_steps"))).toBe(withLoopGuardNotice("Done", "empty_steps"));
+  });
+
+  it("translates the notices of an answer on the public page of a shared chat, and nothing the user wrote", () => {
+    const shared = (role: "user" | "assistant", text: string) =>
+      inFrench(<SharedMessageBody message={{ role, kind: "text", text }} />);
+    const { content } = withNoticePart(withLoopGuardNotice("Settings", "tool_failures"), CHAT_INCOMPLETE_TEXT["step-limit"]);
+    const html = shared("assistant", content);
+    expect(html).toContain("Settings\n\nJ’ai arrêté ici");
+    expect(html).toContain("\n\nCette réponse est incomplète");
+    expect(html).not.toMatch(/I stopped here|This answer is incomplete/);
+    for (const text of Object.values(BUILDER_INCOMPLETE_TEXT)) expect(shared("assistant", text)).toContain("Rien n’a été créé");
+    expect(shared("user", content)).toContain("I stopped here");
   });
 
   it("keeps the numbers, and translates an error inside another", () => {

@@ -13,6 +13,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { chatTitleToSave, UNNAMED_CHAT_TITLE } from "@/lib/chat/chat-title";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { IMAGE_FAILED_TEXT } from "@/lib/chat/generated-images";
@@ -1505,11 +1506,9 @@ export default function AgentPage() {
   }, [chatId, isAuthenticated]);
 
   const saveChatTitle = useCallback(async () => {
-    const normalized = chatTitleDraft.replace(/\s+/g, " ").trim();
-    // The field shows an unnamed chat in the page's language: that text is not a name.
-    const nextTitle = normalized && normalized !== t("New chat") ? normalized : "New chat";
+    const nextTitle = chatTitleToSave({ draft: chatTitleDraft, current: chatTitle, shownUnnamed: t(UNNAMED_CHAT_TITLE) });
 
-    if (nextTitle === chatTitle) {
+    if (nextTitle === null) {
       setChatTitleDraft(chatTitle);
       setIsEditingChatTitle(false);
       return;
@@ -1588,8 +1587,7 @@ export default function AgentPage() {
     setCanvasMode(true);
   }, [hasCanvasContent]);
 
-  // "New chat" is the saved title of a chat without a name.
-  const shownChatTitle = chatTitle === "New chat" ? t("New chat") : chatTitle;
+  const shownChatTitle = chatTitle === UNNAMED_CHAT_TITLE ? t(UNNAMED_CHAT_TITLE) : chatTitle;
   const olderMessageCount = Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount);
 
   return (
