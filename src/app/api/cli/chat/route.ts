@@ -14,7 +14,8 @@
 import { streamText, stepCountIs } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
-import { CLI_ROUTE, checkCliDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import { estimateCallCostUsd, reserveCliDollarBudget } from "@/lib/chat/budget-reservations";
+import { CLI_ROUTE } from "@/lib/chat/cost-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { CLI_INCOMPLETE_TEXT, incompleteReason, logIncompleteAnswer } from "@/lib/agent/incomplete-answer";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
@@ -62,19 +63,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Invalid request: ${String(e)}` }, { status: 400 });
   }
 
-  // Monthly dollar budget of the CLI (cost-budgets.ts), on a rough estimate of the prompt.
-  const estimatedInputTokens = Math.ceil(JSON.stringify(messages).length / 4);
-  const costCheck = await checkCliDollarBudget(estimateRequestCostUsd(estimatedInputTokens));
-  if (!costCheck.allowed) {
-    // No amounts: the caps are internal.
-    return NextResponse.json({ error: costCheck.reason }, { status: 429 });
-  }
-
   let resolved: Awaited<ReturnType<typeof resolveModelForMode>>;
   try {
     resolved = await resolveModelForMode(mode, false);
   } catch (e) {
     return NextResponse.json({ error: `Model resolution failed: ${String(e)}` }, { status: 503 });
+  }
+
+  // Monthly dollar budget of the CLI (cost-budgets.ts), on a rough estimate of the prompt.
+  const costCheck = await reserveCliDollarBudget(
+    estimateCallCostUsd({
+      provider: resolved.provider,
+      model: resolved.modelId,
+      mode,
+      inputTokens: Math.ceil(JSON.stringify(messages).length / 4),
+    }),
+  );
+  if (!costCheck.allowed) {
+    // No amounts: the caps are internal.
+    return NextResponse.json({ error: costCheck.reason }, { status: 429 });
   }
 
   const result = streamText({
@@ -103,6 +110,7 @@ export async function POST(req: NextRequest) {
           provider: resolved.provider,
           model: resolved.modelId,
           usage,
+          reservation: costCheck.reservation,
         });
         const cut = incompleteReason({ finishReason });
         if (cut) {

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   saveMessage: vi.fn(),
   generateText: vi.fn(),
   checkTokenBudget: vi.fn(),
-  checkDollarBudget: vi.fn(),
+  reserveDollarBudget: vi.fn(),
   recordModelUsage: vi.fn(),
 }));
 
@@ -33,9 +33,10 @@ vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: {}, provider: "google", modelId: "fake-model" }),
 }));
 vi.mock("@/lib/chat/token-budgets", () => ({ checkTokenBudget: mocks.checkTokenBudget }));
-vi.mock("@/lib/chat/cost-budgets", () => ({
-  checkDollarBudget: mocks.checkDollarBudget,
-  estimateRequestCostUsd: () => 0.001,
+vi.mock("@/lib/chat/budget-reservations", () => ({
+  reserveDollarBudget: mocks.reserveDollarBudget,
+  releaseBudget: vi.fn(),
+  estimateCallCostUsd: () => 0.001,
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: false }) }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
@@ -94,7 +95,7 @@ beforeEach(() => {
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf-1" });
   mocks.generateText.mockResolvedValue(answer());
   mocks.checkTokenBudget.mockResolvedValue({ allowed: true });
-  mocks.checkDollarBudget.mockResolvedValue({ allowed: true });
+  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true });
   mocks.createChat.mockResolvedValue({ id: "chat-1" });
 });
 
@@ -117,7 +118,7 @@ describe("POST /api/autopilot/workflows/[id]/run: the workflow really runs", () 
   it("does not call the model when a budget is used up, and records a failure", async () => {
     mocks.checkTokenBudget.mockResolvedValueOnce({ allowed: false, reason: "daily limit" });
     await runNow();
-    mocks.checkDollarBudget.mockResolvedValueOnce({ allowed: false, reason: "monthly limit" });
+    mocks.reserveDollarBudget.mockResolvedValueOnce({ allowed: false, reason: "monthly limit" });
     await runNow();
 
     expect(mocks.generateText).not.toHaveBeenCalled();

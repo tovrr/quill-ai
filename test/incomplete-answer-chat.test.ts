@@ -50,9 +50,9 @@ vi.mock("@/lib/chat/token-budgets", () => ({
   checkTokenBudget: async () => ({ allowed: true }),
   getContextTokenBudget: () => 2_500,
 }));
-vi.mock("@/lib/chat/cost-budgets", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat/cost-budgets")>()),
-  checkDollarBudget: async () => ({ allowed: true }),
+vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat/budget-reservations")>()),
+  reserveDollarBudget: async () => ({ allowed: true, reservation: null }),
 }));
 vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: mocks.model, modelId: "fake-model", provider: mocks.provider }),

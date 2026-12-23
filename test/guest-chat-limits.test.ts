@@ -30,9 +30,12 @@ vi.mock("@/lib/chat/token-budgets", () => ({
   getContextTokenBudget: () => 50_000,
 }));
 vi.mock("@/lib/chat/cost-budgets", () => ({
-  checkDollarBudget: async () => ({ allowed: true }),
-  estimateRequestCostUsd: () => 0,
   budgetRefusalMessage: () => "",
+}));
+vi.mock("@/lib/chat/budget-reservations", () => ({
+  reserveDollarBudget: async () => ({ allowed: true, reservation: null }),
+  releaseBudget: async () => {},
+  estimateCallCostUsd: () => 0,
 }));
 vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),

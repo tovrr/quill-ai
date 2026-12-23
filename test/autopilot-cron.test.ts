@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   generateText: vi.fn(),
   resolveModelForMode: vi.fn(),
   checkTokenBudget: vi.fn(),
-  checkDollarBudget: vi.fn(),
+  reserveDollarBudget: vi.fn(),
   resolveUserEntitlements: vi.fn(),
   createChat: vi.fn(),
   saveMessage: vi.fn(),
@@ -86,9 +86,10 @@ vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
 vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 vi.mock("@/lib/chat/model-selection", () => ({ resolveModelForMode: mocks.resolveModelForMode }));
 vi.mock("@/lib/chat/token-budgets", () => ({ checkTokenBudget: mocks.checkTokenBudget }));
-vi.mock("@/lib/chat/cost-budgets", () => ({
-  checkDollarBudget: mocks.checkDollarBudget,
-  estimateRequestCostUsd: () => 0.001,
+vi.mock("@/lib/chat/budget-reservations", () => ({
+  reserveDollarBudget: mocks.reserveDollarBudget,
+  releaseBudget: vi.fn(),
+  estimateCallCostUsd: () => 0.001,
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
@@ -145,7 +146,7 @@ beforeEach(() => {
   mocks.dueQueryError = undefined;
   mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false });
   mocks.checkTokenBudget.mockResolvedValue({ allowed: true, dailyUsed: 0, monthlyUsed: 0 });
-  mocks.checkDollarBudget.mockResolvedValue({ allowed: true, spentUsd: 0, limitUsd: 1 });
+  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, spentUsd: 0, limitUsd: 1 });
   mocks.resolveModelForMode.mockResolvedValue({ model: { id: "fake-model" }, provider: "google", modelId: "fake-model-id" });
   mocks.generateText.mockResolvedValue({
     text: `  ${MODEL_TEXT}  `,
@@ -306,7 +307,7 @@ describe("autopilot cron: running a due workflow as its owner", () => {
 describe("autopilot cron: failures", () => {
   it("records a failed run without calling the model when the monthly spending limit is reached", async () => {
     mocks.dueRows = [workflow(1)];
-    mocks.checkDollarBudget.mockResolvedValue({
+    mocks.reserveDollarBudget.mockResolvedValue({
       allowed: false,
       reason: "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
       spentUsd: 1,

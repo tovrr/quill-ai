@@ -5,7 +5,8 @@ const REASON = "Monthly usage limit reached. Upgrade to Pro for a higher limit, 
 const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
   generateImage: vi.fn(),
-  checkDollarBudget: vi.fn(),
+  reserveDollarBudget: vi.fn(),
+  releaseBudget: vi.fn(),
   recordModelUsage: vi.fn(),
   getSession: vi.fn(),
   wheres: [] as unknown[],
@@ -41,7 +42,7 @@ vi.mock("@/db", () => ({
 }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: vi.fn(async () => ({ id: "chat-1" })),
-  saveMessage: vi.fn(),
+  saveMessage: vi.fn(async () => {}),
   updateChatTitle: vi.fn(),
   getChatById: vi.fn(async () => null),
   countSavedImages: vi.fn(async () => 0),
@@ -73,9 +74,10 @@ vi.mock("@/lib/chat/token-budgets", () => ({
   checkTokenBudget: async () => ({ allowed: true }),
   getContextTokenBudget: () => 32_000,
 }));
-vi.mock("@/lib/chat/cost-budgets", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat/cost-budgets")>()),
-  checkDollarBudget: mocks.checkDollarBudget,
+vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat/budget-reservations")>()),
+  reserveDollarBudget: mocks.reserveDollarBudget,
+  releaseBudget: mocks.releaseBudget,
 }));
 vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
@@ -85,6 +87,7 @@ vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selec
 
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
+import { getChatById, saveMessage } from "@/lib/data/db-helpers";
 import { POST as chatPOST } from "@/app/api/chat/route";
 import { POST as imagePOST } from "@/app/api/generate-image/route";
 
@@ -104,7 +107,8 @@ function imageRequest() {
   });
 }
 
-const refused = { allowed: false, reason: REASON, spentUsd: 1, limitUsd: 1 };
+const HELD = { key: "budget:user:user-1:held" };
+const refused = { allowed: false, reason: REASON, reservation: null };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -113,18 +117,18 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   mocks.getSession.mockResolvedValue({ user: { id: "user-1", email: "" } });
-  mocks.checkDollarBudget.mockResolvedValue({ allowed: true, spentUsd: 0, limitUsd: 1 });
+  mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation: HELD });
   mocks.streamText.mockImplementation(() => ({ toUIMessageStream: () => emptyStream() }));
   mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "AAAA" }, usage: {}, providerMetadata: {} });
 });
 
 describe("/api/chat: monthly spending limit", () => {
   it("answers 429 with the reason and the spend, and does not call the model", async () => {
-    mocks.checkDollarBudget.mockResolvedValue(refused);
+    mocks.reserveDollarBudget.mockResolvedValue(refused);
     const res = await chatPOST(chatRequest());
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: REASON });
-    expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", expect.any(Number));
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "free", expect.any(Number));
     expect(mocks.streamText).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });
@@ -133,22 +137,46 @@ describe("/api/chat: monthly spending limit", () => {
     const res = await chatPOST(chatRequest());
     expect(res.status).toBe(200);
     expect(mocks.streamText).toHaveBeenCalledTimes(1);
+    // The model call owns the reservation until its usage is saved.
+    expect(mocks.releaseBudget).not.toHaveBeenCalledWith(HELD);
+    await mocks.streamText.mock.calls[0][0].onFinish({ text: "hi", finishReason: "stop", steps: [{}], content: [] });
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-1", reservation: HELD }));
+  });
+
+  it("releases the reservation when the model stream fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await chatPOST(chatRequest());
+    await mocks.streamText.mock.calls[0][0].onError({ error: new Error("provider down") });
+    expect(mocks.releaseBudget).toHaveBeenCalledWith(HELD);
+  });
+
+  it("releases the reservation when the request ends before the model call", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(getChatById).mockResolvedValueOnce({ id: "chat-1", userId: "someone-else" } as never);
+    expect((await chatPOST(chatRequest())).status).toBe(403);
+    expect(mocks.releaseBudget).toHaveBeenLastCalledWith(HELD);
+
+    mocks.releaseBudget.mockClear();
+    vi.mocked(saveMessage).mockRejectedValueOnce(new Error("db down"));
+    expect((await chatPOST(chatRequest())).status).toBe(500);
+    expect(mocks.releaseBudget).toHaveBeenLastCalledWith(HELD);
+    expect(mocks.streamText).not.toHaveBeenCalled();
   });
 
   it("does not check a budget for a guest", async () => {
     mocks.getSession.mockResolvedValue(null);
     await chatPOST(chatRequest());
-    expect(mocks.checkDollarBudget).not.toHaveBeenCalled();
+    expect(mocks.reserveDollarBudget).not.toHaveBeenCalled();
   });
 });
 
 describe("/api/generate-image: monthly spending limit", () => {
   it("answers 429 with the reason and the spend, and does not call the model", async () => {
-    mocks.checkDollarBudget.mockResolvedValue(refused);
+    mocks.reserveDollarBudget.mockResolvedValue(refused);
     const res = await imagePOST(imageRequest());
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: "Monthly usage limit reached", message: REASON });
-    expect(mocks.checkDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.0336);
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.0336);
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });
@@ -164,7 +192,15 @@ describe("/api/generate-image: monthly spending limit", () => {
         providerOptions: { google: { thinkingConfig: { thinkingLevel: "minimal" } } },
       }),
     );
-    expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ feature: "image", budgetTier: "free" }));
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ feature: "image", budgetTier: "free", reservation: HELD }));
+  });
+
+  it("releases the reservation when the image fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.generateImage.mockRejectedValue(new Error("provider down"));
+    expect((await imagePOST(imageRequest())).status).toBe(500);
+    expect(mocks.releaseBudget).toHaveBeenCalledWith(HELD);
+    expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });
 });
 

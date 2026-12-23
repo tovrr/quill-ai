@@ -1,6 +1,7 @@
 import { createUIMessageStream, streamText, type ModelMessage, type UIMessage } from "ai";
 import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
+import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
@@ -47,6 +48,8 @@ type TwoPassBuilderParams = {
   selectedMode: ChatMode;
   /** Budget tier of the user, for the monthly dollar budget alert (cost-budgets.ts). */
   budgetTier?: UserTier;
+  /** The budget reserved for the whole build. */
+  reservation?: BudgetReservation | null;
   /** Called for a model stream error or a failure of the builder itself (for error reports). */
   onStreamError?: (error: unknown) => void;
 };
@@ -354,6 +357,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     chatId,
     selectedMode,
     budgetTier,
+    reservation,
     onStreamError,
   } = params;
   const reportModelError = ({ error }: { error: unknown }) => onStreamError?.(error);
@@ -370,6 +374,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     originalMessages,
     onError: (error) => {
       onStreamError?.(error);
+      // The build stopped before its usage was recorded.
+      void releaseBudget(reservation);
       // Same text the AI SDK sends by default: the raw message can hold SQL, ids or chat text.
       return "An error occurred.";
     },
@@ -410,6 +416,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           feature: "chat",
           mode: selectedMode,
           budgetTier: shouldPersist ? budgetTier : undefined,
+          reservation,
           provider,
           model: modelId,
           usage: aggregatedUsage,
@@ -601,6 +608,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         feature: "chat",
         mode: selectedMode,
         budgetTier: shouldPersist ? budgetTier : undefined,
+        reservation,
         provider,
         model: modelId,
         usage: aggregatedUsage,

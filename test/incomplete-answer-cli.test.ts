@@ -14,8 +14,10 @@ vi.mock("@/lib/chat/model-selection", () => ({
 }));
 vi.mock("@/lib/chat/cost-budgets", () => ({
   CLI_ROUTE: "/api/cli/chat",
-  checkCliDollarBudget: async () => ({ allowed: true }),
-  estimateRequestCostUsd: () => 0,
+}));
+vi.mock("@/lib/chat/budget-reservations", () => ({
+  reserveCliDollarBudget: async () => ({ allowed: true, reservation: { key: "budget:cli:1" } }),
+  estimateCallCostUsd: () => 0,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 

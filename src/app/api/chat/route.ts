@@ -44,7 +44,14 @@ import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
-import { budgetRefusalMessage, checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import {
+  BUILDER_CALLS,
+  estimateCallCostUsd,
+  releaseBudget,
+  reserveDollarBudget,
+  type BudgetReservation,
+} from "@/lib/chat/budget-reservations";
+import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
@@ -351,6 +358,8 @@ function estimateTokenBudgetForRequest(messages: unknown, mode: ChatMode): numbe
 export async function POST(req: Request) {
   const requestContext = createApiRequestContext(req, "/api/chat");
   let originalMessages: UIMessage[] | undefined;
+  // Reserved for a model call that has not started: released if the request ends before it.
+  let pendingReservation: BudgetReservation | null = null;
   try {
     // Get session from Better Auth
     let userId = GUEST_USER_ID;
@@ -548,10 +557,29 @@ export async function POST(req: Request) {
       );
     }
 
-    // Monthly dollar budget (cost-budgets.ts), checked on the same estimate as the token budget.
-    // Guests save no usage under an id, so they have no spend to check.
+    // The two-pass builder runs without tools: it keeps the search made up front. Every
+    // other path gets the web_search tool (registry.ts) and cites what it returns.
+    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
+    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
+
+    // Monthly dollar budget: the expected cost is reserved (budget-reservations.ts). Guests save
+    // no usage under an id, so they have no spend to check. An attached file is inlined in the
+    // messages, so the prompt is not counted over the context budget.
     const costCheck = shouldPersist
-      ? await checkDollarBudget(userId, userTier, estimateRequestCostUsd(estimatedTokens))
+      ? await reserveDollarBudget(
+          userId,
+          userTier,
+          estimateCallCostUsd({
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            mode: selectedMode,
+            inputTokens: Math.min(
+              Math.ceil(JSON.stringify(contextMessages).length / 4),
+              getContextTokenBudget(userTier, selectedMode),
+            ),
+            calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
+          }),
+        )
       : null;
     if (costCheck && !costCheck.allowed) {
       logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
@@ -562,6 +590,7 @@ export async function POST(req: Request) {
         { "x-request-id": requestContext.requestId },
       );
     }
+    pendingReservation = costCheck?.reservation ?? null;
 
     const isApexProvider = process.env.APEX_CHAT_ENABLED === "true";
     const baseSystemPrompt = killer ? killer.systemPrompt : isApexProvider ? APEX_SYSTEM_PROMPT : SYSTEM_PROMPT;
@@ -591,9 +620,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // The two-pass builder runs without tools: it keeps the search made up front. Every
-    // other path gets the web_search tool (registry.ts) and cites what it returns.
-    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
     const webSearchAsTool = webSearchActive && !usesTwoPassBuilder;
     if (webSearchAsTool) {
       systemPromptParts.push(webSearchAuto ? WEB_SEARCH_AUTO_SYSTEM_NOTE : WEB_SEARCH_SYSTEM_NOTE);
@@ -636,7 +662,6 @@ export async function POST(req: Request) {
     const systemPrompt = systemPromptParts.join("\n\n");
 
     // Resolved before the tools: the Apex/Hermes text path cannot show an approval card.
-    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
     const textOnlyStream = streamsTextOnly(resolvedModel.provider, canRunCode);
 
     const toolContext = {
@@ -732,6 +757,10 @@ export async function POST(req: Request) {
       }
     }
 
+    // From here the model call owns the reservation: recordModelUsage releases it, or the error.
+    const reservation = pendingReservation;
+    pendingReservation = null;
+
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
         originalMessages,
@@ -749,6 +778,7 @@ export async function POST(req: Request) {
         chatId: shouldPersist ? id : undefined,
         selectedMode,
         budgetTier: userTier,
+        reservation,
         onStreamError: (error) => reportStreamError(requestContext, error),
       });
 
@@ -781,7 +811,10 @@ export async function POST(req: Request) {
       onStepFinish: loopGuard.onStepFinish,
       // Only real stream errors: tool errors and invalid tool calls go to toUIMessageStream's
       // onError instead, and the model usually carries on after them.
-      onError: ({ error }: { error: unknown }) => reportStreamError(requestContext, error),
+      onError: async ({ error }: { error: unknown }) => {
+        reportStreamError(requestContext, error);
+        await releaseBudget(reservation);
+      },
     };
 
     if (textOnlyStream) {
@@ -790,6 +823,7 @@ export async function POST(req: Request) {
         originalMessages,
         onError: (error) => {
           reportStreamError(requestContext, error);
+          void releaseBudget(reservation);
           return STREAM_ERROR_TEXT;
         },
         execute: async ({ writer }) => {
@@ -835,6 +869,7 @@ export async function POST(req: Request) {
             feature: "chat",
             mode: selectedMode,
             budgetTier: shouldPersist ? userTier : undefined,
+            reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
             usage: await Promise.resolve(result.usage).catch(() => undefined),
@@ -888,6 +923,7 @@ export async function POST(req: Request) {
             feature: "chat",
             mode: selectedMode,
             budgetTier: shouldPersist ? userTier : undefined,
+            reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
             usage: totalUsage,
@@ -939,5 +975,7 @@ export async function POST(req: Request) {
     return jsonResponse(getErrorResponse("internal_error", requestContext.requestId), 500, {
       "x-request-id": requestContext.requestId,
     });
+  } finally {
+    await releaseBudget(pendingReservation);
   }
 }
