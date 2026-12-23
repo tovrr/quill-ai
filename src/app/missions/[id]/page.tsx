@@ -11,6 +11,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { findMissionById } from "@/lib/missions/mock-data";
@@ -21,7 +22,7 @@ export default function MissionDetailPage() {
   const mission = missionId ? findMissionById(missionId) : undefined;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
+    <div className="flex h-dvh overflow-hidden bg-quill-bg text-quill-text">
       <DesktopSidebar from="lg" />
       <div className="flex flex-1 min-w-0 flex-col">
         <div className="flex items-center gap-3 border-b border-quill-border px-4 py-3">
@@ -32,7 +33,7 @@ export default function MissionDetailPage() {
             <h1 className="truncate text-sm font-semibold">Mission Detail</h1>
             <p className="truncate text-xs text-quill-muted">Phase 1 shell for orchestration timeline and approvals</p>
           </div>
-          <AccountMenu />
+          <AccountMenu compact="below-lg" />
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4">
@@ -92,6 +93,7 @@ export default function MissionDetailPage() {
             </div>
           )}
         </div>
+        <MobileTabBar />
       </div>
     </div>
   );

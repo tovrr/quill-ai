@@ -5,12 +5,15 @@ import brand from "@/lib/brand-paths.json";
 
 export const socialImageSize = { width: 1200, height: 630 };
 
-/** The image shown when a nirlo.app link is shared (Open Graph and Twitter use the same one). */
+/**
+ * The image shown when a nirlo.app link is shared (Open Graph and Twitter use the same one).
+ * The title is in Inter, not Sora: Sora's "l" reads as a "1" ("Contro1") in a small preview.
+ */
 export async function socialImage() {
   const fonts = join(process.cwd(), "src/assets/fonts");
-  const [sora, inter] = await Promise.all([
-    readFile(join(fonts, "sora-latin-600-normal.woff")),
+  const [regular, semiBold] = await Promise.all([
     readFile(join(fonts, "inter-latin-400-normal.woff")),
+    readFile(join(fonts, "inter-latin-600-normal.woff")),
   ]);
 
   return new ImageResponse(
@@ -37,7 +40,6 @@ export async function socialImage() {
             style={{
               display: "flex",
               flexDirection: "column",
-              fontFamily: "Sora",
               fontWeight: 600,
               fontSize: 60,
               lineHeight: 1.08,
@@ -56,8 +58,8 @@ export async function socialImage() {
     {
       ...socialImageSize,
       fonts: [
-        { name: "Inter", data: inter, weight: 400, style: "normal" },
-        { name: "Sora", data: sora, weight: 600, style: "normal" },
+        { name: "Inter", data: regular, weight: 400, style: "normal" },
+        { name: "Inter", data: semiBold, weight: 600, style: "normal" },
       ],
     },
   );

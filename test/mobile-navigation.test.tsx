@@ -161,7 +161,10 @@ describe("settings on a phone", () => {
     expect(list).not.toContain('aria-label="Back"');
     const privacy = renderToStaticMarkup(<SettingsModal open initialSection="privacy" onClose={() => {}} />);
     expect(privacy).toContain('aria-label="Back"');
-    expect(privacy).toContain("Chat history");
+    expect(privacy).toContain("Download your data");
+    // Only the sections with preferences have something to save.
+    expect(privacy).not.toContain("Save changes");
+    expect(list).toContain("Save changes");
     expect(renderToStaticMarkup(<SettingsModal open={false} onClose={() => {}} />)).toBe("");
   });
 

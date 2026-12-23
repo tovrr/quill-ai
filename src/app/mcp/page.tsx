@@ -19,6 +19,7 @@ import {
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -305,7 +306,7 @@ export default function McpPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
+    <div className="flex h-dvh overflow-hidden bg-quill-bg text-quill-text">
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
@@ -319,11 +320,11 @@ export default function McpPage() {
 
       <div className="flex flex-1 flex-col min-w-0">
         {/* Header */}
-        <div className="flex items-center gap-3 border-b border-quill-border px-4 py-3">
+        <div className="flex items-center gap-2 border-b border-quill-border px-4 py-3 sm:gap-3">
           <Button type="button" variant="ghost" size="icon" className="lg:hidden rounded-lg" onClick={() => setSidebarOpen(true)}>
             <Bars3Icon className="h-5 w-5" />
           </Button>
-          <Link href="/agent" className="rounded-lg p-2 hover:bg-quill-surface text-quill-muted hover:text-quill-text transition-colors">
+          <Link href="/agent" className="hidden rounded-lg p-2 hover:bg-quill-surface text-quill-muted hover:text-quill-text transition-colors md:block">
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
           <div className="flex-1 min-w-0">
@@ -333,18 +334,20 @@ export default function McpPage() {
           <Button
             onClick={() => setShowAdd(true)}
             type="button"
-            className="h-auto items-center gap-1.5 rounded-lg bg-quill-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+            aria-label="Add Server"
+            className="h-auto shrink-0 items-center gap-1.5 rounded-lg bg-quill-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            Add Server
+            <span className="hidden sm:inline">Add Server</span>
+            <span className="sm:hidden">Add</span>
           </Button>
-          <AccountMenu />
+          <AccountMenu compact="below-lg" />
         </div>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto">
           <div className="m-4 rounded-xl border border-quill-border bg-quill-surface p-4">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
               <div>
                 <h2 className="text-sm font-semibold">Registry (Beta)</h2>
                 <p className="text-xs text-quill-muted mt-1">Install curated MCP servers in one click.</p>
@@ -360,7 +363,7 @@ export default function McpPage() {
                   value={registryQuery}
                   onChange={(e) => setRegistryQuery(e.target.value)}
                   placeholder="Search registry"
-                  className="h-auto w-44 rounded-lg border-quill-border bg-quill-bg px-3 py-1.5 text-xs"
+                  className="h-auto min-w-0 flex-1 rounded-lg sm:w-44 sm:flex-none border-quill-border bg-quill-bg px-3 py-1.5 text-xs"
                 />
                 <Button
                   type="submit"
@@ -435,7 +438,7 @@ export default function McpPage() {
               </div>
 
               <form onSubmit={handleAdd} className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs text-quill-muted mb-1">Name *</label>
                     <Input
@@ -466,7 +469,7 @@ export default function McpPage() {
                     placeholder="Optional description"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs text-quill-muted mb-1">Auth type</label>
                     <Select
@@ -543,11 +546,11 @@ export default function McpPage() {
               {servers.map((server) => (
                 <div key={server.id} className="rounded-xl border border-quill-border bg-quill-surface overflow-hidden">
                   {/* Server header */}
-                  <div className="flex items-center gap-3 p-4">
+                  <div className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
                     <div className="shrink-0">{STATUS_ICONS[server.status]}</div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{server.name}</span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="min-w-0 wrap-anywhere text-sm font-medium">{server.name}</span>
                         <span className="text-xs text-quill-muted bg-quill-surface-2 px-1.5 py-0.5 rounded">
                           {STATUS_LABEL[server.status]}
                         </span>
@@ -562,7 +565,7 @@ export default function McpPage() {
                         <p className="text-xs text-quill-muted truncate">{server.description}</p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end">
                       {server.authType === "bearer" && server.oauthAuthorizeUrl && server.oauthTokenUrl && server.oauthClientId && (
                         server.oauthConnectedAt ? (
                           <Button
@@ -652,10 +655,11 @@ export default function McpPage() {
             </div>
           )}
         </div>
+        <MobileTabBar />
       </div>
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-quill-surface border border-quill-border px-4 py-2 text-sm shadow-lg">
+        <div className="fixed bottom-4 max-md:bottom-24 right-4 z-50 rounded-lg bg-quill-surface border border-quill-border px-4 py-2 text-sm shadow-lg">
           {toast}
         </div>
       )}

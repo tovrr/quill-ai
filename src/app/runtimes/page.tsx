@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 interface Runtime {
   id: string;
@@ -25,37 +26,44 @@ export default function RuntimesPage() {
   }, []);
 
   return (
-    <div style={{ display: "flex", gap: 32 }}>
-      <div style={{ minWidth: 320 }}>
-        <h2>Runtimes</h2>
-        {loading ? (
-          <div>Loading...</div>
-        ) : (
-          <ul>
-            {runtimes.map((rt) => (
-              <li
-                key={rt.id}
-                style={{
-                  cursor: "pointer",
-                  fontWeight: selected?.id === rt.id ? "bold" : "normal",
-                  marginBottom: 8,
-                }}
-                onClick={() => setSelected(rt)}
-              >
-                {rt.name} <span className={rt.status === "online" ? "text-quill-green" : "text-quill-muted"}>●</span>
-                <span className="ml-2 text-xs text-quill-muted">{rt.last_seen_at}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div style={{ flex: 1 }}>
-        <h2>Details</h2>
-        {selected ? (
-          <pre style={{ background: "#f5f5f5", padding: 16 }}>{JSON.stringify(selected, null, 2)}</pre>
-        ) : (
-          <div>Select a runtime to view details.</div>
-        )}
+    <div className="min-h-screen bg-quill-bg px-4 py-6 text-quill-text sm:px-6">
+      <div className="mx-auto flex max-w-5xl flex-col gap-8 md:flex-row">
+        <div className="min-w-0 md:w-80 md:shrink-0">
+          <h1 className="text-lg font-semibold">Runtimes</h1>
+          {loading ? (
+            <p className="mt-3 text-sm text-quill-muted">Loading...</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {runtimes.map((rt) => (
+                <li key={rt.id}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-pressed={selected?.id === rt.id}
+                    onClick={() => setSelected(rt)}
+                    className={`h-auto min-h-11 w-full flex-wrap justify-start gap-0 whitespace-normal rounded-lg border bg-quill-surface px-3 py-2 text-left text-sm wrap-anywhere ${
+                      selected?.id === rt.id ? "border-quill-accent font-semibold" : "border-quill-border"
+                    }`}
+                  >
+                    {rt.name}
+                    <span className={`ml-1 ${rt.status === "online" ? "text-quill-green" : "text-quill-muted"}`}>●</span>
+                    <span className="ml-2 text-xs text-quill-muted">{rt.last_seen_at}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold">Details</h2>
+          {selected ? (
+            <pre className="mt-3 overflow-x-auto rounded-lg border border-quill-border bg-quill-surface p-4 text-xs">
+              {JSON.stringify(selected, null, 2)}
+            </pre>
+          ) : (
+            <p className="mt-3 text-sm text-quill-muted">Select a runtime to view details.</p>
+          )}
+        </div>
       </div>
     </div>
   );

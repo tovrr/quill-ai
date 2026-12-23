@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => ({
   createAutopilotRun: vi.fn(),
   updateAutopilotWorkflowByUserId: vi.fn(),
   getRecentAutopilotRunsByUserId: vi.fn(),
+  createChat: vi.fn(),
+  saveMessage: vi.fn(),
+  generateText: vi.fn(),
+  checkTokenBudget: vi.fn(),
+  checkDollarBudget: vi.fn(),
+  recordModelUsage: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
@@ -15,7 +21,24 @@ vi.mock("@/lib/data/db-helpers", () => ({
   createAutopilotRun: mocks.createAutopilotRun,
   updateAutopilotWorkflowByUserId: mocks.updateAutopilotWorkflowByUserId,
   getRecentAutopilotRunsByUserId: mocks.getRecentAutopilotRunsByUserId,
+  createChat: mocks.createChat,
+  saveMessage: mocks.saveMessage,
 }));
+// The runner is the real one; only what it calls outside is faked.
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
+  generateText: mocks.generateText,
+}));
+vi.mock("@/lib/chat/model-selection", () => ({
+  resolveModelForMode: async () => ({ model: {}, provider: "google", modelId: "fake-model" }),
+}));
+vi.mock("@/lib/chat/token-budgets", () => ({ checkTokenBudget: mocks.checkTokenBudget }));
+vi.mock("@/lib/chat/cost-budgets", () => ({
+  checkDollarBudget: mocks.checkDollarBudget,
+  estimateRequestCostUsd: () => 0.001,
+}));
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: false }) }));
+vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 // The tool policy loads the registry; its tool modules are never called here.
 vi.mock("@/lib/execution/service", () => ({ executeCode: vi.fn() }));
 vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
@@ -24,6 +47,7 @@ vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 import { POST } from "@/app/api/autopilot/workflows/[workflowId]/run/route";
 import { GET as listRuns } from "@/app/api/autopilot/runs/route";
 import { NO_TOOLS_POLICY_HASH } from "@/lib/autopilot/tool-policy";
+import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, runNowToast } from "@/lib/autopilot/run-now";
 import { AUTOPILOT_MIGRATION_FILE } from "@/lib/autopilot/schema-guard";
 import { missingColumnError, postgresError } from "./helpers/db-errors";
 
@@ -38,11 +62,24 @@ const runNow = () =>
 const workflow = (overrides: Record<string, unknown> = {}) => ({
   id: "wf-1",
   userId: OWNER,
+  name: "Digest",
+  prompt: "Summarize the news",
+  cronExpression: "0 9 * * *",
+  timezone: "UTC",
   status: "active",
   mode: "active",
   policyHash: NO_TOOLS_POLICY_HASH,
   lastRunStatus: null,
   ...overrides,
+});
+
+const MODEL_TEXT = "Three items worth reading today.";
+const answer = (text = MODEL_TEXT, finishReason = "stop") => ({
+  text,
+  finishReason,
+  steps: [{}],
+  totalUsage: { inputTokens: 10, outputTokens: 20 },
+  providerMetadata: undefined,
 });
 
 const recordedRun = () => mocks.createAutopilotRun.mock.calls[0][0];
@@ -55,6 +92,130 @@ beforeEach(() => {
   mocks.getAutopilotWorkflowById.mockResolvedValue(workflow());
   mocks.createAutopilotRun.mockImplementation(async (input: Record<string, unknown>) => ({ id: "run-1", ...input }));
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf-1" });
+  mocks.generateText.mockResolvedValue(answer());
+  mocks.checkTokenBudget.mockResolvedValue({ allowed: true });
+  mocks.checkDollarBudget.mockResolvedValue({ allowed: true });
+  mocks.createChat.mockResolvedValue({ id: "chat-1" });
+});
+
+describe("POST /api/autopilot/workflows/[id]/run: the workflow really runs", () => {
+  it("calls the model with the workflow's prompt, saves the answer in the owner's chat and records it", async () => {
+    const res = await runNow();
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ run: { status: "success", summary: MODEL_TEXT }, chatId: "chat-1" });
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.generateText.mock.calls[0][0]).toMatchObject({ prompt: "Summarize the news" });
+    expect(mocks.createChat).toHaveBeenCalledWith(OWNER, "Autopilot: Digest");
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ chatId: "chat-1", content: MODEL_TEXT }));
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: OWNER, route: "/api/autopilot/workflows/[workflowId]/run" }),
+    );
+    expect(workflowUpdate()).toEqual({ lastRunStatus: "success", lastRunAt: expect.any(Date) });
+  });
+
+  it("does not call the model when a budget is used up, and records a failure", async () => {
+    mocks.checkTokenBudget.mockResolvedValueOnce({ allowed: false, reason: "daily limit" });
+    await runNow();
+    mocks.checkDollarBudget.mockResolvedValueOnce({ allowed: false, reason: "monthly limit" });
+    await runNow();
+
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.createAutopilotRun.mock.calls.map(([run]) => [run.status, run.errorMessage])).toEqual([
+      ["failed", "Token budget exhausted: daily limit"],
+      ["failed", "Usage limit reached: monthly limit"],
+    ]);
+    expect(workflowUpdate().lastRunStatus).toBe("failed");
+  });
+
+  it.each([
+    ["the model call fails", () => mocks.generateText.mockRejectedValue(new Error("provider down"))],
+    ["the answer is empty", () => mocks.generateText.mockResolvedValue(answer("  "))],
+    ["the answer is cut", () => mocks.generateText.mockResolvedValue(answer("Three it", "length"))],
+  ])("records a failure when %s", async (_name, arrange) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    arrange();
+
+    const res = await runNow();
+
+    expect((await res.json()).run.status).toBe("failed");
+    expect(workflowUpdate().lastRunStatus).toBe("failed");
+  });
+});
+
+describe("POST /api/autopilot/workflows/[id]/run: one run at a time", () => {
+  it("a double click calls the model once; the second request answers 409", async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.generateText.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+
+    const first = runNow();
+    await vi.waitFor(() => expect(mocks.generateText).toHaveBeenCalledTimes(1));
+    const second = await runNow();
+
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: RUN_IN_PROGRESS_MESSAGE });
+    expect(Number(second.headers.get("retry-after"))).toBeGreaterThan(0);
+
+    finish(answer());
+    expect((await first).status).toBe(201);
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.createAutopilotRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("two requests at the same instant start one run", async () => {
+    const statuses = (await Promise.all([runNow(), runNow()])).map((res) => res.status).sort();
+
+    expect(statuses).toEqual([201, 409]);
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+  });
+
+  it("the workflow can run again once a run ended, even badly", async () => {
+    mocks.createAutopilotRun.mockRejectedValueOnce(missingColumnError("autopilot_run", "reasonCode"));
+
+    expect((await runNow()).status).toBe(503);
+    expect((await runNow()).status).toBe(201);
+    expect((await runNow()).status).toBe(201);
+  });
+});
+
+describe("a run whose result cannot be recorded", () => {
+  it("says so instead of claiming a success, and logs no content", async () => {
+    mocks.createAutopilotRun.mockRejectedValue(postgresError("57P01", `insert failed: ${MODEL_TEXT}`));
+
+    const res = await runNow();
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: RUN_NOT_RECORDED_MESSAGE });
+    const line = vi.mocked(console.error).mock.calls[0][0] as string;
+    expect(JSON.parse(line)).toMatchObject({ event: "autopilot.run_now.run_record_failed", errorCode: "57P01" });
+    expect(line).not.toContain(MODEL_TEXT);
+  });
+
+  it("still returns the run when only the workflow's last-run fields fail", async () => {
+    mocks.updateAutopilotWorkflowByUserId.mockRejectedValue(postgresError("57P01", "connection terminated"));
+
+    const res = await runNow();
+
+    expect(res.status).toBe(201);
+    expect((await res.json()).run.status).toBe("success");
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runNowToast", () => {
+  it("reads as a success only for a recorded success", () => {
+    expect(runNowToast("Digest", { status: "success", mode: "active" }, true)).toEqual({
+      message: '"Digest" run complete. The result is in your chats.',
+      tone: "success",
+    });
+    expect(runNowToast("Digest", { status: "success", mode: "active" }, false).message).toBe('"Digest" run complete');
+    expect(runNowToast("Digest", { status: "success", mode: "observe" }, false).message).toBe('"Digest" dry run complete');
+    expect(runNowToast("Digest", { status: "failed", mode: "active" }, true)).toEqual({
+      message: '"Digest" failed. The reason is in the run history.',
+      tone: "error",
+    });
+    expect(runNowToast("Digest", { status: "refused", mode: "active" }, false).tone).toBe("error");
+  });
 });
 
 describe("POST /api/autopilot/workflows/[id]/run: the policy check of the cron", () => {
@@ -73,6 +234,7 @@ describe("POST /api/autopilot/workflows/[id]/run: the policy check of the cron",
       reasonCode: "policy_changed",
       summary: expect.stringMatching(/^Refused: the tools Autopilot may use changed/),
     });
+    expect(mocks.generateText).not.toHaveBeenCalled();
     expect(workflowUpdate()).toMatchObject({ lastRunStatus: "refused", lastRunAt: expect.any(Date) });
     for (const [, , updates] of mocks.updateAutopilotWorkflowByUserId.mock.calls) {
       expect(updates.lastRunStatus).not.toBe("success");
@@ -91,7 +253,7 @@ describe("POST /api/autopilot/workflows/[id]/run: the policy check of the cron",
     expect(workflowUpdate().lastRunStatus).toBe("refused");
   });
 
-  it("records the placeholder success when the policy is the one the owner approved", async () => {
+  it("records the success when the policy is the one the owner approved", async () => {
     const res = await runNow();
 
     expect(res.status).toBe(201);
@@ -114,6 +276,7 @@ describe("POST /api/autopilot/workflows/[id]/run: the policy check of the cron",
     await runNow();
 
     expect(recordedRun()).toMatchObject({ status: "success", mode: "observe" });
+    expect(mocks.createChat).not.toHaveBeenCalled();
   });
 
   it("does not run a paused workflow, another owner's workflow, or an anonymous request", async () => {
@@ -126,6 +289,7 @@ describe("POST /api/autopilot/workflows/[id]/run: the policy check of the cron",
     mocks.getSession.mockResolvedValue(null);
     expect((await runNow()).status).toBe(401);
 
+    expect(mocks.generateText).not.toHaveBeenCalled();
     expect(mocks.createAutopilotRun).not.toHaveBeenCalled();
     expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
   });
@@ -148,7 +312,7 @@ describe("a database behind the code (an Autopilot column is missing)", () => {
     const res = await runNow();
 
     expect(res.status).toBe(503);
-    expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ code: "autopilot_schema_outdated" });
   });
 
   it("the runs list answers 503 too, and the line it logs holds no SQL", async () => {

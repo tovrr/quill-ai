@@ -11,7 +11,9 @@
 
 ### Auth and Identity
 - `/api/auth/[...path]`
+- `/api/me/agent-actions`
 - `/api/me/entitlements`
+- `/api/me/export`
 - `/api/me/usage`
 
 ### Artifacts
