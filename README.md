@@ -80,7 +80,7 @@ npm run build
 | How the parts fit together | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | What comes next | [ROADMAP.md](./ROADMAP.md) |
 | Release steps and database changes | [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) |
-| Terminal client, for your own server (needs `QUILL_CLI_KEY`) | `cli/`, `npm run cli` |
+| Terminal client, for your own server. Set `QUILL_URL=http://localhost:3000` and `QUILL_CLI_KEY` first: without `QUILL_URL`, it sends your key to nirlo.app | `cli/`, `npm run cli` |
 | Desktop app (Tauri) | `desktop/` |
 | Android app | `mobile/` |
 
