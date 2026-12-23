@@ -21,12 +21,14 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { WorkflowExamples } from "@/components/autopilot/WorkflowExamples";
 import { Button } from "@/components/ui/button";
 import { ClampedText } from "@/components/ui/clamped-text";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
 import { readApiError } from "@/lib/autopilot/api-error";
+import type { WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
@@ -190,6 +192,14 @@ export default function AutopilotPage() {
     }
     setForm((f) => ({ ...f, ...result.draft }));
     setRequestHint({ ok: true, text: `${result.schedule} (${form.timezone}). Review the fields below, then create.` });
+  }
+
+  function handlePickExample({ name, prompt, cronExpression }: WorkflowExample) {
+    setForm((f) => ({ ...f, name, prompt, cronExpression }));
+    setRequestText("");
+    setRequestHint(null);
+    setFormError(null);
+    setShowNewForm(true);
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -467,7 +477,7 @@ export default function AutopilotPage() {
                     required
                     value={form.name}
                     onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    placeholder="Weekly research digest"
+                    placeholder="Client update"
                     className="w-full rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
                   />
                 </div>
@@ -478,7 +488,7 @@ export default function AutopilotPage() {
                     rows={3}
                     value={form.prompt}
                     onChange={(e) => setForm((f) => ({ ...f, prompt: e.target.value }))}
-                    placeholder="Summarize the latest news about AI models and write a 200-word digest."
+                    placeholder="Write a weekly client update in under 150 words. Put every fact I must add in [brackets]."
                     className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
                   />
                 </div>
@@ -553,11 +563,11 @@ export default function AutopilotPage() {
               ))}
             </div>
           ) : workflows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
+            <div className="flex flex-col items-center justify-center gap-3 py-10 text-center sm:py-16">
               <ClockIcon className="h-10 w-10 text-quill-muted" />
               <p className="text-sm font-medium text-quill-text">No workflows yet</p>
               <p className="max-w-xs text-xs text-quill-muted">
-                Create recurring AI workflows that run on a schedule and produce automatic digests, reports, or actions.
+                Autopilot writes a text for you on a schedule, such as a draft or a checklist. It has no web access.
               </p>
               <Button
                 type="button"
@@ -567,6 +577,7 @@ export default function AutopilotPage() {
                 <PlusIcon className="h-3.5 w-3.5" />
                 Create your first workflow
               </Button>
+              {!showNewForm && <WorkflowExamples onPick={handlePickExample} />}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
