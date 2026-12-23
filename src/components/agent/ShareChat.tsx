@@ -111,9 +111,11 @@ export function ShareChatPanel({ state, controller }: { state: ShareState; contr
 /** Holds the share window of the open chat. The same action in the sidebar opens it too. */
 export function ShareChatButton({
   chatId,
+  shown,
   reloadConversation,
 }: {
   chatId: string;
+  shown: boolean;
   reloadConversation: ReloadConversation;
 }) {
   const [open, setOpen] = useState(() => typeof window !== "undefined" && isShareRequested(window.location.search));
@@ -121,17 +123,19 @@ export function ShareChatButton({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={() => setOpen(true)}
-        aria-label="Share chat"
-        title="Share chat"
-        className="hidden size-9 rounded-lg text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text md:inline-flex"
-      >
-        <ShareIcon className="h-4.5 w-4.5" aria-hidden="true" />
-      </Button>
+      {shown && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => setOpen(true)}
+          aria-label="Share chat"
+          title="Share chat"
+          className="hidden size-9 rounded-lg text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text md:inline-flex"
+        >
+          <ShareIcon className="h-4.5 w-4.5" aria-hidden="true" />
+        </Button>
+      )}
       {open && <ShareChatDialog chatId={chatId} reloadConversation={reloadConversation} onClose={() => setOpen(false)} />}
     </>
   );

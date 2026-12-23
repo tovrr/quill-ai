@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   conversationLoadErrorText,
   fetchSavedMessages,
+  hasPendingApproval,
   isConversationOpen,
   needsFullLoad,
   waitsForApproval,
@@ -63,6 +64,15 @@ describe("the saved conversation", () => {
   it("knows an answer that waits for an approval", () => {
     expect(waitsForApproval({ parts: [{ type: "text" }, { type: "tool-x", state: "approval-requested" }] })).toBe(true);
     expect(waitsForApproval({ parts: [{ type: "tool-x", state: "approval-responded" }] })).toBe(false);
+  });
+
+  it("forgets an approval request once a new question follows it", () => {
+    const question = { parts: [{ type: "text" }] };
+    const request = { parts: [{ type: "tool-x", state: "approval-requested" }] };
+    expect(hasPendingApproval([question, request])).toBe(true);
+    expect(hasPendingApproval([question, request, question])).toBe(false);
+    expect(hasPendingApproval([question, request, question, question])).toBe(false);
+    expect(hasPendingApproval([])).toBe(false);
   });
 });
 
