@@ -3,9 +3,33 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DELETE_CONFIRMATION, deletionProblem, type DeletionProblem } from "@/lib/account/deletion-messages";
-import { authClient } from "@/lib/auth/client";
+import { deleteAccount } from "@/lib/account/delete-account";
+import { DELETE_CONFIRMATION, type DeletionProblem } from "@/lib/account/deletion-messages";
 import { signOutToLogin } from "@/lib/auth/sign-out";
+
+export function DeletionProblemNotice({ problem }: { problem: DeletionProblem }) {
+  return (
+    <div role="alert" className="space-y-2 text-xs text-quill-text">
+      <p>{problem.text}</p>
+      {problem.action === "billing" && (
+        // A plain link: this route redirects to Stripe.
+        <a href="/api/stripe/portal" className="inline-block underline underline-offset-2">
+          Manage subscription
+        </a>
+      )}
+      {problem.action === "sign-in" && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => void signOutToLogin()}
+          className="h-auto p-0 text-xs font-normal underline underline-offset-2 hover:bg-transparent"
+        >
+          Sign in again
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function DeleteAccount({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
@@ -30,20 +54,7 @@ export function DeleteAccount({ initiallyOpen = false }: { initiallyOpen?: boole
   const remove = async () => {
     setBusy(true);
     setProblem(null);
-    const result = await authClient.deleteUser().catch(() => null);
-    if (result && !result.error) {
-      // The preferences, pinned chats and custom instructions kept in this browser go too.
-      try {
-        localStorage.clear();
-        sessionStorage.clear();
-      } catch {
-        // storage blocked: nothing to clear
-      }
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full load on purpose: drops the account data in memory
-      window.location.assign("/");
-      return;
-    }
-    setProblem(deletionProblem(result?.error?.code));
+    setProblem(await deleteAccount());
     setBusy(false);
   };
 
@@ -71,27 +82,7 @@ export function DeleteAccount({ initiallyOpen = false }: { initiallyOpen?: boole
           className="mt-1.5"
         />
       </label>
-      {problem && (
-        <div role="alert" className="space-y-2 text-xs text-quill-text">
-          <p>{problem.text}</p>
-          {problem.action === "billing" && (
-            // A plain link: this route redirects to Stripe.
-            <a href="/api/stripe/portal" className="inline-block underline underline-offset-2">
-              Manage subscription
-            </a>
-          )}
-          {problem.action === "sign-in" && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => void signOutToLogin()}
-              className="h-auto p-0 text-xs font-normal underline underline-offset-2 hover:bg-transparent"
-            >
-              Sign in again
-            </Button>
-          )}
-        </div>
-      )}
+      {problem && <DeletionProblemNotice problem={problem} />}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={cancel} disabled={busy}>
           Cancel

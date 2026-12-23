@@ -2,15 +2,17 @@ import "server-only";
 import type Stripe from "stripe";
 import { APIError } from "better-auth/api";
 import { ACCOUNT_DELETION_CODES } from "@/lib/account/deletion-messages";
-import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { deleteUserById, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { stripeClient } from "@/lib/stripe/client";
-import { isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
 
-/** A subscription that will bill again: open in Stripe, with no end planned. */
+/**
+ * A subscription that bills, or still can: not ended in Stripe, with no end planned. Wider than
+ * isOpenStripeSubscription: an "incomplete" or "paused" one can become active after the deletion.
+ */
 export function willRenew(
   subscription: Pick<Stripe.Subscription, "status" | "cancel_at_period_end" | "cancel_at">,
 ): boolean {
-  if (!isOpenStripeSubscription(subscription.status)) return false;
+  if (subscription.status === "canceled" || subscription.status === "incomplete_expired") return false;
   return !subscription.cancel_at_period_end && !subscription.cancel_at;
 }
 
@@ -28,32 +30,31 @@ async function customerHasRenewingSubscription(customerId: string): Promise<bool
 /**
  * Read in Stripe, not in the database: a payment or a cancellation made a moment ago is not in
  * the database until the webhook lands. The e-mail lookup finds what checkout would reuse.
+ *
+ * "linked": on the customer stored for this account, which the billing portal opens. "unlinked":
+ * on another customer with the same e-mail. The portal is not opened for that one: the e-mail of
+ * an account is not verified, so it does not prove whose subscription it is.
  */
-async function hasRenewingSubscription(user: { id: string; email: string }): Promise<boolean> {
-  const entitlement = await getUserEntitlementByUserId(user.id);
-  const customerIds = new Set<string>();
-  if (entitlement?.stripeCustomerId) customerIds.add(entitlement.stripeCustomerId);
+async function findRenewingSubscription(user: { id: string; email: string }): Promise<"linked" | "unlinked" | null> {
+  const storedCustomerId = (await getUserEntitlementByUserId(user.id))?.stripeCustomerId ?? null;
 
   // Without Stripe (local development), an account that never paid can still be deleted.
-  if (!process.env.STRIPE_SECRET_KEY && customerIds.size === 0) return false;
+  if (!process.env.STRIPE_SECRET_KEY && !storedCustomerId) return null;
+
+  if (storedCustomerId && (await customerHasRenewingSubscription(storedCustomerId))) return "linked";
 
   const byEmail = await stripeClient.stripe.customers.list({ email: user.email, limit: 10 });
-  for (const customer of byEmail.data) customerIds.add(customer.id);
-
-  for (const customerId of customerIds) {
-    if (await customerHasRenewingSubscription(customerId)) return true;
+  for (const { id } of byEmail.data) {
+    if (id !== storedCustomerId && (await customerHasRenewingSubscription(id))) return "unlinked";
   }
-  return false;
+  return null;
 }
 
-/**
- * Better Auth's beforeDelete hook (src/lib/auth/server.ts): throwing stops the deletion. Deleting
- * the account does not stop a Stripe subscription, so one that renews has to be cancelled first.
- */
-export async function assertAccountCanBeDeleted(user: { id: string; email: string }): Promise<void> {
-  let renews: boolean;
+/** Deleting the account does not stop a Stripe subscription: one that renews is cancelled first. */
+async function assertNoRenewingSubscription(user: { id: string; email: string }): Promise<void> {
+  let renewing: "linked" | "unlinked" | null;
   try {
-    renews = await hasRenewingSubscription(user);
+    renewing = await findRenewingSubscription(user);
   } catch (error) {
     console.error("Account deletion: subscription check failed:", error);
     throw new APIError("SERVICE_UNAVAILABLE", {
@@ -61,10 +62,26 @@ export async function assertAccountCanBeDeleted(user: { id: string; email: strin
       message: "Subscription check failed",
     });
   }
-  if (renews) {
+  if (renewing) {
     throw new APIError("CONFLICT", {
-      code: ACCOUNT_DELETION_CODES.subscriptionActive,
+      code:
+        renewing === "linked"
+          ? ACCOUNT_DELETION_CODES.subscriptionActive
+          : ACCOUNT_DELETION_CODES.subscriptionUnlinked,
       message: "Subscription still active",
     });
   }
+}
+
+/**
+ * Better Auth's beforeDelete hook (src/lib/auth/server.ts): throwing stops the deletion.
+ *
+ * The user row is deleted here, in one statement: the foreign keys take the rest with it, or
+ * nothing is deleted. Better Auth alone deletes the sessions, the sign-in methods, then the user in
+ * separate statements (neon-http has no transaction): a failure in between would leave the data
+ * with no way to sign in. After this hook it finds nothing left to delete and clears the cookies.
+ */
+export async function beforeAccountDeletion(user: { id: string; email: string }): Promise<void> {
+  await assertNoRenewingSubscription(user);
+  await deleteUserById(user.id);
 }

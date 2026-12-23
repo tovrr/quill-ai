@@ -2,6 +2,7 @@
 
 export const ACCOUNT_DELETION_CODES = {
   subscriptionActive: "SUBSCRIPTION_ACTIVE",
+  subscriptionUnlinked: "SUBSCRIPTION_UNLINKED",
   checkFailed: "SUBSCRIPTION_CHECK_FAILED",
 } as const;
 
@@ -17,6 +18,10 @@ export function deletionProblem(code: string | undefined): DeletionProblem {
       return {
         text: "Your subscription still renews. Cancel it first, then delete your account.",
         action: "billing",
+      };
+    case ACCOUNT_DELETION_CODES.subscriptionUnlinked:
+      return {
+        text: "A subscription for your email address is not linked to this account. If you just paid, try again in a few minutes. Otherwise, write to support@nirlo.app.",
       };
     case ACCOUNT_DELETION_CODES.checkFailed:
       return { text: "We could not check your subscription. Nothing was deleted. Please try again." };
