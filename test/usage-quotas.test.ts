@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  reserved: true,
   rows: [] as unknown[],
   wheres: [] as unknown[],
   fail: null as Error | null,
@@ -11,12 +12,16 @@ const mocks = vi.hoisted(() => ({
 // Records each WHERE clause so the test can compile it and check the columns it reads.
 vi.mock("@/db", () => ({
   db: {
+    // A budget reservation (budget-reservations.ts): the lock, then the insert.
+    execute: (query: unknown) => query,
+    batch: async () => [{ rows: [{}] }, { rows: mocks.reserved ? [{ key: "k" }] : [] }],
     select: () => ({
       from: () => ({
-        where: async (clause: unknown) => {
+        // Awaited as a query, or put inside another one (getSQL).
+        where: (clause: SQL) => {
           mocks.wheres.push(clause);
-          if (mocks.fail) throw mocks.fail;
-          return [mocks.rows.shift() ?? { total: 0 }];
+          const rows = mocks.fail ? Promise.reject(mocks.fail) : Promise.resolve([mocks.rows.shift() ?? { total: 0 }]);
+          return Object.assign(rows, { getSQL: () => clause });
         },
       }),
     }),
@@ -35,12 +40,13 @@ vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordMo
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { TOKEN_BUDGETS, checkTokenBudget } from "@/lib/chat/token-budgets";
-import { CLI_MONTHLY_BUDGET_USD, CLI_ROUTE, checkCliDollarBudget, startOfUtcDay } from "@/lib/chat/cost-budgets";
+import { CLI_ROUTE, cliMonthlySpendQuery, startOfUtcDay } from "@/lib/chat/cost-budgets";
 
 const dialect = new PgDialect();
 const compile = (clause: unknown) => dialect.sqlToQuery(clause as SQL);
 
 beforeEach(() => {
+  mocks.reserved = true;
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.rows = [];
@@ -96,18 +102,11 @@ describe("startOfUtcDay", () => {
 
 describe("CLI monthly budget", () => {
   it("counts only the CLI's own rows, saved without a user", async () => {
-    await checkCliDollarBudget(0.01);
+    await cliMonthlySpendQuery();
     const { sql, params } = compile(mocks.wheres[0]);
     expect(sql).toContain('"model_usage_event"."route"');
     expect(sql).toContain('"model_usage_event"."userId" is null');
     expect(params).toContain(CLI_ROUTE);
-  });
-
-  it("refuses once the month's spend would pass the cap", async () => {
-    mocks.rows = [{ total: CLI_MONTHLY_BUDGET_USD }];
-    const check = await checkCliDollarBudget(0.01);
-    expect(check.allowed).toBe(false);
-    expect(check.reason).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
   });
 });
 
@@ -125,7 +124,7 @@ describe("/api/cli/chat", () => {
   }
 
   it("answers 429 without calling the model when the CLI budget is spent", async () => {
-    mocks.rows = [{ total: CLI_MONTHLY_BUDGET_USD }];
+    mocks.reserved = false;
     const res = await callCli();
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: "Monthly usage limit reached. It resets on the 1st of next month (UTC)." });
@@ -150,6 +149,7 @@ describe("/api/cli/chat", () => {
       provider: "google",
       model: "fake-model",
       usage,
+      reservation: { key: expect.stringMatching(/^budget:cli:/) },
     });
   });
 });

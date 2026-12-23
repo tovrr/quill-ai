@@ -10,6 +10,26 @@ export function conversationLoadErrorText(status: number): string {
     : "Failed to load this conversation. Refresh and try again.";
 }
 
+/** The saved messages of a conversation. Throws when they cannot be read, or when there are none. */
+export async function fetchSavedMessages<T extends { id: string }>(chatId: string): Promise<T[]> {
+  const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Conversation request failed (${response.status})`);
+  const { messages } = (await response.json()) as { messages?: T[] };
+  if (!Array.isArray(messages) || messages.length === 0) throw new Error("The conversation has no saved message");
+  return messages;
+}
+
+/** The saved messages, then the answer on screen when it is not saved yet: being written, or stopped. */
+export function withUnsavedAnswer<T extends { role: string }>(saved: T[], onScreen: T[]): T[] {
+  const last = onScreen.at(-1);
+  return last?.role === "assistant" && saved.at(-1)?.role === "user" ? [...saved, last] : saved;
+}
+
+/** True for an answer with a tool approval request that has no answer yet. */
+export function waitsForApproval(message: { parts: unknown[] }): boolean {
+  return message.parts.some((part) => (part as { state?: unknown }).state === "approval-requested");
+}
+
 /**
  * True when a link to `href` must load the page anew: the chat page reads its address only once, so
  * a client-side move from `/agent?chat=…` to `/agent` would leave that conversation on screen.

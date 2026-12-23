@@ -32,7 +32,8 @@ import {
   saveGeneratedImage,
   saveMessage,
 } from "@/lib/data/db-helpers";
-import { checkDollarBudget, startOfUtcDay } from "@/lib/chat/cost-budgets";
+import { releaseBudget, reserveDollarBudget } from "@/lib/chat/budget-reservations";
+import { startOfUtcDay } from "@/lib/chat/cost-budgets";
 import { estimateImageCostUsd } from "@/lib/observability/model-prices";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
@@ -165,7 +166,7 @@ export async function POST(req: Request) {
   }
 
   const modelId = IMAGE_MODEL_ID;
-  const costCheck = await checkDollarBudget(
+  const costCheck = await reserveDollarBudget(
     sessionData.user.id,
     userTier,
     estimateImageCostUsd({ provider: "google", model: modelId, imageCount: 1 }),
@@ -187,6 +188,7 @@ export async function POST(req: Request) {
     await saveMessage({ id: newGeneratedImageRowId(), chatId, role: "user", content: prompt });
   } catch (error) {
     console.error("[generate-image] could not save the request:", error);
+    await releaseBudget(costCheck.reservation);
     logApiCompletion(requestContext, { status: 500, error: "image_request_not_saved" });
     return jsonResponse({ error: IMAGE_FAILED_TEXT }, 500, { "x-request-id": requestContext.requestId });
   }
@@ -211,6 +213,7 @@ export async function POST(req: Request) {
       route: "/api/generate-image",
       feature: "image",
       budgetTier: userTier,
+      reservation: costCheck.reservation,
       provider: "google",
       model: modelId,
       imageCount: 1,
@@ -247,6 +250,7 @@ export async function POST(req: Request) {
     console.error("Image generation error:", error);
     const message = error instanceof Error ? error.message : "Failed to generate image";
     logApiCompletion(requestContext, { status: 500, error: message });
+    await releaseBudget(costCheck.reservation);
     await saveNotice(IMAGE_FAILED_TEXT);
     // The provider's own message stays in the log.
     return jsonResponse({ error: IMAGE_FAILED_TEXT }, 500, {

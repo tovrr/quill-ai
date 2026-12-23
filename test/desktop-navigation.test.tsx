@@ -14,7 +14,7 @@ import { fillDraft } from "@/lib/chat/home-draft";
 describe("chat header on wide screens", () => {
   const accountClasses = (html: string) => html.match(/data-slot="header-account" class="([^"]*)"/)?.[1].split(" ");
   const render = (sidebarShown: boolean) =>
-    renderToStaticMarkup(<ChatHeaderActions sidebarShown={sidebarShown} account="signed-in" sharedChatId={null} />);
+    renderToStaticMarkup(<ChatHeaderActions sidebarShown={sidebarShown} account="signed-in" sharedChatId={null} reloadConversation={async () => []} />);
 
   it("keeps the account menu and the docs in focus mode, where there is no sidebar", () => {
     const html = render(false);
@@ -29,7 +29,7 @@ describe("chat header on wide screens", () => {
 
   it("offers to share a saved conversation only", () => {
     expect(render(true)).not.toContain("Share chat");
-    const html = renderToStaticMarkup(<ChatHeaderActions sidebarShown account="signed-in" sharedChatId="c1" />);
+    const html = renderToStaticMarkup(<ChatHeaderActions sidebarShown account="signed-in" sharedChatId="c1" reloadConversation={async () => []} />);
     expect(html).toContain('aria-label="Share chat"');
   });
 });

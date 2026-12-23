@@ -1,8 +1,9 @@
 import { db } from "@/db";
 import { modelUsageEvents } from "@/db/schema";
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { estimateImageCostUsd, estimateTextCostUsd } from "@/lib/observability/model-prices";
 import { reportBudgetAlertIfCrossed } from "@/lib/chat/cost-budgets";
+import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import type { UserTier } from "@/lib/chat/token-budgets";
 
 type ChatMode = "fast" | "thinking" | "advanced";
@@ -30,6 +31,8 @@ type ModelUsageInput = {
   providerMetadata?: unknown;
   /** The caller's budget tier: when given, crossing 80 % of the monthly budget is reported once. */
   budgetTier?: UserTier;
+  /** The budget reserved for this call: released once the real cost is saved. */
+  reservation?: BudgetReservation | null;
 };
 
 export async function recordModelUsage(input: ModelUsageInput) {
@@ -47,7 +50,8 @@ export async function recordModelUsage(input: ModelUsageInput) {
   try {
     await db.insert(modelUsageEvents).values({
       userId: input.userId,
-      chatId: input.chatId,
+      // Null when the chat was deleted while the answer was running: its cost still counts.
+      chatId: input.chatId ? sql`(SELECT "id" FROM "chat" WHERE "id" = ${input.chatId})` : undefined,
       route: input.route,
       feature: input.feature,
       mode: input.mode,
@@ -73,8 +77,11 @@ export async function recordModelUsage(input: ModelUsageInput) {
         error: error instanceof Error ? error.message : String(error),
       })
     );
+    // The reservation is kept: it stands for the cost that could not be saved, until it ends.
     return;
   }
+
+  await releaseBudget(input.reservation);
 
   if (input.userId && input.budgetTier) {
     await reportBudgetAlertIfCrossed(input.userId, input.budgetTier, estimatedCostUsd);

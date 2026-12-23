@@ -5,18 +5,31 @@ import { ShareIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { isShareRequested, onShareWindow } from "@/lib/chat/share-window";
 import {
   INITIAL_SHARE_STATE,
   createShareController,
   shareUrl,
+  type ReloadConversation,
   type ShareController,
   type ShareState,
 } from "@/lib/chat/share-controller";
 
 /** The link of a chat: create it, copy it, add the new messages to it, turn it off. */
-export function ShareChatDialog({ chatId, onClose }: { chatId: string; onClose: () => void }) {
+export function ShareChatDialog({
+  chatId,
+  reloadConversation,
+  onClose,
+}: {
+  chatId: string;
+  reloadConversation: ReloadConversation;
+  onClose: () => void;
+}) {
   const [state, setState] = useState(INITIAL_SHARE_STATE);
-  const [controller] = useState(() => createShareController(chatId, setState));
+  const [controller] = useState(() => createShareController(chatId, reloadConversation, setState));
+
+  // The page gives a new function at each render, and the window keeps one controller.
+  useEffect(() => controller.setReload(reloadConversation), [controller, reloadConversation]);
 
   useEffect(() => {
     void controller.load();
@@ -95,9 +108,16 @@ export function ShareChatPanel({ state, controller }: { state: ShareState; contr
   );
 }
 
-/** Opens the share window of the open chat, like the same action in the sidebar. */
-export function ShareChatButton({ chatId }: { chatId: string }) {
-  const [open, setOpen] = useState(false);
+/** Holds the share window of the open chat. The same action in the sidebar opens it too. */
+export function ShareChatButton({
+  chatId,
+  reloadConversation,
+}: {
+  chatId: string;
+  reloadConversation: ReloadConversation;
+}) {
+  const [open, setOpen] = useState(() => typeof window !== "undefined" && isShareRequested(window.location.search));
+  useEffect(() => onShareWindow(chatId, () => setOpen(true)), [chatId]);
 
   return (
     <>
@@ -112,7 +132,7 @@ export function ShareChatButton({ chatId }: { chatId: string }) {
       >
         <ShareIcon className="h-4.5 w-4.5" aria-hidden="true" />
       </Button>
-      {open && <ShareChatDialog chatId={chatId} onClose={() => setOpen(false)} />}
+      {open && <ShareChatDialog chatId={chatId} reloadConversation={reloadConversation} onClose={() => setOpen(false)} />}
     </>
   );
 }

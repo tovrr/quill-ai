@@ -29,17 +29,20 @@ const ENDPOINT = "/api/chats/a%2Fb/share";
 const REQUEST_ERROR = "Something went wrong. Please try again.";
 
 /** The share window on a fake server: its state, its buttons by their text, and the requests sent. */
-function openWindow(server: () => { share: Share | null } | "fails") {
+function openWindow(server: (method?: string) => { share: Share | null } | "fails" | "changed", reload = async () => ["m1", "m2"]) {
   const requests: string[] = [];
+  const bodies: unknown[] = [];
   vi.stubGlobal("window", { location: { origin: "https://nirlo.app" } });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     requests.push(`${init.method} ${url}`);
-    const answer = server();
+    if (init.body) bodies.push(JSON.parse(String(init.body)));
+    const answer = server(init.method);
+    if (answer === "changed") return Response.json({ error: "changed" }, { status: 409 });
     return answer === "fails" ? Response.json({ error: "no" }, { status: 500 }) : Response.json(answer);
   });
 
   const states: ShareState[] = [INITIAL_SHARE_STATE];
-  const controller = createShareController("a/b", (state) => states.push(state));
+  const controller = createShareController("a/b", reload, (state) => states.push(state));
   const state = () => states.at(-1)!;
   const panel = () => ShareChatPanel({ state: state(), controller });
 
@@ -59,6 +62,7 @@ function openWindow(server: () => { share: Share | null } | "fails") {
   return {
     controller,
     requests,
+    bodies,
     states,
     state,
     labels: () => Object.keys(buttons()),
@@ -82,7 +86,7 @@ afterEach(() => {
 
 describe("share window", () => {
   it("opens on a state that offers nothing until the link is known", () => {
-    const html = renderToStaticMarkup(<ShareChatDialog chatId="c1" onClose={() => {}} />);
+    const html = renderToStaticMarkup(<ShareChatDialog chatId="c1" reloadConversation={async () => []} onClose={() => {}} />);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Create link/);
   });
 
@@ -110,6 +114,61 @@ describe("share window", () => {
     await win.click("Add new messages");
     expect(win.requests.at(-1)).toBe(`POST ${ENDPOINT}`);
     expect(win.labels()).toEqual(["Stop sharing", "Copy link"]);
+  });
+
+  it("shows the saved messages before each link, and sends their ids", async () => {
+    const steps: string[] = [];
+    const saved = [["m1"], ["m1", "m2"]];
+    let posts = 0;
+    const win = openWindow(
+      (method) => {
+        if (method !== "POST") return { share: null };
+        steps.push("link");
+        posts += 1;
+        return posts === 1 ? "changed" : { share: shared };
+      },
+      async () => {
+        steps.push("reload");
+        return saved[posts];
+      },
+    );
+    await win.controller.load();
+    await win.click("Create link");
+    expect(steps).toEqual(["reload", "link", "reload", "link"]);
+    expect(win.bodies).toEqual([{ messageIds: ["m1"] }, { messageIds: ["m1", "m2"] }]);
+    expect(win.state()).toMatchObject({ share: shared, error: null });
+  });
+
+  it("makes no link when the conversation cannot be shown", async () => {
+    const win = openWindow(
+      () => ({ share: null }),
+      async () => {
+        throw new Error("offline");
+      },
+    );
+    await win.controller.load();
+    await win.click("Create link");
+    expect(win.requests).toEqual([`GET ${ENDPOINT}`]);
+    expect(win.state()).toMatchObject({ share: null, error: REQUEST_ERROR });
+  });
+
+  it("gives up when the conversation keeps changing", async () => {
+    const win = openWindow((method) => (method === "POST" ? "changed" : { share: null }));
+    await win.controller.load();
+    await win.click("Create link");
+    expect(win.bodies).toHaveLength(3);
+    expect(win.state()).toMatchObject({ share: null, error: REQUEST_ERROR });
+  });
+
+  it("makes no link once it is closed", async () => {
+    let shown = () => {};
+    const win = openWindow(() => ({ share: null }), () => new Promise((resolve) => (shown = () => resolve(["m1"]))));
+    await win.controller.load();
+    const sharing = win.controller.share();
+    win.controller.close();
+    shown();
+    await sharing;
+    expect(win.requests).toEqual([`GET ${ENDPOINT}`]);
   });
 
   it("turns the link off", async () => {

@@ -1,4 +1,4 @@
-import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
@@ -45,7 +45,15 @@ import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
-import { budgetRefusalMessage, checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import {
+  BUILDER_CALLS,
+  estimateCallCostUsd,
+  releaseBudget,
+  reserveDollarBudget,
+  type BudgetReservation,
+} from "@/lib/chat/budget-reservations";
+import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
+import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
@@ -352,6 +360,8 @@ function estimateTokenBudgetForRequest(messages: unknown, mode: ChatMode): numbe
 export async function POST(req: Request) {
   const requestContext = createApiRequestContext(req, "/api/chat");
   let originalMessages: UIMessage[] | undefined;
+  // Reserved for a model call that has not started: released if the request ends before it.
+  let pendingReservation: BudgetReservation | null = null;
   try {
     // Get session from Better Auth
     let userId = GUEST_USER_ID;
@@ -549,10 +559,29 @@ export async function POST(req: Request) {
       );
     }
 
-    // Monthly dollar budget (cost-budgets.ts), checked on the same estimate as the token budget.
-    // Guests save no usage under an id, so they have no spend to check.
+    // The two-pass builder runs without tools: it keeps the search made up front. Every
+    // other path gets the web_search tool (registry.ts) and cites what it returns.
+    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
+    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
+
+    // Monthly dollar budget: the expected cost is reserved (budget-reservations.ts). Guests save
+    // no usage under an id, so they have no spend to check. An attached file is inlined in the
+    // messages, so the prompt is not counted over the context budget.
     const costCheck = shouldPersist
-      ? await checkDollarBudget(userId, userTier, estimateRequestCostUsd(estimatedTokens))
+      ? await reserveDollarBudget(
+          userId,
+          userTier,
+          estimateCallCostUsd({
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            mode: selectedMode,
+            inputTokens: Math.min(
+              Math.ceil(JSON.stringify(contextMessages).length / 4),
+              getContextTokenBudget(userTier, selectedMode),
+            ),
+            calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
+          }),
+        )
       : null;
     if (costCheck && !costCheck.allowed) {
       logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
@@ -563,6 +592,7 @@ export async function POST(req: Request) {
         { "x-request-id": requestContext.requestId },
       );
     }
+    pendingReservation = costCheck?.reservation ?? null;
 
     const isApexProvider = process.env.APEX_CHAT_ENABLED === "true";
     const baseSystemPrompt = killer ? killer.systemPrompt : isApexProvider ? APEX_SYSTEM_PROMPT : SYSTEM_PROMPT;
@@ -592,9 +622,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // The two-pass builder runs without tools: it keeps the search made up front. Every
-    // other path gets the web_search tool (registry.ts) and cites what it returns.
-    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
     const webSearchAsTool = webSearchActive && !usesTwoPassBuilder;
     if (webSearchAsTool) {
       systemPromptParts.push(webSearchAuto ? WEB_SEARCH_AUTO_SYSTEM_NOTE : WEB_SEARCH_SYSTEM_NOTE);
@@ -637,7 +664,6 @@ export async function POST(req: Request) {
     const systemPrompt = systemPromptParts.join("\n\n");
 
     // Resolved before the tools: the Apex/Hermes text path cannot show an approval card.
-    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
     const textOnlyStream = streamsTextOnly(resolvedModel.provider, canRunCode);
 
     const toolContext = {
@@ -668,6 +694,8 @@ export async function POST(req: Request) {
       });
     }
 
+    // The message this request answers, once saved.
+    let question: { id: string } | undefined;
     if (shouldPersist) {
       // Ensure chat exists
       const existing = await getChatById(id);
@@ -719,9 +747,9 @@ export async function POST(req: Request) {
             "x-request-id": requestContext.requestId,
           });
         }
-        await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
+        question = await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
       } else if (persistedUserContent) {
-        await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
+        question = await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
 
         const userTurnCount = Array.isArray(body.messages)
           ? body.messages.filter((message) => message.role === "user").length
@@ -736,6 +764,16 @@ export async function POST(req: Request) {
     // After the user's message is saved, so that an image attached to it is listed too.
     const requestSystemPrompt =
       canvasBuildIntent && shouldPersist ? await withPageImagesPrompt(systemPrompt, id) : systemPrompt;
+
+    // From here the model call owns the reservation: recordModelUsage releases it, or the error.
+    const reservation = pendingReservation;
+    pendingReservation = null;
+    // Signed in: an answer stopped by its reader still ends here, and its cost counts in the budget.
+    const respond = (stream: ReadableStream<UIMessageChunk>) =>
+      withRequestHeaders(
+        createUIMessageStreamResponse({ stream: shouldPersist ? finishAfterDisconnect(stream) : stream }),
+        requestContext.requestId,
+      );
 
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
@@ -752,13 +790,15 @@ export async function POST(req: Request) {
         shouldPersist,
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
+        questionId: question?.id,
         selectedMode,
         budgetTier: userTier,
+        reservation,
         onStreamError: (error) => reportStreamError(requestContext, error),
       });
 
       logApiCompletion(requestContext, { status: 200 });
-      return withRequestHeaders(createUIMessageStreamResponse({ stream }), requestContext.requestId);
+      return respond(stream);
     }
 
     // Cuts a tool loop that makes no progress (empty, repeated or failing steps).
@@ -786,7 +826,10 @@ export async function POST(req: Request) {
       onStepFinish: loopGuard.onStepFinish,
       // Only real stream errors: tool errors and invalid tool calls go to toUIMessageStream's
       // onError instead, and the model usually carries on after them.
-      onError: ({ error }: { error: unknown }) => reportStreamError(requestContext, error),
+      onError: async ({ error }: { error: unknown }) => {
+        reportStreamError(requestContext, error);
+        await releaseBudget(reservation);
+      },
     };
 
     if (textOnlyStream) {
@@ -795,6 +838,7 @@ export async function POST(req: Request) {
         originalMessages,
         onError: (error) => {
           reportStreamError(requestContext, error);
+          void releaseBudget(reservation);
           return STREAM_ERROR_TEXT;
         },
         execute: async ({ writer }) => {
@@ -829,10 +873,7 @@ export async function POST(req: Request) {
             writer.write({ type: "text-end", id: "1" });
           }
 
-          if (shouldPersist) {
-            await saveMessage({ chatId: id, role: "assistant", ...withNoticePart(sanitizedText, incompleteNotice) });
-          }
-
+          // Before the answer is saved: its cost counts even if that fails.
           await recordModelUsage({
             userId: shouldPersist ? userId : undefined,
             chatId: shouldPersist ? id : undefined,
@@ -840,18 +881,22 @@ export async function POST(req: Request) {
             feature: "chat",
             mode: selectedMode,
             budgetTier: shouldPersist ? userTier : undefined,
+            reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
             usage: await Promise.resolve(result.usage).catch(() => undefined),
             providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
+          if (shouldPersist) {
+            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...withNoticePart(sanitizedText, incompleteNotice) });
+          }
           writer.write({ type: "finish-step" });
           writer.write({ type: "finish", finishReason: "stop" });
         },
       });
 
       logApiCompletion(requestContext, { status: 200 });
-      return withRequestHeaders(createUIMessageStreamResponse({ stream }), requestContext.requestId);
+      return respond(stream);
     }
 
     const result = streamText({
@@ -882,10 +927,7 @@ export async function POST(req: Request) {
             reason ? CHAT_INCOMPLETE_TEXT[reason] : null,
           );
 
-          if (answer.content && shouldPersist) {
-            await saveMessage({ chatId: id, role: "assistant", ...answer });
-          }
-
+          // Before the answer is saved: its cost counts even if that fails.
           await recordModelUsage({
             userId: shouldPersist ? userId : undefined,
             chatId: shouldPersist ? id : undefined,
@@ -893,11 +935,16 @@ export async function POST(req: Request) {
             feature: "chat",
             mode: selectedMode,
             budgetTier: shouldPersist ? userTier : undefined,
+            reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
             usage: totalUsage,
             providerMetadata,
           });
+
+          if (answer.content && shouldPersist) {
+            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
+          }
         } catch (error) {
           reportStreamError(requestContext, error);
         }
@@ -905,25 +952,22 @@ export async function POST(req: Request) {
     });
 
     logApiCompletion(requestContext, { status: 200 });
-    return withRequestHeaders(
-      createUIMessageStreamResponse({
-        stream: appendIncompleteNotice(
-          result.toUIMessageStream({
-            originalMessages,
-            // Also called for tool errors and invalid tool calls, which are not server failures:
-            // real stream errors are reported by streamText's onError above. The text goes to the
-            // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
-            onError: (error) => toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT,
-          }),
-          ({ errorText, ...info }) => {
-            // A refused tool approval has its own error text, which says what to do.
-            if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
-            const reason = cutReason(info);
-            return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
-          },
-        ),
-      }),
-      requestContext.requestId,
+    return respond(
+      appendIncompleteNotice(
+        result.toUIMessageStream({
+          originalMessages,
+          // Also called for tool errors and invalid tool calls, which are not server failures:
+          // real stream errors are reported by streamText's onError above. The text goes to the
+          // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
+          onError: (error) => toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT,
+        }),
+        ({ errorText, ...info }) => {
+          // A refused tool approval has its own error text, which says what to do.
+          if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
+          const reason = cutReason(info);
+          return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
+        },
+      ),
     );
   } catch (error) {
     if (error instanceof Error && error.message.toLowerCase().includes("aborted")) {
@@ -944,5 +988,7 @@ export async function POST(req: Request) {
     return jsonResponse(getErrorResponse("internal_error", requestContext.requestId), 500, {
       "x-request-id": requestContext.requestId,
     });
+  } finally {
+    await releaseBudget(pendingReservation);
   }
 }

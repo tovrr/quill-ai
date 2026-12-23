@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   recordModelUsage: vi.fn(),
   recordBuilderMetric: vi.fn(),
   validateGeneratedModule: vi.fn(),
+  releaseBudget: vi.fn(),
 }));
 
 vi.mock("ai", async (importOriginal) => ({
@@ -18,11 +19,13 @@ vi.mock("@/lib/data/db-helpers", () => ({
   createArtifactVersion: mocks.createArtifactVersion,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
+vi.mock("@/lib/chat/budget-reservations", () => ({ releaseBudget: mocks.releaseBudget }));
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuilderMetric }));
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validateGeneratedModule }));
 
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
+const HELD = { key: "budget:user:user-1:held" };
 const DRAFT = "Here is a short landing page outline for your bakery.";
 
 // One streamText result per call, in the order the builder makes them.
@@ -53,6 +56,8 @@ async function run() {
     userId: "user-1",
     chatId: "chat-1",
     selectedMode: "advanced",
+    reservation: HELD,
+    questionId: "question-1",
   });
   const chunks: Array<{ type: string }> = [];
   const reader = stream.getReader();
@@ -107,5 +112,31 @@ describe("two-pass builder: a rewrite that adds nothing stops the passes after i
     expect(mocks.streamText).toHaveBeenCalledTimes(4); // draft, critic, rewrite, repair
     const metadata = mocks.recordModelUsage.mock.calls[0][0].providerMetadata;
     expect(metadata).not.toHaveProperty("builderLoopGuard");
+  });
+});
+
+describe("two-pass builder: the budget reservation", () => {
+  it("is handed to recordModelUsage when the build ends", async () => {
+    modelSays(DRAFT, "- add a hero image", DRAFT);
+    await run();
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ reservation: HELD }));
+    expect(mocks.releaseBudget).not.toHaveBeenCalled();
+  });
+
+  it("has the cost recorded before the page is saved under its question", async () => {
+    modelSays(DRAFT, "- add a hero image", DRAFT);
+    mocks.saveMessage.mockRejectedValueOnce(new Error("the chat was deleted"));
+    await run();
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ answerTo: "question-1" }));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("is released when the build fails before its usage is recorded", async () => {
+    mocks.streamText.mockImplementationOnce(() => {
+      throw new Error("provider down");
+    });
+    expect((await run()).at(-1)?.type).toBe("error");
+    expect(mocks.recordModelUsage).not.toHaveBeenCalled();
+    expect(mocks.releaseBudget).toHaveBeenCalledWith(HELD);
   });
 });

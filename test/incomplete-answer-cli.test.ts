@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => {
   process.env.QUILL_CLI_KEY = "test-cli-key";
-  return { model: null as unknown, provider: "google", recordModelUsage: vi.fn() };
+  return { model: null as unknown, provider: "google", recordModelUsage: vi.fn(), releaseBudget: vi.fn() };
 });
 
 vi.mock("@/lib/chat/model-selection", () => ({
@@ -14,8 +14,11 @@ vi.mock("@/lib/chat/model-selection", () => ({
 }));
 vi.mock("@/lib/chat/cost-budgets", () => ({
   CLI_ROUTE: "/api/cli/chat",
-  checkCliDollarBudget: async () => ({ allowed: true }),
-  estimateRequestCostUsd: () => 0,
+}));
+vi.mock("@/lib/chat/budget-reservations", () => ({
+  reserveCliDollarBudget: async () => ({ allowed: true, reservation: { key: "budget:cli:1" } }),
+  estimateCallCostUsd: () => 0,
+  releaseBudget: mocks.releaseBudget,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 
@@ -29,16 +32,20 @@ beforeEach(() => {
 });
 
 describe.each(PROVIDERS)("/api/cli/chat with %s", (provider) => {
-  async function events(ending: Parameters<typeof providerModel>[1][number]["ending"]) {
+  type Ending = Parameters<typeof providerModel>[1][number]["ending"];
+  function ask(ending: Ending) {
     mocks.model = providerModel(provider, [{ text: "Some text", ending }]).model;
     mocks.provider = provider;
-    const res = await POST(
+    return POST(
       new NextRequest("http://localhost/api/cli/chat", {
         method: "POST",
         headers: { authorization: "Bearer test-cli-key" },
         body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
       }),
     );
+  }
+  async function events(ending: Ending) {
+    const res = await ask(ending);
     return (await res.text())
       .split("\n\n")
       .filter(Boolean)
@@ -55,6 +62,24 @@ describe.each(PROVIDERS)("/api/cli/chat with %s", (provider) => {
     expect(all.map((event) => event.type)).toEqual(["text", "error"]);
     expect(all[1]).toEqual({ type: "error", message: CLI_INCOMPLETE_TEXT[reason], incomplete: reason });
     expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases the reservation when the answer fails before its usage is recorded", async () => {
+    await events("complete");
+    expect(mocks.releaseBudget).not.toHaveBeenCalled();
+    mocks.recordModelUsage.mockRejectedValueOnce(new Error("failed"));
+    expect((await events("complete")).at(-1)).toMatchObject({ type: "error" });
+    expect(mocks.releaseBudget).toHaveBeenCalledWith({ key: "budget:cli:1" });
+  });
+
+  it("still records the usage when the terminal stops the answer", async () => {
+    const res = await ask("complete");
+    void res.body!.cancel();
+    await vi.waitFor(() =>
+      expect(mocks.recordModelUsage).toHaveBeenCalledWith(
+        expect.objectContaining({ usage: expect.objectContaining({ inputTokens: 10, outputTokens: 5 }) }),
+      ),
+    );
   });
 });
 
