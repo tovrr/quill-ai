@@ -61,7 +61,7 @@ export default function PrivacyPage() {
           title: "Cookies and Tracking",
           content: [
             "We use a session cookie set by Better Auth to keep you signed in. No advertising cookies.",
-            "We use Vercel Web Analytics and Vercel Speed Insights to count page views and measure page performance. They do not use cookies. We do not use advertising trackers (Google Analytics, Meta Pixel, etc.).",
+            "We use Vercel Web Analytics and Vercel Speed Insights to count page views and measure page performance. They do not use cookies. You can turn both off for the browser you are using in Settings → Privacy. We do not use advertising trackers (Google Analytics, Meta Pixel, etc.).",
             "We collect minimal server-side logs for security and error monitoring.",
           ],
         },

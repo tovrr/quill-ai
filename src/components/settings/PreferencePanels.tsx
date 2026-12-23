@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { USER_PRESET_TEMPLATES, type UserInstructionProfile } from "@/lib/extensions/customization";
 import { DownloadData } from "@/components/settings/DownloadData";
 import { Button } from "@/components/ui/button";
@@ -7,17 +8,19 @@ import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectVal
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { AppSettings } from "@/lib/ui-settings";
+import { isUsageAnalyticsOn, setUsageAnalytics, subscribeToUsageAnalytics } from "@/lib/usage-analytics";
 
 // The preferences kept in this browser. The settings page and the settings window both show them.
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
     // Touch screens give every button a 44 px minimum, which turns the switch into a disc: keep
     // its shape and extend the touch area around it instead.
     <Switch
       checked={on}
+      aria-label={label}
       onCheckedChange={onChange}
       className="relative min-h-0! min-w-0! before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']"
     />
@@ -189,14 +192,30 @@ export function AppearancePanel({ settings, update }: PanelProps) {
   );
 }
 
+/** Applied and kept in this browser as soon as it is switched: "Save changes" is not needed. */
+function UsageAnalyticsRow() {
+  const on = useSyncExternalStore(subscribeToUsageAnalytics, isUsageAnalyticsOn, () => true);
+  return (
+    <Row
+      label="Usage analytics"
+      hint="Lets Vercel count page views and measure page speed. Applies right away, in this browser only. Usage counted for your plan limits is not affected."
+    >
+      <Toggle label="Usage analytics" on={on} onChange={setUsageAnalytics} />
+    </Row>
+  );
+}
+
 export function PrivacyPanel() {
   return (
-    <div className="mt-4 space-y-3 rounded-xl border border-quill-border bg-quill-surface p-3">
-      <p className="text-xs font-medium text-quill-muted">Data & Privacy</p>
-      <p className="text-xs text-quill-muted">
-        Your conversations are encrypted and stored securely. We never sell your data.
-      </p>
-      <DownloadData />
+    <div>
+      <UsageAnalyticsRow />
+      <div className="mt-4 space-y-3 rounded-xl border border-quill-border bg-quill-surface p-3">
+        <p className="text-xs font-medium text-quill-muted">Data & Privacy</p>
+        <p className="text-xs text-quill-muted">
+          Your conversations are encrypted and stored securely. We never sell your data.
+        </p>
+        <DownloadData />
+      </div>
     </div>
   );
 }
