@@ -10,13 +10,15 @@ export function conversationLoadErrorText(status: number): string {
     : "Failed to load this conversation. Refresh and try again.";
 }
 
-/** The saved messages of a conversation. Throws when they cannot be read, or when there are none. */
-export async function fetchSavedMessages<T extends { id: string }>(chatId: string): Promise<T[]> {
+/** The saved title and messages of a conversation. Throws when they cannot be read, or without a message. */
+export async function fetchSavedConversation<T extends { id: string }>(
+  chatId: string,
+): Promise<{ title: string | null; messages: T[] }> {
   const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Conversation request failed (${response.status})`);
-  const { messages } = (await response.json()) as { messages?: T[] };
+  const { chat, messages } = (await response.json()) as { chat?: { title?: string | null }; messages?: T[] };
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("The conversation has no saved message");
-  return messages;
+  return { title: chat?.title?.trim() || null, messages };
 }
 
 /** The saved messages, then the answer on screen when it is not saved yet: being written, or stopped. */

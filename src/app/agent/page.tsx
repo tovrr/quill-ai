@@ -65,8 +65,9 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
-import { conversationLoadErrorText, fetchSavedMessages, hasPendingApproval, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { conversationLoadErrorText, fetchSavedConversation, hasPendingApproval, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
+import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, questionSent } from "@/lib/chat/answer-turn";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 
@@ -415,9 +416,7 @@ export default function AgentPage() {
   const streamStartRef = useRef<number | null>(null);
   const guestSessionRestoredRef = useRef(false);
   const guestSessionImportTriedRef = useRef(false);
-  const manualStopRef = useRef(false);
-  const awaitingAssistantRef = useRef(false);
-  const pendingAssistantSinceRef = useRef<number | null>(null);
+  const answerTurnRef = useRef(NO_TURN);
   const chatTitleInputRef = useRef<HTMLInputElement>(null);
   const historyExpansionScrollRef = useRef<{ previousScrollHeight: number; previousScrollTop: number } | null>(null);
   const streamTelemetryRef = useRef<{
@@ -623,10 +622,9 @@ export default function AgentPage() {
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
-      awaitingAssistantRef.current = false;
-      pendingAssistantSinceRef.current = null;
-      if (manualStopRef.current) {
-        manualStopRef.current = false;
+      const errorShown = isErrorShown(answerTurnRef.current);
+      answerTurnRef.current = NO_TURN;
+      if (!errorShown) {
         setAgentStatus("idle");
         return;
       }
@@ -745,9 +743,7 @@ export default function AgentPage() {
   const sendMessageTracked = useCallback(
     (payload: { text: string; files?: FileList }, options?: { webSearch?: boolean }) => {
       setPageError(null);
-      manualStopRef.current = false;
-      awaitingAssistantRef.current = true;
-      pendingAssistantSinceRef.current = Date.now();
+      answerTurnRef.current = questionSent(Date.now());
       streamTelemetryRef.current = {
         startedAt: performance.now(),
         firstAssistantAt: null,
@@ -759,19 +755,16 @@ export default function AgentPage() {
   );
 
   useEffect(() => {
-    if (!awaitingAssistantRef.current) return;
+    if (answerTurnRef.current.waitingSince === null) return;
 
     const timer = window.setTimeout(() => {
-      if (!awaitingAssistantRef.current) return;
-      const startedAt = pendingAssistantSinceRef.current;
-      if (!startedAt) return;
+      const startedAt = answerTurnRef.current.waitingSince;
+      if (startedAt === null) return;
 
       const elapsed = Date.now() - startedAt;
       if (elapsed < ASSISTANT_STREAM_WATCHDOG_MS) return;
 
-      awaitingAssistantRef.current = false;
-      pendingAssistantSinceRef.current = null;
-      manualStopRef.current = true;
+      answerTurnRef.current = answerStopped();
       stop();
 
       setMessages((prev: UIMessage[]) => {
@@ -961,7 +954,13 @@ export default function AgentPage() {
   const reloadConversation = async () => {
     // Neither is saved yet: reloading would take it off the screen.
     if (isGeneratingImage || hasPendingApproval(messages)) throw new Error("The conversation is not ready");
-    const saved = await fetchSavedMessages<PersistedMessage>(chatId);
+    const { title, messages: saved } = await fetchSavedConversation<PersistedMessage>(chatId);
+    // Its first load may have failed, or be cut short by the messages shown here.
+    setPageError(null);
+    if (title) {
+      setChatTitle(title);
+      setChatTitleDraft(title);
+    }
     setMessages((prev: UIMessage[]) => withUnsavedAnswer(toUiMessages(saved), prev));
     return saved.map((message) => message.id);
   };
@@ -1082,9 +1081,13 @@ export default function AgentPage() {
       } else if (status === "ready" && messages.length > 0) {
         const last = messages[messages.length - 1];
 
-        if (awaitingAssistantRef.current && last?.role !== "assistant") {
-          awaitingAssistantRef.current = false;
-          pendingAssistantSinceRef.current = null;
+        const outcome = endOfAnswer(
+          answerTurnRef.current,
+          last && { role: last.role, hasContent: hasRenderableAssistantContent(last) },
+        );
+        answerTurnRef.current = answerEnded(answerTurnRef.current);
+
+        if (outcome === "say-not-received") {
           setMessages((prev: UIMessage[]) => {
             const tail = prev[prev.length - 1];
             if (tail?.role === "assistant" && hasRenderableAssistantContent(tail)) return prev;
@@ -1096,25 +1099,19 @@ export default function AgentPage() {
           });
         }
 
-        if (last?.role === "assistant" && !hasRenderableAssistantContent(last)) {
-          awaitingAssistantRef.current = false;
-          pendingAssistantSinceRef.current = null;
+        if (outcome === "remove-empty-answer" || outcome === "say-not-completed") {
           setMessages((prev: UIMessage[]) => {
             const tail = prev[prev.length - 1];
             if (!tail || tail.role !== "assistant" || hasRenderableAssistantContent(tail)) {
               return prev;
             }
-            // Stopped by the user before its first word: it is not an error.
-            if (manualStopRef.current) return prev.slice(0, -1);
+            if (outcome === "remove-empty-answer") return prev.slice(0, -1);
 
             return replaceOrAppendAssistantFallback(
               prev,
               "I could not complete that response. Please retry, or switch to a different mode.",
             );
           });
-        } else if (last?.role === "assistant") {
-          awaitingAssistantRef.current = false;
-          pendingAssistantSinceRef.current = null;
         }
 
         setAgentStatus("done");
@@ -1888,9 +1885,7 @@ export default function AgentPage() {
                 <TaskInput
                   onSend={handleSend}
                   onStop={() => {
-                    manualStopRef.current = true;
-                    awaitingAssistantRef.current = false;
-                    pendingAssistantSinceRef.current = null;
+                    answerTurnRef.current = answerStopped();
                     streamTelemetryRef.current = {
                       startedAt: null,
                       firstAssistantAt: null,

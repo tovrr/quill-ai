@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   conversationLoadErrorText,
-  fetchSavedMessages,
+  fetchSavedConversation,
   hasPendingApproval,
   isConversationOpen,
   needsFullLoad,
@@ -45,11 +45,13 @@ describe("the saved conversation", () => {
   it("is read from the server, and must have messages", async () => {
     let answer = Response.json({ messages: [{ id: "m1" }] });
     vi.stubGlobal("fetch", async () => answer);
-    expect(await fetchSavedMessages("chat-1")).toEqual([{ id: "m1" }]);
+    expect(await fetchSavedConversation("chat-1")).toEqual({ title: null, messages: [{ id: "m1" }] });
+    answer = Response.json({ chat: { title: " Boats " }, messages: [{ id: "m1" }] });
+    expect(await fetchSavedConversation("chat-1")).toEqual({ title: "Boats", messages: [{ id: "m1" }] });
     answer = Response.json({ messages: [] });
-    await expect(fetchSavedMessages("chat-1")).rejects.toThrow();
+    await expect(fetchSavedConversation("chat-1")).rejects.toThrow();
     answer = Response.json({ messages: [{ id: "m1" }] }, { status: 500 });
-    await expect(fetchSavedMessages("chat-1")).rejects.toThrow();
+    await expect(fetchSavedConversation("chat-1")).rejects.toThrow();
   });
 
   it("keeps an answer that is not saved yet, and replaces one that is", () => {
