@@ -2,7 +2,7 @@
  * POST /api/cli/chat
  *
  * Lightweight streaming chat endpoint for the Quill CLI.
- * Auth: Authorization: Bearer <QUILL_CLI_KEY>
+ * Auth: Authorization: Bearer <NIRLO_CLI_KEY>
  * Body: { messages: [{role, content}][], mode?: "fast"|"thinking"|"advanced" }
  * Response: text/event-stream — NDJSON SSE events:
  *   data: {"type":"text","delta":"..."}
@@ -24,7 +24,8 @@ import { describeErrorForLog } from "@/lib/autopilot/errors";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const QUILL_CLI_KEY = process.env.QUILL_CLI_KEY;
+// QUILL_CLI_KEY is the former name, still accepted.
+const CLI_KEY = process.env.NIRLO_CLI_KEY || process.env.QUILL_CLI_KEY;
 
 type MessageInput = { role: "user" | "assistant"; content: string };
 
@@ -34,15 +35,15 @@ function sendSSE(controller: ReadableStreamDefaultController, payload: unknown) 
 }
 
 export async function POST(req: NextRequest) {
-  if (!QUILL_CLI_KEY) {
+  if (!CLI_KEY) {
     return NextResponse.json(
-      { error: "CLI key not configured on server (set QUILL_CLI_KEY env var)" },
+      { error: "CLI key not configured on server (set NIRLO_CLI_KEY env var)" },
       { status: 503 },
     );
   }
 
   const authHeader = req.headers.get("authorization") ?? "";
-  if (authHeader !== `Bearer ${QUILL_CLI_KEY}`) {
+  if (authHeader !== `Bearer ${CLI_KEY}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
