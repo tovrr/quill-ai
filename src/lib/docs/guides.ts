@@ -112,6 +112,7 @@ export const GUIDES: readonly Guide[] = [
         heading: "Dry run first",
         text: [
           "A new workflow starts as a dry run. On its schedule, Nirlo writes the result in the run history and saves no chat. A dry run counts toward your usage.",
+          "To see a result right away, choose the lightning button (Run workflow now) next to the workflow. It can take up to a minute.",
         ],
       },
       {
@@ -127,6 +128,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "Nirlo looks for due workflows once a day, around midnight UTC. A workflow set for 9:00 runs at the next check, not at 9:00.",
           "When many workflows are due, some wait for the next daily check.",
+          "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
           "You can pause or delete a workflow at any time.",

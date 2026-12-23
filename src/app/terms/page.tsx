@@ -11,7 +11,7 @@ export default function TermsPage() {
     <LegalLayout
       title="Terms of Service"
       subtitle="The rules of the road for using Nirlo."
-      lastUpdated="December 22, 2026"
+      lastUpdated="December 18, 2026"
       sections={[
         {
           title: "Acceptance of Terms",
