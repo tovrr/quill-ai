@@ -1,6 +1,7 @@
 "use client";
 
 import { USER_PRESET_TEMPLATES, type UserInstructionProfile } from "@/lib/extensions/customization";
+import { DownloadData } from "@/components/settings/DownloadData";
 import { Button } from "@/components/ui/button";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -61,25 +62,6 @@ function SettingSelect({
   );
 }
 
-const LANGUAGES = [
-  { value: "en", label: "English" },
-  { value: "fr", label: "French" },
-  { value: "es", label: "Spanish" },
-  { value: "de", label: "German" },
-  { value: "pt", label: "Portuguese" },
-  { value: "it", label: "Italian" },
-  { value: "ja", label: "Japanese" },
-  { value: "zh", label: "Chinese" },
-  { value: "ar", label: "Arabic" },
-  { value: "ko", label: "Korean" },
-];
-
-const MODES = [
-  { value: "fast", label: "Fast", desc: "Quick responses" },
-  { value: "thinking", label: "Think", desc: "Deep reasoning" },
-  { value: "advanced", label: "Pro", desc: "Best quality" },
-] as const;
-
 const CHOICE_ON = "bg-quill-text text-quill-bg hover:bg-quill-text hover:text-quill-bg";
 
 interface PanelProps {
@@ -90,29 +72,6 @@ interface PanelProps {
 export function GeneralPanel({ settings, update }: PanelProps) {
   return (
     <div>
-      <Row label="Language" hint="Interface and response language">
-        <SettingSelect value={settings.language} onChange={(v) => update("language", v)} options={LANGUAGES} />
-      </Row>
-
-      <Row label="Default mode" hint="Model used when starting a new chat">
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
-          {MODES.map((m) => (
-            <Button
-              key={m.value}
-              type="button"
-              variant="ghost"
-              onClick={() => update("defaultMode", m.value)}
-              aria-label={m.desc}
-              className={`h-auto rounded-md px-2.5 py-1 text-xs font-medium ${
-                settings.defaultMode === m.value ? CHOICE_ON : "text-quill-muted hover:text-quill-muted"
-              }`}
-            >
-              {m.label}
-            </Button>
-          ))}
-        </div>
-      </Row>
-
       <Row label="Send on Enter" hint="Press Enter to send; Shift+Enter for new line">
         <Toggle on={settings.sendOnEnter} onChange={(v) => update("sendOnEnter", v)} />
       </Row>
@@ -161,26 +120,6 @@ export function GeneralPanel({ settings, update }: PanelProps) {
 export function AppearancePanel({ settings, update }: PanelProps) {
   return (
     <div>
-      <Row label="Theme" hint="Color scheme for the interface">
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
-          {[
-            { value: "dark", label: "Dark" },
-            { value: "system", label: "System" },
-          ].map((t) => (
-            <Button
-              key={t.value}
-              type="button"
-              variant="ghost"
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
-                t.value === "dark" ? CHOICE_ON : "text-quill-muted hover:text-quill-muted"
-              }`}
-            >
-              {t.label}
-            </Button>
-          ))}
-        </div>
-      </Row>
-
       <Row label="Compact messages" hint="Reduce padding between messages for a denser view">
         <Toggle on={settings.compactMessages} onChange={(v) => update("compactMessages", v)} />
       </Row>
@@ -246,42 +185,18 @@ export function AppearancePanel({ settings, update }: PanelProps) {
           ))}
         </div>
       </Row>
-
-      <div className="mt-4 p-3 rounded-xl bg-quill-surface border border-quill-border">
-        <p className="text-xs text-quill-muted">Additional themes (light mode, high contrast) are coming soon.</p>
-      </div>
     </div>
   );
 }
 
-export function PrivacyPanel({ settings, update }: PanelProps) {
+export function PrivacyPanel() {
   return (
-    <div>
-      <Row label="Usage analytics" hint="Help improve Nirlo by sharing anonymous usage data">
-        <Toggle on={settings.analyticsEnabled} onChange={(v) => update("analyticsEnabled", v)} />
-      </Row>
-
-      <Row label="Chat history" hint="Save conversations to your account for later access">
-        <Toggle on={true} onChange={() => {}} />
-      </Row>
-
-      <Row label="Training data" hint="Allow your conversations to improve future models">
-        <Toggle on={false} onChange={() => {}} />
-      </Row>
-
-      <div className="mt-4 p-3 rounded-xl bg-quill-surface border border-quill-border space-y-1.5">
-        <p className="text-xs font-medium text-quill-muted">Data & Privacy</p>
-        <p className="text-xs text-quill-muted">
-          Your conversations are encrypted and stored securely. We never sell your data.
-        </p>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-auto justify-start p-0 text-xs text-quill-accent hover:bg-transparent hover:text-quill-accent-2"
-        >
-          Download your data
-        </Button>
-      </div>
+    <div className="mt-4 space-y-3 rounded-xl border border-quill-border bg-quill-surface p-3">
+      <p className="text-xs font-medium text-quill-muted">Data & Privacy</p>
+      <p className="text-xs text-quill-muted">
+        Your conversations are encrypted and stored securely. We never sell your data.
+      </p>
+      <DownloadData />
     </div>
   );
 }

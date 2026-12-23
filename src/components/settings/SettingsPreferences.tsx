@@ -49,7 +49,7 @@ function Preferences() {
         {withSave(<AppearancePanel settings={settings} update={update} />)}
       </SettingsSection>
       <SettingsSection id="privacy" title="Privacy" desktopOnly>
-        {withSave(<PrivacyPanel settings={settings} update={update} />)}
+        <PrivacyPanel />
       </SettingsSection>
     </>
   );

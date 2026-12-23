@@ -1,5 +1,3 @@
-import { loadAppSettings } from "@/lib/ui-settings";
-
 const UI_VARIANT_KEY = "quill-ui-variant-v1";
 
 export type UiVariant = "control" | "workspace-default";
@@ -19,9 +17,6 @@ export function getUiVariant(): UiVariant {
 
 export function trackUiEvent(event: string, payload: Record<string, unknown> = {}): void {
   if (typeof window === "undefined") return;
-
-  const settings = loadAppSettings();
-  if (!settings.analyticsEnabled) return;
 
   console.info(
     "[ui.telemetry]",
