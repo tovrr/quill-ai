@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 22, 2026"
+      lastUpdated="December 23, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
             "Account information: email address and display name provided at registration.",
             "Conversation data: messages, prompts, and AI responses within your sessions.",
             "Files you attach to a saved conversation are stored with it and are deleted when you delete that conversation.",
-            "Usage data: feature usage, session length, model selections, and error logs for improving the service.",
+            "Usage data: the models you use, token counts, estimated cost, the actions your agents take, and error logs. We use it to apply plan limits, control costs and fix problems.",
             "Payment information: handled entirely by Stripe. We never store card numbers or payment credentials on our servers.",
           ],
         },
@@ -29,9 +29,9 @@ export default function PrivacyPage() {
             "To provide and improve the Nirlo service.",
             "To process your requests and generate AI responses.",
             "To manage your account and subscription plan.",
-            "To send transactional emails (account confirmation, billing receipts). We do not send marketing emails without explicit consent.",
+            "We do not send marketing emails without your explicit consent. Stripe may email you receipts for your payments.",
             "To detect and prevent abuse, fraud, and misuse of the platform.",
-            "To analyse aggregate usage patterns (never individual content) to improve model quality.",
+            "To understand overall usage and costs. We do not use your conversations to train AI models.",
           ],
         },
         {
@@ -41,17 +41,23 @@ export default function PrivacyPage() {
             "Signed-in users can manage and delete conversation history directly in the app.",
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
-            "You may delete your account and all associated data at any time from Settings → Account.",
-            "Upon deletion, all personal data is permanently removed within 30 days.",
+            "You may delete your account at any time from Settings → Account.",
+            "When you delete your account, your profile, chats, files, images, knowledge base, workflows and connections are deleted from our database right away. Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
+            "If your subscription still renews, you need to cancel it before you can delete your account.",
           ],
         },
         {
           title: "Third-Party Services",
           content: [
             "AI model providers: your prompts are sent to the provider that serves the model chosen for your message. This is Google (Gemini API), or OpenRouter or the Vercel AI Gateway, which pass the request to the model's own vendor. Each provider's data processing terms apply.",
+            "Nirlo does not train AI models on your conversations. Your messages are sent to the AI providers listed on this page, and their own terms apply.",
             "OpenAI: if you use the knowledge base, your documents and search queries are sent to OpenAI to create embeddings.",
             "Tavily: when web search is on, your search queries are sent to Tavily to fetch results.",
+            "Tavily may use search queries to improve its service, so avoid putting personal information in a web search.",
             "E2B: when Nirlo runs code for you, the code and the files it needs are sent to an E2B cloud sandbox.",
+            "Google and GitHub: if you connect them, Nirlo reads the files, documents, calendar events or repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
+            "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
+            "MCP servers: if you add one, Nirlo sends it the data needed for the tools you use. Its own terms apply.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
             "Vercel: hosts the application. Standard infrastructure logging applies.",
@@ -69,15 +75,15 @@ export default function PrivacyPage() {
           title: "Your Rights",
           content: [
             "Access: request a copy of all data we hold about you.",
-            "Correction: update your account information at any time in Settings.",
-            "Deletion: permanently delete your account and all data.",
-            "Portability: export your conversation history in JSON format (Settings → Export).",
+            "Correction: write to support@nirlo.app to correct your account information.",
+            "Deletion: permanently delete your account, as described in Data Storage and Retention.",
+            "Portability: download your conversations in JSON format (Settings → Privacy → Download your data).",
             "If you are located in the EU/EEA, you have additional rights under GDPR including the right to lodge a complaint with your local data protection authority.",
           ],
         },
         {
           title: "Security",
-          content: "We use industry-standard encryption (TLS in transit, AES-256 at rest), JWT-based session tokens, and access controls to protect your data. No system is 100% secure — if you discover a vulnerability, please report it to security@nirlo.app.",
+          content: "We use encryption in transit (TLS) and at rest, session cookies, and access controls to protect your data. No system is 100% secure — if you discover a vulnerability, please report it to security@nirlo.app.",
         },
         {
           title: "Changes to This Policy",

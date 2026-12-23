@@ -138,7 +138,7 @@ export default function PricingPage() {
             {[
               {
                 q: "Can I cancel anytime?",
-                a: "Yes. Cancel from Settings → Billing at any time. Your plan stays active until the end of the current billing period — no partial refunds.",
+                a: "Yes. Cancel from Settings → Plan and usage at any time. Your plan stays active until the end of the current billing period — no partial refunds.",
               },
               {
                 q: "What does the free trial include?",

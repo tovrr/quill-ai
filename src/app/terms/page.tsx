@@ -11,7 +11,7 @@ export default function TermsPage() {
     <LegalLayout
       title="Terms of Service"
       subtitle="The rules of the road for using Nirlo."
-      lastUpdated="December 18, 2026"
+      lastUpdated="December 23, 2026"
       sections={[
         {
           title: "Acceptance of Terms",
@@ -56,7 +56,7 @@ export default function TermsPage() {
             "Paid plans are billed monthly in advance via Stripe. Annual billing is not offered at this time.",
             "You may cancel your subscription at any time. Cancellation takes effect at the end of the current billing period — no partial refunds.",
             "We reserve the right to change pricing with 30 days' notice. Existing subscribers will not be affected until their next renewal.",
-            "If payment fails, your account will be downgraded to the Free plan after a 7-day grace period.",
+            "If a payment fails, paid features stop until the payment succeeds. Stripe may retry the payment.",
           ],
         },
         {
@@ -65,7 +65,7 @@ export default function TermsPage() {
             "Nirlo is provided 'as is' without guarantees of uptime or availability.",
             "AI responses may be inaccurate, incomplete, or inappropriate. Always review outputs before acting on them.",
             "We do not guarantee that the service will always be available. Planned maintenance will be announced in advance where possible.",
-            "Daily message limits are enforced per plan. Once you reach a limit, new requests are paused until the limit resets the next day.",
+            "Daily limits and a monthly fair-use limit apply to each plan. Daily limits reset the next day. The monthly limit resets on the 1st of each month (UTC).",
           ],
         },
         {
@@ -74,7 +74,7 @@ export default function TermsPage() {
         },
         {
           title: "Termination",
-          content: "We may suspend or terminate your account if you violate these terms, engage in fraudulent activity, or misuse the service. You may delete your account at any time from Settings. Termination does not entitle you to a refund of any pre-paid subscription fees.",
+          content: "We may suspend or terminate your account if you violate these terms, engage in fraudulent activity, or misuse the service. You may delete your account at any time from Settings, once any subscription that renews has been cancelled. Termination does not entitle you to a refund of any pre-paid subscription fees.",
         },
         {
           title: "Governing Law",

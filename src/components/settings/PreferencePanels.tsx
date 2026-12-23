@@ -1,12 +1,19 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { USER_PRESET_TEMPLATES, type UserInstructionProfile } from "@/lib/extensions/customization";
+import { useTheme } from "next-themes";
+import {
+  ANSWER_LANGUAGES,
+  USER_PRESET_TEMPLATES,
+  type AnswerLanguage,
+  type UserInstructionProfile,
+} from "@/lib/extensions/customization";
 import { DownloadData } from "@/components/settings/DownloadData";
 import { Button } from "@/components/ui/button";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { themeOptions } from "@/lib/theme";
 import type { AppSettings } from "@/lib/ui-settings";
 import { isUsageAnalyticsOn, setUsageAnalytics, subscribeToUsageAnalytics } from "@/lib/usage-analytics";
 
@@ -40,17 +47,19 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
 }
 
 function SettingSelect({
+  label,
   value,
   onChange,
   options,
 }: {
+  label?: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
 }) {
   return (
     <UiSelect value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
+      <SelectTrigger aria-label={label} className="h-9 w-44 rounded-lg border-quill-border-2 bg-quill-surface-2 text-sm">
         <SelectValue />
       </SelectTrigger>
       {/* Above the settings window, which is z-100: both are placed in <body>. */}
@@ -75,6 +84,23 @@ interface PanelProps {
 export function GeneralPanel({ settings, update }: PanelProps) {
   return (
     <div>
+      <Row
+        label="Answer language"
+        hint="Automatic follows the language you write in. Menus and buttons stay in English."
+      >
+        <SettingSelect
+          label="Answer language"
+          value={settings.instructionProfile.language}
+          onChange={(v) =>
+            update("instructionProfile", { ...settings.instructionProfile, language: v as AnswerLanguage })
+          }
+          options={[
+            { value: "auto", label: "Automatic" },
+            ...Object.entries(ANSWER_LANGUAGES).map(([value, { label }]) => ({ value, label })),
+          ]}
+        />
+      </Row>
+
       <Row label="Send on Enter" hint="Press Enter to send; Shift+Enter for new line">
         <Toggle on={settings.sendOnEnter} onChange={(v) => update("sendOnEnter", v)} />
       </Row>
@@ -120,9 +146,36 @@ export function GeneralPanel({ settings, update }: PanelProps) {
   );
 }
 
+/** Applied and kept in this browser as soon as it is chosen: "Save changes" is not needed. */
+function ThemeRow() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <Row label="Theme" hint="Applies right away. System follows your device.">
+      <div role="group" aria-label="Theme" className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
+        {themeOptions(theme, setTheme).map(({ mode, label, selected, onSelect }) => (
+          <Button
+            key={mode}
+            type="button"
+            variant="ghost"
+            aria-pressed={selected}
+            onClick={onSelect}
+            className={`h-auto rounded-md px-2.5 py-1 text-xs font-medium ${
+              selected ? CHOICE_ON : "text-quill-muted hover:text-quill-text"
+            }`}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
 export function AppearancePanel({ settings, update }: PanelProps) {
   return (
     <div>
+      <ThemeRow />
+
       <Row label="Compact messages" hint="Reduce padding between messages for a denser view">
         <Toggle on={settings.compactMessages} onChange={(v) => update("compactMessages", v)} />
       </Row>

@@ -47,12 +47,6 @@ vi.mock("@/lib/integrations/web-search", () => ({
   buildWebSearchContext: mocks.buildWebSearchContext,
   isWebSearchConfigured: () => mocks.searchConfigured,
 }));
-vi.mock("@/lib/observability/analytics", () => ({
-  trackChatEvent: vi.fn(),
-  trackArtifactEvent: vi.fn(),
-  trackFeatureUsage: vi.fn(),
-  trackError: vi.fn(),
-}));
 vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: mocks.evaluateChatAccess }));
 vi.mock("@/lib/chat/policy-runtime", () => ({ evaluatePolicyRuntime: mocks.evaluatePolicyRuntime }));
 vi.mock("@/lib/chat/token-budgets", () => ({
@@ -84,7 +78,7 @@ const searchCharges = () =>
 const NO_WEB_NOTE_START = "Live web search is not available for this message.";
 const RESEARCH_STARTER = "Research the top 5 AI coding assistants in 2026 and compare them in a table.";
 
-function chatRequest(text = "What changed in Next.js 16.5?", webSearch = true) {
+function chatRequest(text = "What changed in Next.js 16.5?", webSearch = true, extra: object = {}) {
   return new Request("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -92,6 +86,7 @@ function chatRequest(text = "What changed in Next.js 16.5?", webSearch = true) {
       chatId: "chat-1",
       mode: "fast",
       webSearch,
+      ...extra,
       messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }],
     }),
   });
@@ -324,5 +319,17 @@ describe("chat route: research messages from a guest", () => {
     const params = mocks.streamText.mock.calls[0][0];
     expect(Object.keys(params.tools)).not.toContain("web_search");
     expect(params.system).toContain(buildNoWebAccessNote({ signedIn: false }));
+  });
+});
+
+describe("chat route: answer language", () => {
+  it("reaches the model in the chat and in the page builder", async () => {
+    const extra = { userCustomization: { language: "fr" } };
+    await POST(chatRequest("Hello", false, extra));
+    expect(mocks.streamText.mock.calls[0][0].system).toContain("in French, even when");
+
+    mocks.policy.canvasBuildIntent = true;
+    await POST(chatRequest("Build a page", false, extra));
+    expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("in French, even when");
   });
 });

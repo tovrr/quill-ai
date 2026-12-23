@@ -6,6 +6,7 @@ import { UsageAnalytics } from "@/components/UsageAnalytics";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
 import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
 import { viewportFitFor } from "@/lib/mobile-app";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const sora = Sora({ variable: "--font-sora", subsets: ["latin"], weight: ["600"], display: "swap" });
@@ -142,18 +143,7 @@ export default async function RootLayout({
             `script-src 'self' 'nonce-...'` policy set in src/proxy.ts. */}
         <script
           nonce={nonce}
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var stored = localStorage.getItem('theme');
-                  var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                  var theme = stored || (systemDark ? 'dark' : 'light');
-                  if (theme === 'dark') document.documentElement.classList.add('dark');
-                } catch (_) {}
-              })();
-            `,
-          }}
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
         />
       </head>
       <body className={`${inter.variable} ${sora.variable} antialiased font-sans`}>

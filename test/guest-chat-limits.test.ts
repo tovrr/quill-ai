@@ -25,12 +25,6 @@ vi.mock("@/lib/data/db-helpers", () => ({
   countUserMessagesToday: async () => 0,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
-vi.mock("@/lib/observability/analytics", () => ({
-  trackChatEvent: vi.fn(),
-  trackArtifactEvent: vi.fn(),
-  trackFeatureUsage: vi.fn(),
-  trackError: vi.fn(),
-}));
 vi.mock("@/lib/chat/token-budgets", () => ({
   checkTokenBudget: async () => ({ allowed: true }),
   getContextTokenBudget: () => 50_000,
