@@ -65,7 +65,7 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
-import { conversationLoadErrorText, fetchSavedMessages, waitsForApproval, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { conversationLoadErrorText, fetchSavedMessages, hasPendingApproval, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
@@ -745,6 +745,7 @@ export default function AgentPage() {
   const sendMessageTracked = useCallback(
     (payload: { text: string; files?: FileList }, options?: { webSearch?: boolean }) => {
       setPageError(null);
+      manualStopRef.current = false;
       awaitingAssistantRef.current = true;
       pendingAssistantSinceRef.current = Date.now();
       streamTelemetryRef.current = {
@@ -959,7 +960,7 @@ export default function AgentPage() {
   // Before the chat is shared: the screen shows what is saved, which is what the link will show.
   const reloadConversation = async () => {
     // Neither is saved yet: reloading would take it off the screen.
-    if (isGeneratingImage || messages.some(waitsForApproval)) throw new Error("The conversation is not ready");
+    if (isGeneratingImage || hasPendingApproval(messages)) throw new Error("The conversation is not ready");
     const saved = await fetchSavedMessages<PersistedMessage>(chatId);
     setMessages((prev: UIMessage[]) => withUnsavedAnswer(toUiMessages(saved), prev));
     return saved.map((message) => message.id);
@@ -1103,6 +1104,8 @@ export default function AgentPage() {
             if (!tail || tail.role !== "assistant" || hasRenderableAssistantContent(tail)) {
               return prev;
             }
+            // Stopped by the user before its first word: it is not an error.
+            if (manualStopRef.current) return prev.slice(0, -1);
 
             return replaceOrAppendAssistantFallback(
               prev,
@@ -1675,7 +1678,8 @@ export default function AgentPage() {
           <ChatHeaderActions
             sidebarShown={!uiSettings.focusMode}
             account={!authResolved ? "loading" : isAuthenticated ? "signed-in" : "guest"}
-            sharedChatId={isAuthenticated && messages.length > 0 ? chatId : null}
+            sharedChatId={isAuthenticated ? chatId : null}
+            shareButtonShown={messages.length > 0}
             reloadConversation={reloadConversation}
           />
         </header>
@@ -1885,6 +1889,8 @@ export default function AgentPage() {
                   onSend={handleSend}
                   onStop={() => {
                     manualStopRef.current = true;
+                    awaitingAssistantRef.current = false;
+                    pendingAssistantSinceRef.current = null;
                     streamTelemetryRef.current = {
                       startedAt: null,
                       firstAssistantAt: null,

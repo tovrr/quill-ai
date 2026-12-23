@@ -30,6 +30,12 @@ export function waitsForApproval(message: { parts: unknown[] }): boolean {
   return message.parts.some((part) => (part as { state?: unknown }).state === "approval-requested");
 }
 
+/** Only the last message counts: a request followed by a new question was abandoned. */
+export function hasPendingApproval(messages: { parts: unknown[] }[]): boolean {
+  const last = messages.at(-1);
+  return last !== undefined && waitsForApproval(last);
+}
+
 /**
  * True when a link to `href` must load the page anew: the chat page reads its address only once, so
  * a client-side move from `/agent?chat=…` to `/agent` would leave that conversation on screen.
