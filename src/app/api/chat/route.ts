@@ -146,11 +146,13 @@ const RESPONSE_STYLE_PROMPT = [
 ].join("\n");
 
 // The light models sometimes decline an ordinary question because of its "12 sections of 100 words".
+// Telling them that it "is never a reason to decline" did not stop it in production.
 const REQUESTED_FORMAT_PROMPT = [
   "Requested length and format:",
-  "- A length, word count or layout that is hard to meet exactly is never a reason to decline. Write the complete answer and get as close to it as you can.",
-  "- If the result clearly differs from what was asked, say so in one short sentence after the answer.",
-  "- This is only about form. It does not change what you must refuse for safety, and it never justifies inventing facts: when you do not know something, say so.",
+  "- Take a requested number of sections, words or lines as a target, and write the complete answer as close to it as you can. For \"in 12 sections of about 100 words\", write 12 sections of roughly 100 words each.",
+  "- Begin with the content itself, not with a remark about its format or length, or about whether you can meet them.",
+  "- If the finished answer clearly differs from the request, add one short sentence about it at the very end.",
+  "- These rules are about form only. What you refuse for safety stays the same, and when you do not know a fact, say so instead of inventing it.",
 ].join("\n");
 
 function isCanvasBuildIntent(input: string | null): boolean {
@@ -605,8 +607,6 @@ export async function POST(req: Request) {
     const isApexProvider = process.env.APEX_CHAT_ENABLED === "true";
     const baseSystemPrompt = killer ? killer.systemPrompt : isApexProvider ? APEX_SYSTEM_PROMPT : SYSTEM_PROMPT;
     const systemPromptParts = [baseSystemPrompt, RESPONSE_STYLE_PROMPT];
-    // Not for build requests: the builder could write the note about the format into the page.
-    if (!canvasBuildIntent) systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
 
     if (killer) {
       systemPromptParts.push(buildExecutionPolicyGuidance(killer.executionPolicy));
@@ -676,6 +676,10 @@ export async function POST(req: Request) {
       if (iterationPrompt) {
         systemPromptParts.push(iterationPrompt);
       }
+    } else {
+      // Last, so that it is the closest to the question. Not for build requests: the builder could
+      // write the sentence about the format into the page.
+      systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
     }
 
     const systemPrompt = systemPromptParts.join("\n\n");
