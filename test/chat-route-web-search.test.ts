@@ -364,14 +364,16 @@ describe("chat route: answer language", () => {
 });
 
 describe("chat route: requested length and format", () => {
-  const FORMAT_RULE = "is never a reason to decline";
+  const FORMAT_RULE = "Begin with the content itself";
 
   it("asks for a best effort in the chat, within the safety and honesty rules", async () => {
     await POST(chatRequest("Explain how a sailing boat works, in exactly 12 sections of 100 words.", false));
     const { system } = mocks.streamText.mock.calls[0][0];
     expect(system).toContain(FORMAT_RULE);
-    expect(system).toContain("It does not change what you must refuse for safety");
-    expect(system).toContain("never justifies inventing facts");
+    expect(system).toContain("What you refuse for safety stays the same");
+    expect(system).toContain("instead of inventing it");
+    // The last instruction, after the notes on web search and the user's own instructions.
+    expect(system.split("\n\n").at(-1)).toContain(FORMAT_RULE);
   });
 
   it("leaves it out of a build request", async () => {
