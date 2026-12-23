@@ -11,6 +11,7 @@ import { authClient } from "@/lib/auth/client";
 import { signOutToLogin } from "@/lib/auth/sign-out";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { usePlanText, useT } from "@/components/LocaleProvider";
 
 type SessionData = {
   user: { id: string; name: string; email: string; image?: string | null } | null;
@@ -22,6 +23,8 @@ interface AccountMenuProps {
 }
 
 export function AccountMenu({ compact = false }: AccountMenuProps) {
+  const t = useT();
+  const planText = usePlanText();
   const router = useRouter();
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
@@ -74,7 +77,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   }
 
   const handleSignOut = async () => {
-    if (!(await signOutToLogin())) toast({ title: "Could not sign out. Please try again." });
+    if (!(await signOutToLogin())) toast({ title: t("Could not sign out. Please try again.") });
   };
 
   const userInitial = (session.user.name ?? session.user.email ?? "U")[0].toUpperCase();
@@ -89,7 +92,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
           size="sm"
           className="flex items-center gap-1.5 px-2 py-1.5"
           title={`${session.user.name ?? session.user.email}`}
-          aria-label={`Account menu, ${session.user.name ?? session.user.email}`}
+          aria-label={t("Account menu, {name}", { name: session.user.name ?? session.user.email })}
           aria-expanded={dropdownOpen}
         >
           <div className="w-6 h-6 rounded-full bg-quill-accent-2 flex items-center justify-center text-xs font-bold text-white">
@@ -104,7 +107,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
             {/* User info */}
             <div className="px-3 py-2.5 border-b border-quill-border">
               <p className="text-sm font-medium text-quill-text truncate">
-                {session.user.name ?? session.user.email?.split("@")[0] ?? "User"}
+                {session.user.name ?? session.user.email?.split("@")[0] ?? t("User")}
               </p>
               <p className="text-[11px] text-quill-muted truncate">{session.user.email}</p>
             </div>
@@ -112,8 +115,8 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
             {/* Usage summary */}
             <div className="px-3 py-2.5 border-b border-quill-border">
               <div className="flex items-center justify-between text-[11px] text-quill-muted">
-                <span>{messagesUsedToday}/{recommendedDailyLimit} today</span>
-                <span>{planLabel}</span>
+                <span>{t("{used}/{limit} today", { used: messagesUsedToday, limit: recommendedDailyLimit })}</span>
+                <span>{planText(planLabel)}</span>
               </div>
               <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-quill-border">
                 <div
@@ -131,7 +134,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                   size="sm"
                   className="mt-2 h-auto px-0 py-0 text-[11px] text-quill-muted transition-colors hover:bg-transparent hover:text-quill-text"
                 >
-                  Upgrade
+                  {t("Upgrade")}
                 </Button>
               )}
             </div>
@@ -148,7 +151,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                 className="w-full justify-start"
               >
                 <Cog6ToothIcon className="w-4 h-4" aria-hidden="true" />
-                Settings
+                {t("Settings")}
               </Button>
 
               <Button
@@ -161,7 +164,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                 className="w-full justify-start text-quill-muted hover:text-quill-accent-2"
               >
                 <ArrowRightStartOnRectangleIcon className="w-4 h-4" aria-hidden="true" />
-                Sign out
+                {t("Sign out")}
               </Button>
             </div>
           </div>
@@ -181,13 +184,13 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium leading-tight text-quill-text">
-            {session.user.name ?? session.user.email?.split("@")[0] ?? "User"}
+            {session.user.name ?? session.user.email?.split("@")[0] ?? t("User")}
           </p>
           <p className="truncate text-[11px] leading-tight text-quill-muted">{session.user.email}</p>
         </div>
         <Button
           onClick={() => router.push("/settings")}
-          title="Settings"
+          title={t("Settings")}
           variant="ghost"
           size="sm"
           className="shrink-0 p-1.5 text-quill-muted hover:text-quill-text"
@@ -196,7 +199,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
         </Button>
         <Button
           onClick={handleSignOut}
-          title="Sign out"
+          title={t("Sign out")}
           variant="ghost"
           size="sm"
           className="shrink-0 p-1.5 text-quill-muted hover:text-quill-accent-2"

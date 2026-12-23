@@ -3,12 +3,14 @@
  * and so the cycle order is the single source of truth.
  */
 
+import type { Message } from "@/lib/i18n/translate";
+
 export type ThemeMode = "system" | "light" | "dark";
 
 /** Order the cycle follows: System → Light → Dark → System. */
 export const THEME_CYCLE: readonly ThemeMode[] = ["system", "light", "dark"] as const;
 
-const THEME_LABELS: Record<ThemeMode, string> = { system: "System", light: "Light", dark: "Dark" };
+const THEME_LABELS: Record<ThemeMode, Message> = { system: "System", light: "Light", dark: "Dark" };
 
 /** The choices of the theme setting. Nothing chosen yet means "system". */
 export function themeOptions(current: string | undefined, setTheme: (mode: ThemeMode) => void) {

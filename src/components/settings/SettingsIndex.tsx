@@ -15,8 +15,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import type { SettingsSection } from "@/lib/settings/window-view";
+import { useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
-type Row = { label: string; value?: string; icon: ComponentType<SVGProps<SVGSVGElement>> } & (
+type Row = { label: Message; value?: string; icon: ComponentType<SVGProps<SVGSVGElement>> } & (
   | { href: string }
   | { section: SettingsSection }
 );
@@ -26,9 +28,10 @@ const ROW_CLASS =
 
 /** The phone's entry to every setting: parts of this page, and the preferences of the settings window. */
 export function SettingsIndex({ plan, usagePercent }: { plan: string; usagePercent: number | null }) {
+  const t = useT();
   const [section, setSection] = useState<SettingsSection | null>(null);
 
-  const groups: { title: string; rows: Row[] }[] = [
+  const groups: { title: Message; rows: Row[] }[] = [
     {
       title: "Control",
       rows: [
@@ -56,17 +59,17 @@ export function SettingsIndex({ plan, usagePercent }: { plan: string; usagePerce
 
   return (
     <div className="mb-12 flex flex-col gap-5 md:hidden">
-      <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight">Settings</h1>
+      <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight">{t("Settings")}</h1>
       {groups.map((group) => (
         <section key={group.title}>
-          <h2 className="mb-2 px-1 text-sm font-medium text-quill-muted">{group.title}</h2>
+          <h2 className="mb-2 px-1 text-sm font-medium text-quill-muted">{t(group.title)}</h2>
           <ul className="divide-y divide-quill-border overflow-hidden rounded-2xl border border-quill-border bg-quill-surface">
             {group.rows.map((row) => {
               const Icon = row.icon;
               const content = (
                 <>
                   <Icon className="h-5 w-5 shrink-0 text-quill-muted" aria-hidden="true" />
-                  <span className="flex-1">{row.label}</span>
+                  <span className="flex-1">{t(row.label)}</span>
                   {row.value && <span className="text-sm text-quill-muted">{row.value}</span>}
                   <ChevronRightIcon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
                 </>

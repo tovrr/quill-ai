@@ -25,6 +25,8 @@ import {
   saveAppSettings,
 } from "@/lib/ui-settings";
 import { initialSettingsView, settingsViewAfterBack, type SettingsSection } from "@/lib/settings/window-view";
+import { usePlanText, useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -62,7 +64,7 @@ function SettingsFrame({ children }: { children: React.ReactNode }) {
 
 // ── Sections ─────────────────────────────────────────────────────────────────
 
-const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
+const SECTIONS: { id: SettingsSection; label: Message; icon: React.ReactNode }[] = [
   {
     id: "general",
     label: "General",
@@ -115,13 +117,15 @@ type UsageData = {
 };
 
 export function SettingsModal({ open, onClose, initialSection }: SettingsModalProps) {
+  const t = useT();
+  const planText = usePlanText();
   const router = useRouter();
   const [view, setView] = useState(() => initialSettingsView(initialSection));
   const { section, detail: phoneDetail } = view;
   // Loaded fresh on every mount (component unmounts when closed via `if (!open) return null`)
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [saved, setSaved] = useState(false);
-  const [accountName, setAccountName] = useState("User");
+  const [accountName, setAccountName] = useState("");
   const [accountEmail, setAccountEmail] = useState("user@example.com");
   const [planLabel, setPlanLabel] = useState("Free");
   const [usageData, setUsageData] = useState<UsageData | null>(null);
@@ -142,7 +146,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
         const session = await authClient.getSession();
         const user = session.data?.user;
         if (user) {
-          setAccountName(user.name ?? user.email?.split("@")[0] ?? "User");
+          setAccountName(user.name ?? user.email?.split("@")[0] ?? "");
           setAccountEmail(user.email ?? "");
         }
 
@@ -199,24 +203,24 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
               type="button"
               variant="ghost"
               onClick={back}
-              aria-label="Back"
+              aria-label={t("Back")}
               className="h-11 w-11 shrink-0 rounded-lg p-0 text-quill-text md:hidden"
             >
               <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
             </Button>
           )}
-          {phoneDetail && <h2 className="flex-1 text-lg font-semibold text-quill-text md:hidden">{sectionLabel}</h2>}
+          {phoneDetail && <h2 className="flex-1 text-lg font-semibold text-quill-text md:hidden">{t(sectionLabel)}</h2>}
           <div className={phoneDetail ? "max-md:hidden" : ""}>
             <DialogPrimitive.Title asChild>
-              <h2 className="text-base font-semibold text-quill-text">Settings</h2>
+              <h2 className="text-base font-semibold text-quill-text">{t("Settings")}</h2>
             </DialogPrimitive.Title>
-            <p className="text-xs text-quill-muted mt-0.5">Manage your Nirlo preferences</p>
+            <p className="text-xs text-quill-muted mt-0.5">{t("Manage your Nirlo preferences")}</p>
           </div>
           <Button
             type="button"
             variant="ghost"
             onClick={close}
-            aria-label="Close settings"
+            aria-label={t("Close settings")}
             className="h-8 w-8 rounded-lg p-0 text-quill-muted hover:text-quill-text hover:bg-quill-surface-2"
           >
             <XMarkIcon className="h-4 w-4" aria-hidden="true" />
@@ -227,7 +231,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
         <div className="flex flex-1 min-h-0">
           {/* Left nav */}
           <nav
-            aria-label="Settings sections"
+            aria-label={t("Settings sections")}
             className={`w-full shrink-0 flex-col gap-0.5 p-3 md:flex md:w-44 md:border-r md:border-quill-border ${phoneDetail ? "hidden" : "flex"}`}
           >
             {SECTIONS.map((s) => (
@@ -245,7 +249,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                 }`}
               >
                 {s.icon}
-                {s.label}
+                {t(s.label)}
                 <ChevronRightIcon className="ml-auto h-4 w-4 text-quill-muted md:hidden" aria-hidden="true" />
               </Button>
             ))}
@@ -257,7 +261,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             {/* General */}
             {section === "general" && (
               <>
-                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">General</p>
+                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("General")}</p>
                 <GeneralPanel settings={settings} update={update} />
               </>
             )}
@@ -265,11 +269,11 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             {/* Daily limits */}
             {section === "usage" && (
               <div className="space-y-1">
-                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Live usage</p>
+                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("Live usage")}</p>
 
                 {usageLoading && (
                   <div className="p-4 rounded-xl bg-quill-surface border border-quill-border text-sm text-quill-muted">
-                    Loading usage data...
+                    {t("Loading usage data...")}
                   </div>
                 )}
 
@@ -277,7 +281,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                   <>
                     <div className="p-4 rounded-xl bg-quill-surface border border-quill-border space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-quill-text">Messages today</span>
+                        <span className="text-sm font-medium text-quill-text">{t("Messages today")}</span>
                         <span className="text-sm font-semibold text-quill-accent-2">
                           {usageData.messagesUsedToday} / {usageData.recommendedDailyLimit}
                         </span>
@@ -288,23 +292,23 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                           style={{ width: `${usageData.usagePercent}%`, background: "linear-gradient(to right, #EF4444, #F87171)" }}
                         />
                       </div>
-                      <p className="text-[11px] text-quill-muted">Current plan: {usageData.planLabel}</p>
+                      <p className="text-[11px] text-quill-muted">{t("Current plan: {plan}", { plan: planText(usageData.planLabel) })}</p>
                     </div>
 
-                    <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Messages per mode</p>
+                    <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("Messages per mode")}</p>
                     <DailyLimits limits={usageData.limits} canUsePaidModes={usageData.canUsePaidModes} />
 
-                    <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Feature status</p>
+                    <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("Feature status")}</p>
                     <div className="p-3 rounded-xl bg-quill-surface border border-quill-border space-y-2 text-sm text-quill-muted">
                       <div className="flex items-center justify-between">
-                        <span>Web search</span>
+                        <span>{t("Web search")}</span>
                         <span className={usageData.webSearchState === "available" ? "text-quill-green" : "text-quill-yellow"}>
-                          {usageData.webSearchState === "available" ? "Available" : "Coming soon"}
+                          {usageData.webSearchState === "available" ? t("Available") : t("Coming soon")}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Image generation</span>
-                        <span className="text-quill-green">Signed-in users</span>
+                        <span>{t("Image generation")}</span>
+                        <span className="text-quill-green">{t("Signed-in users")}</span>
                       </div>
                     </div>
                   </>
@@ -312,7 +316,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
 
                 {!usageLoading && !usageData && (
                   <div className="p-4 rounded-xl bg-quill-surface border border-quill-border text-sm text-quill-muted">
-                    Unable to load usage data right now.
+                    {t("Unable to load usage data right now.")}
                   </div>
                 )}
               </div>
@@ -321,7 +325,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             {/* Appearance */}
             {section === "appearance" && (
               <>
-                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Appearance</p>
+                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("Appearance")}</p>
                 <AppearancePanel settings={settings} update={update} />
               </>
             )}
@@ -329,7 +333,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             {/* Privacy */}
             {section === "privacy" && (
               <>
-                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Privacy</p>
+                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("Privacy")}</p>
                 <PrivacyPanel />
               </>
             )}
@@ -337,38 +341,38 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
             {/* Account */}
             {section === "account" && (
               <div>
-                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">Account</p>
+                <p className="text-[11px] font-semibold text-quill-muted uppercase tracking-wider pt-3 pb-1">{t("Account")}</p>
 
                 <div className="flex items-center gap-3 py-3.5 border-b border-quill-border-2">
                   <div className="w-10 h-10 rounded-full bg-quill-accent-2 flex items-center justify-center text-sm font-bold text-white shrink-0">
                     {(accountName || accountEmail || "U")[0]?.toUpperCase() ?? "U"}
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-quill-text">{accountName}</p>
+                    <p className="text-sm font-medium text-quill-text">{accountName || t("User")}</p>
                     <p className="text-xs text-quill-muted">{accountEmail}</p>
                   </div>
                 </div>
 
-                <Row label="Current plan" hint="Your active subscription tier">
+                <Row label={t("Current plan")} hint={t("Your active subscription tier")}>
                   <span className="px-2.5 py-1 rounded-full bg-quill-border text-xs font-medium text-quill-muted">
-                    {planLabel}
+                    {planText(planLabel)}
                   </span>
                 </Row>
 
                 {planLabel === "Free" && (
                   <div className="mt-3 p-4 rounded-xl border border-quill-glow-22 bg-quill-glow-05">
-                    <p className="text-sm font-semibold text-quill-text">Upgrade to Pro</p>
+                    <p className="text-sm font-semibold text-quill-text">{t("Upgrade to Pro")}</p>
                     <p className="text-xs text-quill-muted mt-1 mb-3">
                       {usageData
-                        ? `Think and Pro modes, with up to ${usageData.limits.advanced} messages a day.`
-                        : "Think and Pro modes, with higher daily limits."}
+                        ? t("Think and Pro modes, with up to {n} messages a day.", { n: usageData.limits.advanced })
+                        : t("Think and Pro modes, with higher daily limits.")}
                     </p>
                     <Button
                       onClick={() => router.push("/pricing")}
                       type="button"
                       className="h-auto rounded-xl bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:bg-quill-accent-2"
                     >
-                      View plans
+                      {t("View plans")}
                     </Button>
                   </div>
                 )}
@@ -399,10 +403,10 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
               {saved ? (
                 <>
                   <CheckIcon className="h-3.25 w-3.25" aria-hidden="true" />
-                  Saved
+                  {t("Saved")}
                 </>
               ) : (
-                "Save changes"
+                t("Save changes")
               )}
             </Button>
           )}

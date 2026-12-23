@@ -12,6 +12,8 @@ import {
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
 import { DEFAULT_SECTION, sectionFromHash, type SettingsSectionId } from "@/lib/settings/sections";
+import { useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
 const GROUPS = [
   {
@@ -33,8 +35,8 @@ const GROUPS = [
     ],
   },
 ] as const satisfies readonly {
-  title: string;
-  items: readonly { id: SettingsSectionId; label: string; icon: typeof LinkIcon }[];
+  title: Message;
+  items: readonly { id: SettingsSectionId; label: Message; icon: typeof LinkIcon }[];
 }[];
 
 function subscribeToHash(listener: () => void) {
@@ -53,14 +55,15 @@ function useCurrentSection(): SettingsSectionId {
 
 /** The list of sections on wide screens; phones have SettingsIndex. */
 export function SettingsNav() {
+  const t = useT();
   const current = useCurrentSection();
   return (
     <div className="hidden w-62 shrink-0 overflow-y-auto border-r border-quill-border px-3 py-6 md:block">
-      <h1 className="mb-5 px-3 text-2xl font-semibold tracking-tight">Settings</h1>
-      <nav aria-label="Settings sections" className="flex flex-col gap-6">
+      <h1 className="mb-5 px-3 text-2xl font-semibold tracking-tight">{t("Settings")}</h1>
+      <nav aria-label={t("Settings sections")} className="flex flex-col gap-6">
         {GROUPS.map((group) => (
           <div key={group.title}>
-            <h2 className="mb-1.5 px-3 text-[13px] text-quill-muted">{group.title}</h2>
+            <h2 className="mb-1.5 px-3 text-[13px] text-quill-muted">{t(group.title)}</h2>
             <ul className="flex flex-col gap-0.5">
               {group.items.map(({ id, label, icon: Icon }) => (
                 <li key={id}>
@@ -72,7 +75,7 @@ export function SettingsNav() {
                     }`}
                   >
                     <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-                    {label}
+                    {t(label)}
                   </a>
                 </li>
               ))}

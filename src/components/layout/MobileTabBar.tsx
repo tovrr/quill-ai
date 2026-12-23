@@ -10,8 +10,10 @@ import {
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { loadAnewIfNeeded } from "@/lib/chat/open-conversation";
+import { useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
-type Tab = { label: string; href: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
+type Tab = { label: Message; href: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
 
 export const MOBILE_TABS: readonly Tab[] = [
   { label: "Chat", href: "/agent", icon: ChatBubbleLeftIcon },
@@ -25,10 +27,11 @@ export const MOBILE_TABS: readonly Tab[] = [
  * short: an open keyboard that shrinks the page (Android app), or a phone held sideways.
  */
 export function MobileTabBar({ className = "" }: { className?: string }) {
+  const t = useT();
   const pathname = usePathname();
   return (
     <nav
-      aria-label="Main"
+      aria-label={t("Main")}
       className={`pb-safe shrink-0 border-t border-quill-border bg-quill-bg md:hidden [@media(max-height:500px)]:hidden ${className}`}
     >
       <ul className="flex px-2 py-1">
@@ -45,7 +48,7 @@ export function MobileTabBar({ className = "" }: { className?: string }) {
                 }`}
               >
                 <Icon className="h-5.5 w-5.5" strokeWidth={active ? 2.1 : 1.6} aria-hidden="true" />
-                {label}
+                {t(label)}
               </Link>
             </li>
           );
