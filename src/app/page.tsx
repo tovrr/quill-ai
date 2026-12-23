@@ -3,6 +3,7 @@ import Link from "next/link";
 import { NirloBackdrop, NirloWordmark } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
+import { ControlPreview } from "@/components/home/ControlPreview";
 
 export const metadata: Metadata = {
   title: "Nirlo — Secure Control Center for AI Agents",
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
   },
 };
 
-// MiniMax-style minimal home: nav + centered input, nothing else.
+// Minimal home: nav + centered input, then three real screens of what the user controls.
 // Marketing content (features, specialist agents, how-it-works, examples, big CTA)
 // lives at /about. See ROADMAP.md Track B.1.
 export default function HomePage() {
@@ -80,29 +81,33 @@ export default function HomePage() {
         </div>
       </nav>
 
-      {/* Centered input, no marketing */}
-      <main className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
-          <NirloBackdrop />
+      {/* Centered input */}
+      <main className="flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
+            <NirloBackdrop />
+          </div>
+
+          <h1 className="relative max-w-3xl text-center text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
+            Your secure control center for AI agents
+          </h1>
+
+          <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">
+            <HeroInput />
+            <p className="text-xs text-quill-muted">
+              Already have an account?{" "}
+              <Link href="/login" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
+                Sign in
+              </Link>
+              {" · "}
+              <Link href="/about" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
+                Learn more
+              </Link>
+            </p>
+          </div>
         </div>
 
-        <h1 className="relative max-w-3xl text-center text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
-          Your secure control center for AI agents
-        </h1>
-
-        <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">
-          <HeroInput />
-          <p className="text-xs text-quill-muted">
-            Already have an account?{" "}
-            <Link href="/login" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
-              Sign in
-            </Link>
-            {" · "}
-            <Link href="/about" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
-              Learn more
-            </Link>
-          </p>
-        </div>
+        <ControlPreview />
       </main>
 
       {/* Minimal footer */}

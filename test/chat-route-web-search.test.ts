@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   buildWebSearchContext: vi.fn(),
   policy: { canvasBuildIntent: false },
   searchConfigured: true,
+  recordAction: vi.fn(),
+  updateAction: vi.fn(),
   searchQuotaReached: false,
   checkRateLimit: vi.fn(),
   searchQuotaLeft: true,
@@ -46,6 +48,12 @@ vi.mock("@/lib/integrations/web-search", () => ({
   searchWeb: mocks.searchWeb,
   buildWebSearchContext: mocks.buildWebSearchContext,
   isWebSearchConfigured: () => mocks.searchConfigured,
+}));
+vi.mock("@/db", () => ({
+  db: {
+    insert: () => ({ values: (row: object) => (mocks.recordAction(row), { returning: async () => [{ id: "log-1" }] }) }),
+    update: () => ({ set: (patch: object) => ({ where: async () => mocks.updateAction(patch) }) }),
+  },
 }));
 vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: mocks.evaluateChatAccess }));
 vi.mock("@/lib/chat/policy-runtime", () => ({ evaluatePolicyRuntime: mocks.evaluatePolicyRuntime }));
@@ -163,6 +171,27 @@ describe("chat route: web search", () => {
     const params = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
     expect(params.systemPrompt).toContain("SEARCH CONTEXT");
     expect(params.systemPrompt).not.toContain(WEB_SEARCH_SYSTEM_NOTE);
+  });
+
+  it("logs the builder's own search in the agent action log, a failed one included", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://test");
+    mocks.policy.canvasBuildIntent = true;
+    await POST(chatRequest());
+    expect(mocks.recordAction).toHaveBeenCalledTimes(1);
+    expect(mocks.recordAction.mock.calls[0][0]).toMatchObject({
+      userId: "user-1",
+      chatId: "chat-1",
+      source: "chat",
+      action: "web_search",
+      risk: "network",
+      status: "requested",
+    });
+    expect(mocks.updateAction.mock.calls[0][0]).toMatchObject({ status: "executed" });
+
+    mocks.searchWeb.mockRejectedValueOnce(new Error("down"));
+    expect((await POST(chatRequest())).status).toBe(200);
+    expect(mocks.updateAction.mock.calls[1][0]).toMatchObject({ status: "failed", error: "down" });
+    vi.unstubAllEnvs();
   });
 });
 
