@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ClockIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
+import { ClampedText } from "@/components/ui/clamped-text";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 
@@ -117,9 +118,7 @@ export function ApprovalDetail({
                   <td className="py-3 pr-4">{formatDateTime(run.startedAt)}</td>
                   <td className={`py-3 pr-4 ${RUN_STATUS[run.status].className}`}>{RUN_STATUS[run.status].label}</td>
                   <td className="py-3">
-                    <span className="line-clamp-2 break-words">
-                      {(run.status === "success" ? run.summary : (run.errorMessage ?? run.summary)) ?? "—"}
-                    </span>
+                    <ClampedText text={(run.status === "success" ? run.summary : (run.errorMessage ?? run.summary)) ?? "—"} />
                   </td>
                 </tr>
               ))}

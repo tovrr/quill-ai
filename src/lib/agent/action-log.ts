@@ -248,6 +248,43 @@ export async function updateAction(
 
 // ─── Tool wrapper ────────────────────────────────────────────────────────────────────────
 
+/**
+ * Runs one tool call and logs it: a "requested" row before it runs, then "executed" or "failed".
+ * Its result and error are passed on unchanged. For a tool the server runs itself, outside the
+ * tool set given to the model; withActionLog covers the others.
+ */
+export async function logToolCall<T>(
+  call: { userId: string; action: string; risk?: string; args: unknown },
+  scope: ActionLogScope,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  const store = scope.store ?? databaseActionLogStore;
+  const id = await recordAction(
+    {
+      userId: call.userId,
+      source: scope.source,
+      chatId: scope.chatId ?? null,
+      workflowId: scope.workflowId ?? null,
+      requestId: scope.requestId ?? null,
+      action: call.action,
+      risk: call.risk ?? null,
+      status: "requested",
+      argsMasked: call.args,
+    },
+    store,
+  );
+  // Taken after the "requested" row is written: the duration is the tool's own time.
+  const started = Date.now();
+  try {
+    const result = await run();
+    await updateAction(id, { status: "executed", durationMs: Date.now() - started }, store);
+    return result;
+  } catch (error) {
+    await updateAction(id, { status: "failed", durationMs: Date.now() - started, error: maskError(error) }, store);
+    throw error;
+  }
+}
+
 type Executable = { execute?: (input: unknown, options: unknown) => unknown };
 
 /**
@@ -261,7 +298,6 @@ export function withActionLog(
   scope: ActionLogScope,
 ): ToolSet {
   if (!owner.userId || owner.userId === GUEST_USER_ID) return tools;
-  const store = scope.store ?? databaseActionLogStore;
   const wrapped: ToolSet = {};
   for (const [name, original] of Object.entries(tools)) {
     const execute = (original as Executable).execute;
@@ -271,32 +307,8 @@ export function withActionLog(
     }
     wrapped[name] = {
       ...original,
-      execute: async (input: unknown, options: unknown) => {
-        const id = await recordAction(
-          {
-            userId: owner.userId,
-            source: scope.source,
-            chatId: scope.chatId ?? null,
-            workflowId: scope.workflowId ?? null,
-            requestId: scope.requestId ?? null,
-            action: name,
-            risk: owner.risks[name] ?? null,
-            status: "requested",
-            argsMasked: input,
-          },
-          store,
-        );
-        // Taken after the "requested" row is written: the duration is the tool's own time.
-        const started = Date.now();
-        try {
-          const result = await execute(input, options);
-          await updateAction(id, { status: "executed", durationMs: Date.now() - started }, store);
-          return result;
-        } catch (error) {
-          await updateAction(id, { status: "failed", durationMs: Date.now() - started, error: maskError(error) }, store);
-          throw error;
-        }
-      },
+      execute: (input: unknown, options: unknown) =>
+        logToolCall({ userId: owner.userId, action: name, risk: owner.risks[name], args: input }, scope, () => execute(input, options)),
     } as ToolSet[string];
   }
   return wrapped;

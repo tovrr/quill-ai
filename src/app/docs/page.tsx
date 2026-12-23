@@ -2,83 +2,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DocsExplorer, type DocsSection } from "@/components/docs/DocsExplorer";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { GUIDES, type Guide } from "@/lib/docs/guides";
 
 export const metadata: Metadata = {
   title: "Documentation — Nirlo",
-  description: "Learn how to use Nirlo chat, specialist agents, and no-code/low-code app builder workflows.",
+  description: "Short guides to Nirlo: your first task, Autopilot, agent activity, plans and usage limits.",
 };
 
-const sections: DocsSection[] = [
-  {
-    category: "Getting Started",
-    color: "#EF4444",
-    articles: [
-      { title: "What is Nirlo?", desc: "An overview of what Nirlo is, what it can do, and who it's for.", slug: "what-is-quill" },
-      { title: "Creating your account", desc: "How to sign up, sign in, and manage your profile.", slug: "account-setup" },
-      { title: "Your first task", desc: "Send your first message and understand how Nirlo responds.", slug: "first-task" },
-      { title: "Understanding plans", desc: "Which features are available on Free, Think, and Pro.", slug: "plans" },
-    ],
-  },
-  {
-    category: "Core Features",
-    color: "#f59e0b",
-    articles: [
-      { title: "Modes: Fast, Think, Pro", desc: "When to use each model mode and what to expect.", slug: "model-modes" },
-      { title: "Builder targets", desc: "When to choose Auto, Page, React App, or Next.js Bundle.", slug: "builder-targets" },
-      { title: "Artifact format", desc: "Understand Quill artifact envelopes and canvas rendering behavior.", slug: "artifact-format" },
-      { title: "Web Search", desc: "How Nirlo searches the web and uses live results in responses.", slug: "web-search" },
-      { title: "File attachments", desc: "Supported file types, size limits, and how Nirlo reads them.", slug: "file-attachments" },
-      { title: "Image generation", desc: "Generate images with Nano Banana 3 directly from the chat input.", slug: "image-generation" },
-      { title: "Canvas mode", desc: "Split-pane document view for reviewing long-form AI output.", slug: "canvas-mode" },
-    ],
-  },
-  {
-    category: "App Builder",
-    color: "#8b5cf6",
-    articles: [
-      { title: "Build pages quickly", desc: "Create polished page artifacts and preview instantly in canvas.", slug: "builder-pages" },
-      { title: "React preview sandbox", desc: "How live React previews run safely under strict CSP.", slug: "builder-react-preview" },
-      { title: "Next.js bundle export", desc: "Generate export-first Next.js bundles and inspect readiness checks.", slug: "builder-nextjs-export" },
-      { title: "Iteration locks", desc: "Lock layout, colors, section order, and copy while refining output.", slug: "builder-locks" },
-      { title: "Section regenerate", desc: "Regenerate a single page section using stable section IDs instead of redoing the full artifact.", slug: "builder-section-regenerate" },
-      { title: "Quality scoring", desc: "How quality scoring and automatic retry loops improve first-pass output reliability.", slug: "builder-quality" },
-      { title: "Customization profiles", desc: "Apply user presets and additional style instructions to builder generation behavior.", slug: "builder-customization" },
-      { title: "Local bundle validation", desc: "Run optional install/build validation for generated Next.js bundles inside an isolated temp workspace.", slug: "builder-local-validation" },
-      { title: "Setup script export", desc: "Download the PowerShell scaffold script and run install/build locally.", slug: "builder-setup-script" },
-    ],
-  },
-  {
-    category: "Specialist Agents",
-    color: "#10b981",
-    articles: [
-      { title: "What are Killers?", desc: "How specialist agents work and when to use them.", slug: "killers-overview" },
-      { title: "Code Wizard", desc: "Full-stack engineering, debugging, and architecture.", slug: "killer-code" },
-      { title: "Flow Master", desc: "Productivity coaching, systems, and workflow design.", slug: "killer-flow" },
-      { title: "Idea Factory", desc: "Creative brainstorming and unconventional ideation.", slug: "killer-idea" },
-      { title: "Deep Dive", desc: "Research, competitive analysis, and synthesized insights.", slug: "killer-research" },
-      { title: "Pen Master", desc: "Writing, copywriting, and content creation.", slug: "killer-pen" },
-    ],
-  },
-  {
-    category: "Account & Billing",
-    color: "#06b6d4",
-    articles: [
-      { title: "Managing your subscription", desc: "Upgrade, downgrade, or cancel your plan anytime.", slug: "subscription" },
-      { title: "Usage limits", desc: "How message and feature limits work per plan.", slug: "usage-limits" },
-      { title: "Billing and invoices", desc: "Payment methods, receipts, and billing cycles.", slug: "billing" },
-      { title: "Delete your account", desc: "How to permanently remove your data from Nirlo.", slug: "delete-account" },
-    ],
-  },
-  {
-    category: "Privacy & Security",
-    color: "#f472b6",
-    articles: [
-      { title: "How your data is used", desc: "What we store, why, and for how long.", slug: "data-usage" },
-      { title: "Data export", desc: "Download all your conversation history and account data.", slug: "data-export" },
-      { title: "Security practices", desc: "How we protect your data in transit and at rest.", slug: "security" },
-    ],
-  },
+const CATEGORIES: { category: Guide["category"]; color: string }[] = [
+  { category: "Getting Started", color: "#EF4444" },
+  { category: "Control", color: "#10b981" },
+  { category: "Account & Billing", color: "#06b6d4" },
 ];
+
+const sections: DocsSection[] = CATEGORIES.map(({ category, color }) => ({
+  category,
+  color,
+  articles: GUIDES.filter((guide) => guide.category === category).map(({ title, desc, slug }) => ({
+    title,
+    desc,
+    slug,
+    published: true,
+  })),
+}));
 
 export default function DocsPage() {
   return (
@@ -103,14 +49,7 @@ export default function DocsPage() {
       <div className="border-b border-quill-border px-4 sm:px-6 py-12 sm:py-16 text-center" style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(239,68,68,0.06) 0%, transparent 70%)" }}>
         <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] mb-3">Documentation</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-xl mx-auto">
-          Everything you need to get the most out of Nirlo and the artifact-based app builder.
-        </p>
-        <p className="mt-3 text-xs text-quill-muted max-w-xl mx-auto">
-          The guides below are being written. Until they are published, the{" "}
-          <Link href="/agent" className="text-quill-accent hover:underline">
-            chat
-          </Link>{" "}
-          can answer your questions about Nirlo.
+          Short guides to using Nirlo and keeping it under control.
         </p>
 
         <DocsExplorer sections={sections} />
