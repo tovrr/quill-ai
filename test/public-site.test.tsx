@@ -40,7 +40,9 @@ describe("docs", () => {
     for (const guide of GUIDES) {
       const html = renderToStaticMarkup(await GuidePage(params(guide.slug)));
       for (const block of guide.blocks) expect(html).toContain(`>${block.heading}</h2>`);
-      expect((await generateMetadata(params(guide.slug))).description).toBe(guide.desc);
+      const metadata = await generateMetadata(params(guide.slug));
+      expect(metadata.description).toBe(guide.desc);
+      expect(metadata.openGraph).toMatchObject({ title: metadata.title, url: `https://nirlo.app/docs/${guide.slug}` });
     }
   });
 

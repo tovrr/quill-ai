@@ -16,10 +16,15 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const guide = findGuide((await params).slug);
   if (!guide) return {};
+  const title = `${guide.title} — Nirlo Docs`;
+  const url = `https://nirlo.app/docs/${guide.slug}`;
+  // A page's openGraph and twitter replace those of the layout: the images are named again.
   return {
-    title: `${guide.title} — Nirlo Docs`,
+    title,
     description: guide.desc,
-    alternates: { canonical: `https://nirlo.app/docs/${guide.slug}` },
+    alternates: { canonical: url },
+    openGraph: { title, description: guide.desc, type: "article", url, images: ["/opengraph-image"] },
+    twitter: { card: "summary_large_image", title, description: guide.desc, images: ["/twitter-image"] },
   };
 }
 

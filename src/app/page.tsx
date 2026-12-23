@@ -82,31 +82,33 @@ export default function HomePage() {
       </nav>
 
       {/* Centered input */}
-      <main className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
-          <NirloBackdrop />
+      <main className="flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
+            <NirloBackdrop />
+          </div>
+
+          <h1 className="relative max-w-3xl text-center text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
+            Your secure control center for AI agents
+          </h1>
+
+          <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">
+            <HeroInput />
+            <p className="text-xs text-quill-muted">
+              Already have an account?{" "}
+              <Link href="/login" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
+                Sign in
+              </Link>
+              {" · "}
+              <Link href="/about" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
+                Learn more
+              </Link>
+            </p>
+          </div>
         </div>
 
-        <h1 className="relative max-w-3xl text-center text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
-          Your secure control center for AI agents
-        </h1>
-
-        <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">
-          <HeroInput />
-          <p className="text-xs text-quill-muted">
-            Already have an account?{" "}
-            <Link href="/login" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
-              Sign in
-            </Link>
-            {" · "}
-            <Link href="/about" className="text-quill-accent hover:text-quill-accent-2 transition-colors">
-              Learn more
-            </Link>
-          </p>
-        </div>
+        <ControlPreview />
       </main>
-
-      <ControlPreview />
 
       {/* Minimal footer */}
       <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">

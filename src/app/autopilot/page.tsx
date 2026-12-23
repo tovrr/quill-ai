@@ -22,6 +22,7 @@ import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
+import { ClampedText } from "@/components/ui/clamped-text";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
@@ -439,7 +440,7 @@ export default function AutopilotPage() {
                     rows={2}
                     value={requestText}
                     onChange={(e) => { setRequestText(e.target.value); setRequestHint(null); }}
-                    placeholder="Every Monday at 9am, summarize the latest AI news in 200 words"
+                    placeholder="Every Monday, draft a weekly update for our clients in 200 words"
                     className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -753,7 +754,7 @@ export default function AutopilotPage() {
                           {run.mode === "observe" && <span className="text-xs text-quill-muted">dry run</span>}
                         </div>
                         {run.summary && (
-                          <p className="mt-0.5 text-xs text-quill-muted line-clamp-2">{run.summary}</p>
+                          <ClampedText text={run.summary} className="mt-0.5 text-xs text-quill-muted" />
                         )}
                         {run.toolCalls && run.toolCalls.length > 0 && (
                           <p className="mt-0.5 text-xs text-quill-muted line-clamp-1">

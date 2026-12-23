@@ -57,7 +57,7 @@ import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
-import { recordApprovalAnswers } from "@/lib/agent/action-log";
+import { logToolCall, recordApprovalAnswers } from "@/lib/agent/action-log";
 import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
 import {
   buildToolApprovalConfig,
@@ -630,12 +630,19 @@ export async function POST(req: Request) {
       systemPromptParts.push(buildNoWebAccessNote({ signedIn: shouldPersist }));
     }
 
+    // Every tool call is logged in the agent action log (guests are not).
+    const actionLog = { source: "chat" as const, chatId: shouldPersist ? id : undefined, requestId: requestContext.requestId };
+
     if (webSearchActive && usesTwoPassBuilder) {
       const searchQuery = summarizedUserInput ?? textMsgs.at(-1)?.content ?? "";
       if (searchQuery.trim()) {
         try {
           const maxResults = Number(process.env.WEB_SEARCH_MAX_RESULTS ?? "5");
-          const searchResults = await searchWeb(searchQuery, maxResults);
+          const searchResults = await logToolCall(
+            { userId, action: "web_search", risk: "network", args: { query: searchQuery } },
+            actionLog,
+            () => searchWeb(searchQuery, maxResults),
+          );
           systemPromptParts.push(buildWebSearchContext(searchQuery, searchResults));
         } catch (error) {
           const message = error instanceof Error ? error.message : "Web search failed";
@@ -676,8 +683,7 @@ export async function POST(req: Request) {
         : undefined,
       // No approval tool where the answer streams plain text only: it could never be answered.
       approvals: toolApprovalsAvailable() && !textOnlyStream,
-      // Every tool call is logged in the agent action log (guests are not).
-      actionLog: { source: "chat" as const, chatId: shouldPersist ? id : undefined, requestId: requestContext.requestId },
+      actionLog,
     };
     const toolSpecs = selectToolSpecs(toolContext);
     const toolApproval = buildToolApprovalConfig(toolSpecs);

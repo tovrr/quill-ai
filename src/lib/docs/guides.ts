@@ -104,7 +104,7 @@ export const GUIDES: readonly Guide[] = [
         heading: "Create a workflow",
         steps: [
           "Open Agents and create a workflow.",
-          "Describe it in one sentence, such as “Every Monday, draft a weekly update for our clients.” Nirlo fills in the name, the instruction and the schedule.",
+          "Describe it in one sentence, such as “Every Monday, draft a weekly update for our clients.” Then choose Fill the form: Nirlo fills in the name, the instruction and the schedule.",
           "Check these fields, then save.",
         ],
       },
@@ -118,7 +118,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Approve it",
         steps: [
-          "Open Agents and read the past results in Run history.",
+          "Open Agents and read the past results in Run history. Choose Show all to open a long one. Nirlo keeps the first 2,000 characters of each result.",
           "Open Approvals. Workflows that are still a dry run are listed there.",
           "Choose Turn on when you are happy with it. From the next run, each result is saved as a chat.",
         ],
@@ -158,7 +158,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "What each line shows",
         text: [
-          "The time, where it happened, the action, its status and, for a tool call, how long it took. A tool call that did not work is marked Failed.",
+          "The time, where it happened, the action, its status and, on a computer, how long a tool call took. A tool call that did not work is marked Failed.",
         ],
       },
       {
@@ -194,7 +194,7 @@ export const GUIDES: readonly Guide[] = [
         heading: "Monthly limit",
         text: [
           "Each plan also has a fair-use monthly limit. Long answers, advanced models and images use more of it. Settings shows the share you have used.",
-          "At 100%, chat and images stop until the 1st of the next month (UTC).",
+          "When the limit is reached, chat, images and Autopilot stop until the 1st of the next month (UTC). A long request can be refused just before.",
         ],
       },
       {
