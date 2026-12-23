@@ -16,7 +16,9 @@ import {
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { DailyLimits } from "@/components/settings/DailyLimits";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { AppearancePanel, GeneralPanel, PrivacyPanel, Row } from "@/components/settings/PreferencePanels";
+import { SignOutButton } from "@/components/settings/SignOutButton";
 import {
   type AppSettings,
   loadAppSettings,
@@ -371,13 +373,9 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                   </div>
                 )}
 
-                <div className="pt-4 flex flex-col gap-1">
-                  <Button type="button" variant="ghost" className="h-auto justify-start p-0 py-1 text-left text-xs text-quill-muted hover:bg-transparent hover:text-quill-muted">
-                    Sign out
-                  </Button>
-                  <Button type="button" variant="ghost" className="h-auto justify-start p-0 py-1 text-left text-xs text-quill-accent-2 hover:bg-transparent hover:text-quill-accent-2">
-                    Delete account
-                  </Button>
+                <div className="space-y-3 pt-4">
+                  <SignOutButton />
+                  <DeleteAccount />
                 </div>
               </div>
             )}
