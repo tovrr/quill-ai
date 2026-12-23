@@ -5,6 +5,7 @@ import { BookOpenIcon } from "@heroicons/react/24/outline";
 import { ShareChatButton } from "@/components/agent/ShareChat";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
+import type { ReloadConversation } from "@/lib/chat/share-controller";
 
 /**
  * The right side of the chat header. From `md` the sidebar has the docs and the account, so they
@@ -15,11 +16,13 @@ export function ChatHeaderActions({
   sidebarShown,
   account,
   sharedChatId,
+  reloadConversation,
 }: {
   sidebarShown: boolean;
   account: "loading" | "signed-in" | "guest";
   /** The open conversation, when it can be shared. */
   sharedChatId: string | null;
+  reloadConversation: ReloadConversation;
 }) {
   const router = useRouter();
   const inSidebar = sidebarShown ? "md:hidden" : "";
@@ -37,7 +40,7 @@ export function ChatHeaderActions({
         <span className="hidden sm:inline">Docs</span>
       </Button>
 
-      {sharedChatId && <ShareChatButton chatId={sharedChatId} />}
+      {sharedChatId && <ShareChatButton chatId={sharedChatId} reloadConversation={reloadConversation} />}
 
       {account === "signed-in" && (
         <div data-slot="header-account" className={inSidebar}>

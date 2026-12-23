@@ -10,8 +10,14 @@ interface Params {
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
+// Never shown: the share window has its own text, or asks again.
+const REFUSALS = {
+  invalid: { error: "Invalid request", status: 400 },
+  changed: { error: "The conversation has changed", status: 409 },
+};
+
 /** Runs `action` for the owner of the chat only, and answers with the state of its link. */
-async function forOwner({ params }: Params, action: (chatId: string) => Promise<ChatShare | null>) {
+async function forOwner({ params }: Params, action: (chatId: string) => Promise<ChatShare | null | keyof typeof REFUSALS>) {
   const sessionData = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
   if (!sessionData?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
@@ -25,6 +31,10 @@ async function forOwner({ params }: Params, action: (chatId: string) => Promise<
     }
 
     const share = await action(chatId);
+    if (typeof share === "string") {
+      const { error, status } = REFUSALS[share];
+      return NextResponse.json({ error }, { status, headers: NO_STORE });
+    }
     return NextResponse.json(
       { share: share && { path: `/share/${share.token}`, hasNewMessages: share.hasNewMessages } },
       { headers: NO_STORE },
@@ -39,8 +49,14 @@ export async function GET(_: Request, context: Params) {
   return forOwner(context, getChatShare);
 }
 
-export async function POST(_: Request, context: Params) {
-  return forOwner(context, shareChat);
+/** `messageIds`: the messages the owner has on screen. 409 when the saved ones are no longer the same. */
+export async function POST(request: Request, context: Params) {
+  const body = (await request.json().catch(() => null)) as { messageIds?: unknown } | null;
+  const messageIds = body?.messageIds;
+  return forOwner(context, async (chatId) => {
+    if (!Array.isArray(messageIds) || !messageIds.every((id) => typeof id === "string")) return "invalid";
+    return (await shareChat(chatId, messageIds)) ?? "changed";
+  });
 }
 
 export async function DELETE(_: Request, context: Params) {

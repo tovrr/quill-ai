@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chatShares, chats, messages } from "@/db/schema";
-import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
+import { APPROVAL_TURN_CONTENT, isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import { chatDatesLock } from "@/lib/data/db-helpers";
 import { toSharedMessage, toSharedTitle, type SharedMessage } from "@/lib/chat/shared-message";
 
@@ -49,15 +49,33 @@ export async function getChatShare(chatId: string): Promise<ChatShare | null> {
   return { token: share.token, hasNewMessages: newer.some((row) => !isApprovalTurn(row)) };
 }
 
-/** Makes the link, or moves an existing one to now. The caller checks that the user owns the chat. */
-export async function shareChat(chatId: string): Promise<ChatShare> {
-  const move = db
-    .insert(chatShares)
-    .values({ chatId, token: crypto.randomBytes(TOKEN_BYTES).toString("base64url") })
-    .onConflictDoUpdate({ target: chatShares.chatId, set: { sharedAt: sql`CURRENT_TIMESTAMP` } })
-    .returning({ token: chatShares.token });
-  const [, [share]] = await db.batch([chatDatesLock(chatId), move]);
-  return { token: share.token, hasNewMessages: false };
+/**
+ * Makes the link, or moves an existing one, up to the last of the messages its owner has on screen
+ * (`messageIds`). Null when a saved message of that range is not one of them: nothing is changed.
+ * The caller checks that the user owns the chat.
+ */
+export async function shareChat(chatId: string, messageIds: string[]): Promise<ChatShare | null> {
+  const token = crypto.randomBytes(TOKEN_BYTES).toString("base64url");
+  const shown = sql`(SELECT jsonb_array_elements_text(${JSON.stringify(messageIds)}::jsonb))`;
+  // An answer to an approval request is saved as a marker, which the owner is never sent.
+  const move = db.execute<{ token: string }>(sql`
+    INSERT INTO "chat_share" ("chatId", "token", "sharedAt")
+    SELECT ${chatId}::text, ${token}::text, shown."last"
+    FROM (
+      SELECT MAX("createdAt") AS "last" FROM "message"
+      WHERE "chatId" = ${chatId} AND "role" IN ('user', 'assistant') AND "id" IN ${shown}
+    ) AS shown
+    WHERE shown."last" IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM "message" AS other
+      WHERE other."chatId" = ${chatId} AND other."role" IN ('user', 'assistant')
+        AND other."createdAt" <= shown."last" AND other."id" NOT IN ${shown}
+        AND NOT (other."role" = 'user' AND other."content" = ${APPROVAL_TURN_CONTENT})
+    )
+    ON CONFLICT ("chatId") DO UPDATE SET "sharedAt" = EXCLUDED."sharedAt"
+    RETURNING "token"
+  `);
+  const [, moved] = await db.batch([chatDatesLock(chatId), move]);
+  return moved.rows.length > 0 ? getChatShare(chatId) : null;
 }
 
 /** The caller checks that the user owns the chat. */
