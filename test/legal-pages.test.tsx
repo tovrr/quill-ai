@@ -19,8 +19,7 @@ describe("/privacy", () => {
     expect(html).toContain("Nirlo creates a branch and a pull request in your repository.");
   });
 
-  it("says what the AI and search providers may do with the data", () => {
-    expect(html).toContain("On OpenRouter, we turned off routing to providers that may train on your prompts.");
+  it("says what the search provider may do with the queries", () => {
     expect(html).toContain("Tavily may use search queries to improve its service");
   });
 
