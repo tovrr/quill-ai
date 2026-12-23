@@ -42,7 +42,7 @@ export default function PrivacyPage() {
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account at any time from Settings → Account.",
-            "When you delete your account, your profile, chats, files, images, knowledge base, workflows and connections are deleted from our database right away. Usage statistics (model, tokens, cost) are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
+            "When you delete your account, your profile, chats, files, images, knowledge base, workflows and connections are deleted from our database right away. Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
             "If your subscription still renews, you need to cancel it before you can delete your account.",
           ],
         },

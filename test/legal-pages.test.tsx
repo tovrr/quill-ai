@@ -11,7 +11,7 @@ describe("/privacy", () => {
 
   it("says what account deletion removes and what stays", () => {
     expect(html).toContain("are deleted from our database right away.");
-    expect(html).toContain("Usage statistics (model, tokens, cost) are kept without a link to you.");
+    expect(html).toContain("Usage statistics, such as the model, tokens and cost, are kept without a link to you.");
     expect(html).toContain("you need to cancel it before you can delete your account.");
   });
 
