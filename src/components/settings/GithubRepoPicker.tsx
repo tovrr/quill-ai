@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckIcon, ArrowPathIcon, ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/components/LocaleProvider";
+import { useSystemText, useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
 const GITHUB_PULL_HANDOFF_PREFIX = "quill_github_pull_handoff_v1:";
 
@@ -18,6 +19,14 @@ type GithubRepo = {
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
+/** `text` is the error as it came, in English; `fallback` is shown in its place when it has no translation. */
+type RepoError = { text: string; fallback: Message };
+
+const repoError = (err: unknown, fallback: Message): RepoError => ({
+  text: err instanceof Error ? err.message : fallback,
+  fallback,
+});
+
 /**
  * GitHub repo picker (Track C.3 PR 2, ROADMAP.md).
  *
@@ -29,13 +38,12 @@ type LoadState = "idle" | "loading" | "ready" | "error";
  * the user picked when installing the GitHub App on github.com.
  */
 export function GithubRepoPicker() {
-  const t = useT();
   const router = useRouter();
   const [state, setState] = useState<LoadState>("idle");
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [connected, setConnected] = useState(false);
   const [repos, setRepos] = useState<GithubRepo[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<RepoError | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [pullingId, setPullingId] = useState<number | null>(null);
 
@@ -60,7 +68,7 @@ export function GithubRepoPicker() {
         const reposRes = await fetch("/api/github/repos");
         if (!reposRes.ok) {
           const data = await reposRes.json().catch(() => ({}));
-          throw new Error(data.error ?? "");
+          throw new Error(data.error ?? `Failed to load repos (${reposRes.status})`);
         }
         const reposData = await reposRes.json();
         if (cancelled) return;
@@ -68,7 +76,7 @@ export function GithubRepoPicker() {
         setState("ready");
       } catch (err) {
         if (cancelled) return;
-        setError((err instanceof Error && err.message) || null);
+        setError(repoError(err, "Failed to load GitHub repos"));
         setState("error");
       }
     }
@@ -81,10 +89,11 @@ export function GithubRepoPicker() {
 
   async function toggleRepo(repo: GithubRepo) {
     setPendingId(repo.id);
+    setError(null);
     try {
       if (repo.selected) {
         const res = await fetch(`/api/github/repos/${repo.id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error(t("Failed to remove selection"));
+        if (!res.ok) throw new Error("Failed to remove selection");
       } else {
         const res = await fetch("/api/github/repos", {
           method: "POST",
@@ -95,11 +104,11 @@ export function GithubRepoPicker() {
             defaultBranch: repo.defaultBranch,
           }),
         });
-        if (!res.ok) throw new Error(t("Failed to save selection"));
+        if (!res.ok) throw new Error("Failed to save selection");
       }
       setRepos((prev) => prev.map((r) => (r.id === repo.id ? { ...r, selected: !r.selected } : r)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Failed to update repo selection"));
+      setError(repoError(err, "Failed to update repo selection"));
     } finally {
       setPendingId(null);
     }
@@ -116,17 +125,61 @@ export function GithubRepoPicker() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error ?? t("Failed to pull repo into Canvas"));
+        throw new Error(data.error ?? `Failed to pull repo (${res.status})`);
       }
 
       const handoffId = crypto.randomUUID();
       sessionStorage.setItem(`${GITHUB_PULL_HANDOFF_PREFIX}${handoffId}`, JSON.stringify(data.artifact));
       router.push(`/agent?ghp=${handoffId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Failed to pull repo into Canvas"));
+      setError(repoError(err, "Failed to pull repo into Canvas"));
       setPullingId(null);
     }
   }
+
+  return (
+    <GithubRepoView
+      state={state}
+      configured={configured}
+      connected={connected}
+      repos={repos}
+      error={error}
+      pendingId={pendingId}
+      pullingId={pullingId}
+      onToggle={toggleRepo}
+      onPull={pullToCanvas}
+    />
+  );
+}
+
+export function GithubRepoView({
+  state,
+  configured,
+  connected,
+  repos,
+  error,
+  pendingId,
+  pullingId,
+  onToggle,
+  onPull,
+}: {
+  state: LoadState;
+  configured: boolean | null;
+  connected: boolean;
+  repos: GithubRepo[];
+  error: RepoError | null;
+  pendingId: number | null;
+  pullingId: number | null;
+  onToggle: (repo: GithubRepo) => void;
+  onPull: (repo: GithubRepo) => void;
+}) {
+  const t = useT();
+  const systemText = useSystemText();
+  const errorLine = error && (
+    <p role="alert" className="text-xs text-quill-accent-2">
+      {systemText(error.text, error.fallback)}
+    </p>
+  );
 
   if (state === "loading" || state === "idle") {
     return (
@@ -153,7 +206,7 @@ export function GithubRepoPicker() {
   }
 
   if (state === "error") {
-    return <p className="text-xs text-quill-accent-2">{error ?? t("Failed to load GitHub repos.")}</p>;
+    return errorLine;
   }
 
   if (repos.length === 0) {
@@ -166,6 +219,7 @@ export function GithubRepoPicker() {
 
   return (
     <div className="space-y-2">
+      {errorLine}
       {repos.map((repo) => (
         <div
           key={repo.id}
@@ -183,7 +237,7 @@ export function GithubRepoPicker() {
                 variant="outline"
                 size="sm"
                 disabled={pullingId === repo.id}
-                onClick={() => pullToCanvas(repo)}
+                onClick={() => onPull(repo)}
               >
                 {pullingId === repo.id ? (
                   <ArrowPathIcon className="h-3.5 w-3.5 animate-spin-slow" aria-hidden="true" />
@@ -197,7 +251,7 @@ export function GithubRepoPicker() {
               variant={repo.selected ? "secondary" : "outline"}
               size="sm"
               disabled={pendingId === repo.id}
-              onClick={() => toggleRepo(repo)}
+              onClick={() => onToggle(repo)}
             >
               {repo.selected ? (
                 <>

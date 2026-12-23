@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
-import { planText, translate, type Messages, type Translate } from "@/lib/i18n/translate";
+import { systemText } from "@/lib/i18n/system-texts";
+import { planText, translate, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
 
 const MessagesContext = createContext<Messages | null>(null);
 
@@ -19,4 +20,10 @@ export function useT(): Translate {
 export function usePlanText(): (label: string) => string {
   const messages = useContext(MessagesContext);
   return useCallback((label) => planText(messages, label), [messages]);
+}
+
+/** For errors and notices that reach the component as data. */
+export function useSystemText(): (text: string, fallback?: Message) => string {
+  const messages = useContext(MessagesContext);
+  return useCallback((text, fallback) => systemText(messages, text, fallback), [messages]);
 }

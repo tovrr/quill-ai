@@ -7,8 +7,10 @@ import { LocaleProvider } from "@/components/LocaleProvider";
 import { MOBILE_TABS, MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
+import { GithubRepoView } from "@/components/settings/GithubRepoPicker";
 import { AppearancePanel, GeneralPanel, PrivacyPanel } from "@/components/settings/PreferencePanels";
 import { FR } from "@/lib/i18n/fr";
+import { systemText } from "@/lib/i18n/system-texts";
 import { parseLocale, planText, translate } from "@/lib/i18n/translate";
 import { DEFAULT_SETTINGS } from "@/lib/ui-settings";
 
@@ -36,10 +38,40 @@ const TRANSLATED = [
 ];
 
 /** The same in every language. */
-const NAMES = new Set(["Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
+const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
 const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "hint", "alt", "name", "description", "cta"]);
 
-/** Texts written in the JSX without `t`. */
+/** Functions whose argument ends up on the screen: `setError(…)`, `toast(…)`, `toast.error(…)`. */
+const SHOWN_BY = /^(set\w*(Error|Message|Notice|Text|Label)|toast(\.\w+)?)$/;
+
+/** The texts an expression can give, as they are written: the calls (`t(…)`) and variables are left out. */
+function textsOf(node: ts.Node | undefined): string[] {
+  if (!node) return [];
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  // 0 stands for each value: "Failed (0)".
+  if (ts.isTemplateExpression(node)) {
+    const values = node.templateSpans.flatMap((span) => textsOf(span.expression));
+    return [node.head.text + node.templateSpans.map((span) => `0${span.literal.text}`).join(""), ...values];
+  }
+  if (ts.isConditionalExpression(node)) return [...textsOf(node.whenTrue), ...textsOf(node.whenFalse)];
+  if (ts.isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return textsOf(node.right);
+    const gives = [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.PlusToken];
+    return gives.includes(operator) ? [...textsOf(node.left), ...textsOf(node.right)] : [];
+  }
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) {
+    return textsOf(node.expression);
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    return node.properties.flatMap((property) =>
+      ts.isPropertyAssignment(property) && TEXT_ATTRIBUTES.has(property.name.getText()) ? textsOf(property.initializer) : [],
+    );
+  }
+  return [];
+}
+
+/** Texts shown without `t`. An error kept in English must be one that `systemText` translates. */
 function rawTexts(source: string): string[] {
   const file = ts.createSourceFile("x.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
@@ -47,17 +79,18 @@ function rawTexts(source: string): string[] {
     const clean = text.replace(/\s+/g, " ").trim();
     if (/[A-Za-z]{2}/.test(clean) && !NAMES.has(clean)) found.push(clean);
   };
+  const addError = (text: string) => {
+    if (systemText(FR, text) === text) add(text);
+  };
   const visit = (node: ts.Node) => {
     if (ts.isJsxText(node)) add(node.text);
     if (ts.isJsxAttribute(node) && TEXT_ATTRIBUTES.has(node.name.getText()) && node.initializer) {
-      if (ts.isStringLiteral(node.initializer)) add(node.initializer.text);
+      const value = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      textsOf(value).forEach(add);
     }
-    if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent) && node.expression) {
-      const branches = ts.isConditionalExpression(node.expression)
-        ? [node.expression.whenTrue, node.expression.whenFalse]
-        : [node.expression];
-      for (const branch of branches) if (ts.isStringLiteral(branch)) add(branch.text);
-    }
+    if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) textsOf(node.expression).forEach(add);
+    if (ts.isCallExpression(node) && SHOWN_BY.test(node.expression.getText())) node.arguments.flatMap(textsOf).forEach(addError);
+    if (ts.isNewExpression(node) && node.expression.getText() === "Error") node.arguments?.flatMap(textsOf).forEach(addError);
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -76,8 +109,31 @@ describe("French texts", () => {
     }
   });
 
+  it.each([
+    ["a text and an attribute", '<p title="Close it">Hello</p>', ["Close it", "Hello"]],
+    ["a condition", '<p>{on ? "Yes" : t("No")}</p>', ["Yes"]],
+    ["nested conditions", '<p>{a ? t("No") : b ? "One" : (c ? "Two" : "Three")}</p>', ["One", "Two", "Three"]],
+    ["??", '<p>{error ?? "Failed"}</p>', ["Failed"]],
+    ["||", '<p>{error || "Failed"}</p>', ["Failed"]],
+    ["&&", '<p>{failed && "Failed"}</p>', ["Failed"]],
+    ["+", '<p>{"Hello " + name}</p>', ["Hello"]],
+    ["a template", "<p>{`Hello ${name}`}</p>", ["Hello 0"]],
+    ["a text inside a template", '<p>{`${on ? "Yes" : t("No")} ${n}`}</p>', ["Yes"]],
+    ["an attribute with a template", "<a aria-label={`Open ${name}`} />", ["Open 0"]],
+    ["an attribute with a condition", '<a title={on ? "Hide" : t("Show")} />', ["Hide"]],
+    ["an attribute with a fallback", '<a title={name ?? "Untitled"} />', ["Untitled"]],
+    ["a setter", 'setError("It broke")', ["It broke"]],
+    ["a setter with a fallback", 'setSaveError(err instanceof Error ? err.message : "It broke")', ["It broke"]],
+    ["a toast", 'toast({ title: "It broke", variant: "destructive" })', ["It broke"]],
+    ["a toast method", 'toast.error("It broke")', ["It broke"]],
+    ["an error", "throw new Error(data.error ?? `It broke (${status})`)", ["It broke (0)"]],
+    ["nothing, for a translated text", '<p title={t("No")} className={on ? "flex gap-2" : "grid"}>{on && t("Yes")}</p>', []],
+    ["nothing, for an error translated when shown", "throw new Error(`Failed to load repos (${status})`)", []],
+  ])("left in English are found: %s", (_form, source, expected) => {
+    expect(rawTexts(source)).toEqual(expected);
+  });
+
   it("are used by every translated file", () => {
-    expect(rawTexts('<p title="Close it">Hello {on ? "Yes" : t("No")}</p>')).toEqual(["Close it", "Hello", "Yes"]);
     for (const file of TRANSLATED) {
       expect(rawTexts(readFileSync(path.resolve(__dirname, "../src", file), "utf8")), file).toEqual([]);
     }
@@ -125,5 +181,43 @@ describe("the interface in French", () => {
       expect(html).toContain(text);
     }
     expect(html).not.toMatch(/>(Theme|Light|Dark|Workspace|Hybrid|Fast|Think)</);
+  });
+});
+
+describe("the errors of the GitHub repos", () => {
+  const repo = { id: 1, fullName: "acme/site", private: false, defaultBranch: "main", selected: true };
+  const view = (state: "ready" | "error", text: string) => (
+    <GithubRepoView
+      state={state}
+      configured
+      connected
+      repos={state === "ready" ? [repo] : []}
+      error={{ text, fallback: state === "ready" ? "Failed to pull repo into Canvas" : "Failed to load GitHub repos" }}
+      pendingId={null}
+      pullingId={null}
+      onToggle={() => {}}
+      onPull={() => {}}
+    />
+  );
+
+  it("are translated, and a text not known gives the general one", () => {
+    expect(inFrench(view("error", "GitHub not connected"))).toContain("GitHub n’est pas connecté.");
+    expect(inFrench(view("error", "Failed to load repos (502)"))).toContain("Le chargement des dépôts a échoué (502)");
+    for (const text of ["Failed to fetch", "github_repo_list_failed_502"]) {
+      const html = inFrench(view("error", text));
+      expect(html).toContain("Le chargement des dépôts GitHub a échoué.");
+      expect(html).not.toContain(text);
+    }
+  });
+
+  it("are shown above the list when an action fails", () => {
+    const html = inFrench(view("ready", "Failed to save selection"));
+    expect(html).toContain("Le choix du dépôt n’a pas pu être enregistré");
+    expect(html).toContain("acme/site");
+  });
+
+  it("stay as they are in English", () => {
+    expect(renderToStaticMarkup(view("error", "Failed to fetch"))).toContain(">Failed to fetch<");
+    expect(renderToStaticMarkup(view("ready", "Failed to pull repo (500)"))).toContain(">Failed to pull repo (500)<");
   });
 });
