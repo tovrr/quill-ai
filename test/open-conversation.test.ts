@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   conversationLoadErrorText,
-  fetchSavedMessages,
+  fetchSavedConversation,
+  hasPendingApproval,
   isConversationOpen,
   needsFullLoad,
+  showSavedConversation,
   waitsForApproval,
   withUnsavedAnswer,
 } from "@/lib/chat/open-conversation";
@@ -44,11 +46,45 @@ describe("the saved conversation", () => {
   it("is read from the server, and must have messages", async () => {
     let answer = Response.json({ messages: [{ id: "m1" }] });
     vi.stubGlobal("fetch", async () => answer);
-    expect(await fetchSavedMessages("chat-1")).toEqual([{ id: "m1" }]);
+    expect(await fetchSavedConversation("chat-1")).toEqual({ title: null, messages: [{ id: "m1" }] });
+    answer = Response.json({ chat: { title: " Boats " }, messages: [{ id: "m1" }] });
+    expect(await fetchSavedConversation("chat-1")).toEqual({ title: "Boats", messages: [{ id: "m1" }] });
     answer = Response.json({ messages: [] });
-    await expect(fetchSavedMessages("chat-1")).rejects.toThrow();
+    await expect(fetchSavedConversation("chat-1")).rejects.toThrow();
     answer = Response.json({ messages: [{ id: "m1" }] }, { status: 500 });
-    await expect(fetchSavedMessages("chat-1")).rejects.toThrow();
+    await expect(fetchSavedConversation("chat-1")).rejects.toThrow();
+  });
+
+  function errorOnScreen() {
+    const screen = { error: "Failed to load" as string | null, title: "New chat", messages: [] as { id: string }[] };
+    const show = () =>
+      showSavedConversation("chat-1", {
+        clearError: () => (screen.error = null),
+        setTitle: (title) => (screen.title = title),
+        setMessages: (saved) => (screen.messages = saved),
+      });
+    return { screen, show };
+  }
+
+  it("replaces the error of a failed load, with its title and messages", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ chat: { title: "Boats" }, messages: [{ id: "m1" }, { id: "m2" }] }));
+    const { screen, show } = errorOnScreen();
+    expect(await show()).toEqual(["m1", "m2"]);
+    expect(screen).toEqual({ error: null, title: "Boats", messages: [{ id: "m1" }, { id: "m2" }] });
+  });
+
+  it("keeps the title on screen when none is saved", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ messages: [{ id: "m1" }] }));
+    const { screen, show } = errorOnScreen();
+    await show();
+    expect(screen).toMatchObject({ error: null, title: "New chat" });
+  });
+
+  it("leaves the error and the screen alone when it fails again", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({}, { status: 500 }));
+    const { screen, show } = errorOnScreen();
+    await expect(show()).rejects.toThrow();
+    expect(screen).toEqual({ error: "Failed to load", title: "New chat", messages: [] });
   });
 
   it("keeps an answer that is not saved yet, and replaces one that is", () => {
@@ -63,6 +99,15 @@ describe("the saved conversation", () => {
   it("knows an answer that waits for an approval", () => {
     expect(waitsForApproval({ parts: [{ type: "text" }, { type: "tool-x", state: "approval-requested" }] })).toBe(true);
     expect(waitsForApproval({ parts: [{ type: "tool-x", state: "approval-responded" }] })).toBe(false);
+  });
+
+  it("forgets an approval request once a new question follows it", () => {
+    const question = { parts: [{ type: "text" }] };
+    const request = { parts: [{ type: "tool-x", state: "approval-requested" }] };
+    expect(hasPendingApproval([question, request])).toBe(true);
+    expect(hasPendingApproval([question, request, question])).toBe(false);
+    expect(hasPendingApproval([question, request, question, question])).toBe(false);
+    expect(hasPendingApproval([])).toBe(false);
   });
 });
 

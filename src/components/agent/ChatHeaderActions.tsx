@@ -16,12 +16,15 @@ export function ChatHeaderActions({
   sidebarShown,
   account,
   sharedChatId,
+  shareButtonShown,
   reloadConversation,
 }: {
   sidebarShown: boolean;
   account: "loading" | "signed-in" | "guest";
-  /** The open conversation, when it can be shared. */
+  /** The open conversation, for a signed-in user. */
   sharedChatId: string | null;
+  /** False until its messages are on screen: the sidebar can still open the share window. */
+  shareButtonShown: boolean;
   reloadConversation: ReloadConversation;
 }) {
   const router = useRouter();
@@ -40,7 +43,9 @@ export function ChatHeaderActions({
         <span className="hidden sm:inline">Docs</span>
       </Button>
 
-      {sharedChatId && <ShareChatButton chatId={sharedChatId} reloadConversation={reloadConversation} />}
+      {sharedChatId && (
+        <ShareChatButton chatId={sharedChatId} shown={shareButtonShown} reloadConversation={reloadConversation} />
+      )}
 
       {account === "signed-in" && (
         <div data-slot="header-account" className={inSidebar}>

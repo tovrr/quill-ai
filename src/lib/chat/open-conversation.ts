@@ -10,13 +10,31 @@ export function conversationLoadErrorText(status: number): string {
     : "Failed to load this conversation. Refresh and try again.";
 }
 
-/** The saved messages of a conversation. Throws when they cannot be read, or when there are none. */
-export async function fetchSavedMessages<T extends { id: string }>(chatId: string): Promise<T[]> {
+/** The saved title and messages of a conversation. Throws when they cannot be read, or without a message. */
+export async function fetchSavedConversation<T extends { id: string }>(
+  chatId: string,
+): Promise<{ title: string | null; messages: T[] }> {
   const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Conversation request failed (${response.status})`);
-  const { messages } = (await response.json()) as { messages?: T[] };
+  const { chat, messages } = (await response.json()) as { chat?: { title?: string | null }; messages?: T[] };
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("The conversation has no saved message");
-  return messages;
+  return { title: chat?.title?.trim() || null, messages };
+}
+
+/**
+ * Puts the saved conversation on screen and gives the ids of its messages. Its first load may have
+ * failed: once this one works, the error goes away and the title is shown. When it fails, it throws
+ * and leaves the screen as it is.
+ */
+export async function showSavedConversation<T extends { id: string }>(
+  chatId: string,
+  screen: { clearError: () => void; setTitle: (title: string) => void; setMessages: (saved: T[]) => void },
+): Promise<string[]> {
+  const { title, messages } = await fetchSavedConversation<T>(chatId);
+  screen.clearError();
+  if (title) screen.setTitle(title);
+  screen.setMessages(messages);
+  return messages.map((message) => message.id);
 }
 
 /** The saved messages, then the answer on screen when it is not saved yet: being written, or stopped. */
@@ -28,6 +46,12 @@ export function withUnsavedAnswer<T extends { role: string }>(saved: T[], onScre
 /** True for an answer with a tool approval request that has no answer yet. */
 export function waitsForApproval(message: { parts: unknown[] }): boolean {
   return message.parts.some((part) => (part as { state?: unknown }).state === "approval-requested");
+}
+
+/** Only the last message counts: a request followed by a new question was abandoned. */
+export function hasPendingApproval(messages: { parts: unknown[] }[]): boolean {
+  const last = messages.at(-1);
+  return last !== undefined && waitsForApproval(last);
 }
 
 /**
