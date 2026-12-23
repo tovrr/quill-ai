@@ -4,6 +4,8 @@ const REASON = "Monthly usage limit reached. Upgrade to Pro for a higher limit, 
 
 const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
+  buildTwoPassBuilderStream: vi.fn(),
+  canvasBuildIntent: false,
   generateImage: vi.fn(),
   reserveDollarBudget: vi.fn(),
   releaseBudget: vi.fn(),
@@ -45,6 +47,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   saveMessage: vi.fn(async () => {}),
   updateChatTitle: vi.fn(),
   getChatById: vi.fn(async () => null),
+  listChatImages: vi.fn(async () => []),
   countSavedImages: vi.fn(async () => 0),
   getStoredImageBytes: vi.fn(async () => 0),
   saveGeneratedImage: vi.fn(async () => ({ url: "/api/files/img-1", text: "![a red bicycle](/api/files/img-1)" })),
@@ -65,7 +68,7 @@ vi.mock("@/lib/chat/policy-runtime", () => ({
     killer: null,
     policyWarnings: [],
     effectiveWebSearchRequested: false,
-    canvasBuildIntent: false,
+    canvasBuildIntent: mocks.canvasBuildIntent,
     sandboxStatus: null,
     canRunCode: false,
   }),
@@ -82,7 +85,7 @@ vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
 vi.mock("@/lib/chat/model-selection", () => ({
   resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: "google" }),
 }));
-vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: vi.fn() }));
+vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -113,6 +116,8 @@ const refused = { allowed: false, reason: REASON, reservation: null };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.wheres = [];
+  mocks.canvasBuildIntent = false;
+  mocks.buildTwoPassBuilderStream.mockImplementation(emptyStream);
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -141,6 +146,16 @@ describe("/api/chat: monthly spending limit", () => {
     expect(mocks.releaseBudget).not.toHaveBeenCalledWith(HELD);
     await mocks.streamText.mock.calls[0][0].onFinish({ text: "hi", finishReason: "stop", steps: [{}], content: [] });
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-1", reservation: HELD }));
+  });
+
+  it("reserves the three calls of a page build, and hands the reservation to the builder", async () => {
+    await chatPOST(chatRequest());
+    mocks.canvasBuildIntent = true;
+    expect((await chatPOST(chatRequest())).status).toBe(200);
+    const [[, , answer], [, , build]] = mocks.reserveDollarBudget.mock.calls;
+    expect(build).toBeCloseTo(answer * 3);
+    expect(mocks.buildTwoPassBuilderStream).toHaveBeenCalledWith(expect.objectContaining({ reservation: HELD }));
+    expect(mocks.releaseBudget).not.toHaveBeenCalledWith(HELD);
   });
 
   it("releases the reservation when the model stream fails", async () => {

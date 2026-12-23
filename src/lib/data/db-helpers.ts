@@ -19,13 +19,14 @@ import {
   users,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, like, notLike, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, inArray, like, notLike, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import {
   GENERATED_IMAGE_ID_PREFIX,
   MAX_GENERATED_IMAGE_BYTES,
+  generatedImageCaption,
   generatedImageMarkdown,
   newGeneratedImageRowId,
 } from "@/lib/chat/generated-images";
@@ -231,6 +232,27 @@ export async function spendToolApprovals(input: {
   return input.answers.map((answer) => answer.approvalId).filter((id) => !fresh.has(id));
 }
 
+/** The latest images of a conversation, without their bytes. */
+export async function listChatImages(chatId: string, mediaTypes: string[], limit: number) {
+  return db
+    .select({ id: messageFiles.id, filename: messageFiles.filename })
+    .from(messageFiles)
+    .where(and(eq(messageFiles.chatId, chatId), inArray(messageFiles.mediaType, mediaTypes)))
+    .orderBy(desc(messageFiles.createdAt))
+    .limit(limit);
+}
+
+/** Images of one conversation of the user, with their bytes. */
+export async function getChatImages(input: { userId: string; chatId: string; ids: string[] }) {
+  return db
+    .select({ id: messageFiles.id, mediaType: messageFiles.mediaType, dataBase64: messageFiles.dataBase64 })
+    .from(messageFiles)
+    .innerJoin(chats, eq(messageFiles.chatId, chats.id))
+    .where(
+      and(eq(chats.userId, input.userId), eq(messageFiles.chatId, input.chatId), inArray(messageFiles.id, input.ids)),
+    );
+}
+
 /** Generated images kept in the user's conversations (attachments are not counted). */
 export async function countSavedImages(userId: string): Promise<number> {
   const result = await db
@@ -271,7 +293,7 @@ export async function saveGeneratedImage(input: {
       id: fileId,
       chatId: input.chatId,
       mediaType: input.mediaType,
-      filename: "generated-image",
+      filename: generatedImageCaption(input.prompt),
       byteSize,
       dataBase64: input.base64,
     }),

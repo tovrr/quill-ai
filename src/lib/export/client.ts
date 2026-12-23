@@ -7,12 +7,14 @@ interface ExportOptions {
   artifactType: "page" | "document" | "react-app" | "nextjs-bundle";
   artifactTitle: string;
   files: Record<string, string>;
+  /** The conversation whose images the files may show. */
+  chatId?: string;
   onProgress?: (status: string) => void;
   onError?: (error: string) => void;
 }
 
 export async function exportArtifactAsZip(options: ExportOptions): Promise<void> {
-  const { artifactType, artifactTitle, files, onProgress, onError } = options;
+  const { artifactType, artifactTitle, files, chatId, onProgress, onError } = options;
 
   try {
     onProgress?.("Preparing files for download...");
@@ -24,6 +26,7 @@ export async function exportArtifactAsZip(options: ExportOptions): Promise<void>
         artifactType,
         artifactTitle,
         files,
+        chatId,
       }),
     });
 

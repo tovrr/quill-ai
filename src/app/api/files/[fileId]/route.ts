@@ -38,12 +38,21 @@ export async function GET(req: Request, { params }: Params) {
 
   const { fileId } = await params;
 
+  // A page of the builder only gets images of its own conversation.
+  const requiredChatId = new URL(req.url).searchParams.get("chat");
+
   // Without the bytes: they are read only for the owner, and only when they must be sent.
   const [owned] = await db
     .select({ id: messageFiles.id })
     .from(messageFiles)
     .innerJoin(chats, eq(messageFiles.chatId, chats.id))
-    .where(and(eq(messageFiles.id, fileId), eq(chats.userId, sessionData.user.id)))
+    .where(
+      and(
+        eq(messageFiles.id, fileId),
+        eq(chats.userId, sessionData.user.id),
+        requiredChatId === null ? undefined : eq(messageFiles.chatId, requiredChatId),
+      ),
+    )
     .limit(1);
 
   if (!owned) return notFound();
