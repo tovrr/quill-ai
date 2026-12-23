@@ -20,6 +20,8 @@ import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
  * The caps are internal: the user sees a percentage, never an amount. Pro and the trial have
  * the 'pro' line. An active Team plan has its own 'team' line, not Pro's (Omer, 18/12); it
  * becomes per-member budgets with PR 2.2.
+ *
+ * The check before a call is a reservation: see budget-reservations.ts.
  */
 
 /** The budget line a user falls under: their tier, or 'team' for an active Team plan. */
@@ -34,13 +36,6 @@ export const MONTHLY_BUDGET_USD: Readonly<Record<BudgetPlan, number>> = {
 
 /** Share of the budget at which the user is warned, once a month. */
 export const BUDGET_ALERT_RATIO = 0.8;
-
-export type DollarBudgetCheck = {
-  allowed: boolean;
-  reason?: string;
-  spentUsd: number;
-  limitUsd: number;
-};
 
 export type DollarBudgetStatus = {
   spentUsd: number;
@@ -66,25 +61,6 @@ export function startOfUtcDay(now: Date = new Date()): Date {
 
 export function startOfUtcMonth(now: Date = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-}
-
-/** Conservative cost of the prompt alone, before the call: highest input price in the table. */
-export function estimateRequestCostUsd(estimatedInputTokens: number): number {
-  return (Math.max(0, estimatedInputTokens) / 1_000_000) * UNPRICED_TEXT_PRICE.inputPerMillionUsd;
-}
-
-export function evaluateDollarBudget(input: {
-  tier: BudgetPlan;
-  spentUsd: number;
-  estimatedCostUsd: number;
-}): DollarBudgetCheck {
-  const limitUsd = getMonthlyBudgetUsd(input.tier);
-  const spentUsd = Math.max(0, input.spentUsd);
-  if (spentUsd + Math.max(0, input.estimatedCostUsd) <= limitUsd) {
-    return { allowed: true, spentUsd, limitUsd };
-  }
-
-  return { allowed: false, reason: budgetRefusalMessage(input.tier), spentUsd, limitUsd };
 }
 
 /** Shown to the user. The caps are internal: no dollar amount here (Omer, 18/12). */
@@ -167,27 +143,13 @@ export async function getMonthlySpendUsd(userId: string, now: Date = new Date())
 export const CLI_ROUTE = "/api/cli/chat";
 export const CLI_MONTHLY_BUDGET_USD = MONTHLY_BUDGET_USD.pro;
 
-export async function getCliMonthlySpendUsd(now: Date = new Date()): Promise<number> {
-  const [row] = await db
+export function cliMonthlySpendQuery(now: Date = new Date()) {
+  return db
     .select({
       total: sql<number>`COALESCE(SUM(COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})), 0)`,
     })
     .from(usage)
     .where(and(eq(usage.route, CLI_ROUTE), isNull(usage.userId), gte(usage.createdAt, startOfUtcMonth(now))));
-  return Number(row?.total ?? 0);
-}
-
-/** Like checkDollarBudget, for the CLI: lets the request through when the database cannot be read. */
-export async function checkCliDollarBudget(estimatedCostUsd: number): Promise<DollarBudgetCheck> {
-  const limitUsd = CLI_MONTHLY_BUDGET_USD;
-  try {
-    const spentUsd = Math.max(0, await getCliMonthlySpendUsd());
-    if (spentUsd + Math.max(0, estimatedCostUsd) <= limitUsd) return { allowed: true, spentUsd, limitUsd };
-    return { allowed: false, reason: budgetRefusalMessage("pro"), spentUsd, limitUsd };
-  } catch (error) {
-    logBudgetError("cost_budget.read_failed", error);
-    return { allowed: true, spentUsd: 0, limitUsd };
-  }
 }
 
 /** An active Team plan has its own budget line (see the top of this file). Only paid tiers can be Team. */
@@ -195,25 +157,6 @@ export async function resolveBudgetPlan(userId: string, tier: UserTier): Promise
   if (tier !== "pro") return tier;
   const entitlement = await getUserEntitlementByUserId(userId);
   return entitlement?.plan === "team" && entitlement.status === "active" ? "team" : tier;
-}
-
-/**
- * Checked before each model call, next to checkTokenBudget. Like it, it lets the request
- * through when the database cannot be read, so an outage does not stop the chat.
- */
-export async function checkDollarBudget(
-  userId: string,
-  tier: UserTier,
-  estimatedCostUsd: number,
-): Promise<DollarBudgetCheck> {
-  try {
-    const plan = await resolveBudgetPlan(userId, tier);
-    const spentUsd = await getMonthlySpendUsd(userId);
-    return evaluateDollarBudget({ tier: plan, spentUsd, estimatedCostUsd });
-  } catch (error) {
-    logBudgetError("cost_budget.read_failed", error);
-    return { allowed: true, spentUsd: 0, limitUsd: getMonthlyBudgetUsd(tier) };
-  }
 }
 
 export async function getDollarBudgetStatus(userId: string, tier: UserTier): Promise<DollarBudgetStatus | null> {

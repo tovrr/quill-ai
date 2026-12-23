@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Template, TemplateCategory, getTemplateById, generateBuilderPrompt } from "@/lib/builder/templates";
-import { recordAnalyticsEvent } from "@/lib/observability/analytics";
 
 interface TemplateModalProps {
   isOpen: boolean;
@@ -163,19 +162,6 @@ export function TemplateModal({
 
   const handleSelectTemplate = () => {
     if (!template) return;
-
-    // Track analytics
-    recordAnalyticsEvent({
-      userId: "anonymous",
-      eventType: "feature_used",
-      properties: {
-        feature: "template_selected",
-        templateId: template.id,
-        templateName: template.name,
-        category: template.category,
-        customized: Object.values(customizations).some((v) => v.trim() !== ""),
-      },
-    });
 
     if (onSelect) {
       onSelect(template, customizations);

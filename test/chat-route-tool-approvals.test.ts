@@ -43,12 +43,6 @@ vi.mock("@/lib/integrations/web-search", () => ({
   searchWeb: mocks.searchWeb,
   buildWebSearchContext: mocks.buildWebSearchContext,
 }));
-vi.mock("@/lib/observability/analytics", () => ({
-  trackChatEvent: vi.fn(),
-  trackArtifactEvent: vi.fn(),
-  trackFeatureUsage: vi.fn(),
-  trackError: vi.fn(),
-}));
 vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ userTier: "free" }) }));
 vi.mock("@/lib/chat/policy-runtime", () => ({
   evaluatePolicyRuntime: async () => ({

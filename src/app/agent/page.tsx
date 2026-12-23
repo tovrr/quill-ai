@@ -65,7 +65,8 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
-import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
+import { conversationLoadErrorText, fetchSavedMessages, waitsForApproval, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { clearShareRequest } from "@/lib/chat/share-window";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 
@@ -955,6 +956,15 @@ export default function AgentPage() {
     };
   }, [authResolved, isAuthenticated, urlChatId, chatId, messages.length, setMessages]);
 
+  // Before the chat is shared: the screen shows what is saved, which is what the link will show.
+  const reloadConversation = async () => {
+    // Neither is saved yet: reloading would take it off the screen.
+    if (isGeneratingImage || messages.some(waitsForApproval)) throw new Error("The conversation is not ready");
+    const saved = await fetchSavedMessages<PersistedMessage>(chatId);
+    setMessages((prev: UIMessage[]) => withUnsavedAnswer(toUiMessages(saved), prev));
+    return saved.map((message) => message.id);
+  };
+
   // Persist exactly one active guest conversation locally.
   useEffect(() => {
     if (!authResolved) return;
@@ -1050,6 +1060,7 @@ export default function AgentPage() {
         url.searchParams.delete("hf");
         shouldReplace = true;
       }
+      if (clearShareRequest(url)) shouldReplace = true;
       if (shouldReplace) {
         window.history.replaceState({}, "", url.toString());
       }
@@ -1665,6 +1676,7 @@ export default function AgentPage() {
             sidebarShown={!uiSettings.focusMode}
             account={!authResolved ? "loading" : isAuthenticated ? "signed-in" : "guest"}
             sharedChatId={isAuthenticated && messages.length > 0 ? chatId : null}
+            reloadConversation={reloadConversation}
           />
         </header>
 
@@ -1914,6 +1926,7 @@ export default function AgentPage() {
             canvasMode ? (
               <CanvasPanel
                 content={canvasContent}
+                chatId={chatId}
                 onClose={() => {
                   setCanvasMode(false);
                   setCanvasExpanded(false);

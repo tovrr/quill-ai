@@ -23,11 +23,10 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import {
   MONTHLY_BUDGET_USD,
   savedRowCostSql,
-  checkDollarBudget,
   crossesAlertThreshold,
   getDollarBudgetStatus,
+  budgetRefusalMessage,
   describeDollarBudget,
-  evaluateDollarBudget,
   reportBudgetAlertIfCrossed,
   startOfUtcMonth,
 } from "@/lib/chat/cost-budgets";
@@ -92,25 +91,12 @@ describe("model prices", () => {
 });
 
 describe("dollar budget", () => {
-  it("refuses a request once the monthly budget is spent, with a message that shows no amount", () => {
-    const pro = evaluateDollarBudget({ tier: "pro", spentUsd: MONTHLY_BUDGET_USD.pro, estimatedCostUsd: 0.01 });
-    expect(pro.allowed).toBe(false);
-    expect(pro.reason).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
-    const free = evaluateDollarBudget({ tier: "free", spentUsd: 0.995, estimatedCostUsd: 0.01 });
-    expect(free.allowed).toBe(false);
-    expect(free.reason).toBe(
+  it("tells the user the limit is reached without an amount", () => {
+    expect(budgetRefusalMessage("pro")).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
+    expect(budgetRefusalMessage("free")).toBe(
       "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
     );
-    expect(`${pro.reason} ${free.reason}`).not.toMatch(/[$%]|\d\.\d/);
-  });
-
-  it("caps an active Team plan on its own line, and never reads the plan for a free user", async () => {
-    mocks.total = MONTHLY_BUDGET_USD.team;
-    mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
-    expect(await checkDollarBudget("u1", "pro", 0.01)).toMatchObject({ allowed: false, limitUsd: MONTHLY_BUDGET_USD.team });
-    mocks.entitlement.mockClear();
-    expect((await checkDollarBudget("u1", "free", 1)).allowed).toBe(false);
-    expect(mocks.entitlement).not.toHaveBeenCalled();
+    expect(`${budgetRefusalMessage("pro")} ${budgetRefusalMessage("free")}`).not.toMatch(/[$%]|\d\.\d/);
   });
 
   it("shows a Team member their usage against the Team line", async () => {
@@ -125,22 +111,6 @@ describe("dollar budget", () => {
     mocks.total = MONTHLY_BUDGET_USD.team * 0.81;
     expect(await reportBudgetAlertIfCrossed("u1", "pro", MONTHLY_BUDGET_USD.team * 0.02)).toBe(true);
     expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ tier: "team", limitUsd: MONTHLY_BUDGET_USD.team });
-  });
-
-  it("allows a request that fits in what is left", () => {
-    expect(evaluateDollarBudget({ tier: "free", spentUsd: 0.5, estimatedCostUsd: 0.01 }).allowed).toBe(true);
-  });
-
-  it("checks the month's spend read from the database", async () => {
-    mocks.total = 20;
-    const check = await checkDollarBudget("u1", "pro", 0.001);
-    expect(check).toMatchObject({ allowed: false, spentUsd: 20, limitUsd: MONTHLY_BUDGET_USD.pro });
-  });
-
-  it("lets the request through when the database cannot be read, like the token budget", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.total = new Error("db down");
-    expect((await checkDollarBudget("u1", "free", 0.01)).allowed).toBe(true);
   });
 
   it("counts the month from the 1st, UTC", () => {

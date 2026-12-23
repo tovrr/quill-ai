@@ -33,9 +33,9 @@ vi.mock("@/lib/observability/rate-limit", () => ({
   checkRateLimit: async () => ({ allowed: true, limit: 2, remaining: 1, retryAfterSeconds: 0 }),
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.paid }) }));
-vi.mock("@/lib/chat/cost-budgets", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat/cost-budgets")>()),
-  checkDollarBudget: async () => ({ allowed: true }),
+vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat/budget-reservations")>()),
+  reserveDollarBudget: async () => ({ allowed: true, reservation: null }),
 }));
 
 import { POST } from "@/app/api/generate-image/route";

@@ -14,7 +14,9 @@
 import { streamText, stepCountIs } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
-import { CLI_ROUTE, checkCliDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import { estimateCallCostUsd, releaseBudget, reserveCliDollarBudget } from "@/lib/chat/budget-reservations";
+import { CLI_ROUTE } from "@/lib/chat/cost-budgets";
+import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { CLI_INCOMPLETE_TEXT, incompleteReason, logIncompleteAnswer } from "@/lib/agent/incomplete-answer";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
@@ -62,19 +64,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Invalid request: ${String(e)}` }, { status: 400 });
   }
 
-  // Monthly dollar budget of the CLI (cost-budgets.ts), on a rough estimate of the prompt.
-  const estimatedInputTokens = Math.ceil(JSON.stringify(messages).length / 4);
-  const costCheck = await checkCliDollarBudget(estimateRequestCostUsd(estimatedInputTokens));
-  if (!costCheck.allowed) {
-    // No amounts: the caps are internal.
-    return NextResponse.json({ error: costCheck.reason }, { status: 429 });
-  }
-
   let resolved: Awaited<ReturnType<typeof resolveModelForMode>>;
   try {
     resolved = await resolveModelForMode(mode, false);
   } catch (e) {
     return NextResponse.json({ error: `Model resolution failed: ${String(e)}` }, { status: 503 });
+  }
+
+  // Monthly dollar budget of the CLI (cost-budgets.ts), on a rough estimate of the prompt.
+  const costCheck = await reserveCliDollarBudget(
+    estimateCallCostUsd({
+      provider: resolved.provider,
+      model: resolved.modelId,
+      mode,
+      inputTokens: Math.ceil(JSON.stringify(messages).length / 4),
+    }),
+  );
+  if (!costCheck.allowed) {
+    // No amounts: the caps are internal.
+    return NextResponse.json({ error: costCheck.reason }, { status: 429 });
   }
 
   const result = streamText({
@@ -87,6 +95,8 @@ export async function POST(req: NextRequest) {
     stopWhen: stepCountIs(1),
   });
 
+  // Held until recordModelUsage takes it over.
+  let held = costCheck.reservation;
   const stream = new ReadableStream({
     async start(controller) {
       try {
@@ -103,7 +113,9 @@ export async function POST(req: NextRequest) {
           provider: resolved.provider,
           model: resolved.modelId,
           usage,
+          reservation: costCheck.reservation,
         });
+        held = null;
         const cut = incompleteReason({ finishReason });
         if (cut) {
           const incomplete = cut === "step-limit" ? "error" : cut;
@@ -118,6 +130,7 @@ export async function POST(req: NextRequest) {
           sendSSE(controller, { type: "done", usage });
         }
       } catch (e) {
+        await releaseBudget(held);
         console.error(JSON.stringify({ event: "cli.chat.failed", ...describeErrorForLog(e) }));
         sendSSE(controller, { type: "error", message: CLI_INCOMPLETE_TEXT.error, incomplete: "error" });
       } finally {
@@ -126,7 +139,8 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  return new Response(stream, {
+  // Stopped from the terminal, the answer still ends here and its cost is saved.
+  return new Response(finishAfterDisconnect(stream), {
     headers: {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",

@@ -25,6 +25,8 @@ interface GithubPublishDialogProps {
   open: boolean;
   onClose: () => void;
   files: Record<string, string>;
+  /** The conversation whose images the files may show. */
+  chatId?: string;
   defaultTitle: string;
 }
 
@@ -38,7 +40,7 @@ interface GithubPublishDialogProps {
  * (publishFilesAsPullRequest in github-app.ts never touches the default
  * branch ref).
  */
-export function GithubPublishDialog({ open, onClose, files, defaultTitle }: GithubPublishDialogProps) {
+export function GithubPublishDialog({ open, onClose, files, chatId, defaultTitle }: GithubPublishDialogProps) {
   const [stage, setStage] = useState<Stage>("loading");
   const [repos, setRepos] = useState<SelectedRepo[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string>("");
@@ -108,7 +110,7 @@ export function GithubPublishDialog({ open, onClose, files, defaultTitle }: Gith
       const res = await fetch("/api/github/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repoId: selectedRepoId, files, title: title.trim() }),
+        body: JSON.stringify({ repoId: selectedRepoId, files, chatId, title: title.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {

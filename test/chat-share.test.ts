@@ -15,7 +15,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) => ({
       const rows = mocks.answer(query, params);
       return { rows, fields: [], rowCount: rows.length };
     };
-    return Object.assign(run, { query: run });
+    return Object.assign(run, { query: run, transaction: (queries: Promise<unknown>[]) => Promise.all(queries) });
   },
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -33,13 +33,15 @@ import { getSharedChat } from "@/lib/data/chat-shares";
 const TOKEN = "t".repeat(43);
 const context = { params: Promise.resolve({ chatId: "chat-1" }) };
 const request = new Request("http://localhost/api/chats/chat-1/share");
-const writes = () => mocks.sent.filter(({ query }) => /^(insert|update|delete)/i.test(query));
+const shareRequest = (body: unknown = { messageIds: ["m1", "m2"] }) =>
+  new Request("http://localhost/api/chats/chat-1/share", { method: "POST", body: JSON.stringify(body) });
+const writes = () => mocks.sent.filter(({ query }) => /^\s*(insert|update|delete)/i.test(query));
 
 beforeEach(() => {
   mocks.userId = "owner";
   mocks.sent = [];
   mocks.answer = (query) => {
-    if (/^insert/i.test(query)) return [[TOKEN]];
+    if (/^\s*insert/i.test(query)) return [[TOKEN]];
     if (/from "chat_share"/.test(query)) return [[TOKEN]];
     if (/"chat"/.test(query) && !/"message"/.test(query)) return [["chat-1", "owner", "Title", null, null]];
     return [];
@@ -68,13 +70,26 @@ describe("/api/chats/[chatId]/share: only the owner", () => {
   });
 
   it("creates a link with a random token, not the id of the chat", async () => {
-    const res = await POST(request, context);
+    const res = await POST(shareRequest(), context);
     expect(await res.json()).toEqual({ share: { path: `/share/${TOKEN}`, hasNewMessages: false } });
+    expect(mocks.sent.some(({ query, params }) => query.includes("pg_advisory_xact_lock") && params[0] === "chat-dates:chat-1")).toBe(true);
     const [insert] = writes();
-    expect(insert.query).toContain('on conflict ("chatId") do update set "sharedAt" = CURRENT_TIMESTAMP');
+    expect(insert.query).toContain('ON CONFLICT ("chatId") DO UPDATE SET "sharedAt" = EXCLUDED."sharedAt"');
+    expect(insert.params).toContain('["m1","m2"]');
     expect(insert.params).toContainEqual(expect.stringMatching(/^[A-Za-z0-9_-]{43}$/));
-    await POST(request, context);
+    await POST(shareRequest(), context);
     expect(writes()[1].params).not.toEqual(insert.params);
+  });
+
+  it("answers 409 when the saved messages are not the ones sent", async () => {
+    const before = mocks.answer;
+    mocks.answer = (query, params) => (/^\s*insert/i.test(query) ? [] : before(query, params));
+    expect((await POST(shareRequest(), context)).status).toBe(409);
+  });
+
+  it.each([null, {}, { messageIds: "m1" }, { messageIds: [1] }])("refuses a request with no list of messages (%j)", async (body) => {
+    expect((await POST(shareRequest(body), context)).status).toBe(400);
+    expect(writes()).toHaveLength(0);
   });
 
   it("turns the link off for this chat only", async () => {

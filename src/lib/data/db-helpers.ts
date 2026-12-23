@@ -19,13 +19,14 @@ import {
   users,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, like, notLike, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, inArray, like, notLike, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import {
   GENERATED_IMAGE_ID_PREFIX,
   MAX_GENERATED_IMAGE_BYTES,
+  generatedImageCaption,
   generatedImageMarkdown,
   newGeneratedImageRowId,
 } from "@/lib/chat/generated-images";
@@ -148,12 +149,39 @@ export async function getMessagesByChatId(chatId: string) {
     }));
 }
 
+/** Saving an answer and moving the link of its chat wait for each other, so each sees the other's date. */
+export function chatDatesLock(chatId: string) {
+  return db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`chat-dates:${chatId}`}, 0))`);
+}
+
+/**
+ * The date of an answer: now, or just before the user's next message when one was sent while the
+ * answer was still running (it goes on after Stop), so that it stays under its own question.
+ * It is never moved to or before the date of the chat's link (`sharedAt`). Runs after chatDatesLock.
+ */
+export function answerDate(chatId: string, questionId: string) {
+  // clock_timestamp(): CURRENT_TIMESTAMP is the start of the transaction, before the lock.
+  return sql`COALESCE((
+    SELECT moved."date"
+    FROM (
+      SELECT MIN(later."createdAt") - INTERVAL '1 microsecond' AS "date"
+      FROM "message" AS later
+      WHERE later."chatId" = ${chatId} AND later."role" = 'user'
+        AND later."createdAt" > (SELECT question."createdAt" FROM "message" AS question WHERE question."id" = ${questionId})
+    ) AS moved
+    WHERE NOT EXISTS (
+      SELECT 1 FROM "chat_share" AS link WHERE link."chatId" = ${chatId} AND link."sharedAt" >= moved."date"
+    )
+  ), clock_timestamp())`;
+}
+
 export async function saveMessage({
   id,
   chatId,
   role,
   content,
   parts,
+  answerTo,
 }: {
   /** Only for ids made by the server, never one sent by a client. */
   id?: string;
@@ -161,6 +189,8 @@ export async function saveMessage({
   role: "user" | "assistant" | "system" | "tool";
   content: string;
   parts?: unknown[];
+  /** For an answer: the id of the message it answers. */
+  answerTo?: string;
 }) {
   const durableParts = await persistDurableFileParts(chatId, parts);
   const normalized = sanitizeStoredMessage({
@@ -178,10 +208,18 @@ export async function saveMessage({
 
   const partsJsonString = normalized.parts ? JSON.stringify(normalized.parts) : null;
 
-  const [msg] = await db
+  const insert = db
     .insert(messages)
-    .values({ ...(id ? { id } : {}), chatId, role, content: normalized.content, partsJson: partsJsonString })
+    .values({
+      ...(id ? { id } : {}),
+      chatId,
+      role,
+      content: normalized.content,
+      partsJson: partsJsonString,
+      ...(answerTo ? { createdAt: answerDate(chatId, answerTo) } : {}),
+    })
     .returning();
+  const [msg] = answerTo ? (await db.batch([chatDatesLock(chatId), insert]))[1] : await insert;
 
   return {
     ...msg,
@@ -231,6 +269,27 @@ export async function spendToolApprovals(input: {
   return input.answers.map((answer) => answer.approvalId).filter((id) => !fresh.has(id));
 }
 
+/** The latest images of a conversation, without their bytes. */
+export async function listChatImages(chatId: string, mediaTypes: string[], limit: number) {
+  return db
+    .select({ id: messageFiles.id, filename: messageFiles.filename })
+    .from(messageFiles)
+    .where(and(eq(messageFiles.chatId, chatId), inArray(messageFiles.mediaType, mediaTypes)))
+    .orderBy(desc(messageFiles.createdAt))
+    .limit(limit);
+}
+
+/** Images of one conversation of the user, with their bytes. */
+export async function getChatImages(input: { userId: string; chatId: string; ids: string[] }) {
+  return db
+    .select({ id: messageFiles.id, mediaType: messageFiles.mediaType, dataBase64: messageFiles.dataBase64 })
+    .from(messageFiles)
+    .innerJoin(chats, eq(messageFiles.chatId, chats.id))
+    .where(
+      and(eq(chats.userId, input.userId), eq(messageFiles.chatId, input.chatId), inArray(messageFiles.id, input.ids)),
+    );
+}
+
 /** Generated images kept in the user's conversations (attachments are not counted). */
 export async function countSavedImages(userId: string): Promise<number> {
   const result = await db
@@ -271,7 +330,7 @@ export async function saveGeneratedImage(input: {
       id: fileId,
       chatId: input.chatId,
       mediaType: input.mediaType,
-      filename: "generated-image",
+      filename: generatedImageCaption(input.prompt),
       byteSize,
       dataBase64: input.base64,
     }),

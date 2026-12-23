@@ -103,14 +103,12 @@ export const PLANS = {
 export type PlanType = keyof typeof PLANS;
 export type PlanId = "free" | "trial" | "pro" | "team";
 
-export function getStripePriceId(plan: "pro" | "team"): string | null {
-  if (plan === "pro") {
-    return process.env.STRIPE_PRICE_ID_PRO?.trim() || null;
-  }
-
-  return process.env.STRIPE_PRICE_ID_TEAM?.trim() || null;
+/** The price checkout sells. Team has none: it is not for sale yet. */
+export function getProPriceId(): string | null {
+  return process.env.STRIPE_PRICE_ID_PRO?.trim() || null;
 }
 
+/** Null for a price this app does not know: it must not open a paid plan. */
 export function getPlanFromStripePriceId(priceId: string | null | undefined): "pro" | "team" | null {
   if (!priceId) return null;
 

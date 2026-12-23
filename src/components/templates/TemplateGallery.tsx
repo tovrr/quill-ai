@@ -29,7 +29,6 @@ import {
   searchTemplates,
   getPopularTemplates,
 } from "@/lib/builder/templates";
-import { recordAnalyticsEvent } from "@/lib/observability/analytics";
 
 type ViewMode = "grid" | "list";
 type SortOption = "popular" | "newest" | "name";
@@ -139,18 +138,6 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
 
   // Event handlers
   const handleTemplateSelect = (template: Template) => {
-    // Track analytics
-    recordAnalyticsEvent({
-      userId: "anonymous", // Will be replaced with actual user ID in production
-      eventType: "feature_used",
-      properties: {
-        feature: "template_selection",
-        templateId: template.id,
-        templateName: template.name,
-        category: template.category,
-      },
-    });
-
     if (onTemplateSelect) {
       onTemplateSelect(template);
     } else {

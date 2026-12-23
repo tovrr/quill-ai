@@ -356,7 +356,7 @@ export async function publishFilesAsPullRequest(
   repoFullName: string,
   baseBranch: string,
   newBranch: string,
-  files: Record<string, string>,
+  files: Record<string, string | Buffer>,
   commitMessage: string,
   prTitle: string,
   prBody: string,
@@ -403,7 +403,11 @@ export async function publishFilesAsPullRequest(
       const blobRes = await fetch(`https://api.github.com/repos/${repoFullName}/git/blobs`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ content, encoding: "utf-8" }),
+        body: JSON.stringify(
+          typeof content === "string"
+            ? { content, encoding: "utf-8" }
+            : { content: content.toString("base64"), encoding: "base64" },
+        ),
       });
       if (!blobRes.ok) {
         return { ok: false, error: `github_blob_create_failed_${blobRes.status}_${path}` };

@@ -39,6 +39,7 @@ describe("createPreviewSandbox", () => {
     const result = await createPreviewSandbox({
       template: E2B_PREVIEW_TEMPLATES["nextjs-bundle"],
       files: { "app/page.tsx": "page" },
+      images: { "public/images/a.png": Buffer.from([137, 80, 0, 255]) },
       prepareFiles: allowPreviewHost,
       startCommand: "start",
     });
@@ -46,6 +47,8 @@ describe("createPreviewSandbox", () => {
     expect(result).toEqual({ ok: true, sbxId: "abc", previewUrl: `https://${HOST}` });
     expect(create).toHaveBeenCalledWith("code-interpreter-v1", { apiKey: "test", timeoutMs: 300_000 });
     expect(sandbox.files.write).toHaveBeenCalledWith("app/page.tsx", "page");
+    const image = sandbox.files.write.mock.calls.find(([path]) => path === "public/images/a.png")?.[1] as unknown as Blob;
+    expect([...new Uint8Array(await image.arrayBuffer())]).toEqual([137, 80, 0, 255]);
     expect(sandbox.files.write).toHaveBeenCalledWith("next.config.mjs", expect.stringContaining(HOST));
     expect(sandbox.commands.run).toHaveBeenCalledWith("start", { background: true, timeoutMs: 0 });
   });

@@ -47,6 +47,7 @@ it("starts with the command and port of the server, whatever the request says", 
   expect(mocks.createPreviewSandbox).toHaveBeenCalledWith({
     template: "code-interpreter-v1",
     files: FILES,
+    images: {},
     prepareFiles: allowPreviewHost,
     startCommand: "npm install --legacy-peer-deps && npm run dev",
     port: 3000,

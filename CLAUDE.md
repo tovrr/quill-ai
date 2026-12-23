@@ -76,6 +76,10 @@ For app-builder requests handled by this product:
 5. Preserve active iteration locks (layout, colours, section order, copy) unless the user asks
    for a change.
 
+Images in generated pages: the model writes `/api/files/<id>`, and `src/lib/builder/page-images*.ts`
+swaps it for a `data:` URL just before the preview, or for a real file in an export and in Live Preview. The preview's
+sandbox and CSP (`src/lib/preview-isolation.ts`) stay closed to remote images.
+
 ## Chat backend: keep the modules
 
 `src/app/api/chat/route.ts` orchestrates, in this order: parse, runtime, access, build, stream.
@@ -89,7 +93,9 @@ The logic lives in `src/lib/chat/`:
 | `policy-runtime.ts` | policy and permission decisions, sandbox status, `canRunCode`, warnings |
 | `two-pass-builder.ts` | two-pass builder orchestration and persistence |
 | `token-budgets.ts` | per-tier token budgets and usage stats (`checkTokenBudget`), context budgets (`getContextTokenBudget`) |
-| `cost-budgets.ts` | monthly dollar budget per tier (`checkDollarBudget`), its 80 % alert; prices in `src/lib/observability/model-prices.ts` |
+| `cost-budgets.ts` | monthly dollar budget per tier, the month's spend, its 80 % alert; prices in `src/lib/observability/model-prices.ts` |
+| `budget-reservations.ts` | the expected cost of a call, reserved before it starts (`reserveDollarBudget`) and released by `recordModelUsage` or `releaseBudget`. Every new model call goes through it |
+| `finish-after-disconnect.ts` | lets a streamed answer end when its reader leaves, so that its cost is saved. Every new streamed answer that counts in a budget goes through it |
 | `context-compaction.ts` | deterministic summary of the oldest turns when the history is over the context budget |
 | `auto-mode.ts` | the `auto` mode: picks fast, thinking or advanced per message before the access checks, within the plan and the daily limits |
 | `generated-images.ts` | images of `/api/generate-image`: caps on saved images, row ids (`img-`), the link shown in the chat |

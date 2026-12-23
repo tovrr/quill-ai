@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { conversationLoadErrorText, isConversationOpen, needsFullLoad } from "@/lib/chat/open-conversation";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  conversationLoadErrorText,
+  fetchSavedMessages,
+  isConversationOpen,
+  needsFullLoad,
+  waitsForApproval,
+  withUnsavedAnswer,
+} from "@/lib/chat/open-conversation";
+import { clearShareRequest, isShareRequested, onShareWindow, openShareWindow } from "@/lib/chat/share-window";
 
 describe("isConversationOpen", () => {
   it.each([
@@ -27,5 +35,72 @@ describe("the Chat link of the navigation", () => {
     expect(needsFullLoad({ pathname: "/agent", search: "" }, "/agent")).toBe(false);
     expect(needsFullLoad({ pathname: "/approvals", search: "?chat=a" }, "/agent")).toBe(false);
     expect(needsFullLoad({ pathname: "/agent", search: "?chat=a" }, "/approvals")).toBe(false);
+  });
+});
+
+describe("the saved conversation", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is read from the server, and must have messages", async () => {
+    let answer = Response.json({ messages: [{ id: "m1" }] });
+    vi.stubGlobal("fetch", async () => answer);
+    expect(await fetchSavedMessages("chat-1")).toEqual([{ id: "m1" }]);
+    answer = Response.json({ messages: [] });
+    await expect(fetchSavedMessages("chat-1")).rejects.toThrow();
+    answer = Response.json({ messages: [{ id: "m1" }] }, { status: 500 });
+    await expect(fetchSavedMessages("chat-1")).rejects.toThrow();
+  });
+
+  it("keeps an answer that is not saved yet, and replaces one that is", () => {
+    const question = { id: "q", role: "user" };
+    const partial = { id: "partial", role: "assistant" };
+    const whole = { id: "a", role: "assistant" };
+    expect(withUnsavedAnswer([question], [question, partial])).toEqual([question, partial]);
+    expect(withUnsavedAnswer([question, whole], [question, partial])).toEqual([question, whole]);
+    expect(withUnsavedAnswer([question], [question])).toEqual([question]);
+  });
+
+  it("knows an answer that waits for an approval", () => {
+    expect(waitsForApproval({ parts: [{ type: "text" }, { type: "tool-x", state: "approval-requested" }] })).toBe(true);
+    expect(waitsForApproval({ parts: [{ type: "tool-x", state: "approval-responded" }] })).toBe(false);
+  });
+});
+
+describe("the share window, asked for from the sidebar", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubWindow(search: string) {
+    const assign = vi.fn();
+    const target = new EventTarget();
+    vi.stubGlobal(
+      "window",
+      Object.assign(target, { location: { origin: "https://nirlo.app", pathname: "/agent", search, assign } }),
+    );
+    return assign;
+  }
+
+  it("opens on the conversation on screen", () => {
+    const assign = stubWindow("?chat=chat-1");
+    const open = vi.fn();
+    const other = vi.fn();
+    const stop = onShareWindow("chat-1", open);
+    onShareWindow("chat-2", other);
+    openShareWindow("chat-1");
+    stop();
+    openShareWindow("chat-1");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(other).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("loads any other conversation first", () => {
+    const assign = stubWindow("?chat=chat-2");
+    openShareWindow("chat-1");
+    const url = new URL(assign.mock.calls[0][0]);
+    expect(url.searchParams.get("chat")).toBe("chat-1");
+    expect(isShareRequested(url.search)).toBe(true);
+    expect(clearShareRequest(url)).toBe(true);
+    expect(isShareRequested(url.search)).toBe(false);
+    expect(clearShareRequest(url)).toBe(false);
   });
 });

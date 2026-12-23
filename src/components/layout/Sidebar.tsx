@@ -27,7 +27,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
-import { ShareChatDialog } from "@/components/agent/ShareChat";
+import { openShareWindow } from "@/lib/chat/share-window";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isConversationOpen, loadAnewIfNeeded } from "@/lib/chat/open-conversation";
@@ -88,7 +88,6 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
-  const [sharedChatId, setSharedChatId] = useState<string | null>(null);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -153,6 +152,11 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
     },
     [onClose],
   );
+
+  const shareChat = (chatId: string) => {
+    onClose?.();
+    openShareWindow(chatId);
+  };
 
   const togglePin = useCallback((id: string) => {
     setPinned((prev) => {
@@ -262,7 +266,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
               <Button
                 onClick={(event) => {
                   event.stopPropagation();
-                  setSharedChatId(chat.id);
+                  shareChat(chat.id);
                 }}
                 type="button"
                 variant="ghost"
@@ -336,7 +340,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 variant="ghost"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setSharedChatId(chat.id);
+                  shareChat(chat.id);
                   setOpenChatMenuId(null);
                 }}
                 className="h-auto w-full justify-start rounded-md px-2 py-1.5 text-left text-xs text-quill-muted hover:bg-quill-border"
@@ -581,8 +585,6 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         </div>
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-
-        {sharedChatId && <ShareChatDialog chatId={sharedChatId} onClose={() => setSharedChatId(null)} />}
 
         {pendingDeleteChat && (
           <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4">

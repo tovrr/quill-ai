@@ -15,7 +15,12 @@
 import { generateText, stepCountIs } from "ai";
 import { resolveModelForMode } from "@/lib/chat/model-selection";
 import { checkTokenBudget } from "@/lib/chat/token-budgets";
-import { checkDollarBudget, estimateRequestCostUsd } from "@/lib/chat/cost-budgets";
+import {
+  estimateCallCostUsd,
+  releaseBudget,
+  reserveDollarBudget,
+  type BudgetReservation,
+} from "@/lib/chat/budget-reservations";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { createChat, saveMessage } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
@@ -111,13 +116,28 @@ function failed(
   };
 }
 
-/** Why a budget refuses the model call; null when both allow it. */
-async function checkBudgets(userId: string, tier: "free" | "pro", prompt: string): Promise<string | null> {
-  const estimate = estimateTokens(prompt);
-  const budget = await checkTokenBudget(userId, tier, estimate);
-  if (!budget.allowed) return `Token budget exhausted: ${budget.reason ?? "limit reached"}`;
-  const costBudget = await checkDollarBudget(userId, tier, estimateRequestCostUsd(estimate));
-  return costBudget.allowed ? null : `Usage limit reached: ${costBudget.reason ?? "limit reached"}`;
+/** Checks both budgets and reserves the cost of the model call. `refusal` says why one refuses it. */
+async function reserveBudgets(
+  userId: string,
+  tier: "free" | "pro",
+  prompt: string,
+  model: { provider: string; modelId: string },
+): Promise<{ refusal: string } | { refusal: null; reservation: BudgetReservation | null }> {
+  const budget = await checkTokenBudget(userId, tier, estimateTokens(prompt));
+  if (!budget.allowed) return { refusal: `Token budget exhausted: ${budget.reason ?? "limit reached"}` };
+  const costBudget = await reserveDollarBudget(
+    userId,
+    tier,
+    estimateCallCostUsd({
+      provider: model.provider,
+      model: model.modelId,
+      mode: "fast",
+      inputTokens: Math.ceil(prompt.length / 4),
+    }),
+  );
+  return costBudget.allowed
+    ? { refusal: null, reservation: costBudget.reservation }
+    : { refusal: `Usage limit reached: ${costBudget.reason ?? "limit reached"}` };
 }
 
 function errorText(err: unknown): string {
@@ -146,6 +166,7 @@ export async function runWorkflow(
   const mode = workflow.mode ?? "active";
   const observe = mode === "observe";
   const toolCalls: RecordedToolCall[] = [];
+  let reservation: BudgetReservation | null = null;
 
   try {
     // An active workflow acts for its owner, so it runs only under the tool policy the
@@ -154,10 +175,10 @@ export async function runWorkflow(
     if (refusal) return refusal;
 
     const tier = await resolveTier(userId);
-    const budgetRefusal = await checkBudgets(userId, tier, workflow.prompt);
-    if (budgetRefusal) return failed(budgetRefusal, mode);
-
     const resolved = await resolveModelForMode("fast", false);
+    const budget = await reserveBudgets(userId, tier, workflow.prompt, resolved);
+    if (budget.refusal !== null) return failed(budget.refusal, mode);
+    reservation = budget.reservation;
 
     const tools = buildAutopilotTools({ userId, tier, workflowId: workflow.id }, { observe, calls: toolCalls }, policy);
     const abortSignal = AbortSignal.timeout(WORKFLOW_MODEL_TIMEOUT_MS);
@@ -197,6 +218,7 @@ export async function runWorkflow(
         model: resolved.modelId,
         usage: result.totalUsage,
         providerMetadata: result.providerMetadata,
+        reservation,
       });
 
     let attempt = 1;
@@ -215,8 +237,11 @@ export async function runWorkflow(
       // Recorded first, so the budget check below counts what this attempt cost.
       await recordUsage(outcome.result);
       attempt += 1;
-      const refusal = await checkBudgets(userId, tier, workflow.prompt);
-      if (refusal) return failed(refusal, mode, { reasonCode: INCOMPLETE_REASON_CODE.error });
+      const retryBudget = await reserveBudgets(userId, tier, workflow.prompt, resolved);
+      if (retryBudget.refusal !== null) {
+        return failed(retryBudget.refusal, mode, { reasonCode: INCOMPLETE_REASON_CODE.error });
+      }
+      reservation = retryBudget.reservation;
       outcome = await callModel();
     }
 
@@ -286,6 +311,7 @@ export async function runWorkflow(
       ...(toolCalls.length ? { toolCalls } : {}),
     };
   } catch (err) {
+    await releaseBudget(reservation);
     return failed(
       isTimeoutOrAbort(err) ? `The model did not answer within ${WORKFLOW_MODEL_TIMEOUT_MS / 1000} s.` : errorText(err),
       mode,
