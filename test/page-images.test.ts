@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   userId: "user-1" as string | null,
   listChatImages: vi.fn(),
   getChatImages: vi.fn(),
+  getChatById: vi.fn(),
   publish: vi.fn(),
   sandbox: vi.fn(),
 }));
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/data/db-helpers", () => ({
   listChatImages: mocks.listChatImages,
   getChatImages: mocks.getChatImages,
+  getChatById: mocks.getChatById,
   getGithubConnectionByUserId: async () => ({ accessToken: "test" }),
   getGithubRepoSelectionsByUserId: async () => [{ repoId: "r1", repoFullName: "a/b", defaultBranch: "main" }],
 }));
@@ -29,9 +31,9 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 
-import { findPageImageIds, pageImageDataUrl } from "@/lib/builder/page-images";
+import { MAX_EMBEDDED_CHARS, findPageImageIds, pageImageDataUrl } from "@/lib/builder/page-images";
 import { embedPageImages } from "@/lib/builder/page-images-client";
-import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
+import { extractPageImages, withPageImagesPrompt } from "@/lib/builder/page-images-server";
 import { extractModelMessages } from "@/lib/chat/request-utils";
 import { POST as zipPOST } from "@/app/api/export/zip/route";
 import { POST as publishPOST } from "@/app/api/github/publish/route";
@@ -58,6 +60,7 @@ beforeEach(() => {
       { id: ATTACHED, mediaType: "image/jpeg", dataBase64: BYTES.toString("base64") },
     ].filter((row) => ids.includes(row.id)),
   );
+  mocks.getChatById.mockResolvedValue({ id: "chat-1" });
   mocks.publish.mockResolvedValue({ ok: true, branch: "b", prUrl: "u", prNumber: 1 });
   mocks.sandbox.mockResolvedValue({ ok: true, sbxId: "s", previewUrl: "p" });
 });
@@ -94,10 +97,11 @@ describe("preview: the app puts the images in the page", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows that an image was deleted, also when the conversation is gone", async () => {
+  it("says that an image was deleted only when its conversation was", async () => {
     const fetchMock = stubFetch(() => new Response(null, { status: 404 }));
-    expect(await embedPageImages(`/api/files/${GONE}`, "chat-1")).toBe(DELETED);
+    expect(await embedPageImages(`/api/files/${GONE}`, "chat-1")).toBe(UNAVAILABLE);
     fetchMock.mockClear();
+    expect(await embedPageImages(`/api/files/${GONE}`, undefined)).toBe(UNAVAILABLE);
     expect(await embedPageImages(`/api/files/${GONE}`, null)).toBe(DELETED);
     expect(fetchMock).not.toHaveBeenCalled();
     for (const url of [DELETED, UNAVAILABLE]) {
@@ -114,6 +118,14 @@ describe("preview: the app puts the images in the page", () => {
     const page = await embedPageImages(Array.from({ length: 11 }, (_, n) => `/api/files/${uuid(n)}`).join("\n"), "chat-1");
     expect(fetchMock).toHaveBeenCalledTimes(10);
     expect(page.split("\n")[10]).toBe(UNAVAILABLE);
+  });
+
+  it("bounds the size of the page once the images are in it", async () => {
+    stubFetch(() => new Response(new Uint8Array(6_000_000), { headers: { "Content-Type": "image/png" } }));
+    const page = await embedPageImages(Array(10).fill(`/api/files/${ATTACHED}`).join("\n"), "chat-1");
+    const shown = page.split("\n").map((url) => url !== UNAVAILABLE);
+    expect(shown).toEqual([...Array(6).fill(true), ...Array(4).fill(false)]);
+    expect(page.length).toBeLessThan(MAX_EMBEDDED_CHARS + 10 * (UNAVAILABLE.length + 1));
   });
 });
 
@@ -159,8 +171,9 @@ describe("exports", () => {
   it("puts real files beside a page in the ZIP, with local links", async () => {
     const zip = await unzip({ artifactType: "page", files: { "index.html": code }, chatId: "chat-1" });
     expect(await zip.file("index.html")?.async("string")).toBe(
-      `<img src="images/nirlo-00000001.png"><img src="images/nirlo-00000002.jpg"><img src="${DELETED}">`,
+      `<img src="images/nirlo-00000001.png"><img src="images/nirlo-00000002.jpg"><img src="images/nirlo-unavailable.png">`,
     );
+    expect(await zip.file("images/nirlo-unavailable.png")?.async("base64")).toBe(UNAVAILABLE.split(",")[1]);
     expect(await zip.file("images/nirlo-00000001.png")?.async("nodebuffer")).toEqual(BYTES);
     expect(mocks.getChatImages).toHaveBeenCalledWith({ userId: "user-1", chatId: "chat-1", ids: [GENERATED, ATTACHED, GONE] });
   });
@@ -174,8 +187,23 @@ describe("exports", () => {
   it("gives no image to a signed-out visitor, and still exports the files", async () => {
     mocks.userId = null;
     const zip = await unzip({ artifactType: "page", files: { "index.html": code }, chatId: "chat-1" });
-    expect(await zip.file("index.html")?.async("string")).toBe(`<img src="${DELETED}">`.repeat(3));
+    expect(await zip.file("index.html")?.async("string")).toBe('<img src="images/nirlo-unavailable.png">'.repeat(3));
     expect(mocks.getChatImages).not.toHaveBeenCalled();
+  });
+
+  it("says that the images were deleted when the conversation is gone", async () => {
+    mocks.getChatImages.mockResolvedValue([]);
+    mocks.getChatById.mockResolvedValue(undefined);
+    const zip = await unzip({ artifactType: "page", files: { "index.html": code }, chatId: "chat-1" });
+    expect(await zip.file("index.html")?.async("string")).toBe('<img src="images/nirlo-deleted.png">'.repeat(3));
+    expect(await zip.file("images/nirlo-deleted.png")?.async("base64")).toBe(DELETED.split(",")[1]);
+  });
+
+  it.each([true, false])("writes each image once and never makes the text longer (app: %o)", async (isApp) => {
+    const repeated = code.repeat(50);
+    const { files, images } = await extractPageImages({ "a.html": repeated, "b.html": code }, { userId: "user-1", chatId: "chat-1", isApp });
+    expect(files["a.html"].length).toBeLessThan(repeated.length);
+    expect(Object.keys(images)).toHaveLength(3);
   });
 
   it("adds them to the GitHub pull request", async () => {
@@ -185,8 +213,10 @@ describe("exports", () => {
     expect(files["public/images/nirlo-00000001.png"]).toEqual(BYTES);
   });
 
-  it("puts them in the code of the live preview", async () => {
+  it("gives them to the live preview as files", async () => {
     await sandboxPOST(post("/api/sandbox/preview", { artifactType: "nextjs-bundle", files: { "app/page.tsx": code }, chatId: "chat-1" }));
-    expect(mocks.sandbox.mock.calls[0][0].files["app/page.tsx"]).toContain(`src="data:image/png;base64,${BYTES.toString("base64")}"`);
+    const { files, images } = mocks.sandbox.mock.calls[0][0];
+    expect(files["app/page.tsx"]).toContain('src="/images/nirlo-00000001.png"');
+    expect(images["public/images/nirlo-00000001.png"]).toEqual(BYTES);
   });
 });

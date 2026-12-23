@@ -77,7 +77,7 @@ For app-builder requests handled by this product:
    for a change.
 
 Images in generated pages: the model writes `/api/files/<id>`, and `src/lib/builder/page-images*.ts`
-swaps it for a `data:` URL just before the preview, or for a real file in an export. The preview's
+swaps it for a `data:` URL just before the preview, or for a real file in an export and in Live Preview. The preview's
 sandbox and CSP (`src/lib/preview-isolation.ts`) stay closed to remote images.
 
 ## Chat backend: keep the modules

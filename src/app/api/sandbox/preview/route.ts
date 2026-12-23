@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
-import { inlinePageImages } from "@/lib/builder/page-images-server";
+import { extractPageImages } from "@/lib/builder/page-images-server";
 import { runWithPreviewLimits } from "@/lib/execution/limits";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
 import { createPreviewSandbox, isPreviewSandboxAvailable, E2B_PREVIEW_TEMPLATES } from "@/lib/execution/service";
@@ -102,16 +102,18 @@ export async function POST(req: Request) {
 
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
-  const limited = await runWithPreviewLimits(userId, async () =>
-    createPreviewSandbox({
+  const limited = await runWithPreviewLimits(userId, async () => {
+    const page = await extractPageImages(files, { userId, chatId: body.chatId, isApp: true });
+    return createPreviewSandbox({
       template,
-      files: await inlinePageImages(files, { userId, chatId: body.chatId }),
+      files: page.files,
+      images: page.images,
       prepareFiles: artifactType === "nextjs-bundle" ? allowPreviewHost : undefined,
       startCommand: START_COMMAND,
       port: PORT,
       readyTimeoutMs: READY_TIMEOUT_MS,
-    }),
-  );
+    });
+  });
   if (!limited.ok) {
     return jsonResponse({ error: limited.message }, 429, { "retry-after": String(limited.retryAfterSeconds) });
   }

@@ -445,6 +445,8 @@ export type PreviewSandboxRequest = {
   template: string;
   /** Files to write into the sandbox — { "path/in/sandbox": "content" } */
   files: Record<string, string>;
+  /** Binary files to write beside them, by path */
+  images?: Record<string, Buffer>;
   /** Adapts the files to the public host of the sandbox, known only once it exists */
   prepareFiles?: (files: Record<string, string>, host: string) => Promise<Record<string, string>>;
   /** Shell command to run after writing files (e.g. "npm install && npm run dev") */
@@ -495,6 +497,9 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       const files = (await request.prepareFiles?.(request.files, host)) ?? request.files;
       for (const [filePath, content] of Object.entries(files)) {
         await sandbox.files.write(filePath, content);
+      }
+      for (const [filePath, bytes] of Object.entries(request.images ?? {})) {
+        await sandbox.files.write(filePath, new Blob([new Uint8Array(bytes)]));
       }
     } catch (writeErr) {
       await sandbox.kill().catch(() => undefined);

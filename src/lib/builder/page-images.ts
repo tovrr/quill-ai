@@ -2,7 +2,7 @@
  * Images of a conversation in the pages the builder makes. The model writes the address of a saved
  * image, /api/files/<id>, never the image itself. The isolated preview cannot load that address
  * (preview-isolation.ts), so the app reads the image and puts it in the page as a data: URL just
- * before the page is handed over. Exports get real files instead (page-images-server.ts).
+ * before the page is handed over. Exports and the live preview get real files instead (page-images-server.ts).
  */
 
 /** Pages show these formats only. SVG is left out: it can carry scripts. */
@@ -15,7 +15,10 @@ export const PAGE_IMAGE_TYPES: Record<string, string> = {
 
 export const MAX_PAGE_IMAGES = 10;
 
-/** An image, or why there is none: its conversation was deleted, or it cannot be read now. */
+/** Most characters of images put in one page as data: URLs. */
+export const MAX_EMBEDDED_CHARS = 50_000_000;
+
+/** An image, or why there is none: its conversation was deleted, or it cannot be shown for any other reason. */
 export type PageImage = { mediaType: string; base64: string } | "deleted" | "unavailable";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";

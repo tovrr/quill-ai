@@ -7,7 +7,7 @@ import {
   replacePageImages,
   type PageImage,
 } from "@/lib/builder/page-images";
-import { getChatImages, listChatImages } from "@/lib/data/db-helpers";
+import { getChatById, getChatImages, listChatImages } from "@/lib/data/db-helpers";
 import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 
 const MAX_NAME_CHARS = 120;
@@ -32,45 +32,51 @@ export async function withPageImagesPrompt(systemPrompt: string, chatId: string)
   }
 }
 
-async function loadImages(files: Files, { userId, chatId }: Owner): Promise<Map<string, PageImage>> {
-  const all = findPageImageIds(Object.values(files).join("\n"));
-  const ids = all.slice(0, MAX_PAGE_IMAGES);
-  const images = new Map<string, PageImage>(ids.map((id) => [id, "deleted"]));
-  if (ids.length === 0 || !userId || typeof chatId !== "string") return images;
-  for (const row of await getChatImages({ userId, chatId, ids })) {
-    images.set(row.id, PAGE_IMAGE_TYPES[row.mediaType] ? { mediaType: row.mediaType, base64: row.dataBase64 } : "unavailable");
+type LoadedImage = Exclude<PageImage, string>;
+
+/** The images that can be shown, and the reason for the others. */
+async function loadImages(files: Files, { userId, chatId }: Owner) {
+  const ids = findPageImageIds(Object.values(files).join("\n")).slice(0, MAX_PAGE_IMAGES);
+  const images = new Map<string, LoadedImage>();
+  let missing: "deleted" | "unavailable" = "unavailable";
+  if (ids.length === 0 || !userId || typeof chatId !== "string") return { images, missing };
+
+  const rows = await getChatImages({ userId, chatId, ids });
+  for (const row of rows) {
+    if (PAGE_IMAGE_TYPES[row.mediaType]) images.set(row.id, { mediaType: row.mediaType, base64: row.dataBase64 });
   }
-  return images;
-}
-
-const mapFiles = (files: Files, address: (id: string) => string): Files =>
-  Object.fromEntries(
-    Object.entries(files).map(([path, content]) => [path, typeof content === "string" ? replacePageImages(content, address) : content]),
-  );
-
-/** For a project that runs elsewhere and takes text files only: the images are put in the code. */
-export async function inlinePageImages(files: Files, owner: Owner): Promise<Files> {
-  const images = await loadImages(files, owner);
-  return mapFiles(files, (id) => pageImageDataUrl(images.get(id)));
+  // Images are only deleted with their conversation.
+  if (rows.length === 0 && !(await getChatById(chatId))) missing = "deleted";
+  return { images, missing };
 }
 
 /**
- * For an export: the images become files of the project. Apps serve them from public/, a lone page
- * has them in a folder beside it.
+ * For an export or a live preview: the images become files of the project. Apps serve them from
+ * public/, a lone page has them in a folder beside it. Each image is written once, and the address
+ * of a file is shorter than the reference it replaces, so the text of the project never grows.
  */
 export async function extractPageImages(
   files: Files,
   owner: Owner & { isApp: boolean },
 ): Promise<{ files: Files; images: Record<string, Buffer> }> {
-  const loaded = await loadImages(files, owner);
+  const { images: loaded, missing } = await loadImages(files, owner);
   const images: Record<string, Buffer> = {};
-  const addresses = new Map<string, string>();
-  for (const [id, image] of loaded) {
-    if (typeof image === "string") continue;
+  const addFile = (name: string, base64: string) => {
+    const path = `images/nirlo-${name}`;
+    images[owner.isApp ? `public/${path}` : path] ??= Buffer.from(base64, "base64");
+    return owner.isApp ? `/${path}` : path;
+  };
+  const address = (id: string) => {
+    const image = loaded.get(id);
+    if (!image) return addFile(`${missing}.png`, pageImageDataUrl(missing).split(",")[1]);
     // Named after the id, so it cannot replace a file that a repository already has.
-    const name = `images/nirlo-${id.replace("img-", "").slice(0, 8)}.${PAGE_IMAGE_TYPES[image.mediaType]}`;
-    images[owner.isApp ? `public/${name}` : name] = Buffer.from(image.base64, "base64");
-    addresses.set(id, owner.isApp ? `/${name}` : name);
-  }
-  return { files: mapFiles(files, (id) => addresses.get(id) ?? pageImageDataUrl(loaded.get(id))), images };
+    return addFile(`${id.replace("img-", "").slice(0, 8)}.${PAGE_IMAGE_TYPES[image.mediaType]}`, image.base64);
+  };
+  const pageFiles = Object.fromEntries(
+    Object.entries(files).map(([path, content]) => [
+      path,
+      typeof content === "string" ? replacePageImages(content, address) : content,
+    ]),
+  );
+  return { files: pageFiles, images };
 }
