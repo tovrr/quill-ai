@@ -98,11 +98,15 @@ describe("TaskInput web search count", () => {
     expect(html).toContain("7 searches left today");
   });
 
-  it("at 0, says so with an upgrade link and disables the toggle", async () => {
+  it("at 0, says so with an upgrade link and locks the toggle", async () => {
     const html = await renderInput({ limit: 20, remaining: 0 });
     expect(html).toContain("No searches left today, back tomorrow.");
     expect(html).toContain('href="/pricing"');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Search the web"/);
+    // The toggle is in the "+" menu, which is closed here.
+    const { isWebSearchLocked } = await import("@/components/agent/TaskInput");
+    expect(isWebSearchLocked({ state: "available", remaining: 0, enabled: false })).toBe(true);
+    expect(isWebSearchLocked({ state: "available", remaining: 0, enabled: true })).toBe(false);
+    expect(isWebSearchLocked({ state: "available", remaining: 1, enabled: false })).toBe(false);
   });
 
   it("shows no upgrade link to a paid account", async () => {

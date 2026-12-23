@@ -120,7 +120,7 @@ Quill AI is a personal AI agent application (Manus AI-style) built on Next.js 16
 - `src/app/agent/page.tsx`: Agent chat interface — ✅ Built
 - `src/app/layout.tsx`: Root layout with Inter font — ✅ Built
 - `src/app/globals.css`: Design tokens, animations, custom classes — ✅ Built
-- `src/components/ui/QuillLogo.tsx`: SVG feather quill logo — ✅ Built
+- `src/components/ui/QuillLogo.tsx`: Nirlo logo (`NirloWordmark`, and the `QuillLogo` mark: the "n" and its red dot) — ✅ Built
 - `src/components/HeroInput.tsx`: Animated typewriter hero input, submits to `/agent?q=` — ✅ Built
 - `src/components/layout/Sidebar.tsx`: Sidebar with nav, recent chats, guest login CTA — ✅ Built
 - `src/components/agent/ChatWindow.tsx`: Scrollable message list — ✅ Built

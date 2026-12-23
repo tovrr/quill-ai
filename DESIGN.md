@@ -79,15 +79,12 @@ the full list rather than copying values here.
 | UI labels           | `text-xs`            | 400     | `12px`      |
 | Meta/chips          | `text-[10px]`        | 500     | `10px`      |
 | Headings            | `text-lg`–`text-2xl` | 600–700 | `18px–24px` |
+| Main page titles    | Sora (`--font-sora`) | 600     | `24px–56px` |
 | Code                | `font-mono`          | 400     | `13px`      |
-| Gradient brand text | `.gradient-text`     | any     | any         |
 
-```css
-/* .gradient-text */
-background: linear-gradient(135deg, #f87171 0%, #ef4444 100%);
--webkit-background-clip: text;
--webkit-text-fill-color: transparent;
-```
+**Brand:** the Nirlo logo is `NirloWordmark` (`QuillLogo.tsx`); it carries the name, so no text goes next to it. The
+`QuillLogo` mark (the "n" and its red dot) is for small square or round spots. Outlines live in `src/lib/brand-paths.json`.
+Red is kept for the dot, primary buttons and links: no gradient text, no red message bubbles.
 
 **Rules:**
 
@@ -158,7 +155,7 @@ All shared primitives live in `src/components/ui/`. Prefer these over raw HTML e
 ### Icon Policy
 
 - **Allowed:** `@heroicons/react/16/solid`, `@heroicons/react/20/solid`, `@heroicons/react/24/outline`
-- **Prohibited:** `lucide-react`, `@radix-ui/react-icons`, inline SVGs (except `QuillLogo.tsx`)
+- **Prohibited:** `lucide-react`, `@radix-ui/react-icons`, inline SVGs (except the files in `SVG_ALLOWLIST`, `scripts/ui-standards.mjs`)
 - Default icon size: 16px for inline UI, 20px for nav/actions, 24px for empty states.
 
 ---
@@ -393,7 +390,6 @@ Based on the 7 findings from the April 2026 AI/web design audit:
 
 **Next steps:**
 
-- [ ] Animate the Quill logo on hover on the home page (`animate-quill-writing` already exists).
 - [ ] Success micro-animation when artifact is generated (scale pop + glow fade).
 - [ ] Empty states: replace blank panels with illustrated/animated placeholder that matches brand.
 - [ ] Onboarding: first-run experience with personality (brand voice, not just functional copy).
@@ -435,7 +431,6 @@ Based on the 7 findings from the April 2026 AI/web design audit:
 **Next steps:**
 
 - [ ] Expose `quill-*` tokens as `var(--color-quill-*)` in Storybook / dev tools for visibility.
-- [ ] Consider adding text shadow utilities (Tailwind v4.1) for the `gradient-text` heading variant.
 - [ ] Review if any `text-shadow` opportunities exist on hero sections (currently using `filter: blur` glow instead).
 
 ---

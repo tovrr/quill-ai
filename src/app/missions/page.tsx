@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bars3Icon, InboxStackIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AgentMissionSource } from "@/lib/missions/source-policy";
@@ -101,9 +103,7 @@ export default function MissionsPage() {
       )}
 
       {/* Desktop sidebar */}
-      <div className="hidden lg:flex lg:w-72 lg:flex-col lg:shrink-0">
-        <Sidebar />
-      </div>
+      <DesktopSidebar from="lg" />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
@@ -119,7 +119,7 @@ export default function MissionsPage() {
           </Button>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <InboxStackIcon className="h-5 w-5 shrink-0 text-quill-muted" aria-hidden="true" />
+            <InboxStackIcon className="hidden h-5 w-5 shrink-0 text-quill-muted sm:block" aria-hidden="true" />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold leading-tight">Mission Inbox</h1>
               <p className="hidden truncate text-xs text-quill-muted sm:block">
@@ -136,21 +136,21 @@ export default function MissionsPage() {
             </Button>
           </Link>
 
-          <AccountMenu />
+          <AccountMenu compact="below-lg" />
         </div>
 
         {/* Filters */}
-        <div className="flex gap-2 border-b border-quill-border px-3 py-2 sm:px-4">
+        <div className="flex flex-col gap-2 border-b border-quill-border px-3 py-2 sm:flex-row sm:px-4">
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search missions…"
-            className="h-8 min-w-0 flex-1 border-quill-border bg-quill-bg text-sm"
+            className="h-8 min-w-0 shrink-0 border-quill-border bg-quill-bg text-sm pointer-coarse:h-11 sm:flex-1 sm:shrink"
           />
           <select
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value as MissionSourceFilter)}
-            className="h-8 shrink-0 rounded-lg border border-quill-border bg-quill-bg px-2 text-xs text-quill-muted"
+            className="h-8 shrink-0 rounded-lg border border-quill-border bg-quill-bg px-2 text-xs text-quill-muted pointer-coarse:h-11 pointer-coarse:text-base"
           >
             {SOURCE_FILTERS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -249,6 +249,7 @@ export default function MissionsPage() {
             </p>
           </div>
         )}
+        <MobileTabBar />
       </div>
     </div>
   );

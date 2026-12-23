@@ -23,6 +23,7 @@ export const PRIVATE_PATHS = [
   "/share/",
   "/agent",
   "/autopilot",
+  "/approvals",
   "/missions",
   "/artifacts",
   "/success",

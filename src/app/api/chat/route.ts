@@ -288,7 +288,7 @@ function buildCanvasArtifactPrompt(input: string | null, requestedTarget: Builde
       ? [
           "Next.js bundle requirements (export-first):",
           "- Use type=nextjs-bundle and provide payload.files as a complete runnable project snapshot.",
-          "- Include package.json with scripts: dev, build, start and dependencies for next, react, react-dom.",
+          "- Include package.json with scripts: dev, build, start and dependencies for next (^16), react (^19), react-dom (^19).",
           "- Use App Router only (no pages/api). Include app/layout.tsx and app/page.tsx (or src/app equivalents).",
           "- Include tsconfig.json and next.config.ts (or next.config.js/mjs).",
           "- Keep imports local and deterministic; avoid placeholders and TODO stubs.",

@@ -17,12 +17,17 @@ import {
   TrashIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
+import { readApiError } from "@/lib/autopilot/api-error";
+import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
+import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
 
 export const dynamic = "force-dynamic";
@@ -89,16 +94,6 @@ type Toast = { message: string; tone: "success" | "error" };
 
 const NETWORK_ERROR_MESSAGE = "Network error. Please try again.";
 
-/** What an API refusal says, from its `error` field; the fallback when the body is not JSON. */
-async function readApiError(res: Response, fallback: string): Promise<string> {
-  try {
-    const data = (await res.json()) as { error?: unknown };
-    return typeof data.error === "string" && data.error ? data.error : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 type FormState = {
   name: string;
   prompt: string;
@@ -125,6 +120,9 @@ export default function AutopilotPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [formSaving, setFormSaving] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  // Apart from actioningId: a run lasts up to a minute, and an action on another workflow must
+  // not free the buttons of this one.
+  const [runningIds, setRunningIds] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestHint, setRequestHint] = useState<{ ok: boolean; text: string } | null>(null);
@@ -245,7 +243,7 @@ export default function AutopilotPage() {
   // Switching a dry run to active is the owner's approval: the server stores the tool
   // policy in force at that moment, and a later change of policy refuses the runs.
   async function handleActivate(workflow: Workflow) {
-    if (!window.confirm(`Switch "${workflow.name}" to active? Its next run will execute for real.`)) return;
+    if (!window.confirm(approvalQuestion("dry-run", workflow.name))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
@@ -268,7 +266,7 @@ export default function AutopilotPage() {
 
   // After a run was refused because the tools Autopilot may use changed.
   async function handleApprovePolicy(workflow: Workflow) {
-    if (!window.confirm(`Approve the current tool policy for "${workflow.name}" and let it run again?`)) return;
+    if (!window.confirm(approvalQuestion("policy", workflow.name))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
@@ -290,7 +288,7 @@ export default function AutopilotPage() {
   }
 
   async function handleRunNow(workflow: Workflow) {
-    setActioningId(workflow.id);
+    setRunningIds((prev) => new Set(prev).add(workflow.id));
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}/run`, {
         method: "POST",
@@ -299,7 +297,7 @@ export default function AutopilotPage() {
         showToast(await readApiError(res, `Could not run "${workflow.name}".`), "error");
         return;
       }
-      const data = await res.json() as { run?: Run };
+      const data = await res.json() as { run?: Run; chatId?: string | null };
       const run = data.run;
       if (!run) {
         showToast(`Could not run "${workflow.name}".`, "error");
@@ -310,15 +308,16 @@ export default function AutopilotPage() {
       setWorkflows((prev) =>
         prev.map((w) => (w.id === workflow.id ? { ...w, lastRunAt: run.startedAt, lastRunStatus: run.status } : w))
       );
-      if (run.status === "refused") {
-        showToast(`"${workflow.name}" was not run: the tools Autopilot may use changed. Approve it to resume.`, "error");
-      } else {
-        showToast(`"${workflow.name}" run complete`);
-      }
+      const { message, tone } = runNowToast(workflow.name, run, Boolean(data.chatId));
+      showToast(message, tone);
     } catch {
       showToast(NETWORK_ERROR_MESSAGE, "error");
     } finally {
-      setActioningId(null);
+      setRunningIds((prev) => {
+        const next = new Set(prev);
+        next.delete(workflow.id);
+        return next;
+      });
     }
   }
 
@@ -354,7 +353,7 @@ export default function AutopilotPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-quill-bg text-quill-text">
+    <div className="flex h-dvh overflow-hidden bg-quill-bg text-quill-text">
       {/* Sidebar — mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex">
@@ -369,9 +368,7 @@ export default function AutopilotPage() {
       )}
 
       {/* Sidebar — desktop permanent */}
-      <div className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:border-r md:border-quill-border md:bg-quill-surface">
-        <Sidebar />
-      </div>
+      <DesktopSidebar />
 
       {/* Main */}
       <div className="flex flex-1 flex-col overflow-hidden">
@@ -389,7 +386,7 @@ export default function AutopilotPage() {
 
           <Link
             href="/agent"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-quill-muted transition-colors hover:bg-quill-surface-2 hover:text-quill-text"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-quill-muted transition-colors md:flex hover:bg-quill-surface-2 hover:text-quill-text"
           >
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
@@ -397,7 +394,7 @@ export default function AutopilotPage() {
           <div className="flex flex-1 items-center gap-2 min-w-0">
             <ClockIcon className="h-4 w-4 shrink-0 text-quill-accent" />
             <span className="truncate text-sm font-medium text-quill-text">Autopilot</span>
-            <span className="text-xs text-quill-muted">Recurring AI workflows</span>
+            <span className="hidden text-xs text-quill-muted sm:inline">Recurring AI workflows</span>
           </div>
 
           <Button
@@ -574,7 +571,8 @@ export default function AutopilotPage() {
             <div className="flex flex-col gap-3">
               {workflows.map((workflow) => {
                 const lastRun = recentRunsByWorkflow.get(workflow.id);
-                const isActioning = actioningId === workflow.id;
+                const isRunning = runningIds.has(workflow.id);
+                const isActioning = isRunning || actioningId === workflow.id;
 
                 return (
                   <div
@@ -667,8 +665,14 @@ export default function AutopilotPage() {
                         </div>
                       )}
 
+                      {isRunning && (
+                        <p role="status" className="pt-1 text-xs text-quill-muted">
+                          {RUNNING_TEXT}
+                        </p>
+                      )}
+
                       {/* Last run summary inline */}
-                      {lastRun?.summary && (
+                      {!isRunning && lastRun?.summary && (
                         <p className="mt-1 rounded-lg border border-quill-border bg-quill-bg px-2 py-1.5 text-xs text-quill-muted line-clamp-2">
                           {lastRun.summary}
                         </p>
@@ -756,7 +760,7 @@ export default function AutopilotPage() {
                             {run.mode === "observe" ? "Would call" : "Called"}: {run.toolCalls.map((call) => call.toolName).join(", ")}
                           </p>
                         )}
-                        {run.errorMessage && (
+                        {run.errorMessage && run.errorMessage !== run.summary && (
                           <p className="mt-0.5 text-xs text-quill-accent line-clamp-1">{run.errorMessage}</p>
                         )}
                       </div>
@@ -767,13 +771,14 @@ export default function AutopilotPage() {
             </div>
           )}
         </main>
+        <MobileTabBar />
       </div>
 
       {/* Toast: a confirmation, or the error of a call that failed */}
       {toast && (
         <div
           role={toast.tone === "error" ? "alert" : "status"}
-          className={`fixed bottom-6 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-lg border bg-quill-surface px-4 py-2 text-xs font-medium shadow-lg ${
+          className={`fixed bottom-6 max-md:bottom-24 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-lg border bg-quill-surface px-4 py-2 text-xs font-medium shadow-lg ${
             toast.tone === "error"
               ? "border-quill-accent/30 text-quill-accent"
               : "border-quill-green/30 text-quill-green"

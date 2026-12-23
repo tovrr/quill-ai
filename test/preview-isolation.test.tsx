@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GET } from "@/app/api/preview/frame/route";
+import { GET as GET_SHELL } from "@/app/api/preview/shell/route";
 import { generatePreviewHtml } from "@/lib/react-preview-html";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 
@@ -15,11 +16,22 @@ function directives(csp: string): Map<string, string[]> {
 }
 
 describe("isolated preview of generated pages", () => {
-  it("embeds the page with allow-scripts only, without srcdoc (which inherits the site's CSP)", () => {
+  it("embeds the shell, never the frame itself, without srcdoc (which inherits the site's CSP)", () => {
     const markup = renderToStaticMarkup(createElement(PreviewFrame, { html: "<h1>Hi</h1>", title: "Page preview" }));
-    expect(markup).toContain('sandbox="allow-scripts"');
-    expect(markup).toContain('src="/api/preview/frame"');
-    expect(markup).not.toMatch(/srcdoc|allow-same-origin/i);
+    expect(markup).toContain('src="/api/preview/shell"');
+    expect(markup).not.toMatch(/srcdoc|preview\/frame/i);
+  });
+
+  it("serves a shell that holds the frame with allow-scripts only, and may only embed the site", async () => {
+    const response = GET_SHELL();
+    const html = await response.text();
+    expect(html.match(/<iframe[^>]*>/g)).toEqual([
+      '<iframe src="/api/preview/frame" sandbox="allow-scripts" title="Preview">',
+    ]);
+    const csp = directives(response.headers.get("content-security-policy") ?? "");
+    expect(csp.get("frame-src")).toEqual(["'self'"]);
+    expect(csp.get("default-src")).toEqual(["'none'"]);
+    expect(csp.get("frame-ancestors")).toEqual(["'self'"]);
   });
 
   it("serves a frame whose policy runs inline scripts but blocks the network, forms and the site's origin", () => {

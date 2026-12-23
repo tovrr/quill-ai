@@ -7,10 +7,7 @@ export type ConversationLayoutMode = "workspace" | "chat";
 export type StatusSurfaceMode = "thread" | "hybrid";
 
 export interface AppSettings {
-  language: string;
-  defaultMode: "fast" | "thinking" | "advanced";
   sendOnEnter: boolean;
-  analyticsEnabled: boolean;
   compactMessages: boolean;
   autoOpenCanvas: boolean;
   instructionProfile: UserInstructionProfile;
@@ -19,17 +16,13 @@ export interface AppSettings {
   assistantBubbles: boolean;
   contextualActions: boolean;
   focusMode: boolean;
-  showComposerLabels: boolean;
   statusSurface: StatusSurfaceMode;
 }
 
 export const SETTINGS_KEY = "quill-settings";
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  language: "en",
-  defaultMode: "advanced",
   sendOnEnter: true,
-  analyticsEnabled: true,
   compactMessages: false,
   autoOpenCanvas: true,
   instructionProfile: DEFAULT_USER_PROFILE,
@@ -38,7 +31,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assistantBubbles: false,
   contextualActions: true,
   focusMode: false,
-  showComposerLabels: false,
   statusSurface: "thread",
 };
 

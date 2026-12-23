@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
 import { PLANS } from "@/lib/stripe/types";
 
@@ -21,8 +21,7 @@ export default function PricingPage() {
       {/* Nav */}
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
-          <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
+          <NirloWordmark height={24} />
         </Link>
         <div className="flex items-center gap-3">
           <Link
@@ -46,7 +45,7 @@ export default function PricingPage() {
         className="px-4 sm:px-6 pt-14 sm:pt-20 pb-12 text-center"
         style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(239,68,68,0.07) 0%, transparent 65%)" }}
       >
-        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight mb-4">Simple pricing</h1>
+        <h1 className="text-3xl sm:text-5xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] mb-4">Simple pricing</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-lg mx-auto">
           Start free. Upgrade when you need deeper reasoning and higher daily limits.
         </p>
@@ -93,7 +92,7 @@ export default function PricingPage() {
               <span className="text-sm text-quill-muted mb-1">/mo</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">Billed monthly · Cancel anytime</p>
-            <CheckoutButton plan="pro" />
+            <CheckoutButton plan="pro" className="mb-6" />
             <ul className="space-y-3">
               {PLANS.PRO.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
@@ -173,8 +172,7 @@ export default function PricingPage() {
         {/* Footer links */}
         <div className="mt-14 pt-8 border-t border-quill-border flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <QuillLogo size={16} />
-            <span className="text-xs font-semibold gradient-text">Nirlo</span>
+            <NirloWordmark height={18} />
           </div>
           <p className="text-xs text-quill-muted">© 2026 Nirlo</p>
           <div className="flex gap-5 text-xs text-quill-muted">

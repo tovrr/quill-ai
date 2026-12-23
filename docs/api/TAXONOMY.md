@@ -11,7 +11,9 @@
 
 ### Auth and Identity
 - `/api/auth/[...path]`
+- `/api/me/agent-actions`
 - `/api/me/entitlements`
+- `/api/me/export`
 - `/api/me/usage`
 
 ### Artifacts
@@ -50,6 +52,7 @@
 - `/api/sandbox/execute`
 - `/api/preview`
 - `/api/preview/frame`
+- `/api/preview/shell`
 
 ### System and Admin
 - `/api/health`

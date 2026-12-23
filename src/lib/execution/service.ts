@@ -430,21 +430,23 @@ export function getExecutionBackend(): "local" | "e2b" | "modal" | "custom" | "o
 // ─── Preview Sandbox (E2B only) ──────────────────────────────────────────────
 
 /**
- * E2B sandbox templates that map to builder artifact types.
- * These templates must exist in your E2B account (default templates are fine).
+ * E2B sandbox templates that map to builder artifact types. Both are public templates that E2B
+ * maintains: nothing has to be built or published in the account.
  */
 export const E2B_PREVIEW_TEMPLATES = {
-  /** Next.js server-side preview */
-  "nextjs-bundle": "nextjs",
+  /** Next.js dev server: Node 20 and 2 GB of memory ("base" has 512 MB, too little for it) */
+  "nextjs-bundle": "code-interpreter-v1",
   /** Node.js / generic server */
   node: "base",
 } as const;
 
 export type PreviewSandboxRequest = {
-  /** E2B template name (e.g. "nextjs", "base") */
+  /** E2B template name (e.g. "code-interpreter-v1", "base") */
   template: string;
   /** Files to write into the sandbox — { "path/in/sandbox": "content" } */
   files: Record<string, string>;
+  /** Adapts the files to the public host of the sandbox, known only once it exists */
+  prepareFiles?: (files: Record<string, string>, host: string) => Promise<Record<string, string>>;
   /** Shell command to run after writing files (e.g. "npm install && npm run dev") */
   startCommand: string;
   /** Port the preview server listens on (default 3000) */
@@ -486,10 +488,12 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     });
 
     const sbxId = sandbox.sandboxId;
+    const host = sandbox.getHost(port);
 
     // Write all artifact files — kill the sandbox if writing fails to avoid orphans
     try {
-      for (const [filePath, content] of Object.entries(request.files)) {
+      const files = (await request.prepareFiles?.(request.files, host)) ?? request.files;
+      for (const [filePath, content] of Object.entries(files)) {
         await sandbox.files.write(filePath, content);
       }
     } catch (writeErr) {
@@ -504,7 +508,9 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
 
     // Start dev server in background — kill sandbox if start command fails
     try {
-      await sandbox.commands.run(request.startCommand, { background: true });
+      // By default E2B stops a command after 60 s, background or not. 0 lets the server run as
+      // long as the sandbox, which ends by itself (timeoutMs above).
+      await sandbox.commands.run(request.startCommand, { background: true, timeoutMs: 0 });
     } catch (startErr) {
       await sandbox.kill().catch(() => undefined);
       return {
@@ -516,7 +522,7 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     }
 
     // Obtain the public URL for the preview port
-    const previewUrl = `https://${sandbox.getHost(port)}`;
+    const previewUrl = `https://${host}`;
 
     // Poll until the server responds or we time out
     const deadline = Date.now() + readyTimeoutMs;

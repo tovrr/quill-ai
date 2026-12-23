@@ -45,7 +45,7 @@ Quill AI is a personal AI agent app that combines chat, specialist agents, file 
 5. **Canvas Panel**: Markdown/HTML preview with copy/download/open actions.
 6. **Auth + Persistence**: Better Auth + Drizzle + Neon for user-linked history.
 7. **Quota Controls**: Daily mode limits via environment settings.
-8. **PWA**: `manifest.webmanifest`, apple-touch-icon, and correct quill-feather icons across all sizes — installable but not yet offline-capable.
+8. **PWA**: `manifest.webmanifest`, apple-touch-icon, and Nirlo icons across all sizes — installable but not yet offline-capable.
 9. **No-code/Low-code Builder**: Artifact-based outputs for `page`, `react-app`, and `nextjs-bundle` with CSP-safe React preview.
 10. **Section-aware Iteration**: Page artifact regenerate actions can target a single section via stable section IDs.
 11. **Export Guidance**: Next.js bundle readiness panel and downloadable PowerShell setup script for local validation.

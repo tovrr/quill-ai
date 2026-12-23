@@ -373,7 +373,7 @@ export function TemplateModal({
                       <select
                         value={customizations.industry}
                         onChange={(e) => handleCustomizationChange("industry", e.target.value)}
-                        className="w-full rounded-lg border border-quill-border bg-quill-surface px-3 py-2 text-sm"
+                        className="w-full rounded-lg border border-quill-border bg-quill-surface px-3 py-2 text-sm pointer-coarse:text-base"
                       >
                         <option value="">Select industry...</option>
                         {INDUSTRIES.map((ind) => (

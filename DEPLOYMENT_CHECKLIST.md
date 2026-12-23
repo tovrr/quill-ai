@@ -10,6 +10,10 @@ Required:
 - `BETTER_AUTH_URL`
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 
+`scripts/check-deploy-env.mjs` runs before the build on Vercel (`buildCommand` in `vercel.json`) and stops the
+Production deployment when one is missing, naming it without its value. The version already online stays up.
+Previews are not checked. `npm run build` alone, locally or in CI, does not run it.
+
 Optional (feature flags/cost control):
 
 - `OPENROUTER_API_KEY`
@@ -24,6 +28,7 @@ Optional (feature flags/cost control):
 - `PAID_USER_IDS`
 - `GUEST_DAILY_MESSAGES` (default: `10`; per IP address, for visitors who are not signed in)
 - `SANDBOX_DAILY_EXECUTIONS` (default: `50`; code executions per user and per day, in the chat and on the sandbox routes)
+- `SANDBOX_DAILY_PREVIEWS` (default: `20`; live previews per user and per day)
 - `FREE_DAILY_MESSAGES` (default: `60`)
 - `THINK_DAILY_MESSAGES` (default: `30`)
 - `PRO_DAILY_MESSAGES` (default: `100`)
@@ -65,7 +70,7 @@ request. The rest of the app is not affected. Run the file named in the answer, 
 ## 4) API Hardening Verification
 
 ```bash
-# Health
+# Health: 503 when the database is down (?readiness=1 also covers sign-in and the model provider)
 curl -si https://yourdomain.com/api/health | grep -E "HTTP|status"
 
 # Metrics (replace YOUR_TOKEN)

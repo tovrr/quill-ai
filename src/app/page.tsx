@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloBackdrop, NirloWordmark } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 
@@ -53,8 +53,7 @@ export default function HomePage() {
       <nav className="shrink-0 border-b border-quill-border">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <QuillLogo size={24} />
-            <span className="text-base font-semibold gradient-text tracking-tight">Nirlo</span>
+            <NirloWordmark height={26} />
           </div>
 
           <div className="flex items-center gap-2">
@@ -73,7 +72,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="/login"
-              className="flex items-center h-9 px-4 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all shadow-lg shadow-[var(--color-quill-glow-22)] active:scale-95"
+              className="flex items-center h-9 px-4 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all active:scale-95"
             >
               Try Free
             </Link>
@@ -82,14 +81,13 @@ export default function HomePage() {
       </nav>
 
       {/* Centered input, no marketing */}
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6">
-        <div
-          className="hero-glow pointer-events-none absolute left-1/2 top-1/3 h-100 w-150 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 sm:h-125 sm:w-200"
-          style={{ background: "radial-gradient(ellipse at center, var(--color-quill-accent) 0%, transparent 70%)" }}
-        />
+      <main className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
+          <NirloBackdrop />
+        </div>
 
-        <h1 className="relative max-w-3xl text-center text-3xl font-bold tracking-tight leading-[1.15] sm:text-5xl">
-          Your secure control center for <span className="gradient-text">AI agents</span>
+        <h1 className="relative max-w-3xl text-center text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
+          Your secure control center for AI agents
         </h1>
 
         <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">

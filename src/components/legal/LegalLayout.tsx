@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { QuillLogo } from "@/components/ui/QuillLogo";
+import { NirloWordmark } from "@/components/ui/QuillLogo";
 
 interface Section {
   title: string;
@@ -19,8 +19,7 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
       {/* Nav */}
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between max-w-4xl mx-auto">
         <Link href="/" className="flex items-center gap-2.5">
-          <QuillLogo size={22} />
-          <span className="text-sm font-semibold gradient-text tracking-tight">Nirlo</span>
+          <NirloWordmark height={24} />
         </Link>
         <Link href="/" className="text-xs text-quill-muted hover:text-quill-text transition-colors">
           ← Back to home
@@ -30,7 +29,7 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
         {/* Header */}
         <div className="mb-10 pb-8 border-b border-quill-border">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">{title}</h1>
+          <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] mb-3">{title}</h1>
           <p className="text-quill-muted text-base">{subtitle}</p>
           <p className="text-xs text-quill-muted mt-3">Last updated: {lastUpdated}</p>
         </div>

@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   getChatImages: vi.fn(),
   publish: vi.fn(),
   sandbox: vi.fn(),
-  file: null as Record<string, unknown> | null,
 }));
 
 vi.mock("@/lib/data/db-helpers", () => ({
@@ -29,14 +28,6 @@ vi.mock("@/lib/auth/server", () => ({
   auth: { api: { getSession: async () => (mocks.userId ? { user: { id: mocks.userId } } : null) } },
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("@/db", () => ({
-  db: {
-    query: {
-      messageFiles: { findFirst: async () => mocks.file },
-      chats: { findFirst: async () => ({ userId: "user-1" }) },
-    },
-  },
-}));
 
 import { findPageImageIds, pageImageDataUrl } from "@/lib/builder/page-images";
 import { embedPageImages } from "@/lib/builder/page-images-client";
@@ -45,7 +36,6 @@ import { extractModelMessages } from "@/lib/chat/request-utils";
 import { POST as zipPOST } from "@/app/api/export/zip/route";
 import { POST as publishPOST } from "@/app/api/github/publish/route";
 import { POST as sandboxPOST } from "@/app/api/sandbox/preview/route";
-import { GET as fileGET } from "@/app/api/files/[fileId]/route";
 
 const uuid = (n: number) => `${String(n).padStart(8, "0")}-1111-4111-8111-111111111111`;
 const GENERATED = `img-${uuid(1)}`;
@@ -124,18 +114,6 @@ describe("preview: the app puts the images in the page", () => {
     const page = await embedPageImages(Array.from({ length: 11 }, (_, n) => `/api/files/${uuid(n)}`).join("\n"), "chat-1");
     expect(fetchMock).toHaveBeenCalledTimes(10);
     expect(page.split("\n")[10]).toBe(UNAVAILABLE);
-  });
-});
-
-describe("/api/files/<id>?chat=", () => {
-  const get = (query: string) =>
-    fileGET(new Request(`http://localhost/api/files/${ATTACHED}${query}`), { params: Promise.resolve({ fileId: ATTACHED }) });
-
-  it("gives the image for its own conversation only", async () => {
-    mocks.file = { id: ATTACHED, chatId: "chat-1", mediaType: "image/png", filename: "a", dataBase64: "AAAA" };
-    expect((await get("?chat=chat-1")).status).toBe(200);
-    expect((await get("?chat=chat-2")).status).toBe(404);
-    expect((await get("")).status).toBe(200);
   });
 });
 

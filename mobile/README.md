@@ -26,7 +26,8 @@ sync` to point the app at a preview deployment instead of production.
 ## Icons
 
 `node scripts/android-icons.mjs` (from the repository root) regenerates the launcher icons and
-splash screens from `public/icon-maskable-512.png` and `public/favicon.svg`.
+splash screens from `public/icon-maskable-512.png` and the Nirlo wordmark. Run
+`node scripts/generate-icons.mjs` first if the logo changed.
 
 ## Known limits (step 1)
 

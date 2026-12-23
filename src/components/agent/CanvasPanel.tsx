@@ -4,6 +4,8 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
+  ArrowsPointingInIcon,
+  ArrowsPointingOutIcon,
   ArrowTopRightOnSquareIcon,
   CheckIcon,
   CodeBracketIcon,
@@ -23,7 +25,6 @@ import { embedPageImages } from "@/lib/builder/page-images-client";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -172,6 +173,9 @@ interface CanvasPanelProps {
   /** The conversation whose images the page may show. */
   chatId?: string;
   onClose: () => void;
+  /** Wide screens only: below `lg` the Canvas already takes the whole width. */
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   isWorking?: boolean;
 }
 
@@ -252,7 +256,7 @@ function FileBundlePreview({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search files"
-            className="mt-3 w-full rounded-xl border border-quill-border bg-quill-surface-2 px-3 py-2 text-[12px] text-quill-text outline-none placeholder:text-quill-muted"
+            className="mt-3 w-full rounded-xl border border-quill-border bg-quill-surface-2 px-3 py-2 text-[12px] text-quill-text outline-none placeholder:text-quill-muted pointer-coarse:text-base"
           />
         </div>
         <div className="p-2 space-y-1">
@@ -346,61 +350,21 @@ function applyMobilePreviewGuardrails(html: string): string {
 }
 </style>`;
 
-  const onePageLinkGuard = `<script id="quill-onepage-link-guard">
-(function () {
-  const isBypassHref = (href) => {
-    const value = (href || "").trim();
-    return (
-      value.length === 0 ||
-      value.startsWith("#") ||
-      value.startsWith("javascript:") ||
-      value.startsWith("mailto:") ||
-      value.startsWith("tel:")
-    );
-  };
-
-  document.addEventListener("click", function (event) {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-
-    const anchor = target.closest("a");
-    if (!anchor) return;
-
-    const href = anchor.getAttribute("href") || "";
-    if (isBypassHref(href)) return;
-
-    if (/^https?:\/\//i.test(href)) {
-      anchor.setAttribute("target", "_blank");
-      anchor.setAttribute("rel", "noopener noreferrer");
-      return;
-    }
-
-    event.preventDefault();
-
-    const hashIndex = href.indexOf("#");
-    if (hashIndex >= 0) {
-      const rawId = href.slice(hashIndex + 1).trim();
-      if (rawId) {
-        const decodedId = decodeURIComponent(rawId);
-        const el = document.getElementById(decodedId);
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "start" });
-          history.replaceState(null, "", "#" + encodeURIComponent(decodedId));
-        }
-      }
-    }
-  }, true);
-})();
-</script>`;
-
   if (/<\/head>/i.test(html)) {
-    return html.replace(/<\/head>/i, `${guardrails}${onePageLinkGuard}</head>`);
+    return html.replace(/<\/head>/i, `${guardrails}</head>`);
   }
 
-  return `${guardrails}${onePageLinkGuard}${html}`;
+  return `${guardrails}${html}`;
 }
 
-export function CanvasPanel({ content, chatId, onClose, isWorking = false }: CanvasPanelProps) {
+export function CanvasPanel({
+  content,
+  chatId,
+  onClose,
+  expanded = false,
+  onToggleExpanded,
+  isWorking = false,
+}: CanvasPanelProps) {
   const [preferredTab, setPreferredTab] = useState<Tab>("preview");
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
@@ -554,8 +518,6 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
 
   const downloadMime = isArtifact ? "application/json" : isHTML ? "text/html" : "text/markdown";
   const downloadExt = isArtifact ? "json" : isHTML ? "html" : "md";
-  const artifactLabel =
-    artifactType === "react-app" ? "react app" : artifactType === "nextjs-bundle" ? "next.js bundle" : artifactType;
   const qualityTone = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
@@ -667,38 +629,31 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
       >
         {/* Header */}
         <div
-          className="flex flex-wrap items-center justify-between gap-y-1 px-4 py-2.5 shrink-0"
+          className="flex items-center justify-between gap-y-1 px-4 py-2.5 shrink-0 max-md:py-1.5 md:flex-wrap"
           style={{
             borderBottom: `1px solid ${dark ? "var(--color-quill-border)" : "var(--color-quill-code-preview-soft-border)"}`,
             background: dark ? "var(--color-quill-surface-2)" : "var(--color-quill-code-preview-soft-bg-2)",
           }}
         >
           {/* Left: icon + title + tabs */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-md bg-linear-to-br from-quill-accent to-quill-accent-2 flex items-center justify-center shrink-0">
-                {isHTML ? (
-                  <CodeBracketIcon className="h-2.5 w-2.5 text-white" aria-hidden="true" />
-                ) : (
-                  <DocumentTextIcon className="h-2.5 w-2.5 text-white" aria-hidden="true" />
-                )}
-              </div>
-              <span className={`text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>Canvas</span>
-              <Badge
-                variant="secondary"
-                className={`text-[10px] ${dark ? "bg-quill-border text-quill-accent" : "bg-quill-code-preview-bg text-quill-accent"}`}
-              >
-                {artifactLabel}
-              </Badge>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className={`truncate text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>
+                {artifact?.title?.trim() || "Canvas"}
+              </span>
               {isWorking && <span className="text-[11px] text-quill-code-preview-warning">Generating...</span>}
-              {qualityTone && (
-                <span className={`hidden md:inline text-[11px] ${qualityTone.className}`}>{qualityTone.label}</span>
+              {qualityTone && qualityTone.label !== "Ready" && (
+                <span className={`hidden whitespace-nowrap text-[11px] 2xl:inline ${qualityTone.className}`}>{qualityTone.label}</span>
               )}
             </div>
 
-            {/* Preview / Code tabs */}
+            {/* Preview / Code tabs: on a phone, in the bar below */}
             {(isHTML || fileBundle?.type === "react-app") && content && (
-              <Tabs value={effectiveTab} onValueChange={(value) => setPreferredTab(value as Tab)}>
+              <Tabs
+                value={effectiveTab}
+                onValueChange={(value) => setPreferredTab(value as Tab)}
+                className="hidden md:block"
+              >
                 <TabsList className="h-auto rounded-lg border border-quill-border bg-quill-surface p-0.5">
                   {(isHTML || fileBundle?.type === "react-app") && (
                     <TabsTrigger value="preview" className="px-2.5 py-1 text-[11px]">
@@ -755,27 +710,6 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
               {copied ? "Copied" : "Copy"}
             </Button>
 
-            {/* Copy icon-only on mobile */}
-            <Button
-              onClick={handleCopy}
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={!content}
-              aria-label="Copy source"
-              className={`md:hidden h-7 w-7 rounded-lg transition-all disabled:opacity-40 ${
-                dark
-                  ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
-                  : "text-quill-code-preview-muted hover:bg-quill-code-preview-bg hover:text-quill-accent"
-              }`}
-            >
-              {copied ? (
-                <CheckIcon className="h-3 w-3" aria-hidden="true" />
-              ) : (
-                <DocumentTextIcon className="h-3 w-3" aria-hidden="true" />
-              )}
-            </Button>
-
             {/* Download */}
             <Tooltip>
               <TooltipTrigger asChild>
@@ -786,7 +720,7 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
                   size="icon"
                   disabled={!content}
                   aria-label={`Download .${downloadExt}`}
-                  className={`h-7 w-7 rounded-lg transition-all disabled:opacity-40 ${
+                  className={`hidden h-7 w-7 rounded-lg transition-all disabled:opacity-40 md:inline-flex ${
                     dark
                       ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
                       : "text-quill-code-preview-muted hover:bg-quill-code-preview-bg hover:text-quill-accent"
@@ -867,6 +801,33 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
               >
                 Export PS
               </Button>
+            )}
+
+            {/* Expand */}
+            {onToggleExpanded && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onToggleExpanded}
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={expanded ? "Shrink canvas" : "Expand canvas"}
+                    className={`hidden h-7 w-7 rounded-lg transition-all lg:inline-flex ${
+                      dark
+                        ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
+                        : "text-quill-code-preview-muted hover:bg-quill-code-preview-bg hover:text-quill-code-preview-text"
+                    }`}
+                  >
+                    {expanded ? (
+                      <ArrowsPointingInIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ArrowsPointingOutIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{expanded ? "Shrink canvas" : "Expand canvas"}</TooltipContent>
+              </Tooltip>
             )}
 
             {/* Close */}
@@ -997,6 +958,9 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
             <iframe
               key={livePreview.url}
               src={livePreview.url}
+              // Another origin than the site, so allow-same-origin only gives the preview its own
+              // storage (Next.js needs it). It cannot navigate this page or open windows.
+              sandbox="allow-scripts allow-same-origin allow-forms"
               className="w-full h-full border-0 bg-quill-surface-2"
               title="Next.js live preview"
             />
@@ -1012,7 +976,7 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
             <div className="flex flex-col items-center justify-center h-full gap-3 px-6">
               <div className="max-w-md rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-4 text-center space-y-2">
                 <p className="text-sm font-semibold text-quill-accent-2">Preview sandbox failed</p>
-                <p className="text-xs text-quill-code-preview-lighter">{livePreview.error}</p>
+                <p className="text-xs text-quill-text">{livePreview.error}</p>
                 <Button
                   type="button"
                   variant="ghost"
@@ -1077,7 +1041,7 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
 
         {content && (
           <div className="md:hidden shrink-0 border-t border-quill-border bg-quill-surface-2 px-3 py-2 pb-safe">
-            <div className="grid grid-cols-5 gap-1.5 text-[11px]">
+            <div className="grid auto-cols-fr grid-flow-col gap-1.5 text-[11px]">
               {(isHTML || fileBundle?.type === "react-app") && (
                 <Button
                   onClick={() => setPreferredTab("preview")}
@@ -1102,7 +1066,7 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
                 onClick={handleCopy}
                 className="h-9 rounded-lg border-quill-border text-quill-muted"
               >
-                Copy
+                {copied ? "Copied" : "Copy"}
               </Button>
               <Button
                 type="button"
@@ -1111,14 +1075,6 @@ export function CanvasPanel({ content, chatId, onClose, isWorking = false }: Can
                 className="h-9 rounded-lg border-quill-border text-quill-muted"
               >
                 Save
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                className="h-9 rounded-lg border-quill-border text-quill-muted"
-              >
-                Close
               </Button>
             </div>
           </div>

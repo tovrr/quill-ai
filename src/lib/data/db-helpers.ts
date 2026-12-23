@@ -16,6 +16,7 @@ import {
   modelUsageEvents,
   userEntitlements,
   userSkills,
+  users,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 import { eq, desc, and, gte, count, inArray, like, notLike, sql } from "drizzle-orm";
@@ -333,6 +334,11 @@ export async function getRecentModelUsage(limit = 200) {
     orderBy: [desc(modelUsageEvents.createdAt)],
     limit,
   });
+}
+
+/** Deletes the account. Its rows go with it, or lose their link to it (foreign keys in the schema). */
+export async function deleteUserById(userId: string) {
+  await db.delete(users).where(eq(users.id, userId));
 }
 
 export async function getUserEntitlementByUserId(userId: string) {

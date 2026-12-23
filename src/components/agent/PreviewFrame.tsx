@@ -2,10 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import { embedPageImages } from "@/lib/builder/page-images-client";
-import { answerPreviewReady, PREVIEW_FRAME_PATH, PREVIEW_SANDBOX } from "@/lib/preview-isolation";
+import { answerPreviewReady, PREVIEW_SHELL_PATH } from "@/lib/preview-isolation";
 
 /**
- * Runs generated HTML in an isolated iframe (see preview-isolation.ts). Pass the HTML as `key`
+ * Runs generated HTML in an isolated iframe (see preview-isolation.ts). This iframe holds the shell,
+ * a fixed document of ours; the sandboxed one that runs the HTML is inside it. Pass the HTML as `key`
  * too, so that new HTML starts in a fresh document.
  */
 export function PreviewFrame({
@@ -37,5 +38,5 @@ export function PreviewFrame({
     };
   }, [html, chatId]);
 
-  return <iframe ref={frameRef} src={PREVIEW_FRAME_PATH} sandbox={PREVIEW_SANDBOX} className={className} title={title} />;
+  return <iframe ref={frameRef} src={PREVIEW_SHELL_PATH} className={className} title={title} />;
 }

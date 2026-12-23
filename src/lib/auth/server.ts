@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
+import { beforeAccountDeletion } from "@/lib/account/deletion";
 import { resolveAuthSecret } from "@/lib/auth/secret";
 
 const secret = resolveAuthSecret();
@@ -82,6 +83,11 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
+  },
+  user: {
+    // Settings > Account > Delete account. The rows of the user go with it: the foreign keys of
+    // the live database must match src/db/schema.ts. Better Auth asks for a session less than a day old.
+    deleteUser: { enabled: true, beforeDelete: beforeAccountDeletion },
   },
   socialProviders: {
     google: {

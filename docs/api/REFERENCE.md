@@ -31,6 +31,7 @@ All endpoints are rate-limited. Headers included in every response:
 | `/api/image` | 6 req/min | 60 seconds |
 | Daily chat (guest, per IP address) | 10 messages (`GUEST_DAILY_MESSAGES`) | 24 hours |
 | Code execution (per user, chat and `/api/sandbox`) | 50 (`SANDBOX_DAILY_EXECUTIONS`), one at a time | 24 hours |
+| Live preview (per user, `/api/sandbox/preview`) | 20 (`SANDBOX_DAILY_PREVIEWS`), one start at a time | 24 hours |
 | Daily chat (fast) | 80 messages | 24 hours |
 | Daily chat (think) | 40 messages | 24 hours |
 | Daily chat (pro) | 120 messages | 24 hours |
@@ -162,17 +163,20 @@ Check API health status.
 
 **Authentication:** Not required
 
-**Response:**
+| Address | Answers 503 when |
+|---|---|
+| `/api/health` | the database is down (the address to monitor) |
+| `/api/health?readiness=1` | the database, sign-in or the model provider is not `ok` |
+| `/api/health?liveness=1` | never: 200 as long as the server answers, no check is run |
+
+**Response** (`status` is `ok`, `degraded` or `down`; the cause is in the server log only, event
+`health.check.failed`):
 
 ```json
 {
-  "status": "healthy",
-  "timestamp": "2026-04-19T01:00:00.000Z",
-  "version": "1.0.0",
-  "services": {
-    "database": "connected",
-    "ai": "connected"
-  }
+  "status": "ok",
+  "readinessStatus": "ok",
+  "checkedAt": "2026-12-22T04:00:00.000Z"
 }
 ```
 
@@ -279,18 +283,19 @@ Delete a chat session.
 
 ---
 
-### POST `/api/share/:id`
+### `/api/chats/:id/share`
 
-Create a shareable link for a chat.
+The read-only link of a chat. **Authentication:** Required (must own the chat)
 
-**Authentication:** Required (must own the chat)
+- `GET`: the current link, or `null` when the chat is private.
+- `POST`: creates the link, or adds the messages sent since to the existing one.
+- `DELETE`: turns the link off. A link created later has a new address.
 
 **Response:**
 
 ```json
 {
-  "shareUrl": "https://quill-ai-xi.vercel.app/share/abc123",
-  "expiresAt": null
+  "share": { "path": "/share/<token>", "hasNewMessages": false }
 }
 ```
 

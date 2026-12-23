@@ -1,24 +1,23 @@
 /**
  * Generate the Android app icons and splash screens (mobile/android) from the web app's own
- * icons, so the app looks like Quill and not like the Capacitor template.
+ * icons, so the app looks like Nirlo and not like the Capacitor template.
  *
  * - Legacy and round launcher icons: public/icon-maskable-512.png, resized.
  * - Adaptive icon: the same maskable icon as foreground, on its own background colour.
- * - Splash screens: public/favicon.svg centred on that background.
+ * - Splash screens: the Nirlo wordmark centred on that background.
  *
  * Run from the repository root: node scripts/android-icons.mjs
  */
 import sharp from "sharp";
 import { readFileSync, writeFileSync } from "fs";
+import { BACKGROUND, wordmarkSvg } from "./brand-svg.mjs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const res = join(root, "mobile/android/app/src/main/res");
 const maskable = readFileSync(join(root, "public/icon-maskable-512.png"));
-const svg = readFileSync(join(root, "public/favicon.svg"));
-// Background of the maskable icon (its corner pixel), used for the adaptive icon and splash.
-const BACKGROUND = "#0A0A0F";
+const wordmark = Buffer.from(wordmarkSvg());
 
 const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 
@@ -60,8 +59,8 @@ const splashes = [
 ];
 
 for (const [dir, width, height] of splashes) {
-  const logo = Math.round(Math.min(width, height) * 0.3);
-  const icon = await sharp(svg).resize(logo, logo).png().toBuffer();
+  const logo = Math.round(Math.min(width, height) * 0.48);
+  const icon = await sharp(wordmark, { density: 200 }).resize(logo).png().toBuffer();
   await sharp({ create: { width, height, channels: 4, background: BACKGROUND } })
     .composite([{ input: icon, gravity: "center" }])
     .png()

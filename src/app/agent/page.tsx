@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowPathIcon,
   Bars3Icon,
-  BookOpenIcon,
   ExclamationCircleIcon,
   PencilSquareIcon,
 } from "@heroicons/react/24/outline";
@@ -21,8 +20,11 @@ import { requestGeneratedImage } from "@/lib/chat/image-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
 import type { ChatOnFinishCallback, UIMessage } from "ai";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
+import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { AccountMenu } from "@/components/layout/AccountMenu";
+import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
+import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import {
   AgentStatusBar,
   getAgentStatusColor,
@@ -63,6 +65,7 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
+import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 
@@ -366,8 +369,8 @@ export default function AgentPage() {
   const [chatTitleDraft, setChatTitleDraft] = useState("New chat");
   const [isSavingChatTitle, setIsSavingChatTitle] = useState(false);
   const [initialComposerDraft, setInitialComposerDraft] = useState("");
+  const [requestedDraft, setRequestedDraft] = useState<{ text: string } | null>(null);
   const [initialHomepageFile, setInitialHomepageFile] = useState<File | null>(null);
-  const [isDraftReview, setIsDraftReview] = useState(false);
   const [streamClockMs, setStreamClockMs] = useState(0);
 
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
@@ -379,7 +382,11 @@ export default function AgentPage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [guestImportStatus, setGuestImportStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
   // false on the server and during hydration, true afterwards.
-  const isMounted = useSyncExternalStore(subscribeToNothing, () => true, () => false);
+  const isMounted = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
   const [pageError, setPageError] = useState<string | null>(null);
   const [uiSettings, setUiSettings] = useState<AppSettings>(() => loadAppSettings());
   const [historyWindowState, setHistoryWindowState] = useState<{ chatId: string; expandedCount: number }>({
@@ -397,6 +404,8 @@ export default function AgentPage() {
   const isTrialPlan = planLabel.toLowerCase().startsWith("trial") || trialDaysLeft !== null;
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [canvasExpanded, setCanvasExpanded] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const isScrollingRef = useRef(false);
@@ -527,7 +536,6 @@ export default function AgentPage() {
     if (!draft) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration of the composer from the ?draft= URL param
     setInitialComposerDraft(draft);
-    setIsDraftReview(true);
   }, []);
 
   // Load persistent user customization profile from settings storage.
@@ -919,7 +927,7 @@ export default function AgentPage() {
         const response = await fetch(`/api/chats/${chatId}`, { cache: "no-store" });
         if (!response.ok) {
           if (!cancelled) {
-            setPageError("Failed to load this conversation. Refresh and try again.");
+            setPageError(conversationLoadErrorText(response.status));
           }
           return;
         }
@@ -1191,6 +1199,12 @@ export default function AgentPage() {
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     shouldAutoScrollRef.current = distanceFromBottom < 80;
+    setAwayFromLatest(distanceFromBottom > 240);
+  }, []);
+
+  const handleJumpToLatest = useCallback(() => {
+    shouldAutoScrollRef.current = true;
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
   const handleLoadOlderMessages = useCallback(() => {
@@ -1266,9 +1280,10 @@ export default function AgentPage() {
         mode: selectedMode,
         builderTarget,
       });
-      setIsDraftReview(false);
       // Any message sent closes the card, so it never holds a question the chat has moved past.
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
+      // The answer must be seen.
+      setCanvasExpanded(false);
       setActiveTaskTitle(text.trim().slice(0, 80) || "Task");
       setStatusStepCount(1);
       const shouldUseCanvas =
@@ -1363,38 +1378,6 @@ export default function AgentPage() {
       id: "motion",
       label: "Softer motion",
       instruction: "Reduce motion intensity and keep only subtle, meaningful transitions.",
-    },
-  ] as const;
-
-  const starterPrompts = [
-    {
-      id: "landing",
-      label: "Launch page",
-      detail: "Hero, proof, CTA, motion",
-      prompt: "Build a premium Next.js landing page with strong hierarchy, social proof, and polished motion.",
-      target: "nextjs-bundle" as BuilderTarget,
-    },
-    {
-      id: "prototype",
-      label: "App prototype",
-      detail: "Core flow + responsive UI",
-      prompt: "Design a mobile-first product prototype with a clear primary flow and responsive dashboard screens.",
-      target: "react-app" as BuilderTarget,
-    },
-    {
-      id: "debug",
-      label: "Debug code",
-      detail: "Root cause, fix, validate",
-      prompt:
-        "Debug this issue systematically, explain the root cause, apply the smallest robust fix, and validate it.",
-      target: "auto" as BuilderTarget,
-    },
-    {
-      id: "research",
-      label: "Research brief",
-      detail: "Decision memo + next steps",
-      prompt: "Research this topic and turn it into an executive brief with tradeoffs, recommendation, and next steps.",
-      target: "auto" as BuilderTarget,
     },
   ] as const;
 
@@ -1562,8 +1545,8 @@ export default function AgentPage() {
     sendMessageTracked({ text: CONTINUE_PROMPT });
   }, [isLoading, sendMessageTracked]);
 
-  const modeLabels: Record<Mode, string> = { auto: "Auto", fast: "Flash", thinking: "Thinking", advanced: "Pro" };
-  // trustIndicators removed for minimal UI
+  // A saved chat that is still loading is not a new one.
+  const isHome = isMounted && !urlChatId && displayMessages.length === 0;
   const hasCanvasContent = canvasContent.trim().length > 0;
   const mobileWorkspaceView: "menu" | "chat" | "canvas" = mobileSidebarOpen ? "menu" : canvasMode ? "canvas" : "chat";
   const sidebarFallback = <div className="h-full w-full bg-quill-bg" aria-hidden="true" />;
@@ -1586,14 +1569,7 @@ export default function AgentPage() {
 
   return (
     <div className="agent-screen relative flex h-screen bg-quill-bg overflow-hidden">
-      {/* Desktop: always-visible sidebar */}
-      {!uiSettings.focusMode && (
-        <aside className="hidden md:block w-64 h-full shrink-0 border-r border-quill-border">
-          <Suspense fallback={sidebarFallback}>
-            <Sidebar />
-          </Suspense>
-        </aside>
-      )}
+      {!uiSettings.focusMode && <DesktopSidebar />}
 
       {/* Mobile backdrop */}
       {mobileSidebarOpen && (
@@ -1606,7 +1582,7 @@ export default function AgentPage() {
         style={{ transform: mobileSidebarOpen ? "translateX(0)" : "translateX(-100%)" }}
       >
         <Suspense fallback={sidebarFallback}>
-          <Sidebar onClose={() => setMobileSidebarOpen(false)} mobileCompact />
+          <Sidebar onClose={() => setMobileSidebarOpen(false)} />
         </Suspense>
       </div>
 
@@ -1632,17 +1608,6 @@ export default function AgentPage() {
           >
             <Bars3Icon className="h-4.25 w-4.25" aria-hidden="true" />
           </Button>
-
-          <div className="hidden md:flex items-center gap-2">
-            <span className="rounded-full border border-quill-border bg-quill-surface px-2.5 py-1 text-[10px] font-medium text-quill-muted">
-              {modeLabels[selectedMode]}
-            </span>
-            {isTrialPlan && (
-              <span className="rounded-full border border-quill-glow-22 bg-quill-glow-10 px-2.5 py-1 text-[10px] font-medium text-quill-accent-2">
-                {trialDaysLeft !== null ? `Trial: ${Math.max(0, trialDaysLeft)}d left` : planLabel}
-              </span>
-            )}
-          </div>
 
           <div className="hidden md:flex min-w-0 flex-1 items-center gap-2 px-2">
             {isEditingChatTitle ? (
@@ -1672,7 +1637,7 @@ export default function AgentPage() {
                 type="button"
                 variant="ghost"
                 onClick={() => setIsEditingChatTitle(true)}
-                className="group h-8 max-w-md justify-start gap-1.5 rounded-lg px-2 text-sm text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
+                className="group h-8 max-w-md justify-start gap-1.5 rounded-lg px-2 text-sm font-semibold text-quill-text hover:bg-quill-surface-2"
               >
                 <span className="truncate">{chatTitle}</span>
                 <PencilSquareIcon
@@ -1682,43 +1647,25 @@ export default function AgentPage() {
               </Button>
             )}
             {isSavingChatTitle && <span className="text-[10px] text-quill-muted">Saving...</span>}
+            {isTrialPlan && (
+              <span className="shrink-0 rounded-full border border-quill-border-2 px-2.5 py-1 text-[11px] text-quill-muted">
+                {trialDaysLeft !== null ? `Trial: ${Math.max(0, trialDaysLeft)}d left` : planLabel}
+              </span>
+            )}
           </div>
 
-          {/* Mobile-only: truncated chat title in header center */}
+          {/* Mobile-only: chat title, cut before the buttons */}
           {chatTitle && (
-            <span className="pointer-events-none absolute left-12 right-12 md:hidden truncate text-center text-xs text-quill-muted">
+            <span className="min-w-0 flex-1 truncate px-2 text-center text-xs text-quill-muted md:hidden">
               {chatTitle}
             </span>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5 md:gap-2">
-            <Button
-              onClick={() => router.push("/docs")}
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 rounded-lg border-quill-border bg-quill-surface px-2.5 text-[11px] md:h-9 md:px-3 md:text-xs"
-              title="Open docs"
-            >
-              <BookOpenIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Docs</span>
-            </Button>
-
-            {authResolved ? (
-              isAuthenticated ? (
-                <AccountMenu compact />
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 rounded-lg border-quill-border bg-quill-surface px-2.5 text-[11px] md:h-9 md:px-3 md:text-xs"
-                  onClick={() => router.push("/login?callbackUrl=/agent")}
-                >
-                  Sign in
-                </Button>
-              )
-            ) : null}
-          </div>
+          <ChatHeaderActions
+            sidebarShown={!uiSettings.focusMode}
+            account={!authResolved ? "loading" : isAuthenticated ? "signed-in" : "guest"}
+            sharedChatId={isAuthenticated && messages.length > 0 ? chatId : null}
+          />
         </header>
 
         {/* Mobile tab bar removed: only hamburger menu remains for navigation. */}
@@ -1786,191 +1733,113 @@ export default function AgentPage() {
         <CanvasLayout
           messagesRef={messagesContainerRef}
           onMessagesScroll={handleMessagesScroll}
-          messagesClassName={`px-3 md:px-6 py-3 md:py-4 ${uiSettings.compactMessages ? "space-y-2 md:space-y-3" : "space-y-3 md:space-y-4"}`}
+          messagesClassName="px-3 md:px-6 py-3 md:py-4"
           messages={
             <>
-              {displayMessages.length === 0 && (
-                <div className="mx-auto flex h-full w-full max-w-5xl items-center justify-center py-6 md:py-10">
-                  <div className="w-full rounded-[28px] border border-quill-border bg-quill-killer-glow px-5 py-6 shadow-[0_18px_70px_rgba(0,0,0,0.28)] md:px-8 md:py-8">
-                    <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-                      <div className="max-w-2xl">
-                        <div
-                          className="mb-4 flex h-15 w-15 items-center justify-center rounded-3xl"
-                          style={
-                            activeKiller
-                              ? { background: `${activeKiller.accent}15`, border: `1px solid ${activeKiller.accent}30` }
-                              : { background: "#171A20", border: "1px solid #272B33" }
-                          }
-                        >
-                          {activeKiller ? (
-                            <span className="h-5 w-5 rounded-full" style={{ background: activeKiller.accent }} />
-                          ) : (
-                            <QuillLogo size={34} />
-                          )}
-                        </div>
-                        <h2
-                          className="text-2xl font-semibold tracking-tight"
-                          style={activeKiller ? { color: activeKiller.accent } : {}}
-                        >
-                          {activeKiller ? (
-                            activeKiller.name
-                          ) : (
-                            <span className="gradient-text">Build, refine, and ship in one thread</span>
-                          )}
-                        </h2>
-                        <p className="mt-3 max-w-xl text-sm leading-7 text-quill-muted md:text-[15px]">
-                          {activeKiller
-                            ? activeKiller.description
-                            : "Nirlo should feel like a premium operator, not a blank terminal. Start with a strong outcome, then inspect the artifact, refine sections, and export without losing context."}
-                        </p>
-                        <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-quill-muted">
-                          <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
-                            Chat-first workflow
-                          </span>
-                          <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
-                            Live artifact canvas
-                          </span>
-                          <span className="rounded-full border border-quill-border bg-quill-surface px-3 py-1.5">
-                            Mobile-ready controls
-                          </span>
-                        </div>
-                      </div>
+              {isHome && <ChatHomeTitle agent={activeKiller} />}
 
-                      <div className="w-full max-w-xl rounded-3xl border border-quill-border bg-quill-surface-2 p-3 md:p-4">
-                        <div className="mb-3 flex items-center justify-between px-1">
-                          <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-quill-muted">
-                              Start Faster
-                            </p>
-                            <p className="mt-1 text-sm text-quill-text">
-                              Pick a high-signal task and Nirlo will do the rest.
-                            </p>
-                          </div>
-                          <span className="rounded-full border border-quill-glow-20 bg-quill-glow-10 px-2.5 py-1 text-[10px] font-medium text-quill-accent-2">
-                            Operator mode
-                          </span>
-                        </div>
-                        <div className="grid gap-2 md:grid-cols-2">
-                          {starterPrompts.map((starter) => (
-                            <Button
-                              key={starter.id}
-                              type="button"
-                              variant="ghost"
-                              // Output format is always 'auto', so just set the draft
-                              onClick={() => setInitialComposerDraft(starter.prompt)}
-                              className="h-auto items-start justify-start rounded-2xl border border-quill-border bg-quill-surface px-3 py-3 text-left hover:border-quill-border-2 hover:bg-quill-surface-2"
-                            >
-                              <span className="flex flex-col items-start gap-1">
-                                <span className="text-sm font-medium text-quill-text">{starter.label}</span>
-                                <span className="text-[11px] leading-5 text-quill-muted">{starter.detail}</span>
-                              </span>
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+              <div
+                className={`mx-auto w-full max-w-170 ${uiSettings.compactMessages ? "space-y-3" : "space-y-3 md:space-y-6"}`}
+              >
+                {hiddenMessageCount > 0 && (
+                  <div className="flex justify-center pb-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleLoadOlderMessages}
+                      className="h-auto rounded-full border-quill-border bg-quill-surface px-3 py-1.5 text-[11px] text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
+                    >
+                      Show {Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount)} older message
+                      {Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount) === 1 ? "" : "s"}
+                      <span className="ml-1 text-[10px] text-quill-muted/70">({hiddenMessageCount} hidden)</span>
+                    </Button>
                   </div>
-                </div>
-              )}
+                )}
 
-              {hiddenMessageCount > 0 && (
-                <div className="flex justify-center pb-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleLoadOlderMessages}
-                    className="h-auto rounded-full border-quill-border bg-quill-surface px-3 py-1.5 text-[11px] text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
-                  >
-                    Show {Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount)} older message
-                    {Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount) === 1 ? "" : "s"}
-                    <span className="ml-1 text-[10px] text-quill-muted/70">({hiddenMessageCount} hidden)</span>
-                  </Button>
-                </div>
-              )}
+                {visibleMessages.map((msg: UIMessage) => {
+                  const isLastAssistant = msg.role === "assistant" && msg.id === lastAssistantMessageId;
+                  return (
+                    <RealMessageBubble
+                      key={msg.id}
+                      message={msg}
+                      onOpenCanvasFromMessage={handleOpenCanvasFromMessage}
+                      onRegenerate={isLastAssistant && !isLoading ? handleRegenerate : undefined}
+                      onContinue={isLastAssistant && !isLoading ? handleContinue : undefined}
+                      layoutMode={uiSettings.conversationLayout}
+                      showAssistantAvatar={uiSettings.showAssistantAvatar}
+                      assistantBubbles={uiSettings.assistantBubbles}
+                      contextualActions={uiSettings.contextualActions}
+                      compact={uiSettings.compactMessages}
+                      isStreaming={Boolean(isLoading && isLastAssistant)}
+                      onToolApprovalResponse={isLastAssistant && !isLoading ? addToolApprovalResponse : undefined}
+                    />
+                  );
+                })}
 
-              {visibleMessages.map((msg: UIMessage) => {
-                const isLastAssistant = msg.role === "assistant" && msg.id === lastAssistantMessageId;
-                return (
-                  <RealMessageBubble
-                    key={msg.id}
-                    message={msg}
-                    onOpenCanvasFromMessage={handleOpenCanvasFromMessage}
-                    onRegenerate={isLastAssistant && !isLoading ? handleRegenerate : undefined}
-                    onContinue={isLastAssistant && !isLoading ? handleContinue : undefined}
-                    layoutMode={uiSettings.conversationLayout}
-                    showAssistantAvatar={uiSettings.showAssistantAvatar}
-                    assistantBubbles={uiSettings.assistantBubbles}
-                    contextualActions={uiSettings.contextualActions}
-                    compact={uiSettings.compactMessages}
-                    isStreaming={Boolean(isLoading && isLastAssistant)}
-                    onToolApprovalResponse={isLastAssistant && !isLoading ? addToolApprovalResponse : undefined}
-                  />
-                );
-              })}
-
-              {isLoading && !isGeneratingImage && (!hasActiveAssistantMessage || activeToolNames.length > 0) && (
-                <div className="flex items-start gap-3 animate-fade-in">
-                  <div className="w-7 h-7 rounded-full bg-quill-surface border border-quill-border flex items-center justify-center shrink-0 mt-0.5">
-                    <QuillLogo size={16} />
-                  </div>
-                  <div className="rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-border px-4 py-3 flex flex-col gap-2">
-                    <div className="flex items-center gap-2">
-                      {[0, 1, 2].map((i) => (
-                        <span
-                          key={i}
-                          className="w-1.5 h-1.5 rounded-full bg-quill-accent animate-typing-dot"
-                          style={{ animationDelay: `${i * 0.15}s` }}
-                        />
-                      ))}
-                      <span className="text-xs text-quill-muted">
-                        {activeToolNames.length > 0
-                          ? `Running ${activeToolNames.length} tool${activeToolNames.length > 1 ? "s" : ""}...`
-                          : hasActiveAssistantMessage
-                            ? "Streaming response..."
-                            : "Thinking..."}
-                      </span>
-                      {streamClockMs > 500 && (
-                        <span className="text-[10px] text-quill-muted/60 ml-1">{formatElapsed(streamClockMs)}</span>
-                      )}
+                {isLoading && !isGeneratingImage && (!hasActiveAssistantMessage || activeToolNames.length > 0) && (
+                  <div className="flex items-start gap-3 animate-fade-in">
+                    <div className="w-7 h-7 rounded-full bg-quill-surface border border-quill-border flex items-center justify-center shrink-0 mt-0.5">
+                      <QuillLogo size={16} />
                     </div>
-                    {activeToolNames.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {activeToolNames.slice(0, 3).map((name) => (
+                    <div className="rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-border px-4 py-3 flex flex-col gap-2">
+                      <div className="flex items-center gap-2">
+                        {[0, 1, 2].map((i) => (
                           <span
-                            key={name}
-                            className="rounded-full border border-quill-glow-22 bg-quill-glow-10 px-2 py-0.5 text-[10px] text-quill-accent-2"
-                          >
-                            {name}
-                          </span>
+                            key={i}
+                            className="w-1.5 h-1.5 rounded-full bg-quill-accent animate-typing-dot"
+                            style={{ animationDelay: `${i * 0.15}s` }}
+                          />
                         ))}
-                        {activeToolNames.length > 3 && (
-                          <span className="text-[10px] text-quill-muted">+{activeToolNames.length - 3} more</span>
+                        <span className="text-xs text-quill-muted">
+                          {activeToolNames.length > 0
+                            ? `Running ${activeToolNames.length} tool${activeToolNames.length > 1 ? "s" : ""}...`
+                            : hasActiveAssistantMessage
+                              ? "Streaming response..."
+                              : "Thinking..."}
+                        </span>
+                        {streamClockMs > 500 && (
+                          <span className="text-[10px] text-quill-muted/60 ml-1">{formatElapsed(streamClockMs)}</span>
                         )}
                       </div>
-                    )}
+                      {activeToolNames.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {activeToolNames.slice(0, 3).map((name) => (
+                            <span
+                              key={name}
+                              className="rounded-full border border-quill-glow-22 bg-quill-glow-10 px-2 py-0.5 text-[10px] text-quill-accent-2"
+                            >
+                              {name}
+                            </span>
+                          ))}
+                          {activeToolNames.length > 3 && (
+                            <span className="text-[10px] text-quill-muted">+{activeToolNames.length - 3} more</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {isGeneratingImage && (
-                <div className="flex items-start gap-3 animate-fade-in">
-                  <div className="w-7 h-7 rounded-full bg-quill-surface border border-quill-border flex items-center justify-center shrink-0 mt-0.5">
-                    <QuillLogo size={16} />
+                {isGeneratingImage && (
+                  <div className="flex items-start gap-3 animate-fade-in">
+                    <div className="w-7 h-7 rounded-full bg-quill-surface border border-quill-border flex items-center justify-center shrink-0 mt-0.5">
+                      <QuillLogo size={16} />
+                    </div>
+                    <div className="rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-glow-22 px-4 py-3 flex items-center gap-2">
+                      <ArrowPathIcon className="h-3.25 w-3.25 animate-spin text-quill-accent-2" aria-hidden="true" />
+                      <span className="text-xs text-quill-accent-2">Generating image...</span>
+                    </div>
                   </div>
-                  <div className="rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-glow-22 px-4 py-3 flex items-center gap-2">
-                    <ArrowPathIcon className="h-3.25 w-3.25 animate-spin text-quill-accent-2" aria-hidden="true" />
-                    <span className="text-xs text-quill-accent-2">Generating image...</span>
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div ref={bottomRef} />
+                <div ref={bottomRef} />
+              </div>
             </>
           }
           composer={
-            /* Input — safe-area bottom padding handled by .agent-composer-shell CSS rule in globals.css */
-            <div className="agent-composer-shell shrink-0 px-3 md:px-6 pb-4 md:pb-5 pt-1.5 md:pt-2 border-t border-quill-border bg-quill-bg">
-              <div className="max-w-3xl mx-auto">
+            /* Safe-area bottom padding: .agent-composer-shell in globals.css, or the tab bar below when it shows. */
+            <div className="agent-composer-shell shrink-0 px-3 md:px-6 pb-4 md:pb-5 max-md:[@media(min-height:501px)]:pb-2.5! pt-1.5 md:pt-2 bg-quill-bg">
+              <div className="mx-auto max-w-170">
                 {pageError && (
                   <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-quill-glow-22 bg-quill-glow-10 px-3.5 py-2.5 animate-fade-in">
                     <div className="flex items-start gap-2.5">
@@ -2015,10 +1884,6 @@ export default function AgentPage() {
                   onGenerateImage={handleGenerateImage}
                   mode={selectedMode}
                   onModeChange={setSelectedMode}
-                  builderTarget={builderTarget}
-                  onBuilderTargetChange={() => {}}
-                  canvasMode={canvasMode}
-                  onCanvasToggle={() => setCanvasMode((v) => !v)}
                   webSearchEnabled={webSearchEnabled}
                   onWebSearchToggle={() => setWebSearchEnabled((v) => !v)}
                   showWebSearch
@@ -2031,55 +1896,37 @@ export default function AgentPage() {
                   disabled={isLoading}
                   isGeneratingImage={isGeneratingImage}
                   isWorking={isLoading || isGeneratingImage}
-                  placeholder={activeKiller ? `Ask ${activeKiller.name}...` : "Give Nirlo a task to execute..."}
-                  workingLabel={
-                    isGeneratingImage
-                      ? "Generating image..."
-                      : activeKiller
-                        ? `${activeKiller.name} is working...`
-                        : "Nirlo is working..."
-                  }
+                  placeholder={activeKiller ? `Ask ${activeKiller.name}...` : "Ask Nirlo"}
                   initialDraft={initialComposerDraft}
+                  requestedDraft={requestedDraft}
                   initialAttachedFile={initialHomepageFile}
                   sendOnEnter={uiSettings.sendOnEnter}
-                  showActionLabels={uiSettings.showComposerLabels}
-                  // trustIndicators prop removed for minimal UI
-                  reviewSummary={
-                    isDraftReview && messages.length === 0 && !isLoading
-                      ? {
-                          label: "Draft review",
-                          additions: initialComposerDraft.trim().length > 0 ? 1 : undefined,
-                          deletions: 0,
-                          keepLabel: "Keep",
-                          undoLabel: "Undo",
-                        }
-                      : undefined
-                  }
-                  onReviewKeep={() => {
-                    setIsDraftReview(false);
-                  }}
-                  onReviewUndo={() => {
-                    setIsDraftReview(false);
-                    setInitialComposerDraft("");
-                    setInitialHomepageFile(null);
-                  }}
                 />
 
                 {/* All quick actions, templates, and chips removed per user request. Only the main task input remains visible. */}
               </div>
             </div>
           }
+          home={isHome && !activeKiller ? <ChatHomeSuggestions onPick={(text) => setRequestedDraft({ text })} /> : null}
+          onJumpToLatest={awayFromLatest && !isHome ? handleJumpToLatest : undefined}
+          canvasExpanded={canvasExpanded}
           canvas={
             canvasMode ? (
               <CanvasPanel
                 content={canvasContent}
                 chatId={chatId}
-                onClose={() => setCanvasMode(false)}
+                onClose={() => {
+                  setCanvasMode(false);
+                  setCanvasExpanded(false);
+                }}
+                expanded={canvasExpanded}
+                onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
               />
             ) : null
           }
         />
+        <MobileTabBar />
       </div>
     </div>
   );
