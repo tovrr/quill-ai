@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { THEME_CYCLE, type ThemeMode } from "@/lib/theme";
+import { themeOptions } from "@/lib/theme";
 import type { AppSettings } from "@/lib/ui-settings";
 
 // The preferences kept in this browser. The settings page and the settings window both show them.
@@ -119,26 +119,24 @@ export function GeneralPanel({ settings, update }: PanelProps) {
   );
 }
 
-const THEME_LABELS: Record<ThemeMode, string> = { system: "System", light: "Light", dark: "Dark" };
-
 /** Applied and kept in this browser as soon as it is chosen: "Save changes" is not needed. */
 function ThemeRow() {
-  const { theme = "system", setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   return (
     <Row label="Theme" hint="System follows your device">
       <div role="group" aria-label="Theme" className="flex items-center gap-1 p-0.5 rounded-lg bg-quill-bg border border-quill-border">
-        {THEME_CYCLE.map((mode) => (
+        {themeOptions(theme, setTheme).map(({ mode, label, selected, onSelect }) => (
           <Button
             key={mode}
             type="button"
             variant="ghost"
-            aria-pressed={theme === mode}
-            onClick={() => setTheme(mode)}
+            aria-pressed={selected}
+            onClick={onSelect}
             className={`h-auto rounded-md px-2.5 py-1 text-xs font-medium ${
-              theme === mode ? CHOICE_ON : "text-quill-muted hover:text-quill-text"
+              selected ? CHOICE_ON : "text-quill-muted hover:text-quill-text"
             }`}
           >
-            {THEME_LABELS[mode]}
+            {label}
           </Button>
         ))}
       </div>
