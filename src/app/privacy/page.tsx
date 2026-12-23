@@ -51,7 +51,9 @@ export default function PrivacyPage() {
           content: [
             "AI model providers: your prompts are sent to the provider that serves the model chosen for your message. This is Google (Gemini API), or OpenRouter or the Vercel AI Gateway, which pass the request to the model's own vendor. Each provider's data processing terms apply.",
             "OpenAI: if you use the knowledge base, your documents and search queries are sent to OpenAI to create embeddings.",
+            "Google and OpenAI state that they do not use data sent through the API services we use to improve or train their models. On OpenRouter, we turned off routing to providers that may train on your prompts. Providers may keep prompts for a limited time, for example to detect abuse or meet legal duties.",
             "Tavily: when web search is on, your search queries are sent to Tavily to fetch results.",
+            "Tavily may use search queries to improve its service, so avoid putting personal information in a web search.",
             "E2B: when Nirlo runs code for you, the code and the files it needs are sent to an E2B cloud sandbox.",
             "Google and GitHub: if you connect them, Nirlo reads the files, documents, calendar events or repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
