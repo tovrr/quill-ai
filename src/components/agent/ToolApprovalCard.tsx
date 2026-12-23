@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/components/LocaleProvider";
 
 /** The answer the chat sends back for one approval request (AI SDK `addToolApprovalResponse`). */
 export type ToolApprovalResponder = (response: { id: string; approved: boolean; reason?: string }) => void;
@@ -41,6 +42,7 @@ export function ToolApprovalCard({
   approved?: boolean;
   onRespond?: ToolApprovalResponder;
 }) {
+  const t = useT();
   const [sent, setSent] = useState<"approved" | "denied" | null>(null);
   const inputText = formatInput(input);
   const waiting = state === "approval-requested" && !sent;
@@ -59,17 +61,17 @@ export function ToolApprovalCard({
     <div
       className="w-full rounded-2xl border border-quill-border bg-quill-surface-2 px-4 py-3 text-xs animate-fade-in"
       role="group"
-      aria-label={`Approval for ${toolName}`}
+      aria-label={t("Approval for {tool}", { tool: toolName })}
     >
       <p className="text-[12px] font-semibold text-quill-text">
-        Nirlo wants to use <span className="font-mono">{toolName}</span>
+        {t("Nirlo wants to use")} <span className="font-mono">{toolName}</span>
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-quill-muted">
         {waiting
-          ? "This tool needs your approval before it runs."
+          ? t("This tool needs your approval before it runs.")
           : outcome === "denied"
-            ? "You refused this tool call. Nirlo continues without it."
-            : "You approved this tool call."}
+            ? t("You refused this tool call. Nirlo continues without it.")
+            : t("You approved this tool call.")}
       </p>
       {inputText && (
         <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-quill-border bg-quill-surface px-3 py-2 font-mono text-[11px] text-quill-text">
@@ -79,10 +81,10 @@ export function ToolApprovalCard({
       {canAnswer && (
         <div className="mt-3 flex gap-2">
           <Button type="button" size="sm" onClick={() => answer(true)}>
-            Approve
+            {t("Approve")}
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => answer(false)}>
-            Deny
+            {t("Deny")}
           </Button>
         </div>
       )}

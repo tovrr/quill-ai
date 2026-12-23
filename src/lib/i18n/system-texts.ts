@@ -1,17 +1,77 @@
 import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 
 /**
- * Texts that reach the screen as data, such as the errors of the server. They stay in English where
- * they are made, and are translated here, when shown.
+ * Texts that reach the screen as data: errors of the server, and notices kept in a conversation.
+ * They stay in English where they are made, saved and compared (the model must not see a
+ * translated notice), and are translated here, when shown. Only these: an answer of the model that
+ * happens to be a word of the interface must not change.
  */
 const SYSTEM_TEXTS: readonly Message[] = [
+  "This answer is incomplete: it reached the maximum length. Select Continue to get the rest, or Try again to start over.",
+  "This answer is incomplete: the AI provider's safety filter stopped it. Rephrase your request, or select Try again.",
+  "This answer is incomplete: a technical problem interrupted it. Select Try again.",
+  "This answer is incomplete: it reached the maximum number of steps. Select Continue to go on, or Try again to start over.",
+  "Nothing was built: the result was too long to finish. Ask for a smaller version, or select Try again.",
+  "Nothing was built: the AI provider's safety filter stopped it. Rephrase your request, or select Try again.",
+  "Nothing was built: a technical problem interrupted it. Select Try again.",
+  "Working on it…",
+  "I could not render that response. Please retry.",
+  "I could not complete that response. Please retry, or switch to a different mode.",
+  "The answer did not reach your browser. Please retry, or reload the page.",
+  "Request interrupted before completion. Please retry.",
+  "I hit an error while responding: {error}",
+  "The assistant ran into an error before completing the response.",
+  "Could not verify your account status. Check your connection and try again.",
+  "Could not verify your account status. Paid features may be shown conservatively until retry.",
+  "Failed to load this conversation. Check your connection and try again.",
+  "Failed to load this conversation. Refresh and try again.",
+  "This conversation was not found. It may have been deleted.",
+  "We could not import your guest conversation after sign-in. Your local copy is still intact.",
+  "Could not update chat title. Please try again.",
+  "Daily limit reached for this mode ({n} messages/day).",
+  "Daily guest limit reached ({n} messages/day). Sign in to keep chatting.",
+  "Daily web search limit reached ({n}/day).",
+  "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+  "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
+  "Daily token limit reached ({used} / {limit}). Upgrade to Pro for higher limits.",
+  "Daily token limit reached ({used} / {limit}). Try again tomorrow.",
+  "Monthly token limit reached ({used} / {limit}).",
+  "Sign in to use Think and Pro modes.",
+  "Sign in to use web search.",
+  "Web search is not configured yet.",
+  "Think and Pro are paid modes. Upgrade your account to use them.",
+  "Too many requests. Please retry shortly.",
+  "You do not have access to this chat.",
+  "Image generation failed. Please try again.",
+  "This image could not be saved. Download it now: it will be gone when you reload the page.",
+  "This image was shown once but could not be saved.",
+  "This image is too large to be saved or shown. Please try again with a simpler description.",
+  "You have reached your limit of {n} saved images. Delete a conversation that contains images to make room.",
+  "Daily image limit reached",
+  "Monthly usage limit reached",
+  "Too many image requests. Please retry shortly.",
+  "Sign in to preview React apps.",
+  "You used your free previews. Sign in to continue previewing apps.",
+  "You used your free guest previews. Sign in to keep using live preview.",
+  "Too many preview requests. Please retry shortly.",
+  "Preview generation failed",
+  "Preview unavailable.",
+  "Preview unavailable right now.",
+  "Preview sandbox failed.",
+  "Preview sandbox request failed.",
+  "Live preview sandboxes are not enabled on this server.",
+  "Something went wrong. Please try again.",
+  "Copy failed. Select the link and copy it.",
+  "Failed to load GitHub connection",
+  "Failed to publish",
+  "Publish failed ({status})",
+  "Repo not selected. Select it in Settings first.",
   "Failed to load repos ({status})",
   "Failed to save selection",
   "Failed to remove selection",
   "Failed to pull repo ({status})",
   "Unauthorized",
   "GitHub not connected",
-  "Repo not selected. Select it in Settings first.",
   "No text files found in this repo (or all files were too large/binary).",
 ];
 
@@ -36,6 +96,7 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
   if (EXACT.has(known)) return translate(messages, known);
   for (const { text: pattern, names, regex } of PATTERNS) {
     const match = regex.exec(known);
+    // A value can be a text of its own: "I hit an error while responding: …".
     if (match) {
       const values = Object.fromEntries(names.map((name, i) => [name, systemText(messages, match[i + 1])]));
       return translate(messages, pattern, values);

@@ -4,11 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
+import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { MOBILE_TABS, MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { GithubRepoView } from "@/components/settings/GithubRepoPicker";
 import { AppearancePanel, GeneralPanel, PrivacyPanel } from "@/components/settings/PreferencePanels";
+import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { ASSISTANT_PENDING_TEXT, NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT } from "@/lib/ai/assistant-message-utils";
+import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { FR } from "@/lib/i18n/fr";
 import { systemText } from "@/lib/i18n/system-texts";
 import { parseLocale, planText, translate } from "@/lib/i18n/translate";
@@ -18,7 +22,21 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/agent", useRouter: () =
 
 /** The files already translated. Add the files of each new batch: a text left in English fails below. */
 const TRANSLATED = [
+  "app/agent/page.tsx",
   "app/settings/page.tsx",
+  "components/agent/AgentStatusBar.tsx",
+  "components/agent/CanvasLayout.tsx",
+  "components/agent/CanvasPanel.tsx",
+  "components/agent/ChatHeaderActions.tsx",
+  "components/agent/ChatHome.tsx",
+  "components/agent/GithubPublishDialog.tsx",
+  "components/agent/IncompleteAnswerNotice.tsx",
+  "components/agent/RealMessageBubble.tsx",
+  "components/agent/ShareChat.tsx",
+  "components/agent/SharedMessageBody.tsx",
+  "components/agent/TaskInput.tsx",
+  "components/agent/ToolApprovalCard.tsx",
+  "components/agent/WebSearchOfferCard.tsx",
   "components/layout/AccountMenu.tsx",
   "components/layout/DesktopSidebar.tsx",
   "components/layout/MobileTabBar.tsx",
@@ -36,6 +54,15 @@ const TRANSLATED = [
   "components/settings/UsageMeter.tsx",
   "components/ui/SettingsModal.tsx",
 ];
+
+/** Never shown as they are: errors caught where they are thrown, a plan name (`usePlanText`), a code language. */
+const NOT_SHOWN = new Set([
+  "The conversation is not ready",
+  "Guest import failed",
+  "Failed to save title",
+  "Paid access",
+  "code",
+]);
 
 /** The same in every language. */
 const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
@@ -135,7 +162,8 @@ describe("French texts", () => {
 
   it("are used by every translated file", () => {
     for (const file of TRANSLATED) {
-      expect(rawTexts(readFileSync(path.resolve(__dirname, "../src", file), "utf8")), file).toEqual([]);
+      const raw = rawTexts(readFileSync(path.resolve(__dirname, "../src", file), "utf8"));
+      expect(raw.filter((text) => !NOT_SHOWN.has(text)), file).toEqual([]);
     }
   });
 });
@@ -219,5 +247,49 @@ describe("the errors of the GitHub repos", () => {
   it("stay as they are in English", () => {
     expect(renderToStaticMarkup(view("error", "Failed to fetch"))).toContain(">Failed to fetch<");
     expect(renderToStaticMarkup(view("ready", "Failed to pull repo (500)"))).toContain(">Failed to pull repo (500)<");
+  });
+});
+
+describe("texts that arrive as data", () => {
+  const answer = (text: string) =>
+    inFrench(<RealMessageBubble message={{ id: "m1", role: "assistant", parts: [{ type: "text", text }] }} />);
+
+  it("translates every notice and fallback of the chat", () => {
+    const texts = [
+      ...Object.values(CHAT_INCOMPLETE_TEXT),
+      ...Object.values(BUILDER_INCOMPLETE_TEXT),
+      ASSISTANT_PENDING_TEXT,
+      NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT,
+      conversationLoadErrorText(404),
+      conversationLoadErrorText(500),
+    ];
+    for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+  });
+
+  it("keeps the numbers, and translates an error inside another", () => {
+    expect(systemText(FR, "Daily web search limit reached (20/day).")).toBe("Limite de recherches web atteinte (20 par jour).");
+    expect(systemText(FR, "I hit an error while responding: Too many requests. Please retry shortly.")).toBe(
+      "Une erreur est survenue pendant la réponse\u00a0: Trop de demandes. Réessayez dans un instant.",
+    );
+    expect(systemText(FR, "Publish failed (500)", "Failed to publish")).toBe("La publication a échoué (500)");
+    expect(systemText(FR, "github_ref_update_failed_422", "Failed to publish")).toBe("La publication a échoué");
+    expect(systemText(FR, "Provider said no")).toBe("Provider said no");
+    expect(systemText(null, "Something went wrong.")).toBe("Something went wrong.");
+  });
+
+  it("never changes an answer of the model, even one that is a word of the interface", () => {
+    expect(answer("Done")).toContain(">Done<");
+    expect(answer("Settings")).toContain(">Settings<");
+  });
+
+  it("shows the notice of a cut answer in French, with its buttons", () => {
+    const html = inFrench(
+      <RealMessageBubble
+        message={{ id: "m1", role: "assistant", parts: [{ type: "text", text: "A" }, { type: "text", text: CHAT_INCOMPLETE_TEXT.length }] }}
+        onContinue={() => {}}
+        onRegenerate={() => {}}
+      />,
+    );
+    for (const text of ["Cette réponse est incomplète", ">Continuer<", ">Réessayer<"]) expect(html).toContain(text);
   });
 });

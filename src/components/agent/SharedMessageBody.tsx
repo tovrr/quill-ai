@@ -3,11 +3,13 @@
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
 import { ARTIFACT_KIND_LABELS, MarkdownText, hasMarkdownSyntax } from "@/components/agent/RealMessageBubble";
 import type { SharedMessage } from "@/lib/chat/shared-message";
+import { useT } from "@/components/LocaleProvider";
 
 /** The text of a message on the public page of a shared chat, formatted as in the chat. */
 export function SharedMessageBody({ message }: { message: SharedMessage }) {
+  const t = useT();
   if (message.kind === "artifact") {
-    const kind = ARTIFACT_KIND_LABELS[message.type];
+    const kind = t(ARTIFACT_KIND_LABELS[message.type]);
     return (
       <span className="flex items-center gap-3">
         <DocumentTextIcon className="h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
