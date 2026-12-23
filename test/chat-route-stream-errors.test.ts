@@ -31,12 +31,6 @@ vi.mock("@/lib/integrations/web-search", () => ({
   searchWeb: vi.fn(),
   isWebSearchConfigured: () => false,
 }));
-vi.mock("@/lib/observability/analytics", () => ({
-  trackChatEvent: vi.fn(),
-  trackArtifactEvent: vi.fn(),
-  trackFeatureUsage: vi.fn(),
-  trackError: vi.fn(),
-}));
 vi.mock("@/lib/chat/access-gates", () => ({
   evaluateChatAccess: async () => {
     if (mocks.accessError) throw mocks.accessError;

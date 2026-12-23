@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   entitlement: null as unknown,
-  createCheckoutSession: vi.fn(async () => ({ url: "https://checkout.stripe.test/s" })),
+  createCheckoutSession: vi.fn(async (_input: Record<string, unknown>) => ({ url: "https://checkout.stripe.test/s" })),
+  createCustomer: vi.fn(async (_user: Record<string, unknown>) => ({ id: "cus_new" })),
   customers: [] as Array<{ id: string }>,
   retrieve: vi.fn(async (id: string) => ({ id }) as { id: string; deleted?: boolean }),
   subscriptions: [] as Array<{ status: string }>,
   listedCustomer: null as string | null,
-  openSessions: [] as Array<{ id: string }>,
+  sessions: [] as Array<{ id: string; status: string }>,
+  /** Current status in Stripe, which can differ from the list read a moment before. */
+  stripeSessions: new Map<string, string>(),
   expired: [] as string[],
 }));
 
@@ -19,14 +22,25 @@ vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: async () =
 vi.mock("@/lib/stripe/client", () => ({
   stripeClient: {
     createCheckoutSession: mocks.createCheckoutSession,
+    createCustomer: mocks.createCustomer,
     stripe: {
       customers: { list: async () => ({ data: mocks.customers }), retrieve: mocks.retrieve },
       checkout: {
         sessions: {
-          list: async () => ({ data: mocks.openSessions }),
+          list: async () => {
+            for (const { id, status } of mocks.sessions) {
+              if (!mocks.stripeSessions.has(id)) mocks.stripeSessions.set(id, status);
+            }
+            return { data: mocks.sessions };
+          },
+          // Like Stripe: only an open page can be closed.
           expire: async (id: string) => {
+            const session = mocks.stripeSessions.get(id);
+            if (session !== "open") throw new Error(`Session is ${session}`);
+            mocks.stripeSessions.set(id, "expired");
             mocks.expired.push(id);
           },
+          retrieve: async (id: string) => ({ id, status: mocks.stripeSessions.get(id) }),
         },
       },
       subscriptions: {
@@ -57,9 +71,11 @@ beforeEach(() => {
   mocks.customers = [];
   mocks.subscriptions = [];
   mocks.listedCustomer = null;
-  mocks.openSessions = [];
+  mocks.sessions = [];
+  mocks.stripeSessions.clear();
   mocks.expired = [];
   mocks.createCheckoutSession.mockClear();
+  mocks.createCustomer.mockClear();
   mocks.retrieve.mockReset();
   mocks.retrieve.mockImplementation(async (id: string) => ({ id }));
 });
@@ -107,15 +123,40 @@ describe("stripe checkout", () => {
 
   it("closes the customer's checkout pages still open before opening a new one", async () => {
     mocks.customers = [{ id: "cus_1" }];
-    mocks.openSessions = [{ id: "cs_tab1" }, { id: "cs_tab2" }];
+    mocks.sessions = [
+      { id: "cs_tab2", status: "open" },
+      { id: "cs_tab1", status: "open" },
+      { id: "cs_old", status: "expired" },
+    ];
     const res = await POST(checkout());
     expect(res.status).toBe(200);
-    expect(mocks.expired).toEqual(["cs_tab1", "cs_tab2"]);
+    expect(mocks.expired).toEqual(["cs_tab2", "cs_tab1"]);
     expect(mocks.createCheckoutSession).toHaveBeenCalledTimes(1);
+    expect(mocks.createCheckoutSession.mock.calls[0][0]).toMatchObject({ customerId: "cus_1", previousSessionId: "cs_tab2" });
+  });
+
+  it("answers two simultaneous requests with the same page, though only one closes the old page", async () => {
+    mocks.customers = [{ id: "cus_1" }];
+    mocks.sessions = [{ id: "cs_open", status: "open" }];
+    const responses = await Promise.all([POST(checkout()), POST(checkout())]);
+    expect(responses.map((res) => res.status)).toEqual([200, 200]);
+    expect(mocks.expired).toEqual(["cs_open"]);
+    // Same input, so same idempotency key (test/stripe-idempotency.test.ts).
+    const [[first], [second]] = mocks.createCheckoutSession.mock.calls;
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({ previousSessionId: "cs_open" });
+  });
+
+  it("opens no new page when the old one was paid in the meantime", async () => {
+    mocks.customers = [{ id: "cus_1" }];
+    mocks.sessions = [{ id: "cs_open", status: "open" }];
+    mocks.stripeSessions.set("cs_open", "complete");
+    expect((await POST(checkout())).status).toBe(500);
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
   });
 
   it("closes nothing when the account has no Stripe customer yet", async () => {
-    mocks.openSessions = [{ id: "cs_other" }];
+    mocks.sessions = [{ id: "cs_other", status: "open" }];
     expect((await POST(checkout())).status).toBe(200);
     expect(mocks.expired).toEqual([]);
   });
@@ -144,5 +185,35 @@ describe("stripe checkout", () => {
     const res = await POST(checkout());
     expect(res.status).toBe(500);
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses the Team plan, even with a price configured, before asking Stripe anything", async () => {
+    vi.stubEnv("STRIPE_PRICE_ID_TEAM", "price_team");
+    const res = await POST(checkout("team"));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "The Team plan is not available yet." });
+    expect(mocks.createCustomer).not.toHaveBeenCalled();
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses a plan that does not exist", async () => {
+    expect((await POST(checkout("free"))).status).toBe(400);
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("creates a customer for a first purchase, and charges the stored one afterwards", async () => {
+    await POST(checkout());
+    expect(mocks.createCustomer).toHaveBeenCalledWith({ id: "user_1", email: "buyer@example.test" });
+    expect(mocks.createCheckoutSession.mock.calls[0][0]).toMatchObject({
+      customerId: "cus_new",
+      priceId: "price_pro",
+      previousSessionId: null,
+    });
+
+    mocks.entitlement = { plan: "pro", status: "canceled", stripeSubscriptionId: "sub_1", stripeCustomerId: "cus_stored" };
+    mocks.customers = [{ id: "cus_same_email" }];
+    await POST(checkout());
+    expect(mocks.createCustomer).toHaveBeenCalledTimes(1);
+    expect(mocks.createCheckoutSession.mock.calls[1][0]).toMatchObject({ customerId: "cus_stored" });
   });
 });

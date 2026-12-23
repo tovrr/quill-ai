@@ -57,12 +57,6 @@ vi.mock("@/lib/integrations/web-search", () => ({
   searchWeb: vi.fn(),
   isWebSearchConfigured: () => false,
 }));
-vi.mock("@/lib/observability/analytics", () => ({
-  trackChatEvent: vi.fn(),
-  trackArtifactEvent: vi.fn(),
-  trackFeatureUsage: vi.fn(),
-  trackError: vi.fn(),
-}));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: false }) }));
 vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ userTier: "free" }) }));
 vi.mock("@/lib/chat/policy-runtime", () => ({

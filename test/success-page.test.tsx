@@ -42,4 +42,21 @@ describe("page shown after a payment", () => {
     retrieve.mockRejectedValue(new Error("unavailable"));
     for (const html of [await render("cs_test"), await render()]) expect(html).not.toContain("Your new features");
   });
+
+  it("announces no plan for a price it does not know", async () => {
+    vi.stubEnv("STRIPE_PRICE_ID_PRO", "price_pro");
+    retrieve.mockResolvedValue(checkout("price_other"));
+    const html = await render("cs_test");
+    expect(html).not.toContain("is now active");
+    expect(html).not.toContain("Your new features");
+  });
+
+  it("does not call a plan active while its payment is pending", async () => {
+    vi.stubEnv("STRIPE_PRICE_ID_PRO", "price_pro");
+    retrieve.mockResolvedValue({ ...checkout("price_pro"), payment_status: "unpaid" });
+    const html = await render("cs_test");
+    expect(html).not.toContain("is now active");
+    expect(html).toContain("Your payment is processing.");
+    expect(html).not.toContain("Your new features");
+  });
 });

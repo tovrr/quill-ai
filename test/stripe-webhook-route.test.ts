@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   event: null as unknown,
   subscription: null as unknown,
+  user: { id: "user_1" } as { id: string } | undefined,
   calls: [] as Array<{ op: string; values?: unknown; set?: unknown; conflict?: unknown }>,
   transaction: vi.fn(() => {
     throw new Error("No transactions support in neon-http driver");
@@ -23,6 +24,7 @@ vi.mock("@/lib/stripe/client", () => ({
 
 vi.mock("@/db", () => ({
   db: {
+    query: { users: { findFirst: async () => mocks.user } },
     transaction: mocks.transaction,
     insert: () => ({
       values: (values: unknown) => ({
@@ -66,6 +68,7 @@ function subscription(status: string, price = "price_pro") {
 
 beforeEach(() => {
   mocks.calls = [];
+  mocks.user = { id: "user_1" };
   mocks.transaction.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -137,8 +140,11 @@ describe("stripe webhook", () => {
       type: "invoice.payment_failed",
       data: { object: { id: "in_1", parent: { subscription_details: { subscription: "sub_1" } } } },
     };
+    mocks.subscription = subscription("past_due");
     await POST(webhookRequest());
-    expect(mocks.calls).toEqual([expect.objectContaining({ op: "update", set: expect.objectContaining({ status: "past_due" }) })]);
+    expect(mocks.calls).toEqual([
+      expect.objectContaining({ op: "update", set: expect.objectContaining({ status: "past_due", stripeInvoiceId: "in_1" }) }),
+    ]);
 
     mocks.calls = [];
     mocks.subscription = subscription("active");
@@ -148,5 +154,53 @@ describe("stripe webhook", () => {
     };
     await POST(webhookRequest());
     expect(mocks.calls).toEqual([expect.objectContaining({ op: "update", set: expect.objectContaining({ status: "active" }) })]);
+  });
+
+  const completed = {
+    type: "checkout.session.completed",
+    data: { object: { mode: "subscription", subscription: "sub_1", metadata: { userId: "user_1" } } },
+  };
+
+  it("opens no plan for a first payment at an unknown price, and lets Stripe send the event again", async () => {
+    mocks.event = completed;
+    mocks.subscription = subscription("active", "price_other");
+    expect((await POST(webhookRequest())).status).toBe(500);
+    expect(mocks.calls).toEqual([]);
+  });
+
+  it("reports a payment for an account that no longer exists", async () => {
+    mocks.event = completed;
+    mocks.subscription = subscription("active");
+    mocks.user = undefined;
+    expect((await POST(webhookRequest())).status).toBe(500);
+    expect(mocks.calls).toEqual([]);
+    expect(String(vi.mocked(console.error).mock.calls[0]?.[1])).toContain("no longer exists");
+  });
+
+  it("does not let an ended subscription replace a newer one", async () => {
+    mocks.event = completed;
+    mocks.subscription = subscription("canceled");
+    await POST(webhookRequest());
+    expect(mocks.calls[0]?.conflict).toMatchObject({ setWhere: expect.anything() });
+
+    mocks.calls = [];
+    mocks.subscription = subscription("active");
+    await POST(webhookRequest());
+    expect((mocks.calls[0]?.conflict as { setWhere?: unknown }).setWhere).toBeUndefined();
+  });
+
+  it("follows Stripe's status on an invoice, not the event's name", async () => {
+    const invoice = { id: "in_1", parent: { subscription_details: { subscription: "sub_1" } } };
+    for (const [type, current, expected] of [
+      ["invoice.payment_succeeded", "canceled", "canceled"],
+      ["invoice.payment_succeeded", "unpaid", "past_due"],
+      ["invoice.payment_failed", "active", "active"],
+    ]) {
+      mocks.calls = [];
+      mocks.event = { type, data: { object: invoice } };
+      mocks.subscription = subscription(current);
+      await POST(webhookRequest());
+      expect(mocks.calls[0]?.set).toMatchObject({ status: expected });
+    }
   });
 });

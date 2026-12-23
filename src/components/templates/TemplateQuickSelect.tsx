@@ -15,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Template } from "@/lib/builder/templates";
-import { recordAnalyticsEvent } from "@/lib/observability/analytics";
 
 interface TemplateQuickSelectProps {
   onTemplateSelect?: (template: Template) => void;
@@ -52,18 +51,6 @@ export function TemplateQuickSelect({ onTemplateSelect, variant = "button" }: Te
   }
 
   const handleTemplateClick = (template: Template) => {
-    // Track analytics
-    recordAnalyticsEvent({
-      userId: "anonymous",
-      eventType: "feature_used",
-      properties: {
-        feature: "template_quick_select",
-        templateId: template.id,
-        templateName: template.name,
-        variant,
-      },
-    });
-
     setIsOpen(false);
 
     if (onTemplateSelect) {
