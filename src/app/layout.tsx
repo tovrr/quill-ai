@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Inter, Sora } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Providers } from "@/components/Providers";
+import { UsageAnalytics } from "@/components/UsageAnalytics";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
 import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
 import { viewportFitFor } from "@/lib/mobile-app";
@@ -151,8 +150,7 @@ export default async function RootLayout({
         <DeviceAwareness />
         <NativeSignInListener />
         <Providers>{children}</Providers>
-        <Analytics />
-        <SpeedInsights />
+        <UsageAnalytics />
       </body>
     </html>
   );
