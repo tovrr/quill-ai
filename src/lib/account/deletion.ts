@@ -17,13 +17,32 @@ export function willRenew(
 }
 
 /** A customer saved with other Stripe keys, or deleted in Stripe, has nothing left to bill. */
-async function customerHasRenewingSubscription(customerId: string): Promise<boolean> {
-  try {
-    const { data } = await stripeClient.stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 });
-    return data.some(willRenew);
-  } catch (error) {
-    if ((error as { code?: string } | null)?.code === "resource_missing") return false;
-    throw error;
+function emptyWhenCustomerIsGone(error: unknown): { data: never[] } {
+  if ((error as { code?: string } | null)?.code === "resource_missing") return { data: [] };
+  throw error;
+}
+
+async function customerHasRenewingSubscription(customer: string): Promise<boolean> {
+  const { data } = await stripeClient.stripe.subscriptions
+    .list({ customer, status: "all", limit: 100 })
+    .catch(emptyWhenCustomerIsGone);
+  return data.some(willRenew);
+}
+
+/**
+ * Closes the payment pages this account left open: paid after the deletion, one would start a
+ * subscription without an account. Only the pages this account opened (checkout writes its id in
+ * the metadata), since a customer can be found by e-mail alone. A page paid at this very moment
+ * makes Stripe refuse: the deletion stops, and the next try finds the subscription.
+ */
+async function closeOpenPaymentPages(customerIds: Iterable<string>, userId: string): Promise<void> {
+  for (const customer of customerIds) {
+    const { data } = await stripeClient.stripe.checkout.sessions
+      .list({ customer, status: "open", limit: 100 })
+      .catch(emptyWhenCustomerIsGone);
+    for (const session of data) {
+      if (session.metadata?.userId === userId) await stripeClient.stripe.checkout.sessions.expire(session.id);
+    }
   }
 }
 
@@ -35,16 +54,21 @@ async function customerHasRenewingSubscription(customerId: string): Promise<bool
  * on another customer with the same e-mail. The portal is not opened for that one: the e-mail of
  * an account is not verified, so it does not prove whose subscription it is.
  */
-async function findRenewingSubscription(user: { id: string; email: string }): Promise<"linked" | "unlinked" | null> {
+async function closePaymentPagesAndFindRenewingSubscription(user: { id: string; email: string }): Promise<"linked" | "unlinked" | null> {
   const storedCustomerId = (await getUserEntitlementByUserId(user.id))?.stripeCustomerId ?? null;
 
   // Without Stripe (local development), an account that never paid can still be deleted.
   if (!process.env.STRIPE_SECRET_KEY && !storedCustomerId) return null;
 
-  if (storedCustomerId && (await customerHasRenewingSubscription(storedCustomerId))) return "linked";
-
   const byEmail = await stripeClient.stripe.customers.list({ email: user.email, limit: 10 });
-  for (const { id } of byEmail.data) {
+  const customerIds = new Set(byEmail.data.map(({ id }) => id));
+  if (storedCustomerId) customerIds.add(storedCustomerId);
+
+  // Before the subscriptions are read, so that a page paid in between is seen as a subscription.
+  await closeOpenPaymentPages(customerIds, user.id);
+
+  if (storedCustomerId && (await customerHasRenewingSubscription(storedCustomerId))) return "linked";
+  for (const id of customerIds) {
     if (id !== storedCustomerId && (await customerHasRenewingSubscription(id))) return "unlinked";
   }
   return null;
@@ -54,7 +78,7 @@ async function findRenewingSubscription(user: { id: string; email: string }): Pr
 async function assertNoRenewingSubscription(user: { id: string; email: string }): Promise<void> {
   let renewing: "linked" | "unlinked" | null;
   try {
-    renewing = await findRenewingSubscription(user);
+    renewing = await closePaymentPagesAndFindRenewingSubscription(user);
   } catch (error) {
     console.error("Account deletion: subscription check failed:", error);
     throw new APIError("SERVICE_UNAVAILABLE", {

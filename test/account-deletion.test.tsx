@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   entitlement: vi.fn(),
   customers: vi.fn(),
   subscriptions: vi.fn(),
+  openPages: vi.fn(),
+  closePage: vi.fn(),
   deleteUserById: vi.fn(),
   signOut: vi.fn(),
   deleteUser: vi.fn(),
@@ -22,7 +24,11 @@ vi.mock("@/lib/data/db-helpers", () => ({
 vi.mock("@/lib/auth/client", () => ({ authClient: { signOut: mocks.signOut, deleteUser: mocks.deleteUser } }));
 vi.mock("@/lib/stripe/client", () => ({
   stripeClient: {
-    stripe: { customers: { list: mocks.customers }, subscriptions: { list: mocks.subscriptions } },
+    stripe: {
+      customers: { list: mocks.customers },
+      subscriptions: { list: mocks.subscriptions },
+      checkout: { sessions: { list: mocks.openPages, expire: mocks.closePage } },
+    },
   },
 }));
 
@@ -79,6 +85,8 @@ beforeEach(() => {
   mocks.entitlement.mockReset().mockResolvedValue(undefined);
   mocks.customers.mockReset().mockResolvedValue({ data: [] });
   mocks.subscriptions.mockReset().mockResolvedValue({ data: [] });
+  mocks.openPages.mockReset().mockResolvedValue({ data: [] });
+  mocks.closePage.mockReset().mockResolvedValue({});
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -155,9 +163,37 @@ describe("POST /api/auth/delete-user", () => {
     expect(store.user).toHaveLength(1);
   });
 
+  it("closes the payment pages this account left open, before it reads the subscriptions", async () => {
+    mocks.customers.mockResolvedValue({ data: [{ id: "cus_1" }] });
+    const { store, cookie, deleteUser } = await signedUpUser();
+    mocks.openPages.mockResolvedValue({
+      data: [
+        { id: "cs_mine", metadata: { userId: store.user[0].id } },
+        { id: "cs_other", metadata: { userId: "someone-else" } },
+      ],
+    });
+    expect((await deleteUser(cookie)).status).toBe(200);
+    expect(mocks.openPages).toHaveBeenCalledWith(expect.objectContaining({ customer: "cus_1", status: "open" }));
+    expect(mocks.closePage.mock.calls).toEqual([["cs_mine"]]);
+    expect(mocks.closePage.mock.invocationCallOrder[0]).toBeLessThan(mocks.subscriptions.mock.invocationCallOrder[0]);
+    expect(store.user).toHaveLength(0);
+  });
+
+  it("keeps the account when a payment page cannot be closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.customers.mockResolvedValue({ data: [{ id: "cus_1" }] });
+    const { store, cookie, deleteUser } = await signedUpUser();
+    mocks.openPages.mockResolvedValue({ data: [{ id: "cs_mine", metadata: { userId: store.user[0].id } }] });
+    mocks.closePage.mockRejectedValue(new Error("This Session is already complete"));
+    expect((await deleteUser(cookie)).status).toBe(503);
+    expect(store.user).toHaveLength(1);
+  });
+
   it("ignores a stored customer that no longer exists in Stripe", async () => {
     mocks.entitlement.mockResolvedValue({ stripeCustomerId: "cus_old" });
-    mocks.subscriptions.mockRejectedValue(Object.assign(new Error("gone"), { code: "resource_missing" }));
+    const gone = Object.assign(new Error("gone"), { code: "resource_missing" });
+    mocks.openPages.mockRejectedValue(gone);
+    mocks.subscriptions.mockRejectedValue(gone);
     const { store, cookie, deleteUser } = await signedUpUser();
     expect((await deleteUser(cookie)).status).toBe(200);
     expect(store.user).toHaveLength(0);
