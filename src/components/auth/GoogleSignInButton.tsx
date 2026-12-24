@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoogleLogo } from "@/components/ui/GoogleLogo";
-import { authClient } from "@/lib/auth/client";
+import { redirectToGoogle } from "@/lib/auth/google-sign-in";
 import { canUseNativeGoogleSignIn, startNativeGoogleSignIn } from "@/lib/mobile-auth-client";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 
@@ -11,13 +11,30 @@ interface GoogleSignInButtonProps {
   size?: "default" | "sm";
   className?: string;
   redirectPath?: string;
+  /** Called with true when a sign-in could not start, with false when a new one is tried. */
+  onFailedChange?: (failed: boolean) => void;
 }
 
-export function GoogleSignInButton({ size = "default", className, redirectPath = "/" }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({
+  size = "default",
+  className,
+  redirectPath = "/",
+  onFailedChange,
+}: GoogleSignInButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
+
+  // Back from Google's page, the browser may restore this one as it was left, still spinning.
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsLoading(false);
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
+    onFailedChange?.(false);
 
     try {
       if (canUseNativeGoogleSignIn()) {
@@ -27,19 +44,14 @@ export function GoogleSignInButton({ size = "default", className, redirectPath =
         setIsLoading(false);
         return;
       }
-      await authClient.signIn.social({
-        provider: "google",
-        callbackURL: `${window.location.origin}${redirectPath}`,
-      });
+      // The button keeps spinning until the browser leaves for Google's page.
+      await redirectToGoogle(redirectPath);
     } catch (error) {
-      // Better-auth surfaces Google's raw 401 invalid_client etc. as a
-      // thrown error. Log it for debugging; the user will see Google's
-      // own error page (which is correct — the fix is on the deploy side:
-      // GOOGLE_CLIENT_ID/SECRET in Vercel + redirect URI in Google Cloud
-      // Console).
+      // Usually a deploy setting: GOOGLE_CLIENT_ID/SECRET, the redirect URI or the trusted origins.
       const message = error instanceof Error ? error.message : "Unknown error";
       console.error("Google sign-in failed:", message);
       setIsLoading(false);
+      onFailedChange?.(true);
     }
   };
 

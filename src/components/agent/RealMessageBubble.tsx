@@ -28,7 +28,8 @@ import {
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { containsMarkdownTable, parseMarkdownTable, tableToTsv, type MarkdownTable } from "@/lib/ai/markdown-table";
+import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
+import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
@@ -328,75 +329,6 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-const TABLE_ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
-
-function MarkdownTableView({ table }: { table: MarkdownTable }) {
-  const t = useT();
-  const alignClass = (c: number) => TABLE_ALIGN_CLASS[table.align[c] ?? "left"];
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    if (await copyText(tableToTsv(table))) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }
-  };
-
-  return (
-    <div className="my-2">
-      <div className="flex justify-end">
-        <MessageActions>
-          <MessageAction
-            tooltip={copied ? t("Copied!") : t("Copy table")}
-            label={copied ? t("Copied") : t("Copy table")}
-            onClick={handleCopy}
-          >
-            {copied ? (
-              <CheckIcon className="h-3 w-3 text-quill-green" aria-hidden="true" />
-            ) : (
-              <ClipboardDocumentIcon className="h-3 w-3 text-quill-muted" aria-hidden="true" />
-            )}
-          </MessageAction>
-        </MessageActions>
-      </div>
-      {/* Wide tables scroll sideways inside the bubble instead of stretching the page on mobile. */}
-      <div
-        className="wrap-normal max-w-full overflow-x-auto rounded-xl border border-quill-border"
-        role="region"
-        aria-label={t("Table")}
-        tabIndex={0}
-      >
-        <table className="min-w-full border-collapse text-[13px] leading-snug">
-          <thead className="bg-quill-surface-2">
-            <tr>
-              {table.header.map((cell, c) => (
-                <th
-                  key={c}
-                  scope="col"
-                  className={`border-b border-quill-border px-3 py-2 font-semibold text-quill-text whitespace-nowrap ${alignClass(c)}`}
-                >
-                  {renderInline(cell)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {table.rows.map((row, r) => (
-              <tr key={r} className="border-b border-quill-border last:border-b-0">
-                {row.map((cell, c) => (
-                  <td key={c} className={`px-3 py-2 align-top text-quill-text min-w-24 ${alignClass(c)}`}>
-                    {renderInline(cell)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
 /** `images={false}`: an image is named, not shown. */
 export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
   const t = useT();
@@ -447,7 +379,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
 
     const table = parseMarkdownTable(lines, i);
     if (table) {
-      elements.push(<MarkdownTableView key={i} table={table} />);
+      elements.push(<MarkdownTableView key={i} table={table} renderCell={renderInline} />);
       i = table.end;
       continue;
     }

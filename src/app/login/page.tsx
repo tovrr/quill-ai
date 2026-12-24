@@ -12,6 +12,8 @@ import Link from "next/link";
 
 type Tab = "signin" | "signup";
 
+const GOOGLE_FAILED = "Google sign-in did not finish. Please try again.";
+
 export default function LoginPage() {
   return (
     <Suspense>
@@ -33,7 +35,7 @@ function LoginContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() =>
     // Set by NativeSignInListener when Google sign-in from the Android app did not finish.
-    searchParams.get("error") === "google_app" ? "Google sign-in did not finish. Please try again." : "",
+    searchParams.get("error") === "google_app" ? GOOGLE_FAILED : "",
   );
   const [success, setSuccess] = useState("");
 
@@ -194,6 +196,7 @@ function LoginContent() {
               <GoogleSignInButton 
                 className="mt-4" 
                 redirectPath={callbackUrl}
+                onFailedChange={(failed) => setError(failed ? GOOGLE_FAILED : "")}
               />
             </div>
 
