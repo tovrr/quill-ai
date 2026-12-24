@@ -1,4 +1,5 @@
 import { readApiError } from "@/lib/autopilot/api-error";
+import { inEnglish, type Translate } from "@/lib/i18n/translate";
 
 /** What the Approvals page needs of a workflow from GET /api/autopilot/workflows. */
 export type ApprovalWorkflow = {
@@ -35,10 +36,10 @@ export function approvalPatch(kind: ApprovalKind): { approvePolicy: true } | { m
 }
 
 /** The question asked before an approval is sent, the same on /approvals and /autopilot. */
-export function approvalQuestion(kind: ApprovalKind, name: string): string {
+export function approvalQuestion(kind: ApprovalKind, name: string, t: Translate = inEnglish): string {
   return kind === "policy"
-    ? `Approve the current tool policy for "${name}" and let it run again?`
-    : `Switch "${name}" to active? Its next run will execute for real.`;
+    ? t('Approve the current tool policy for "{name}" and let it run again?', { name })
+    : t('Switch "{name}" to active? Its next run will execute for real.', { name });
 }
 
 export async function loadApprovalWorkflows(): Promise<ApprovalWorkflow[]> {

@@ -6,6 +6,8 @@
  * created, and a new workflow still starts in observe mode.
  */
 
+import { inEnglish, type Translate } from "@/lib/i18n/translate";
+
 export type WorkflowDraft = {
   name: string;
   prompt: string;
@@ -26,7 +28,10 @@ const DAYS: Array<{ dow: number; en: string; fr: string }> = [
   { dow: 6, en: "saturday", fr: "samedi" },
 ];
 
-const DAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** The name of a workflow whose request gives none. In English here, translated by the page. */
+export const UNNAMED_WORKFLOW = "Scheduled task";
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
 type Frequency =
   | { kind: "hourly" }
@@ -312,7 +317,7 @@ function cleanTask(text: string): string {
 
 function nameFromTask(task: string): string {
   const words = task.replace(/[.!?]+$/, "").split(/\s+/).slice(0, 6).join(" ").trim();
-  if (!words) return "Scheduled task";
+  if (!words) return UNNAMED_WORKFLOW;
   const name = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
   return name[0].toUpperCase() + name.slice(1);
 }
@@ -371,13 +376,16 @@ function hhmm(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-function ordinal(n: number): string {
-  const suffix = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th";
-  return `${n}${suffix}`;
+function ordinal(n: number, t: Translate): string {
+  if (n === 1) return t("1st");
+  if (n % 10 === 1 && n !== 11) return t("{n}st", { n });
+  if (n % 10 === 2 && n !== 12) return t("{n}nd", { n });
+  if (n % 10 === 3 && n !== 13) return t("{n}rd", { n });
+  return t("{n}th", { n });
 }
 
-/** Plain-English reading of the cron shapes this page produces; null for anything else. */
-export function describeCron(expression: string): string | null {
+/** Plain reading of the cron shapes this page produces, in the language of `t`; null for anything else. */
+export function describeCron(expression: string, t: Translate = inEnglish): string | null {
   const parts = expression.trim().split(/\s+/);
   if (parts.length !== 5) return null;
   const [min, hour, dom, month, dow] = parts;
@@ -387,24 +395,27 @@ export function describeCron(expression: string): string | null {
 
   const step = /^\*\/(\d{1,2})$/.exec(hour);
   if (step && m === 0 && dom === "*" && dow === "*" && Number(step[1]) >= 2 && Number(step[1]) <= 23) {
-    return `Every ${Number(step[1])} hours, on the hour`;
+    return t("Every {n} hours, on the hour", { n: Number(step[1]) });
   }
   if (step) return null;
   if (hour === "*" && dom === "*" && dow === "*") {
-    return m === 0 ? "Every hour, on the hour" : `Every hour at :${String(m).padStart(2, "0")}`;
+    return m === 0
+      ? t("Every hour, on the hour")
+      : t("Every hour at :{minutes}", { minutes: String(m).padStart(2, "0") });
   }
   const h = num(hour, 23);
   if (h === null) return null;
-  const at = `at ${hhmm(h, m)}`;
-  if (dom === "*" && dow === "*") return `Every day ${at}`;
-  if (dom === "*" && dow === "1-5") return `Every weekday (Mon–Fri) ${at}`;
+  const time = hhmm(h, m);
+  if (dom === "*" && dow === "*") return t("Every day at {time}", { time });
+  if (dom === "*" && dow === "1-5") return t("Every weekday (Mon–Fri) at {time}", { time });
   const d = num(dow, 7);
-  if (dom === "*" && d !== null) return `Every ${DAY_NAMES_EN[d % 7]} ${at}`;
+  if (dom === "*" && d !== null) return t("Every {days} at {time}", { days: t(DAY_NAMES[d % 7]), time });
   if (dom === "*" && /^\d(,\d)+$/.test(dow) && dow.split(",").every((v) => Number(v) <= 7)) {
-    const names = dow.split(",").map((v) => DAY_NAMES_EN[Number(v) % 7]);
-    return `Every ${names.slice(0, -1).join(", ")} and ${names.at(-1)} ${at}`;
+    const names = dow.split(",").map((v) => t(DAY_NAMES[Number(v) % 7]));
+    const days = t("{days} and {day}", { days: names.slice(0, -1).join(", "), day: names[names.length - 1] });
+    return t("Every {days} at {time}", { days, time });
   }
   const day = num(dom, 31);
-  if (dow === "*" && day !== null && day >= 1) return `On the ${ordinal(day)} of every month ${at}`;
+  if (dow === "*" && day !== null && day >= 1) return t("On the {day} of every month at {time}", { day: ordinal(day, t), time });
   return null;
 }
