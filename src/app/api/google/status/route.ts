@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { getGoogleConnectionByUserId } from "@/lib/data/db-helpers";
-import { hasRetiredGoogleScopes } from "@/lib/integrations/google-scopes";
+import { googleReconnectReason } from "@/lib/integrations/google-scopes";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +17,9 @@ export async function GET() {
     return NextResponse.json({ connected: false });
   }
 
-  if (hasRetiredGoogleScopes(conn.scopes)) {
-    return NextResponse.json({ connected: false, reconnect: true });
+  const reconnect = googleReconnectReason(conn.scopes);
+  if (reconnect) {
+    return NextResponse.json({ connected: false, reconnect });
   }
 
   return NextResponse.json({

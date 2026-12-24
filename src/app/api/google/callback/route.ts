@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { upsertGoogleConnection } from "@/lib/data/db-helpers";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
-import { GOOGLE_WORKSPACE_SCOPES } from "@/lib/integrations/google-scopes";
+import { GOOGLE_WORKSPACE_SCOPES, googleReconnectReason } from "@/lib/integrations/google-scopes";
 import { logAuditEvent } from "@/lib/data/audit-log";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
 
@@ -97,6 +97,9 @@ export async function GET(req: NextRequest) {
       ? new Date(Date.now() + tokenData.expires_in * 1000)
       : undefined;
 
+    // Google leaves `scope` out only when it granted exactly what was asked.
+    const scopes = tokenData.scope ?? GOOGLE_WORKSPACE_SCOPES.join(" ");
+
     await upsertGoogleConnection({
       userId: session.user.id,
       accessToken: tokenData.access_token,
@@ -104,8 +107,7 @@ export async function GET(req: NextRequest) {
       expiresAt,
       email,
       displayName,
-      // Google leaves `scope` out only when it granted exactly what was asked.
-      scopes: tokenData.scope ?? GOOGLE_WORKSPACE_SCOPES.join(" "),
+      scopes,
     });
 
     logAuditEvent({
@@ -117,7 +119,10 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const response = NextResponse.redirect(new URL("/workspace?connected=1", req.url));
+    const response = NextResponse.redirect(
+      // Without Drive, the page itself explains what is missing: no "connected" message.
+      new URL(googleReconnectReason(scopes) ? "/workspace" : "/workspace?connected=1", req.url),
+    );
     response.cookies.delete("quill_google_oauth_state");
     logApiCompletion(context, { status: 302 });
     return withRequestHeaders(response, context.requestId);

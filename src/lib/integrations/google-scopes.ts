@@ -27,3 +27,12 @@ export function hasRetiredGoogleScopes(scopes: string | null | undefined): boole
   if (!scopes) return true;
   return scopes.split(/\s+/).some((scope) => RETIRED_SCOPES.has(scope));
 }
+
+/** Why a stored connection cannot be used: the page tells the user, who has to connect again. */
+export type GoogleReconnectReason = "old-access" | "drive-missing";
+
+/** Google lets the user untick a permission, so a new connection may come back without Drive. */
+export function googleReconnectReason(scopes: string | null | undefined): GoogleReconnectReason | null {
+  if (hasRetiredGoogleScopes(scopes)) return "old-access";
+  return scopes?.split(/\s+/).includes(GOOGLE_DRIVE_FILE_SCOPE) ? null : "drive-missing";
+}

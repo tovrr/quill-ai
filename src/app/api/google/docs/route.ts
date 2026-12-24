@@ -4,7 +4,7 @@ import { headers as nextHeaders } from "next/headers";
 import { deleteGoogleConnectionByUserId } from "@/lib/data/db-helpers";
 import { parseBoundedInt, readSafeErrorMessage, sanitizeGoogleNameQuery } from "@/lib/auth/security";
 import { logAuditEvent } from "@/lib/data/audit-log";
-import { getUsableGoogleConnection, googleFetch } from "@/lib/integrations/google-api";
+import { getUsableGoogleConnection, googleFetch, revokeRetiredGoogleGrant } from "@/lib/integrations/google-api";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +76,7 @@ export async function DELETE(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
+    await revokeRetiredGoogleGrant(session.user.id);
     await deleteGoogleConnectionByUserId(session.user.id);
     logAuditEvent({
       action: "google.connection.deleted",

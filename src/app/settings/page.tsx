@@ -16,7 +16,7 @@ import {
   getMcpServersByUserId,
   getUserEntitlementByUserId,
 } from "@/lib/data/db-helpers";
-import { hasRetiredGoogleScopes } from "@/lib/integrations/google-scopes";
+import { googleReconnectReason } from "@/lib/integrations/google-scopes";
 import { scheduleErrorReport } from "@/lib/observability/logging";
 import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
 import { SettingsIndex } from "@/components/settings/SettingsIndex";
@@ -216,7 +216,7 @@ export default async function SettingsPage() {
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
 
   const googleStatus: IntegrationStatus =
-    googleConnection && !hasRetiredGoogleScopes(googleConnection.scopes) ? "configured" : "not-configured";
+    googleConnection && !googleReconnectReason(googleConnection.scopes) ? "configured" : "not-configured";
   const mcpStatus: IntegrationStatus = mcpServers.length > 0 ? "configured" : "not-configured";
   const apiKeyStatus: IntegrationStatus = apiKeys.length > 0 ? "configured" : "not-configured";
   // The same limits access-gates.ts enforces: every message of the day counts, whatever its mode.

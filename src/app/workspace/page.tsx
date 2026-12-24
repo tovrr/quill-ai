@@ -28,7 +28,9 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ConnectGooglePanel } from "@/components/workspace/ConnectGooglePanel";
 import { authClient } from "@/lib/auth/client";
+import type { GoogleReconnectReason } from "@/lib/integrations/google-scopes";
 
 export const dynamic = "force-dynamic";
 
@@ -66,8 +68,8 @@ interface CalendarEvent {
 
 interface GoogleStatus {
   connected: boolean;
-  /** The stored connection has the old, wider access and is no longer used. */
-  reconnect?: boolean;
+  /** Why the stored connection cannot be used, when there is one. */
+  reconnect?: GoogleReconnectReason;
   email?: string;
   displayName?: string;
 }
@@ -482,32 +484,11 @@ function WorkspaceContent() {
           {status === null ? (
             <div className="p-8 text-center text-quill-muted text-sm">Loading…</div>
           ) : !status.connected ? (
-            <div className="flex flex-col items-center justify-center h-full gap-6 px-6 py-12 text-center max-w-md mx-auto">
-              <div className="rounded-full bg-quill-surface border border-quill-border p-5">
-                <FolderIcon className="h-10 w-10 text-quill-accent" />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold">
-                  {status.reconnect ? "Reconnect Google Workspace" : "Connect Google Workspace"}
-                </h2>
-                {status.reconnect && (
-                  <p className="text-sm mt-2">
-                    Nirlo no longer asks to read your whole Drive. Connect again to continue with the reduced access.
-                  </p>
-                )}
-                <p className="text-sm text-quill-muted mt-2">
-                  Create and edit Google Docs and folders from Nirlo, and see your upcoming Calendar events. In your
-                  Drive, Nirlo only sees the files it created.
-                </p>
-              </div>
-              <a
-                href="/api/google/auth"
-                className="inline-flex items-center gap-2 rounded-lg bg-quill-accent px-5 py-2.5 text-sm font-medium text-white hover:opacity-90 transition-opacity"
-              >
-                Connect Google Account
-              </a>
-              <p className="text-xs text-quill-muted">You can disconnect at any time from this page.</p>
-            </div>
+            <ConnectGooglePanel
+              reconnect={status.reconnect}
+              disconnecting={disconnecting}
+              onDisconnect={handleDisconnect}
+            />
           ) : (
             <div className="flex flex-col h-full">
               {/* Account bar */}
