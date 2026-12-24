@@ -1,13 +1,40 @@
 import { getGoogleConnectionByUserId, upsertGoogleConnection } from "@/lib/data/db-helpers";
+import { hasRetiredGoogleScopes } from "@/lib/integrations/google-scopes";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? "";
 
 export type GoogleConnection = Awaited<ReturnType<typeof getGoogleConnectionByUserId>>;
 
+/** The user's connection, or undefined when there is none or it still holds the old, wider access. */
+export async function getUsableGoogleConnection(userId: string): Promise<GoogleConnection | undefined> {
+  const conn = await getGoogleConnectionByUserId(userId);
+  return conn && !hasRetiredGoogleScopes(conn.scopes) ? conn : undefined;
+}
+
+/**
+ * Asks Google to cancel an old, wider grant before the user connects again. Best effort: the
+ * connection is no longer used either way. Google cancels everything granted to the project, so the
+ * next "Continue with Google" shows its consent screen once more; the Nirlo session stays open.
+ */
+export async function revokeRetiredGoogleGrant(userId: string): Promise<void> {
+  const conn = await getGoogleConnectionByUserId(userId);
+  if (!conn || !hasRetiredGoogleScopes(conn.scopes)) return;
+  try {
+    await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: conn.refreshToken ?? conn.accessToken }).toString(),
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch {
+    // Already revoked, or Google is unreachable: the user can still connect again.
+  }
+}
+
 /** Returns a valid access token, refreshing if needed. Throws if disconnected. */
 export async function getValidAccessToken(userId: string): Promise<string> {
-  const conn = await getGoogleConnectionByUserId(userId);
+  const conn = await getUsableGoogleConnection(userId);
   if (!conn) throw new Error("not_connected");
 
   // If token expires in the next 60 s, refresh now

@@ -16,6 +16,7 @@ import {
   getMcpServersByUserId,
   getUserEntitlementByUserId,
 } from "@/lib/data/db-helpers";
+import { hasRetiredGoogleScopes } from "@/lib/integrations/google-scopes";
 import { scheduleErrorReport } from "@/lib/observability/logging";
 import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
 import { SettingsIndex } from "@/components/settings/SettingsIndex";
@@ -213,7 +214,7 @@ export default async function SettingsPage() {
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
   const configuredSkillIds = new Set(installedSkills.filter((skill) => skill.enabled).map((skill) => skill.skillId));
 
-  const googleStatus: IntegrationStatus = googleConnection ? "configured" : "not-configured";
+  const googleStatus: IntegrationStatus = googleConnection && !hasRetiredGoogleScopes(googleConnection.scopes) ? "configured" : "not-configured";
   const notionStatus: IntegrationStatus = configuredSkillIds.has("notion") ? "configured" : "not-configured";
   const githubStatus: IntegrationStatus = configuredSkillIds.has("github") ? "configured" : "not-configured";
   const slackStatus: IntegrationStatus = configuredSkillIds.has("slack") ? "configured" : "not-configured";

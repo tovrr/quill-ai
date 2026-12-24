@@ -66,6 +66,8 @@ interface CalendarEvent {
 
 interface GoogleStatus {
   connected: boolean;
+  /** The stored connection has the old, wider access and is no longer used. */
+  reconnect?: boolean;
   email?: string;
   displayName?: string;
 }
@@ -485,10 +487,17 @@ function WorkspaceContent() {
                 <FolderIcon className="h-10 w-10 text-quill-accent" />
               </div>
               <div>
-                <h2 className="text-base font-semibold">Connect Google Workspace</h2>
+                <h2 className="text-base font-semibold">
+                  {status.reconnect ? "Reconnect Google Workspace" : "Connect Google Workspace"}
+                </h2>
+                {status.reconnect && (
+                  <p className="text-sm mt-2">
+                    Nirlo no longer asks to read your whole Drive. Connect again to continue with the reduced access.
+                  </p>
+                )}
                 <p className="text-sm text-quill-muted mt-2">
-                  Give Nirlo access to your Google Docs, Drive files, and Calendar events. Your data is only used to
-                  answer your questions.
+                  Create and edit Google Docs and folders from Nirlo, and see your upcoming Calendar events. In your
+                  Drive, Nirlo only sees the files it created.
                 </p>
               </div>
               <a
@@ -618,7 +627,7 @@ function WorkspaceContent() {
                   )
                 ) : tab === "docs" ? (
                   docs.length === 0 ? (
-                    <p className="text-sm text-quill-muted py-4">No documents found</p>
+                    <p className="text-sm text-quill-muted py-4">{query ? "No documents found" : "No documents yet. Documents you create in Nirlo appear here."}</p>
                   ) : (
                     <ul className="space-y-1">
                       {docs.map((f) => (
@@ -666,7 +675,7 @@ function WorkspaceContent() {
                     </ul>
                   )
                 ) : driveFiles.length === 0 ? (
-                  <p className="text-sm text-quill-muted py-4">No files found</p>
+                  <p className="text-sm text-quill-muted py-4">{query ? "No files found" : "No files yet. Only files created in Nirlo appear here."}</p>
                 ) : (
                   <ul className="space-y-1">
                     {driveFiles.map((f) => (

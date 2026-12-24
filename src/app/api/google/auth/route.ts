@@ -1,21 +1,14 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { revokeRetiredGoogleGrant } from "@/lib/integrations/google-api";
+import { GOOGLE_WORKSPACE_SCOPES } from "@/lib/integrations/google-scopes";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
 
 export const dynamic = "force-dynamic";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
 const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI ?? "";
-
-const SCOPES = [
-  "openid",
-  "email",
-  "profile",
-  "https://www.googleapis.com/auth/drive.readonly",
-  "https://www.googleapis.com/auth/documents.readonly",
-  "https://www.googleapis.com/auth/calendar.readonly",
-].join(" ");
 
 // GET /api/google/auth — redirect user to Google consent screen
 export async function GET(req: Request) {
@@ -42,13 +35,15 @@ export async function GET(req: Request) {
       );
     }
 
+    await revokeRetiredGoogleGrant(session.user.id);
+
     const state = crypto.randomUUID();
 
     const params = new URLSearchParams({
       client_id: GOOGLE_CLIENT_ID,
       redirect_uri: GOOGLE_REDIRECT_URI,
       response_type: "code",
-      scope: SCOPES,
+      scope: GOOGLE_WORKSPACE_SCOPES.join(" "),
       access_type: "offline",
       prompt: "consent",
       state,

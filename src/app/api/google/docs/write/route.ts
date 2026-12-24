@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
-import { getGoogleConnectionByUserId, createGoogleWorkspaceSnapshot } from "@/lib/data/db-helpers";
+import { createGoogleWorkspaceSnapshot } from "@/lib/data/db-helpers";
 import { logAuditEvent } from "@/lib/data/audit-log";
-import { googleFetch } from "@/lib/integrations/google-api";
+import { getUsableGoogleConnection, googleFetch } from "@/lib/integrations/google-api";
 import { readSafeErrorMessage } from "@/lib/auth/security";
 import {
   createApiRequestContext,
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
-    const conn = await getGoogleConnectionByUserId(session.user.id);
+    const conn = await getUsableGoogleConnection(session.user.id);
     if (!conn) {
       logApiCompletion(context, { status: 403, error: "not_connected" });
       return withRequestHeaders(NextResponse.json({ error: "not_connected" }, { status: 403 }), context.requestId);
@@ -186,7 +186,7 @@ export async function PATCH(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
-    const conn = await getGoogleConnectionByUserId(session.user.id);
+    const conn = await getUsableGoogleConnection(session.user.id);
     if (!conn) {
       logApiCompletion(context, { status: 403, error: "not_connected" });
       return withRequestHeaders(NextResponse.json({ error: "not_connected" }, { status: 403 }), context.requestId);
@@ -324,7 +324,7 @@ export async function DELETE(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
-    const conn = await getGoogleConnectionByUserId(session.user.id);
+    const conn = await getUsableGoogleConnection(session.user.id);
     if (!conn) {
       logApiCompletion(context, { status: 403, error: "not_connected" });
       return withRequestHeaders(NextResponse.json({ error: "not_connected" }, { status: 403 }), context.requestId);

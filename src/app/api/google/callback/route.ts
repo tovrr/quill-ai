@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { upsertGoogleConnection } from "@/lib/data/db-helpers";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { GOOGLE_WORKSPACE_SCOPES } from "@/lib/integrations/google-scopes";
 import { logAuditEvent } from "@/lib/data/audit-log";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
 
@@ -103,7 +104,8 @@ export async function GET(req: NextRequest) {
       expiresAt,
       email,
       displayName,
-      scopes: tokenData.scope,
+      // Google leaves `scope` out only when it granted exactly what was asked.
+      scopes: tokenData.scope ?? GOOGLE_WORKSPACE_SCOPES.join(" "),
     });
 
     logAuditEvent({
