@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { QuillLogo } from "@/components/ui/QuillLogo";
+import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 
 export default function GlobalError({
@@ -12,6 +13,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useT();
+
   useEffect(() => {
     // Log to an error reporting service in production
     console.error("[GlobalError]", error);
@@ -25,13 +28,13 @@ export default function GlobalError({
         </div>
 
         <div>
-          <h1 className="text-2xl font-bold text-quill-text mb-2">Something went wrong</h1>
+          <h1 className="text-2xl font-bold text-quill-text mb-2">{t("Something went wrong")}</h1>
           <p className="text-sm text-quill-muted leading-relaxed">
-            An unexpected error occurred. If this keeps happening, please reach out to support.
+            {t("An unexpected error occurred. If this keeps happening, please reach out to support.")}
           </p>
           {error.digest && (
             <p className="mt-2 text-[11px] text-quill-border-2 font-mono">
-              Error ID: {error.digest}
+              {t("Error ID: {id}", { id: error.digest })}
             </p>
           )}
         </div>
@@ -42,13 +45,13 @@ export default function GlobalError({
             onClick={reset}
             className="h-auto rounded-xl bg-quill-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-quill-accent-2"
           >
-            Try again
+            {t("Try again")}
           </Button>
           <Link
             href="/"
             className="px-5 py-2.5 rounded-xl border border-quill-border hover:border-quill-border-2 text-quill-muted hover:text-quill-text text-sm font-medium transition-all"
           >
-            Go home
+            {t("Go home")}
           </Link>
         </div>
       </div>

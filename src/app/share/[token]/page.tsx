@@ -5,17 +5,22 @@ import { ArrowRightIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { getSharedChat, type SharedChat } from "@/lib/data/chat-shares";
-import type { SharedMessage } from "@/lib/chat/shared-message";
+import { UNTITLED_SHARED_CHAT, type SharedMessage } from "@/lib/chat/shared-message";
+import { getTranslator } from "@/lib/i18n/server";
+import { dateLocale } from "@/lib/i18n/translate";
 
 // Read on every visit: a link that was turned off must stop working at once.
 export const dynamic = "force-dynamic";
 
 // The address is the key to the chat: keep it out of search engines and of the sites it links to.
-export const metadata: Metadata = {
-  title: "Shared conversation — Nirlo",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getTranslator();
+  return {
+    title: t("Shared conversation — Nirlo"),
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+  };
+}
 
 interface Props {
   params: Promise<{ token: string }>;
@@ -63,6 +68,9 @@ export default async function SharePage({ params }: Props) {
 
   if (!chat) notFound();
 
+  const { locale, t } = await getTranslator();
+  const count = chat.messages.length;
+
   return (
     <div className="min-h-screen bg-quill-bg flex flex-col">
       {/* Top banner */}
@@ -71,26 +79,26 @@ export default async function SharePage({ params }: Props) {
           <div className="flex items-center gap-2.5">
             <NirloWordmark height={22} />
             <span className="text-quill-border-2">·</span>
-            <span className="text-xs text-quill-muted">Shared conversation</span>
+            <span className="text-xs text-quill-muted">{t("Shared conversation")}</span>
           </div>
           <Link
             href="/agent"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-quill-accent hover:bg-quill-accent-2 text-white text-xs font-medium transition-all"
           >
             <PlusIcon className="h-3 w-3" />
-            Try Nirlo
+            {t("Try Nirlo")}
           </Link>
         </div>
       </div>
 
       {/* Chat title */}
       <div className="max-w-3xl mx-auto w-full px-6 pt-8 pb-4">
-        <h1 className="text-lg font-semibold text-quill-text">{chat.title}</h1>
+        <h1 className="text-lg font-semibold text-quill-text">{chat.title === UNTITLED_SHARED_CHAT ? t(UNTITLED_SHARED_CHAT) : chat.title}</h1>
         <p className="text-xs text-quill-muted mt-1">
-          {chat.messages.length} message{chat.messages.length !== 1 ? "s" : ""}
+          {t(count === 1 ? "{n} message" : "{n} messages", { n: count })}
           {chat.createdAt && (
             <>
-              {" "}· {new Date(chat.createdAt).toLocaleDateString("en-US", {
+              {" "}· {new Date(chat.createdAt).toLocaleDateString(dateLocale(locale) ?? "en-US", {
                 month: "short",
                 day: "numeric",
                 year: "numeric",
@@ -107,7 +115,7 @@ export default async function SharePage({ params }: Props) {
             <div className="w-12 h-12 rounded-2xl bg-quill-surface border border-quill-border flex items-center justify-center">
               <QuillLogo size={24} />
             </div>
-            <p className="text-sm text-quill-muted">No messages in this conversation.</p>
+            <p className="text-sm text-quill-muted">{t("No messages in this conversation.")}</p>
           </div>
         ) : (
           chat.messages.map((message, index) => (
@@ -120,14 +128,14 @@ export default async function SharePage({ params }: Props) {
       <div className="border-t border-quill-border bg-quill-surface-2 shrink-0">
         <div className="max-w-3xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-quill-text">Start your own conversation in Nirlo</p>
-            <p className="text-xs text-quill-muted mt-0.5">Secure control center for AI agents.</p>
+            <p className="text-sm font-medium text-quill-text">{t("Start your own conversation in Nirlo")}</p>
+            <p className="text-xs text-quill-muted mt-0.5">{t("Secure control center for AI agents.")}</p>
           </div>
           <Link
             href="/agent"
             className="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all shadow-lg shadow-[var(--color-quill-glow-44)]"
           >
-            Start chatting
+            {t("Start chatting")}
             <ArrowRightIcon className="h-3.5 w-3.5" />
           </Link>
         </div>

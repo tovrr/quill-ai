@@ -6,8 +6,17 @@ import { ArrowRightIcon, PaperClipIcon, XMarkIcon } from "@heroicons/react/24/ou
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { HERO_FR } from "@/lib/i18n/site-client-fr";
+import { translate, type Locale } from "@/lib/i18n/translate";
 
-export const PLACEHOLDERS = [
+type HeroMessage = keyof typeof HERO_FR;
+
+/** The box is only on the public home page, whose address gives the language. */
+export function heroText(locale: Locale, message: HeroMessage, values?: Readonly<Record<string, string>>): string {
+  return translate(locale === "fr" ? HERO_FR : null, message, values);
+}
+
+export const PLACEHOLDERS: readonly HeroMessage[] = [
   "Research top AI startups from Q1 2026 and write a report...",
   "Build a Next.js landing page with Tailwind and animations...",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...",
@@ -22,14 +31,16 @@ export function suggestionToAccept(input: {
   value: string;
   placeholderIndex: number;
   reducedMotion: boolean;
+  locale?: Locale;
 }): string | null {
   if (input.value.trim()) return null;
-  return PLACEHOLDERS[input.reducedMotion ? 0 : input.placeholderIndex] ?? null;
+  const example = PLACEHOLDERS[input.reducedMotion ? 0 : input.placeholderIndex];
+  return example ? heroText(input.locale ?? "en", example) : null;
 }
 
 // One-click starters under the input. Each fills the box so the user can edit before sending;
 // Auto mode then picks the right model for it.
-export const STARTER_PROMPTS: { label: string; prompt: string }[] = [
+export const STARTER_PROMPTS: { label: HeroMessage; prompt: HeroMessage }[] = [
   { label: "Research", prompt: "Research the top 5 AI coding assistants in 2026 and compare them in a table." },
   { label: "Build a page", prompt: "Build a landing page for a coffee subscription startup with Tailwind." },
   { label: "Write", prompt: "Write 3 short cold email variants for a B2B SaaS targeting CTOs." },
@@ -61,7 +72,8 @@ async function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-export function HeroInput() {
+export function HeroInput({ locale = "en" }: { locale?: Locale }) {
+  const t = (message: HeroMessage, values?: Readonly<Record<string, string>>) => heroText(locale, message, values);
   const router = useRouter();
   const [value, setValue] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -95,12 +107,12 @@ export function HeroInput() {
       // This effect drives the typewriter animation and resets its text/typing flags whenever its inputs change
       // (the setters further down do the same). The rule only reports the first one.
       // eslint-disable-next-line react-hooks/set-state-in-effect -- animation reset belongs to this effect
-      setDisplayed(PLACEHOLDERS[0]);
+      setDisplayed(heroText(locale, PLACEHOLDERS[0]));
       setIsTyping(false);
       return;
     }
 
-    const target = PLACEHOLDERS[placeholderIndex];
+    const target = heroText(locale, PLACEHOLDERS[placeholderIndex]);
     let i = 0;
     setDisplayed("");
     setIsTyping(true);
@@ -119,7 +131,7 @@ export function HeroInput() {
     }, 28);
 
     return () => clearInterval(typeInterval);
-  }, [placeholderIndex, value, prefersReducedMotion]);
+  }, [placeholderIndex, value, prefersReducedMotion, locale]);
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -127,7 +139,7 @@ export function HeroInput() {
 
     let task = value.trim();
     if (!task && selectedFile) {
-      task = `Analyze the attached file: ${selectedFile.name}`;
+      task = t("Analyze the attached file: {name}", { name: selectedFile.name });
     }
     if (!task) return;
 
@@ -135,7 +147,7 @@ export function HeroInput() {
 
     if (selectedFile) {
       if (selectedFile.size > MAX_HOMEPAGE_FILE_BYTES) {
-        setHandoffError("File is too large for homepage handoff. Open Agent and attach it there.");
+        setHandoffError(t("File is too large for homepage handoff. Open Agent and attach it there."));
         return;
       }
 
@@ -150,7 +162,7 @@ export function HeroInput() {
         sessionStorage.setItem(`${HOMEPAGE_FILE_HANDOFF_PREFIX}${handoffId}`, JSON.stringify(payload));
         params.set("hf", handoffId);
       } catch {
-        setHandoffError("Could not prepare file handoff. Open Agent and attach it there.");
+        setHandoffError(t("Could not prepare file handoff. Open Agent and attach it there."));
         return;
       }
     }
@@ -159,7 +171,7 @@ export function HeroInput() {
   };
 
   const acceptSuggestion = () => {
-    const suggestion = suggestionToAccept({ value, placeholderIndex, reducedMotion: prefersReducedMotion });
+    const suggestion = suggestionToAccept({ value, placeholderIndex, reducedMotion: prefersReducedMotion, locale });
     if (suggestion) setValue(suggestion);
   };
 
@@ -187,7 +199,7 @@ export function HeroInput() {
       <div className="rounded-2xl border border-[rgba(239,68,68,0.22)] bg-quill-surface focus-within:border-[rgba(239,68,68,0.45)] focus-within:shadow-[0_0_20px_rgba(239,68,68,0.08)] transition-all duration-200">
         <div className="flex items-center gap-2 px-4 pt-3 pb-0.5 text-[11px] text-quill-muted">
           <span className="w-1.5 h-1.5 rounded-full bg-quill-accent" />
-          Describe a task
+          {t("Describe a task")}
         </div>
 
         <div className="px-3 pb-3 pt-1">
@@ -224,13 +236,13 @@ export function HeroInput() {
               className="w-full min-h-22 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-5 pb-3 pt-4 text-sm leading-relaxed text-quill-text placeholder:text-quill-muted shadow-none focus-visible:ring-0 sm:min-h-20 sm:text-base"
               autoComplete="off"
               spellCheck="false"
-              aria-label="Describe your task"
+              aria-label={t("Describe your task")}
             />
 
             <div className="flex items-center justify-between px-2 pb-2">
               <Button
                 type="button"
-                aria-label="Attach a file"
+                aria-label={t("Attach a file")}
                 onClick={triggerFilePicker}
                 variant="ghost"
                 size="icon"
@@ -247,17 +259,17 @@ export function HeroInput() {
                 className={`inline-flex h-10 items-center gap-1 rounded-xl border border-quill-border-2 bg-quill-accent-glow px-2.5 text-[11px] text-quill-accent-2 hover:border-[rgba(239,68,68,0.45)] hover:text-white ${
                   showTabChip ? "opacity-100" : "opacity-0 pointer-events-none"
                 }`}
-                aria-label="Accept suggestion"
+                aria-label={t("Accept suggestion")}
                 aria-hidden={!showTabChip}
                 tabIndex={showTabChip ? 0 : -1}
               >
                 <kbd className="keyboard-hint rounded border border-[rgba(239,68,68,0.4)] bg-quill-bg px-1 font-mono text-[10px] leading-4 text-quill-text">Tab</kbd>
-                Accept
+                {t("Accept")}
               </Button>
 
               <Button
                 type="submit"
-                aria-label="Run task"
+                aria-label={t("Run task")}
                 disabled={!value.trim() && !selectedFile}
                 size="icon"
                 className="h-10 w-10 shrink-0 rounded-xl bg-quill-accent text-white hover:bg-quill-accent-2"
@@ -279,7 +291,7 @@ export function HeroInput() {
                 variant="ghost"
                 size="icon"
                 className="h-5 w-5 rounded p-0 text-quill-muted hover:text-quill-text hover:bg-quill-surface-2"
-                aria-label="Remove attached file"
+                aria-label={t("Remove attached file")}
               >
                 <XMarkIcon className="h-3 w-3" aria-hidden="true" />
               </Button>
@@ -288,25 +300,25 @@ export function HeroInput() {
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap justify-center gap-2" aria-label="Starter prompts">
+      <div className="mt-3 flex flex-wrap justify-center gap-2" aria-label={t("Starter prompts")}>
         {STARTER_PROMPTS.map((starter) => (
           <Button
             key={starter.label}
             type="button"
             variant="ghost"
-            onClick={() => applyStarter(starter.prompt)}
-            title={starter.prompt}
+            onClick={() => applyStarter(t(starter.prompt))}
+            title={t(starter.prompt)}
             className="h-11 rounded-xl border border-quill-border-2 bg-quill-surface px-3 text-xs text-quill-muted hover:border-[rgba(239,68,68,0.45)] hover:text-quill-text"
           >
-            {starter.label}
+            {t(starter.label)}
           </Button>
         ))}
       </div>
 
       <div className="mt-2 min-h-9 text-center">
         <p className="text-[11px] text-quill-muted">
-          <span className="keyboard-hint">Press Tab to accept suggestion, Enter to send. </span>
-          No sign-in required
+          <span className="keyboard-hint">{t("Press Tab to accept suggestion, Enter to send. ")}</span>
+          {t("No sign-in required")}
         </p>
         <p aria-live="polite" className="mt-1 min-h-4 text-[11px] text-quill-accent-2">
           {handoffError ?? ""}

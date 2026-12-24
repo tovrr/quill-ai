@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
-import { answerText, systemText } from "@/lib/i18n/system-texts";
-import { planText, translate, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
+import { answerText, runText, sharedMediaText, systemText } from "@/lib/i18n/system-texts";
+import { dateLocale, planText, translate, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
 
 const MessagesContext = createContext<Messages | null>(null);
 
@@ -32,4 +32,21 @@ export function useSystemText(): (text: string, fallback?: Message) => string {
 export function useAnswerText(): (text: string) => string {
   const messages = useContext(MessagesContext);
   return useCallback((text) => answerText(messages, text), [messages]);
+}
+
+/** For the result of an Autopilot run, which can start or end with a notice. */
+export function useRunText(): (text: string) => string {
+  const messages = useContext(MessagesContext);
+  return useCallback((text) => runText(messages, text), [messages]);
+}
+
+/** For dates. Only the French pages carry messages. */
+export function useDateLocale(): string | undefined {
+  return dateLocale(useContext(MessagesContext) ? "fr" : "en");
+}
+
+/** For the text of a message on the public page of a shared chat. */
+export function useSharedMediaText(): (text: string) => string {
+  const messages = useContext(MessagesContext);
+  return useCallback((text) => sharedMediaText(messages, text), [messages]);
 }

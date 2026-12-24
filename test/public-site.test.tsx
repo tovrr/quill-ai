@@ -64,12 +64,14 @@ describe("no promise of local models until a user can connect one", () => {
       "src/app/page.tsx",
       "src/app/about/page.tsx",
       "src/app/pricing/page.tsx",
+      ...readdirSync(join(root, "src/components/site")).map((file) => `src/components/site/${file}`),
+      "src/lib/i18n/site-fr.ts",
       "src/app/terms/page.tsx",
       "src/lib/social-image.tsx",
       ...readdirSync(join(root, "src/components/home")).map((file) => `src/components/home/${file}`),
     ];
     for (const page of pages) {
-      expect(readFileSync(join(root, page), "utf8"), page).not.toMatch(/cloud (\+|and) local|local models?\b|local LLM/i);
+      expect(readFileSync(join(root, page), "utf8"), page).not.toMatch(/cloud (\+|and|et) local|local models?\b|local LLM|modèles? loca/i);
     }
     expect(manifest().description).not.toMatch(/local/i);
   });

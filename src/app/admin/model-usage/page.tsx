@@ -15,7 +15,7 @@ type ModelSummary = {
 
 type ModelUsageEvent = {
   id: string;
-  feature: "chat" | "image";
+  feature: "chat" | "image" | "canvas-intent";
   mode: "fast" | "thinking" | "advanced" | null;
   provider: string;
   model: string;

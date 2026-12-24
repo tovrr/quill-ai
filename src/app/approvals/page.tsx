@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { ApprovalDetail, scheduleText, type ApprovalRun } from "@/components/approvals/ApprovalDetail";
+import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
@@ -21,6 +22,8 @@ import {
 } from "@/lib/autopilot/pending-approvals";
 
 export default function ApprovalsPage() {
+  const t = useT();
+  const systemText = useSystemText();
   const router = useRouter();
   const [workflows, setWorkflows] = useState<ApprovalWorkflow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -59,23 +62,23 @@ export default function ApprovalsPage() {
   }, [router]);
 
   const approve = useCallback(async (workflow: ApprovalWorkflow, kind: ApprovalKind) => {
-    if (!window.confirm(approvalQuestion(kind, workflow.name))) return;
+    if (!window.confirm(approvalQuestion(kind, workflow.name, t))) return;
     setBusyId(workflow.id);
     setNotice(null);
     const outcome = await sendApproval(workflow, kind);
     if (outcome.ok) {
       setWorkflows((prev) => prev?.map((w) => (w.id === workflow.id ? outcome.workflow : w)) ?? prev);
-      setNotice({ text: `"${workflow.name}" ${APPROVAL_COPY[kind].done}.`, error: false });
+      setNotice({ text: t(APPROVAL_COPY[kind].done, { name: workflow.name }), error: false });
     } else {
       setNotice({ text: outcome.error, error: true });
     }
     setBusyId(null);
-  }, []);
+  }, [t]);
 
   const { blocked, dryRuns } = pendingApprovals(workflows ?? []);
   const groups: { title: string; kind: ApprovalKind; items: ApprovalWorkflow[] }[] = [
-    { title: `Waiting for you · ${blocked.length}`, kind: "policy", items: blocked },
-    { title: `Still a dry run · ${dryRuns.length}`, kind: "dry-run", items: dryRuns },
+    { title: t("Waiting for you · {n}", { n: blocked.length }), kind: "policy", items: blocked },
+    { title: t("Still a dry run · {n}", { n: dryRuns.length }), kind: "dry-run", items: dryRuns },
   ];
 
   const waiting = groups.flatMap((group) => group.items.map((workflow) => ({ workflow, kind: group.kind })));
@@ -90,7 +93,7 @@ export default function ApprovalsPage() {
       >
         <header className="pt-safe shrink-0">
           <div className="mx-auto flex w-full max-w-2xl items-center justify-between px-5 pb-2 pt-4">
-            <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight">Approvals</h1>
+            <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight">{t("Approvals")}</h1>
             <div className="md:hidden">
               <AccountMenu compact />
             </div>
@@ -103,20 +106,20 @@ export default function ApprovalsPage() {
               role="status"
               className={`px-1 text-sm ${notice ? "" : "sr-only"} ${notice?.error ? "text-quill-red" : "text-quill-text"}`}
             >
-              {notice?.text}
+              {notice && systemText(notice.text)}
             </p>
 
             {loadFailed ? (
               <p className="px-1 text-sm text-quill-muted">
-                Approvals are not available right now. Please try again later.
+                {t("Approvals are not available right now. Please try again later.")}
               </p>
             ) : workflows === null ? (
-              <p className="px-1 text-sm text-quill-muted">Loading…</p>
+              <p className="px-1 text-sm text-quill-muted">{t("Loading…")}</p>
             ) : blocked.length + dryRuns.length === 0 ? (
               <div className="px-1">
-                <p className="text-base font-medium">Nothing is waiting for you.</p>
+                <p className="text-base font-medium">{t("Nothing is waiting for you.")}</p>
                 <p className="mt-1 text-sm text-quill-muted">
-                  Autopilot workflows that need your approval appear here.
+                  {t("Autopilot workflows that need your approval appear here.")}
                 </p>
               </div>
             ) : (
@@ -139,7 +142,7 @@ export default function ApprovalsPage() {
                           <span className="min-w-0">
                             <span className="block truncate text-[15px] font-semibold">{workflow.name}</span>
                             <span className="mt-0.5 block truncate text-[13px] font-normal text-quill-muted">
-                              {group.kind === "policy" ? "The allowed tools changed" : scheduleText(workflow)}
+                              {group.kind === "policy" ? t("The allowed tools changed") : scheduleText(workflow, t)}
                             </span>
                           </span>
                           <ChevronRightIcon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
@@ -162,7 +165,7 @@ export default function ApprovalsPage() {
               href="/settings#agent-activity"
               className={`px-1 py-3 text-sm text-quill-muted underline underline-offset-4 ${selected ? "lg:hidden" : ""}`}
             >
-              See agent activity
+              {t("See agent activity")}
             </Link>
           </div>
         </main>
