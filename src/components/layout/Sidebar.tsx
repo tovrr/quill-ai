@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import { MOBILE_TABS } from "@/components/layout/MobileTabBar";
+import { loadAgents } from "@/lib/agent/agents-client";
 import { pendingApprovals, type ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 import {
   AdjustmentsHorizontalIcon,
@@ -128,9 +129,14 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
             .catch(() => {});
           fetch("/api/autopilot/workflows", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : { workflows: [] }))
-            .then((body: { workflows: ApprovalWorkflow[] }) =>
-              setLoadedWaiting(pendingApprovals(body.workflows).blocked.length > 0),
-            )
+            .then((body: { workflows: ApprovalWorkflow[] }) => {
+              if (pendingApprovals(body.workflows).blocked.length > 0) setLoadedWaiting(true);
+            })
+            .catch(() => {});
+          loadAgents()
+            .then(({ requests }) => {
+              if (requests.length > 0) setLoadedWaiting(true);
+            })
             .catch(() => {});
         } else {
           setSessionStatus("unauthenticated");

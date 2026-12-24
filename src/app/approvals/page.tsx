@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { ApprovalDetail, scheduleText, type ApprovalRun } from "@/components/approvals/ApprovalDetail";
+import { AgentList, AgentRequests, useAgents } from "@/components/approvals/AgentApprovals";
 import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -25,6 +26,8 @@ export default function ApprovalsPage() {
   const t = useT();
   const systemText = useSystemText();
   const router = useRouter();
+  const [signedIn, setSignedIn] = useState(false);
+  const { state: agents, failed: agentsFailed, refresh: refreshAgents } = useAgents(signedIn);
   const [workflows, setWorkflows] = useState<ApprovalWorkflow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [runs, setRuns] = useState<ApprovalRun[] | null>(null);
@@ -41,6 +44,7 @@ export default function ApprovalsPage() {
         router.push("/login?callbackUrl=/approvals");
         return;
       }
+      setSignedIn(true);
       try {
         const loaded = await loadApprovalWorkflows();
         if (!cancelled) setWorkflows(loaded);
@@ -87,7 +91,7 @@ export default function ApprovalsPage() {
 
   return (
     <div className="flex h-dvh bg-quill-bg text-quill-text">
-      <DesktopSidebar approvalWaiting={workflows ? blocked.length > 0 : undefined} />
+      <DesktopSidebar approvalWaiting={workflows ? blocked.length + (agents?.requests.length ?? 0) > 0 : undefined} />
       <div
         className={`flex min-w-0 flex-1 flex-col ${selected ? "lg:max-w-95 lg:border-r lg:border-quill-border" : ""}`}
       >
@@ -109,6 +113,8 @@ export default function ApprovalsPage() {
               {notice && systemText(notice.text)}
             </p>
 
+            {agents && <AgentRequests requests={agents.requests} refresh={refreshAgents} notify={setNotice} />}
+
             {loadFailed ? (
               <p className="px-1 text-sm text-quill-muted">
                 {t("Approvals are not available right now. Please try again later.")}
@@ -116,12 +122,14 @@ export default function ApprovalsPage() {
             ) : workflows === null ? (
               <p className="px-1 text-sm text-quill-muted">{t("Loading…")}</p>
             ) : blocked.length + dryRuns.length === 0 ? (
+              agents?.requests.length ? null : (
               <div className="px-1">
                 <p className="text-base font-medium">{t("Nothing is waiting for you.")}</p>
                 <p className="mt-1 text-sm text-quill-muted">
-                  {t("Autopilot workflows that need your approval appear here.")}
+                  {t("Actions of Claude Code and Autopilot workflows that need your approval appear here.")}
                 </p>
               </div>
+              )
             ) : (
               groups
                 .filter((group) => group.items.length > 0)
@@ -159,6 +167,16 @@ export default function ApprovalsPage() {
                     ))}
                   </section>
                 ))
+            )}
+
+            {agents ? (
+              <AgentList agents={agents.agents} refresh={refreshAgents} notify={setNotice} />
+            ) : (
+              agentsFailed && (
+                <p className="px-1 text-sm text-quill-muted">
+                  {t("Your agents are not available right now. Please try again later.")}
+                </p>
+              )
             )}
 
             <Link

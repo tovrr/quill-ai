@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { externalActionSchema } from "@/lib/agent/external-actions";
 import { findGuide } from "@/lib/docs/guides";
-import { actionsUrl, describeAction } from "../integrations/claude-code/scripts/action.mjs";
+import { describeAction, nirloUrl } from "../integrations/claude-code/scripts/action.mjs";
 
 const read = (file: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", file), "utf8"));
 
@@ -55,9 +55,9 @@ describe("what the Claude Code plugin sends", () => {
   });
 
   it("goes to nirlo.app, and in clear text to this computer only", () => {
-    expect(actionsUrl(undefined).href).toBe("https://nirlo.app/api/agent/actions");
-    expect(actionsUrl("http://localhost:3000").href).toBe("http://localhost:3000/api/agent/actions");
-    expect(() => actionsUrl("http://nirlo.app")).toThrow("https");
+    expect(nirloUrl(undefined, "/api/agent/actions").href).toBe("https://nirlo.app/api/agent/actions");
+    expect(nirloUrl("http://localhost:3000", "/api/agent/actions").href).toBe("http://localhost:3000/api/agent/actions");
+    expect(() => nirloUrl("http://nirlo.app", "/api/agent/actions")).toThrow("https");
   });
 });
 
@@ -71,14 +71,16 @@ describe("the files of the plugin", () => {
     expect(manifest.userConfig.api_key.sensitive).toBe(true);
   });
 
-  it("report finished actions in the background, and leave reads out", () => {
+  it("check an action before it runs, report it in the background after, and leave reads out", () => {
     const { hooks } = read("integrations/claude-code/hooks/hooks.json");
-    expect(Object.keys(hooks)).toEqual(["PostToolUse", "PostToolUseFailure"]);
-    for (const [group] of Object.values(hooks) as { matcher: string; hooks: { async: boolean }[] }[][]) {
+    expect(Object.keys(hooks)).toEqual(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
+    for (const [name, [group]] of Object.entries(hooks) as [string, { matcher: string; hooks: { async?: boolean; timeout: number }[] }[]][]) {
       const matches = (tool: string) => new RegExp(group.matcher).test(tool);
       expect(["Bash", "Write", "Edit", "WebFetch", "mcp__crm__find"].every(matches)).toBe(true);
       expect(["Read", "Grep", "Glob", "BashOutput"].some(matches)).toBe(false);
-      expect(group.hooks[0].async).toBe(true);
+      // The check comes before the action, so Claude Code waits for it, longer than the script does.
+      expect(group.hooks[0].async ?? false).toBe(name !== "PreToolUse");
+      if (name === "PreToolUse") expect(group.hooks[0].timeout).toBeGreaterThan(5 * 60 + 10 + 20);
     }
   });
 });

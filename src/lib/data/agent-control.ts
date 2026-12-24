@@ -1,0 +1,154 @@
+import { and, asc, desc, eq, gt, lt, lte } from "drizzle-orm";
+import { db } from "@/db";
+import { agentControls, agentRequests, userApiKeys } from "@/db/schema";
+import {
+  agentRules,
+  REQUEST_WAIT_MS,
+  type AgentRisk,
+  type AgentRules,
+  type AgentsState,
+} from "@/lib/agent/control";
+import { agentActionsCutoff } from "@/lib/data/agent-actions";
+
+export type AgentRequestRow = typeof agentRequests.$inferSelect;
+
+/** The agent's rules. Its row is made at the first check, which is what lists it on the Approvals page. */
+export async function getAgentControl(keyId: string) {
+  const [control] = await db.select().from(agentControls).where(eq(agentControls.keyId, keyId)).limit(1);
+  if (control) return control;
+  await db.insert(agentControls).values({ keyId }).onConflictDoNothing();
+  return undefined;
+}
+
+export async function createAgentRequest(
+  request: Pick<AgentRequestRow, "keyId" | "userId" | "sessionId" | "tool" | "risks" | "lines">,
+): Promise<string> {
+  const createdAt = new Date();
+  const [row] = await db
+    .insert(agentRequests)
+    .values({ ...request, status: "pending", createdAt, expiresAt: new Date(createdAt.getTime() + REQUEST_WAIT_MS) })
+    .returning({ id: agentRequests.id });
+  return row.id;
+}
+
+/** A request of this agent, with whether the agent was stopped meanwhile. */
+export async function readAgentRequest(id: string, keyId: string) {
+  const [row] = await db
+    .select({ request: agentRequests, stoppedAt: agentControls.stoppedAt })
+    .from(agentRequests)
+    .leftJoin(agentControls, eq(agentControls.keyId, agentRequests.keyId))
+    .where(and(eq(agentRequests.id, id), eq(agentRequests.keyId, keyId)))
+    .limit(1);
+  return row ? { ...row.request, stopped: row.stoppedAt !== null } : null;
+}
+
+/** Closes a request nobody answered in time. False when it was closed already. */
+export async function expireAgentRequest(id: string): Promise<boolean> {
+  const closed = await db
+    .update(agentRequests)
+    .set({ status: "expired" })
+    .where(and(eq(agentRequests.id, id), eq(agentRequests.status, "pending"), lte(agentRequests.expiresAt, new Date())))
+    .returning({ id: agentRequests.id });
+  return closed.length > 0;
+}
+
+/** Saves its owner's answer. Null when the request is not theirs, is answered already or is too old. */
+export async function answerAgentRequest(id: string, userId: string, approved: boolean): Promise<AgentRequestRow | null> {
+  const [row] = await db
+    .update(agentRequests)
+    .set({ status: approved ? "approved" : "denied" })
+    .where(
+      and(
+        eq(agentRequests.id, id),
+        eq(agentRequests.userId, userId),
+        eq(agentRequests.status, "pending"),
+        gt(agentRequests.expiresAt, new Date()),
+      ),
+    )
+    .returning();
+  return row ?? null;
+}
+
+/** The agents that check with Nirlo, and what waits for their owner. */
+export async function listAgentsState(userId: string): Promise<AgentsState> {
+  const [agents, requests] = await Promise.all([
+    db
+      .select({ key: userApiKeys, control: agentControls })
+      .from(agentControls)
+      .innerJoin(userApiKeys, eq(userApiKeys.id, agentControls.keyId))
+      .where(eq(userApiKeys.userId, userId))
+      .orderBy(desc(userApiKeys.lastUsedAt)),
+    db
+      .select({ request: agentRequests, agentName: userApiKeys.label })
+      .from(agentRequests)
+      .innerJoin(userApiKeys, eq(userApiKeys.id, agentRequests.keyId))
+      .where(
+        and(eq(agentRequests.userId, userId), eq(agentRequests.status, "pending"), gt(agentRequests.expiresAt, new Date())),
+      )
+      .orderBy(asc(agentRequests.createdAt)),
+  ]);
+  return {
+    agents: agents.map(({ key, control }) => ({
+      id: key.id,
+      name: key.label,
+      lastUsedAt: key.lastUsedAt?.toISOString() ?? null,
+      stopped: control.stoppedAt !== null,
+      rules: agentRules(control.rules),
+    })),
+    requests: requests.map(({ request, agentName }) => ({
+      id: request.id,
+      agentName,
+      tool: request.tool,
+      risks: request.risks as AgentRisk[],
+      lines: request.lines,
+      expiresAt: request.expiresAt.toISOString(),
+    })),
+  };
+}
+
+/** Stops, resumes or changes the rules of an agent. False when it is not the user's. */
+export async function updateAgentControl(
+  keyId: string,
+  userId: string,
+  change: { stopped?: boolean; rules?: AgentRules },
+): Promise<boolean> {
+  const [key] = await db
+    .select({ id: userApiKeys.id })
+    .from(userApiKeys)
+    .where(and(eq(userApiKeys.id, keyId), eq(userApiKeys.userId, userId)))
+    .limit(1);
+  if (!key) return false;
+
+  const updated = await db
+    .update(agentControls)
+    .set({
+      ...(change.stopped !== undefined && { stoppedAt: change.stopped ? new Date() : null }),
+      ...(change.rules && { rules: change.rules }),
+    })
+    .where(eq(agentControls.keyId, keyId))
+    .returning({ keyId: agentControls.keyId });
+  if (updated.length === 0) return false;
+
+  // What waited when the agent was stopped must not run once it is resumed.
+  if (change.stopped) {
+    await db
+      .update(agentRequests)
+      .set({ status: "denied" })
+      .where(and(eq(agentRequests.keyId, keyId), eq(agentRequests.status, "pending")));
+  }
+  return true;
+}
+
+/** Deletes the requests older than the activity log keeps its actions. Null when it failed. Never throws. */
+export async function purgeOldAgentRequests(now: Date = new Date()): Promise<number | null> {
+  try {
+    const deleted = await db
+      .delete(agentRequests)
+      .where(lt(agentRequests.createdAt, agentActionsCutoff(now)))
+      .returning({ id: agentRequests.id });
+    return deleted.length;
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "agent_request.purge_failed", error: error instanceof Error ? error.name : "unknown" }));
+    return null;
+  }
+}

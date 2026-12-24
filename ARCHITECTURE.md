@@ -144,6 +144,7 @@ MCP Servers (1:N)
 - **Autopilot**: Automated workflow execution
 - **MCP**: External tool and service integrations
 - **AgentActionLog**: One row per agent action (chat and Autopilot tool calls, approval answers, audit events), with masked arguments; written by `src/lib/agent/action-log.ts` (wired in `buildToolsForRequest`), shown read only in `/settings` with a CSV export (`/api/me/agent-actions`)
+- **AgentControl / AgentRequest**: rules and stop of an agent outside Nirlo (one agent key), and its actions that wait for the owner's approval; asked by the Claude Code plugin (`integrations/claude-code`) at `/api/agent/check`, answered on `/approvals` (`src/lib/data/agent-control.ts`)
 
 ---
 

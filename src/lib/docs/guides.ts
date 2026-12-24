@@ -153,7 +153,7 @@ export const GUIDES: readonly Guide[] = [
         heading: "What is logged",
         points: [
           "Tool calls in your chats: web search, code runs and knowledge base searches.",
-          "Your answers when a tool asks for approval.",
+          "Your answers when a tool or Claude Code asks for approval, and the actions Nirlo refused.",
           "Account changes, such as connecting GitHub or adding an MCP server.",
           "Actions of Claude Code on your computer, if you connect it.",
         ],
@@ -184,7 +184,7 @@ export const GUIDES: readonly Guide[] = [
   {
     slug: "connect-claude-code",
     title: "Connect Claude Code to Nirlo",
-    desc: "See what Claude Code does on your computer in your Nirlo activity log.",
+    desc: "See what Claude Code does on your computer, approve its risky actions and stop it from Nirlo.",
     category: "Control",
     blocks: [
       {
@@ -226,9 +226,25 @@ export const GUIDES: readonly Guide[] = [
         ],
       },
       {
+        heading: "5. Approve or deny an action",
+        text: [
+          "Before it sends code (git push), deletes files or puts something online, Claude Code waits for you. Open Approvals in Nirlo, on your computer or your phone, then choose Approve or Deny.",
+          "Without an answer within 5 minutes, the action is denied. Nirlo sends no notification yet, so keep Approvals open.",
+        ],
+      },
+      {
+        heading: "6. Change the rules or stop the agent",
+        points: [
+          "In Approvals, under Your agents, open Rules. For each kind of action, choose Ask me, Never allow or Do not ask in Nirlo.",
+          "Choose Stop to refuse the next action of the agent and end its turn. Choose Resume to let it work again.",
+        ],
+      },
+      {
         heading: "What is sent to Nirlo",
         points: [
           "The name of the tool, whether it worked, how long it took and an identifier of the session.",
+          "Before each action, the name of the tool and an identifier of the session, to check that the agent is not stopped.",
+          "When a command sends code, deletes files or puts something online: the lines that do it, up to 10.",
           "For a command: its first line, up to 500 characters. Nirlo keeps 200 of them and masks the secrets it recognises, not all of them.",
           "For a changed file: its path in the project. For a web page: its address, without what follows the question mark.",
         ],
@@ -244,9 +260,11 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Limits",
         points: [
-          "Nirlo shows the actions once they are done. It cannot approve or stop them yet.",
+          "Nirlo recognises the usual commands, such as git push, rm or vercel. It does not recognise all of them, and a script can hide one.",
+          "MCP tools and the files Claude Code changes itself are logged but do not wait for you. Stop applies to them too.",
+          "Stop does not cut a command that already runs, or a file Claude Code only reads.",
           "Up to 1,000 actions a day are logged.",
-          "If Nirlo does not answer, Claude Code goes on and the action is not logged.",
+          "If Nirlo does not answer, Claude Code goes on with its own permissions, and the action is not logged.",
         ],
       },
       {
