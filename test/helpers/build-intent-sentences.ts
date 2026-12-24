@@ -288,7 +288,7 @@ export const NOT_FOR_THE_CANVAS = [
   "I can't open this in the canvas",
 ];
 
-// Sentences the word rule gets wrong (review of PR 237). The small model is there for them.
+// Sentences the word rule gets wrong (reviews of PR 237 and PR 243). The small model is there for them.
 export const RULE_MISSES: ReadonlyArray<{ text: string; open?: "page"; expected: "chat" | "canvas" }> = [
   { text: "I need the website password", expected: "chat" },
   { text: "I need the website of the town hall", expected: "chat" },
@@ -308,6 +308,13 @@ export const RULE_MISSES: ReadonlyArray<{ text: string; open?: "page"; expected:
   { text: "Write a letter that does not mention the price in the canvas", expected: "canvas" },
   { text: "Write a post without using emojis in the canvas", expected: "canvas" },
   { text: "Create a mobile application of my shop", expected: "canvas" },
+  { text: "Make me a portfolio", expected: "canvas" },
+  { text: "Fais-moi un blog", expected: "canvas" },
+  { text: "Create an online store", expected: "canvas" },
+  { text: "Crée une boutique en ligne", expected: "canvas" },
+  { text: "Build a snake game", expected: "canvas" },
+  { text: "Build a calculator", expected: "canvas" },
+  { text: "Crée un formulaire de contact", expected: "canvas" },
   { text: "Make it blue", open: "page", expected: "canvas" },
   { text: "Make the text bigger", open: "page", expected: "canvas" },
   { text: "Rends-le plus sombre", open: "page", expected: "canvas" },

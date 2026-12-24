@@ -6,13 +6,11 @@ const mocks = vi.hoisted(() => ({
   reserveDollarBudget: vi.fn(),
   releaseBudget: vi.fn(),
   recordModelUsage: vi.fn(),
-  canUsePaidModes: false,
+  hasRoomForMessage: vi.fn(),
 }));
 
 vi.mock("ai", () => ({ generateText: mocks.generateText }));
-vi.mock("@/lib/auth/entitlements", () => ({
-  resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.canUsePaidModes }),
-}));
+vi.mock("@/lib/chat/access-gates", () => ({ hasRoomForMessage: mocks.hasRoomForMessage }));
 vi.mock("@/lib/chat/model-selection", () => ({ resolveIntentModel: mocks.resolveIntentModel }));
 vi.mock("@/lib/chat/budget-reservations", () => ({
   reserveDollarBudget: mocks.reserveDollarBudget,
@@ -34,6 +32,7 @@ const decide = (over: Partial<Parameters<typeof decideCanvasIntent>[0]> = {}) =>
     targetChosen: false,
     continuesAnswer: false,
     user: { id: "u1", email: "u1@example.test" },
+    requestedMode: "auto",
     requestId: "r1",
     ...over,
   });
@@ -43,7 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NIRLO_CANVAS_INTENT_MODEL_ENABLED", "true");
   vi.spyOn(console, "info").mockImplementation(() => {});
-  mocks.canUsePaidModes = false;
+  mocks.hasRoomForMessage.mockResolvedValue({ allowed: true, userTier: "free" });
   mocks.resolveIntentModel.mockReturnValue({ model: {}, provider: "google", modelId: "gemini-2.5-flash-lite" });
   mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation });
   mocks.releaseBudget.mockResolvedValue(undefined);
@@ -99,6 +98,13 @@ describe("the word rule decides alone, without a call", () => {
     expect(mocks.reserveDollarBudget).not.toHaveBeenCalled();
   });
 
+  it("a message that a limit will refuse", async () => {
+    mocks.hasRoomForMessage.mockResolvedValue({ allowed: false, userTier: "free" });
+    expect((await decide()).build).toBe(true);
+    expect(mocks.reserveDollarBudget).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
   it("budget spent", async () => {
     mocks.reserveDollarBudget.mockResolvedValue({ allowed: false, reservation: null });
     expect((await decide()).build).toBe(true);
@@ -117,14 +123,14 @@ describe("the small model decides", () => {
   });
 
   it("counts its cost in the user's budget", async () => {
-    mocks.canUsePaidModes = true;
+    mocks.hasRoomForMessage.mockResolvedValue({ allowed: true, userTier: "pro" });
     await decide();
     const [userId, tier, cost] = mocks.reserveDollarBudget.mock.calls[0];
     expect([userId, tier]).toEqual(["u1", "pro"]);
     expect(cost).toBeGreaterThan(0);
     expect(cost).toBeLessThan(0.0002);
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "u1", budgetTier: "pro", reservation, model: "gemini-2.5-flash-lite" }),
+      expect.objectContaining({ userId: "u1", feature: "canvas-intent", budgetTier: "pro", reservation, model: "gemini-2.5-flash-lite" }),
     );
   });
 
@@ -163,10 +169,11 @@ describe("falls back to the word rule", () => {
     mocks.generateText.mockRejectedValue(new Error("quota: Je veux le site de la mairie"));
     expect((await decide()).build).toBe(true);
     expect(mocks.releaseBudget).toHaveBeenCalledWith(reservation);
+    expect(mocks.recordModelUsage).not.toHaveBeenCalled();
     expect(JSON.stringify(vi.mocked(console.info).mock.calls)).not.toContain("mairie");
   });
 
-  it("after one second, without a retry", async () => {
+  it("after one second, without a retry, and counts the cost Google may bill", async () => {
     mocks.generateText.mockImplementation(
       ({ abortSignal }: { abortSignal: AbortSignal }) =>
         new Promise((_resolve, reject) => abortSignal.addEventListener("abort", () => reject(abortSignal.reason))),
@@ -176,5 +183,9 @@ describe("falls back to the word rule", () => {
     expect(Date.now() - startedAt).toBeLessThan(2_000);
     expect(mocks.generateText).toHaveBeenCalledTimes(1);
     expect(mocks.generateText.mock.calls[0][0].maxRetries).toBe(0);
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ reservation, usage: { inputTokens: expect.any(Number), outputTokens: 8 } }),
+    );
+    expect(mocks.releaseBudget).not.toHaveBeenCalled();
   });
 });

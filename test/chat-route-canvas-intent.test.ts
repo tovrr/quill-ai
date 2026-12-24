@@ -59,11 +59,11 @@ vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selec
 
 import { POST } from "@/app/api/chat/route";
 
-const chatRequest = (text: string) =>
+const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
   new Request("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "fast", messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] }),
+    body: JSON.stringify({ mode: "fast", messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }], ...body }),
   });
 
 beforeEach(() => {
@@ -110,7 +110,34 @@ describe("chat route: chat or Canvas", () => {
     mocks.session = { user: { id: "user-1", email: "user-1@example.test" } };
     await POST(chatRequest("Build a site"));
     expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(
-      expect.objectContaining({ user: { id: "user-1", email: "user-1@example.test" } }),
+      expect.objectContaining({ user: { id: "user-1", email: "user-1@example.test" }, requestedMode: "fast" }),
     );
+  });
+
+  it("tells it that the user chose a format", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false });
+    await POST(chatRequest("Bees", { builderTarget: "page" }));
+    expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(expect.objectContaining({ targetChosen: true }));
+  });
+
+  it("tells it that the request carries on an answer that waited for an approval", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false });
+    const approved = {
+      type: "dynamic-tool",
+      toolName: "demo_send",
+      toolCallId: "call-1",
+      state: "approval-responded",
+      input: {},
+      approval: { id: "approval-1", approved: true },
+    };
+    await POST(
+      chatRequest("", {
+        messages: [
+          { id: "u1", role: "user", parts: [{ type: "text", text: "Send the page" }] },
+          { id: "a1", role: "assistant", parts: [approved] },
+        ],
+      }),
+    );
+    expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(expect.objectContaining({ continuesAnswer: true }));
   });
 });

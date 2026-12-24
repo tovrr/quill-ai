@@ -4,6 +4,35 @@ import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { getDailyLimitForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { consumeGuestMessageQuota } from "@/lib/chat/guest-quota";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
+import type { RequestedChatMode } from "@/lib/chat/auto-mode";
+import { checkTokenBudget, type UserTier } from "@/lib/chat/token-budgets";
+
+const ALL_MODES: ChatMode[] = ["fast", "thinking", "advanced"];
+/** What the token check of the route counts for the shortest message. */
+const SHORTEST_MESSAGE_TOKENS = 800;
+
+/**
+ * Whether an account's message can still be answered, asked before a paid check of that message
+ * (canvas-intent.ts). Read-only: it counts nothing, and evaluateChatAccess and checkTokenBudget
+ * still decide. In auto mode the real mode is not known yet: one mode with room is enough.
+ */
+export async function hasRoomForMessage(input: {
+  userId: string;
+  userEmail: string;
+  requestedMode: RequestedChatMode;
+}): Promise<{ allowed: boolean; userTier: UserTier }> {
+  const { userId, userEmail, requestedMode } = input;
+  const [entitlement, usedToday] = await Promise.all([
+    resolveUserEntitlements({ userId, email: userEmail }),
+    countUserMessagesToday(userId),
+  ]);
+  const userTier: UserTier = entitlement.canUsePaidModes ? "pro" : "free";
+  const planModes: ChatMode[] = userTier === "pro" ? ALL_MODES : ["fast"];
+  const modes = requestedMode === "auto" ? planModes : planModes.filter((mode) => mode === requestedMode);
+  if (!modes.some((mode) => usedToday < getDailyLimitForMode(mode))) return { allowed: false, userTier };
+  const { allowed } = await checkTokenBudget(userId, userTier, SHORTEST_MESSAGE_TOKENS);
+  return { allowed, userTier };
+}
 
 export type ChatAccessFailure = {
   status: number;

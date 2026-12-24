@@ -1,15 +1,18 @@
 // Chat or Canvas? The word rule (build-intent.ts) answers for free, and gets some sentences wrong.
 // When NIRLO_CANVAS_INTENT_MODEL_ENABLED is "true", a small model settles the ambiguous ones, for
 // signed-in users. Anything that goes wrong (no key, spent budget, slow or odd answer) falls back
-// to the word rule: the user never sees an error from here.
+// to the word rule: the user never sees an error from here. A message that a limit will refuse is
+// not checked, so it costs nothing.
 
-import { generateText } from "ai";
+import { generateText, type LanguageModelUsage } from "ai";
 import { after } from "next/server";
-import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import type { BuilderArtifactType } from "@/lib/builder/artifacts";
+import { hasRoomForMessage } from "@/lib/chat/access-gates";
+import type { RequestedChatMode } from "@/lib/chat/auto-mode";
 import { releaseBudget, reserveDollarBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { asksForCanvas, detectBuildIntent, isRefineRequest } from "@/lib/chat/build-intent";
 import { resolveIntentModel, type ResolvedModel } from "@/lib/chat/model-selection";
+import type { UserTier } from "@/lib/chat/token-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd } from "@/lib/observability/model-prices";
 
@@ -26,9 +29,12 @@ const MAX_OUTPUT_TOKENS = 8;
 const MAX_HEAD_CHARS = 1_500;
 const MAX_TAIL_CHARS = 500;
 
-/** Words without which a message cannot be about a page, an app or the Canvas. */
+/**
+ * Words that name the Canvas or something it can show. Wide on purpose: a word too many costs one
+ * check, a missing one leaves the message to the word rule.
+ */
 const CANVAS_TOPIC =
-  /(?<![\p{L}\p{N}])(?:canvas|(?:web)?sites?|(?:web|home)?pages?|(?:web)?apps?|applis?|applications?|dashboards?|tableaux?\s+de\s+bord|ui|interface|landing|hero|components?|composants?|react|vue|next\.?js|tailwind|html|css|jsx|tsx)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:canvas|(?:web)?sites?|(?:web|home)?pages?|(?:web)?apps?|applis?|applications?|dashboards?|tableaux?\s+de\s+bord|ui|interface|landing|hero|portfolios?|portefolios?|blogs?|(?:e-?)?(?:stores?|shops?)|boutiques?|games?|jeux?|calculators?|calculatrices?|forms?|formulaires?|quiz(?:zes)?|widgets?|nav\s?bars?|menus?|mock-?ups?|maquettes?|prototypes?|components?|composants?|react|vue|next\.?js|tailwind|html|css|jsx|tsx)(?![\p{L}\p{N}])/iu;
 
 export function isCanvasIntentModelEnabled(): boolean {
   return process.env.NIRLO_CANVAS_INTENT_MODEL_ENABLED === "true";
@@ -44,10 +50,10 @@ export function isAmbiguous(text: string, openArtifact?: BuilderArtifactType): b
   return openArtifact !== undefined || CANVAS_TOPIC.test(text) || detectBuildIntent(text);
 }
 
-const INSTRUCTIONS = `You sort the messages users send to an AI assistant. The assistant has a chat, and a side panel called the Canvas that shows creations: web pages, sites, apps, UI components.
+const INSTRUCTIONS = `You sort the messages users send to an AI assistant. The assistant has a chat, and a side panel called the Canvas that shows creations: web pages, sites, apps, games, small tools, forms, UI components.
 
 Reply with exactly one word:
-- BUILD: the user orders the assistant to create a web page, a site, an app or a UI component now, or to change the creation that is open in the Canvas.
+- BUILD: the user orders the assistant to create a web page, a site (portfolio, blog, online store), an app, a game or tool to use on screen, a form or a UI component now, or to change the creation that is open in the Canvas.
 - TEXT: the user asks for a text (letter, report, story, table, plan) to be placed in the Canvas panel, or asks to open or move something there.
 - CHAT: everything else. Questions, advice, explanations, and texts, lists, tables, reports or plans without a request for the Canvas, even when they are about a website or an app. Also when the user only looks for an existing site, talks about their own site, or refuses the Canvas.
 
@@ -114,6 +120,7 @@ export async function decideCanvasIntent(input: {
   continuesAnswer: boolean;
   /** Null for a guest: a guest has no budget to charge, so the word rule decides. */
   user: { id: string; email: string } | null;
+  requestedMode: RequestedChatMode;
   requestId: string;
 }): Promise<CanvasIntent> {
   const { text, openArtifact, user } = input;
@@ -131,19 +138,37 @@ export async function decideCanvasIntent(input: {
   const log = (outcome: string) =>
     console.info("[chat] canvas intent", { requestId: input.requestId, outcome, ruleBuild: rule.build, ms: Date.now() - startedAt });
 
+  // At most: also what a call cut at INTENT_TIMEOUT_MS is counted for, as Google may bill it.
+  const expectedUsage = {
+    inputTokens: Math.ceil((INSTRUCTIONS.length + buildPrompt(text, openArtifact).length) / 4),
+    outputTokens: MAX_OUTPUT_TOKENS,
+  };
   let reservation: BudgetReservation | null = null;
+  let tier: UserTier = "free";
+  const record = (usage: LanguageModelUsage | typeof expectedUsage) =>
+    inBackground(
+      recordModelUsage({
+        userId: user.id,
+        route: "/api/chat",
+        feature: "canvas-intent",
+        budgetTier: tier,
+        reservation,
+        provider: resolved.provider,
+        model: resolved.modelId,
+        usage,
+      }),
+    );
   try {
-    const entitlement = await resolveUserEntitlements({ userId: user.id, email: user.email });
-    const tier = entitlement.canUsePaidModes ? "pro" : "free";
+    const room = await hasRoomForMessage({ userId: user.id, userEmail: user.email, requestedMode: input.requestedMode });
+    if (!room.allowed) {
+      log("limit");
+      return rule;
+    }
+    tier = room.userTier;
     const budget = await reserveDollarBudget(
       user.id,
       tier,
-      estimateTextCostUsd({
-        provider: resolved.provider,
-        model: resolved.modelId,
-        inputTokens: Math.ceil((INSTRUCTIONS.length + buildPrompt(text, openArtifact).length) / 4),
-        outputTokens: MAX_OUTPUT_TOKENS,
-      }),
+      estimateTextCostUsd({ provider: resolved.provider, model: resolved.modelId, ...expectedUsage }),
     );
     if (!budget.allowed) {
       log("budget");
@@ -152,23 +177,12 @@ export async function decideCanvasIntent(input: {
     reservation = budget.reservation;
 
     const { intent, usage } = await askIntentModel(resolved.model, text, openArtifact);
-    inBackground(
-      recordModelUsage({
-        userId: user.id,
-        route: "/api/chat",
-        feature: "chat",
-        mode: "fast",
-        budgetTier: tier,
-        reservation,
-        provider: resolved.provider,
-        model: resolved.modelId,
-        usage,
-      }),
-    );
+    record(usage);
     log(intent ? (intent.textInCanvas ? "text" : intent.build ? "build" : "chat") : "unreadable");
     return intent ?? rule;
   } catch (error) {
-    inBackground(releaseBudget(reservation));
+    if (error instanceof Error && error.name === "TimeoutError") record(expectedUsage);
+    else inBackground(releaseBudget(reservation));
     // The class only: a provider's message can quote the user's text.
     log(error instanceof Error ? error.name : "error");
     return rule;

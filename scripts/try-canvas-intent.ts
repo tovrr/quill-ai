@@ -7,7 +7,7 @@
  * It touches no database, and costs a few cents at most.
  */
 import { asksForCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
-import { INTENT_TIMEOUT_MS, askIntentModel } from "@/lib/chat/canvas-intent";
+import { INTENT_TIMEOUT_MS, askIntentModel, isAmbiguous } from "@/lib/chat/canvas-intent";
 import { resolveIntentModel } from "@/lib/chat/model-selection";
 import { estimateTextCostUsd } from "@/lib/observability/model-prices";
 import {
@@ -43,7 +43,9 @@ async function main() {
   if (!resolved) throw new Error("Set GOOGLE_GENERATIVE_AI_API_KEY, and leave APEX_CHAT_ENABLED and HERMES_CHAT_ENABLED off.");
 
   let ruleRight = 0;
-  let modelRight = 0;
+  // As in the chat: the model for an ambiguous message, the word rule for the others.
+  let chatRight = 0;
+  let notSent = 0;
   let failed = 0;
   let costUsd = 0;
   const times: number[] = [];
@@ -54,6 +56,12 @@ async function main() {
       const { text, open, expected } = example;
       const rule = kindOf({ build: detectBuildIntent(text, open), textInCanvas: asksForCanvas(text) });
       if (isRight(rule, expected)) ruleRight += 1;
+      if (!isAmbiguous(text, open)) {
+        notSent += 1;
+        if (isRight(rule, expected)) chatRight += 1;
+        else console.log(`WRONG  expected ${expected}, not sent to the model, rule ${rule}: ${text}`);
+        continue;
+      }
       const startedAt = performance.now();
       try {
         // Longer than in the chat, to measure the slow answers too.
@@ -61,7 +69,7 @@ async function main() {
         times.push(performance.now() - startedAt);
         costUsd += estimateTextCostUsd({ provider: resolved!.provider, model: resolved!.modelId, ...usage });
         const kind = intent ? kindOf(intent) : null;
-        if (kind && isRight(kind, expected)) modelRight += 1;
+        if (kind && isRight(kind, expected)) chatRight += 1;
         else console.log(`WRONG  expected ${expected}, model ${kind ?? "unreadable"}, rule ${rule}: ${text}`);
       } catch (error) {
         failed += 1;
@@ -75,7 +83,7 @@ async function main() {
   const at = (share: number) => Math.round(times[Math.min(times.length - 1, Math.floor(times.length * share))] ?? 0);
   console.log(`\nSentences: ${examples.length}`);
   console.log(`Word rule right: ${ruleRight}`);
-  console.log(`Small model right: ${modelRight} (failed calls: ${failed})`);
+  console.log(`With the small model right: ${chatRight} (not sent to it: ${notSent}, failed calls: ${failed})`);
   console.log(`Time: median ${at(0.5)} ms, 95 % under ${at(0.95)} ms, over ${INTENT_TIMEOUT_MS} ms: ${times.filter((ms) => ms > INTENT_TIMEOUT_MS).length}`);
   console.log(`Cost: $${costUsd.toFixed(5)}`);
 }

@@ -208,7 +208,7 @@ export const modelUsageEvents = pgTable(
     userId: text("userId").references(() => users.id, { onDelete: "set null" }),
     chatId: text("chatId").references(() => chats.id, { onDelete: "set null" }),
     route: varchar("route").notNull(),
-    feature: varchar("feature", { enum: ["chat", "image"] }).notNull(),
+    feature: varchar("feature", { enum: ["chat", "image", "canvas-intent"] }).notNull(),
     mode: varchar("mode", { enum: ["fast", "thinking", "advanced"] }),
     provider: varchar("provider").notNull(),
     model: varchar("model").notNull(),

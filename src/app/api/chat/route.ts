@@ -417,6 +417,7 @@ export async function POST(req: Request) {
       targetChosen: requestedCanvasBuildIntent,
       continuesAnswer: endsWithApprovalResponse(modelMessages),
       user: shouldPersist ? { id: userId, email: userEmail } : null,
+      requestedMode,
       requestId: requestContext.requestId,
     });
     const inferredCanvasBuildIntent = canvasIntent.build;
