@@ -2,8 +2,8 @@
 name = "quill-desktop"
 version = "1.0.0"
 edition = "2021"
-description = "Quill AI desktop app"
-authors = ["Quill AI"]
+description = "Nirlo desktop app"
+authors = ["Nirlo"]
 
 [lib]
 name = "quill_desktop_lib"

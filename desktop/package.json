@@ -1,7 +1,7 @@
 {
   "name": "@quill-ai/desktop",
   "version": "1.0.0",
-  "description": "Quill AI desktop app (Tauri v2 — wraps the hosted web app)",
+  "description": "Nirlo desktop app (Tauri v2 — wraps the hosted web app)",
   "private": true,
   "scripts": {
     "dev": "tauri dev",
