@@ -21,6 +21,7 @@ This skill also connects OpenClaw to the Quill MCP server so it can *read* your 
    export QUILL_API_KEY="qak_your_key_here"
    export QUILL_BASE_URL="https://nirlo.app"
    ```
+   Self-hosted? Use your own server's address.
 
 ### 2. Install the Skill
 
@@ -175,7 +176,7 @@ If you want to send tasks *from* Quill to OpenClaw via the OpenClaw gateway:
 | `QUILL_API_KEY` not set | Set env var or check Settings → API Keys |
 | 401 Unauthorized | Regenerate key — shown once only |
 | MCP tool not found | Confirm Quill MCP server URL is correct and gateway is running |
-| Sessions not appearing | Confirm `source` is one of: `openclaw telegram gmail notion slack hermes agent custom` |
+| Sessions not appearing | Confirm `source` is one of: `openclaw hermes agent custom` |
 | Webhook not firing | Check OpenClaw Automations → Webhook logs for errors |
 
 ---
