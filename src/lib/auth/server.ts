@@ -4,7 +4,9 @@ import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { beforeAccountDeletion } from "@/lib/account/deletion";
+import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { resolveAuthSecret } from "@/lib/auth/secret";
+import { isEmailConfigured } from "@/lib/email/send";
 
 const secret = resolveAuthSecret();
 
@@ -83,6 +85,17 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
+    // Off until the email service is set up: /forgot-password then says so.
+    sendResetPassword: isEmailConfigured()
+      ? ({ user, url, token }) => sendPasswordReset({ user, token, origin: baseURL ?? new URL(url).origin })
+      : undefined,
+    resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+    // Whoever knew the old password is signed out everywhere.
+    revokeSessionsOnPasswordReset: true,
+  },
+  verification: {
+    // A copy of the table gives no working link.
+    storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },
   },
   user: {
     // Settings > Account > Delete account. The rows of the user go with it: the foreign keys of

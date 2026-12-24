@@ -716,6 +716,31 @@ export const FR = {
   "Free to use. No credit card required.": "Gratuit. Sans carte bancaire.",
   "Continue without signing in →": "Continuer sans se connecter →",
 
+  // Forgotten password
+  "Forgot your password?": "Mot de passe oublié\u00a0?",
+  "Reset your password": "Réinitialiser votre mot de passe",
+  "Enter the email address of your account. We will send you a link to choose a new password.": "Entrez l’adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe.",
+  "Send the link": "Envoyer le lien",
+  "Sending…": "Envoi…",
+  "If an account uses this address, the email arrives within a few minutes. The link works once, for one hour. If you see nothing, check your spam folder.": "Si un compte utilise cette adresse, l’e-mail arrive dans quelques minutes. Le lien marche une seule fois, pendant une heure. Si vous ne voyez rien, regardez dans vos courriers indésirables.",
+  "Resetting a password by email is not available yet. Write to support@nirlo.app and we will help you.": "La réinitialisation par e-mail n’est pas encore disponible. Écrivez à support@nirlo.app et nous vous aiderons.",
+  "Back to sign in": "Retour à la connexion",
+  "Choose a new password": "Choisir un nouveau mot de passe",
+  "New password": "Nouveau mot de passe",
+  "Repeat the new password": "Répétez le nouveau mot de passe",
+  "At least 8 characters. You will be signed out on all your devices.": "Au moins 8 caractères. Tous vos appareils seront déconnectés.",
+  "Save the password": "Enregistrer le mot de passe",
+  "The two passwords are different.": "Les deux mots de passe sont différents.",
+  "Your password is changed. You can sign in.": "Votre mot de passe est changé. Vous pouvez vous connecter.",
+  "This link has expired or was already used. Ask for a new one.": "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.",
+  "Ask for a new link": "Demander un nouveau lien",
+
+  // Email of a forgotten password
+  "Your link to choose a new Nirlo password": "Votre lien pour choisir un nouveau mot de passe Nirlo",
+  "Someone asked for a new password for your Nirlo account. Use the link below to choose it. It works once, for one hour.": "Quelqu’un a demandé un nouveau mot de passe pour votre compte Nirlo. Utilisez le lien ci-dessous pour le choisir. Il marche une seule fois, pendant une heure.",
+  "If the button does not work, copy this address into your browser:": "Si le bouton ne marche pas, copiez cette adresse dans votre navigateur\u00a0:",
+  "If you did not ask for this, ignore this email. Your password stays the same.": "Si vous n’avez rien demandé, ignorez cet e-mail. Votre mot de passe reste le même.",
+
   // Missions
   "Agent missions only — Nirlo, Hermes, OpenClaw, and connected agents": "Missions des agents seulement\u00a0: Nirlo, Hermes, OpenClaw et agents connectés",
   "New mission": "Nouvelle mission",

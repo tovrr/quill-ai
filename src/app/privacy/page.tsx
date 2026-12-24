@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 23, 2026"
+      lastUpdated="December 24, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -60,6 +60,7 @@ export default function PrivacyPage() {
             "MCP servers: if you add one, Nirlo sends it the data needed for the tools you use. Its own terms apply.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
+            "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email.",
             "Vercel: hosts the application. Standard infrastructure logging applies.",
           ],
         },
