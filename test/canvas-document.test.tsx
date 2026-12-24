@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { CanvasPanel, PreviewNotice } from "@/components/agent/CanvasPanel";
-import { documentFile, pageFile, projectText, setupScriptFile } from "@/lib/builder/canvas-files";
+import { canvasSource } from "@/components/agent/canvas-utils";
+import { setupScriptFile } from "@/lib/builder/canvas-files";
 import { CANVAS_TAB_PAGE, CANVAS_TAB_READY, openCanvasTab, readCanvasTabPage } from "@/lib/builder/canvas-tab";
 
 const render = (text: string) => renderToStaticMarkup(<CanvasDocument text={text} />);
@@ -27,6 +28,9 @@ describe("CanvasDocument", () => {
   it("combines bold and italic", () => {
     expect(render("***both*** then")).toMatch(/<strong[^>]*><em>both<\/em><\/strong> then/);
     expect(render("*see **this** now*")).toMatch(/<em>see <strong[^>]*>this<\/strong> now<\/em>/);
+    expect(render("**a *b***")).toMatch(/<strong[^>]*>a <em>b<\/em><\/strong><\/p>/);
+    expect(render("***a** b*")).toMatch(/<em><strong[^>]*>a<\/strong> b<\/em><\/p>/);
+    expect(render("[a](https://x.y 't')")).toContain('href="https://x.y"');
     expect(render("**a *b* c**")).toMatch(/<strong[^>]*>a <em>b<\/em> c<\/strong>/);
   });
 
@@ -93,13 +97,35 @@ describe("CanvasPanel actions", () => {
 describe("what Copy and Save give", () => {
   const files = { "app/page.tsx": "export default 1;", "package.json": "{}" };
 
-  it("copies a project as text, each file under its path", () => {
-    expect(projectText(files)).toBe("// app/page.tsx\nexport default 1;\n\n// package.json\n{}");
+  const envelope = (artifact: object) =>
+    `Here it is.\n<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact })}</quill-artifact>`;
+  const page = "<!doctype html><html><body>Hi</body></html>";
+
+  it("gives a document as Markdown, without its envelope", () => {
+    const { copy, save } = canvasSource(envelope({ type: "document", payload: { markdown: "# A" } }));
+    expect(copy).toBe("# A");
+    expect(save).toEqual({ name: "nirlo-document.md", mime: "text/markdown", text: "# A" });
   });
 
-  it("saves the content itself, under Nirlo's name", () => {
-    expect(documentFile("# A")).toEqual({ name: "nirlo-document.md", mime: "text/markdown", text: "# A" });
-    expect(pageFile("<p>")).toEqual({ name: "nirlo-page.html", mime: "text/html", text: "<p>" });
+  it("gives a page as HTML, without its envelope or code fence", () => {
+    for (const content of [envelope({ type: "page", payload: { html: page } }), `Here:\n\`\`\`html\n${page}\n\`\`\``]) {
+      const { copy, save } = canvasSource(content);
+      expect(copy).toBe(page);
+      expect(save).toEqual({ name: "nirlo-page.html", mime: "text/html", text: page });
+    }
+  });
+
+  it("gives a project as text, each file under its path, and saves it as a ZIP", () => {
+    const { copy, save } = canvasSource(envelope({ type: "nextjs-bundle", payload: { files } }));
+    expect(copy).toBe("// app/page.tsx\nexport default 1;\n\n// package.json\n{}");
+    expect(save).toBeNull();
+  });
+
+  it("gives an answer without an envelope as it is", () => {
+    expect(canvasSource("Just text")).toMatchObject({ type: "document", copy: "Just text" });
+  });
+
+  it("names the setup script after Nirlo", () => {
     const script = setupScriptFile(files);
     expect(script.name).toBe("nirlo-nextjs-setup.ps1");
     expect(script.text).toContain("./nirlo-nextjs-app");

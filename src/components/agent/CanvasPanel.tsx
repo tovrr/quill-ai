@@ -19,12 +19,12 @@ import {
   parseBuilderArtifact,
   type FileBundleArtifact,
 } from "@/lib/builder/artifacts";
-import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
+import { canvasSource, isCanvasRenderableContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { embedPageImages } from "@/lib/builder/page-images-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
-import { documentFile, pageFile, projectText, setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
+import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
 import { openCanvasTab } from "@/lib/builder/canvas-tab";
 import { copyText } from "@/lib/clipboard";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
@@ -38,24 +38,6 @@ import type { Message } from "@/lib/i18n/translate";
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function extractHTML(content: string): string {
-  const trimmed = content.trim();
-
-  const fullFenceMatch = trimmed.match(/^```(?:html)?\n([\s\S]*?)```\s*$/i);
-  if (fullFenceMatch) return fullFenceMatch[1].trim();
-
-  const htmlFenceMatch = trimmed.match(/```html\n([\s\S]*?)```/i);
-  if (htmlFenceMatch) return htmlFenceMatch[1].trim();
-
-  const htmlDocumentMatch = trimmed.match(/<!doctype html[\s\S]*?<\/html>/i);
-  if (htmlDocumentMatch) return htmlDocumentMatch[0].trim();
-
-  const htmlBlockMatch = trimmed.match(/<html[\s\S]*?<\/html>/i);
-  if (htmlBlockMatch) return htmlBlockMatch[0].trim();
-
-  return trimmed;
-}
 
 // ---------------------------------------------------------------------------
 // Main CanvasPanel
@@ -352,26 +334,9 @@ export function CanvasPanel({
   const artifact = parseBuilderArtifact(content);
   const hasArtifactEnvelope = /<quill-artifact>/i.test(content) || /```json\n[\s\S]*artifactVersion/i.test(content);
   const artifactParseFailed = !isWorking && hasArtifactEnvelope && !artifact;
-  const isArtifact = Boolean(artifact);
-  const artifactType = artifact?.type ?? (isHTMLContent(content) ? "page" : "document");
-
+  const { type: artifactType, html: htmlSrc, markdown: markdownSrc, copy: sourceText, save: savedFile } = canvasSource(content);
   const isHTML = artifactType === "page";
-  const htmlSrc = isArtifact
-    ? artifact?.type === "page"
-      ? artifact.payload.html
-      : ""
-    : isHTML
-      ? extractHTML(content)
-      : "";
   const htmlPreviewSrc = isHTML ? applyMobilePreviewGuardrails(withPreviewBaseline(htmlSrc)) : "";
-
-  const markdownSrc = isArtifact
-    ? artifact?.type === "document"
-      ? artifact.payload.markdown
-      : ""
-    : !isHTML
-      ? content
-      : "";
 
   const fileBundle: FileBundleArtifact | null =
     artifact && (artifact.type === "react-app" || artifact.type === "nextjs-bundle") ? artifact : null;
@@ -392,8 +357,6 @@ export function CanvasPanel({
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [content, isWorking, effectiveTab]);
 
-  // What the user made, never the envelope it came in.
-  const sourceText = fileBundle ? projectText(fileBundle.payload.files) : isHTML ? htmlSrc : markdownSrc || content;
   const qualityTone: { label: Message; className: string } | null = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
@@ -418,8 +381,7 @@ export function CanvasPanel({
     URL.revokeObjectURL(url);
   };
 
-  const handleDownload = () =>
-    fileBundle ? handleExportAsZip() : saveFile(isHTML ? pageFile(sourceText) : documentFile(sourceText));
+  const handleDownload = () => (savedFile ? saveFile(savedFile) : handleExportAsZip());
 
   const handleLivePreview = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;

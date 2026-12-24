@@ -4,8 +4,8 @@ import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { parseMarkdownTable } from "@/lib/ai/markdown-table";
 
 const INLINE =
-  /(`[^`\n]+`|!?\[[^[\]]*\]\((?:[^()\s]|\([^()\s]*\)){1,2048}(?:\s+"[^"\n]*")?\)|\*\*\*(?=\S).+?\*\*\*|\*\*(?=\S).+?\*\*|(?<![\p{L}\p{N}])__(?=\S).+?__(?![\p{L}\p{N}])|~~(?=\S).+?~~|\*(?=[^\s*])(?:[^*\n]|\*\*[^*\n]+\*\*)*(?<=\S)\*(?!\*)|(?<![\p{L}\p{N}_])_(?=[^\s_])[^_\n]*[^\s_]_(?![\p{L}\p{N}_]))/u;
-const LINK = /^(!?)\[([^[\]]*)\]\((\S+?)(?:\s+"[^"]*")?\)$/;
+  /(`[^`\n]+`|!?\[[^[\]]*\]\((?:[^()\s]|\([^()\s]*\)){1,2048}(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\)|\*\*\*(?=\S).+?\*\*\*|\*\*(?=[^\s*])[^*\n]*\*[^*\n]+\*\*\*|\*\*(?=[^\s*]).+?\*\*|(?<![\p{L}\p{N}])__(?=\S).+?__(?![\p{L}\p{N}])|~~(?=\S).+?~~|\*(?=[^\s*]|\*\*[^\s*])(?:[^*\n]|\*\*[^*\n]+\*\*)*(?<=\S)\*(?!\*)|(?<![\p{L}\p{N}_])_(?=[^\s_])[^_\n]*[^\s_]_(?![\p{L}\p{N}_]))/u;
+const LINK = /^(!?)\[([^[\]]*)\]\((\S+?)(?:\s+(?:"[^"]*"|'[^']*'))?\)$/;
 /** Images of the conversation. A remote one is only linked: its address could carry data out. */
 const OWN_IMAGE = /^\/api\/files\/[\w-]+$/;
 
@@ -56,7 +56,7 @@ function renderInline(text: string): ReactNode[] {
         </strong>
       );
     }
-    if (part.startsWith("**") || part.startsWith("__")) {
+    if ((part.startsWith("**") && part.endsWith("**")) || part.startsWith("__")) {
       return (
         <strong key={i} className="font-semibold text-quill-code-preview-text">
           {renderInline(part.slice(2, -2))}
