@@ -2,16 +2,25 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { PLANS } from "@/lib/stripe/types";
+import { CHECKOUT_FR } from "@/lib/i18n/site-client-fr";
+import { sitePath } from "@/lib/i18n/site-path";
+import { translate, type Locale } from "@/lib/i18n/translate";
+
+/** An error of the server without a French text gives the general message. */
+export function checkoutText(locale: Locale, text: string): string {
+  if (locale === "en") return text;
+  return translate(CHECKOUT_FR, Object.hasOwn(CHECKOUT_FR, text) ? text : "Failed to create checkout session");
+}
 
 interface CheckoutButtonProps {
   /** Team is not for sale yet: the checkout route refuses it. */
   plan: "pro";
+  locale?: Locale;
   size?: "default" | "sm";
   className?: string;
 }
 
-export function CheckoutButton({ plan, size = "sm", className }: CheckoutButtonProps) {
+export function CheckoutButton({ plan, locale = "en", size = "sm", className }: CheckoutButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +40,7 @@ export function CheckoutButton({ plan, size = "sm", className }: CheckoutButtonP
       const payload = (await response.json()) as { error?: string; url?: string };
 
       if (response.status === 401) {
-        window.location.href = `/login?callbackUrl=${encodeURIComponent("/pricing")}`;
+        window.location.href = `/login?callbackUrl=${encodeURIComponent(sitePath(locale, "/pricing"))}`;
         return;
       }
 
@@ -57,9 +66,9 @@ export function CheckoutButton({ plan, size = "sm", className }: CheckoutButtonP
         disabled={isLoading}
         onClick={handleCheckout}
       >
-        {isLoading ? "Processing..." : `Start ${PLANS.PRO.name}`}
+        {checkoutText(locale, isLoading ? "Processing..." : "Start Pro")}
       </Button>
-      {error && <div className="text-red-400 text-sm mt-2">{error}</div>}
+      {error && <div className="text-red-400 text-sm mt-2">{checkoutText(locale, error)}</div>}
     </div>
   );
 }

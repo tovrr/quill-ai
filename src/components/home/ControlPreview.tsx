@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { siteTranslator } from "@/lib/i18n/site";
+import type { Locale } from "@/lib/i18n/translate";
 
 /**
  * Real screens of the app, taken with a made-up account at a phone's width (public/home).
@@ -28,7 +30,8 @@ const SCREENS = [
   },
 ] as const;
 
-export function ControlPreview() {
+export function ControlPreview({ locale = "en" }: { locale?: Locale }) {
+  const t = siteTranslator(locale);
   return (
     <section aria-labelledby="control-title" className="border-t border-quill-border px-4 py-16 sm:px-6 sm:py-24">
       <div className="mx-auto max-w-6xl">
@@ -36,7 +39,7 @@ export function ControlPreview() {
           id="control-title"
           className="mx-auto max-w-2xl text-center text-balance font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] sm:text-4xl"
         >
-          See what your agents do. Decide what they can do.
+          {t("See what your agents do. Decide what they can do.")}
         </h2>
         <ul className="mx-auto mt-10 grid max-w-md gap-12 sm:mt-14 lg:max-w-none lg:grid-cols-3 lg:gap-8">
           {SCREENS.map((screen) => (
@@ -46,7 +49,7 @@ export function ControlPreview() {
                   <Image
                     key={theme}
                     src={`/home/${screen.file}-${theme}.webp`}
-                    alt={screen.alt}
+                    alt={t(screen.alt)}
                     width={716}
                     height={screen.height}
                     unoptimized
@@ -55,8 +58,8 @@ export function ControlPreview() {
                 ))}
               </div>
               <div>
-                <h3 className="text-base font-semibold">{screen.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-quill-muted">{screen.text}</p>
+                <h3 className="text-base font-semibold">{t(screen.title)}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-quill-muted">{t(screen.text)}</p>
               </div>
             </li>
           ))}
