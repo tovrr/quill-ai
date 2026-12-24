@@ -7,7 +7,8 @@ import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reserva
 import type { UserTier } from "@/lib/chat/token-budgets";
 
 type ChatMode = "fast" | "thinking" | "advanced";
-type UsageFeature = "chat" | "image";
+/** "canvas-intent": the check of canvas-intent.ts, which is not an answer. */
+type UsageFeature = "chat" | "image" | "canvas-intent";
 
 type LanguageUsage = {
   inputTokens?: number;
@@ -38,14 +39,14 @@ type ModelUsageInput = {
 export async function recordModelUsage(input: ModelUsageInput) {
   // Every call gets a cost: a model without a known price is charged at the highest one.
   const estimatedCostUsd =
-    input.feature === "chat"
-      ? estimateTextCostUsd({
+    input.feature === "image"
+      ? estimateImageCostUsd({ provider: input.provider, model: input.model, imageCount: input.imageCount ?? 1 })
+      : estimateTextCostUsd({
           provider: input.provider,
           model: input.model,
           inputTokens: input.usage?.inputTokens,
           outputTokens: input.usage?.outputTokens,
-        })
-      : estimateImageCostUsd({ provider: input.provider, model: input.model, imageCount: input.imageCount ?? 1 });
+        });
 
   try {
     await db.insert(modelUsageEvents).values({

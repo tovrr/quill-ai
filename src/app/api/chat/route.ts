@@ -7,7 +7,7 @@ import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprova
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
-import { asksForCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
+import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -219,12 +219,13 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
 
 function buildCanvasArtifactPrompt(
   input: string | null,
+  textInCanvas: boolean,
   requestedTarget: BuilderTarget,
   openArtifact?: BuilderSessionContext["lastArtifactType"],
 ): string {
   const lower = (input ?? "").toLowerCase();
   // A text goes to the Canvas only when the user asks for it there, or changes one that is there.
-  const mayBeDocument = requestedTarget === "auto" && (asksForCanvas(input) || openArtifact === "document");
+  const mayBeDocument = requestedTarget === "auto" && (textInCanvas || openArtifact === "document");
   const wantsFrameworkCode =
     lower.includes("next.js") || lower.includes("nextjs") || lower.includes("react") || lower.includes("tsx");
 
@@ -409,11 +410,17 @@ export async function POST(req: Request) {
     const preferVision = requestHasImageInput(body);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
-    const inferredCanvasBuildIntent = detectBuildIntent(
-      summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
-      builderSession.lastArtifactType,
-    );
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
+    const canvasIntent = await decideCanvasIntent({
+      text: summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
+      openArtifact: builderSession.lastArtifactType,
+      targetChosen: requestedCanvasBuildIntent,
+      continuesAnswer: endsWithApprovalResponse(modelMessages),
+      user: shouldPersist ? { id: userId, email: userEmail } : null,
+      requestedMode,
+      requestId: requestContext.requestId,
+    });
+    const inferredCanvasBuildIntent = canvasIntent.build;
     // A message that asks for current facts gets web search even without the button, for a
     // signed-in user, when search is set up and the message is not a build request.
     const researchIntent = detectResearchIntent(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null);
@@ -626,6 +633,7 @@ export async function POST(req: Request) {
       systemPromptParts.push(
         buildCanvasArtifactPrompt(
           summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
+          canvasIntent.textInCanvas,
           requestedBuilderTarget,
           builderSession.lastArtifactType,
         ),
