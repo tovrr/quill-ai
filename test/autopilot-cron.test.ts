@@ -105,6 +105,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
 }));
 
 import { jsonSchema, tool } from "ai";
+import { CronExpressionParser } from "cron-parser";
 import { GET, POST } from "@/app/api/autopilot/cron/route";
 import { MAX_WORKFLOWS_PER_INVOCATION } from "@/lib/autopilot/run-workflow";
 import { AUTOPILOT_TOOL_ALLOWLIST, currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
@@ -1047,5 +1048,124 @@ describe("autopilot cron: a database behind the code", () => {
         errorCode: "42703",
       },
     ]);
+  });
+});
+
+describe("autopilot cron: a workflow runs only on its schedule", () => {
+  // The daily check, in the night of Thursday 24 December 2026.
+  const NOW = new Date("2026-12-24T00:20:00Z");
+  const runCron = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["weekly", "0 0 * * 1", "2026-12-21T00:00:00Z", "2026-12-28T00:00:00.000Z"],
+    ["monthly", "0 0 1 * *", "2026-12-01T00:00:00Z", "2027-01-01T00:00:00.000Z"],
+    ["daily", "0 0 * * *", "2026-12-24T00:00:00Z", "2026-12-25T00:00:00.000Z"],
+  ])("a due %s workflow runs, then waits for its next date", async (_name, cronExpression, nextRunAt, expected) => {
+    mocks.dueRows = [workflow(1, { cronExpression, nextRunAt: new Date(nextRunAt) })];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 1 });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls[0]).toEqual([
+      "wf-1",
+      "owner-1",
+      { nextRunAt: new Date(expected) },
+    ]);
+  });
+
+  it.each([
+    ["weekly", "0 0 * * 1", "2026-12-28T00:00:00.000Z"],
+    ["monthly", "0 0 1 * *", "2027-01-01T00:00:00.000Z"],
+  ])("a %s workflow saved with the old one-hour date is rescheduled, not run", async (_name, cronExpression, expected) => {
+    mocks.dueRows = [workflow(1, { cronExpression, nextRunAt: new Date("2026-12-23T01:20:07.123Z") })];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 0, skipped: 1 });
+
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.createAutopilotRun).not.toHaveBeenCalled();
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls).toEqual([
+      ["wf-1", "owner-1", { nextRunAt: new Date(expected) }],
+    ]);
+  });
+
+  it("an old one-hour date still runs when a scheduled time has passed since", async () => {
+    // Wednesdays at 9:00: the 23rd at 9:00 falls between the stored date and this check.
+    mocks.dueRows = [workflow(1, { cronExpression: "0 9 * * 3", nextRunAt: new Date("2026-12-23T01:20:07.123Z") })];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 1 });
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2]).toEqual({
+      nextRunAt: new Date("2026-12-30T09:00:00Z"),
+    });
+  });
+
+  it("a stored schedule that never fires is not run and stops being due", async () => {
+    mocks.dueRows = [workflow(1, { cronExpression: "0 99 * * *", nextRunAt: new Date("2026-12-23T01:20:00Z") })];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls).toEqual([["wf-1", "owner-1", { nextRunAt: null }]]);
+  });
+
+  it("a time in the hour skipped by the change to summer time runs that week", async () => {
+    vi.setSystemTime(new Date("2027-03-29T00:20:00Z"));
+    // Sundays at 2:30 in Brussels: on 28 March 2027 that is 3:30, 01:30 UTC.
+    mocks.dueRows = [
+      workflow(1, {
+        cronExpression: "30 2 * * 0",
+        timezone: "Europe/Brussels",
+        nextRunAt: new Date("2027-03-28T01:30:00Z"),
+      }),
+    ];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 1 });
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2]).toEqual({
+      nextRunAt: new Date("2027-04-04T00:30:00Z"),
+    });
+  });
+
+  it("a next date cron-parser cannot find is logged and looked for again, without another run", async () => {
+    // cron-parser 5.10 gives up on this valid schedule until late March. Its real loop limit takes
+    // seconds of CPU to reach, so the failure is simulated on the same dates.
+    const parse = CronExpressionParser.parse.bind(CronExpressionParser);
+    const parser = vi.spyOn(CronExpressionParser, "parse").mockImplementation((expression, options) => {
+      const after = new Date(options?.currentDate as Date);
+      if (options?.tz === "Australia/Lord_Howe" && after < new Date("2029-03-31T19:00:00Z")) {
+        throw new Error("Invalid expression, loop limit exceeded");
+      }
+      return parse(expression, options);
+    });
+    const due = { cronExpression: "0 9 1 * *", timezone: "Australia/Lord_Howe" };
+    const savedDate = () => mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2].nextRunAt as Date;
+
+    vi.setSystemTime(new Date("2029-03-01T00:20:00Z"));
+    mocks.dueRows = [workflow(1, { ...due, nextRunAt: new Date("2029-02-28T22:00:00Z") })];
+    expect(await (await runCron()).json()).toMatchObject({ ran: 1 });
+    const recheck = savedDate();
+    expect(recheck).toEqual(new Date("2029-03-01T00:20:00.001Z"));
+    expect(vi.mocked(console.error).mock.calls.join()).toContain("autopilot.schedule.next_date_failed");
+
+    // The next day the date is still unknown: no model call, and the workflow stays selectable.
+    vi.clearAllMocks();
+    vi.setSystemTime(new Date("2029-03-02T00:20:00Z"));
+    mocks.dueRows = [workflow(1, { ...due, nextRunAt: recheck })];
+    expect(await (await runCron()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(savedDate()).toEqual(new Date("2029-03-02T00:20:00.001Z"));
+
+    // Once the parser answers again, the real date is back.
+    vi.clearAllMocks();
+    vi.setSystemTime(new Date("2029-03-31T21:20:00Z"));
+    mocks.dueRows = [workflow(1, { ...due, nextRunAt: new Date("2029-03-31T00:20:00.001Z") })];
+    expect(await (await runCron()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(savedDate()).toEqual(new Date("2029-03-31T22:30:00Z"));
+    parser.mockRestore();
   });
 });

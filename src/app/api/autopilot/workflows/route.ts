@@ -3,7 +3,6 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { createAutopilotWorkflow, getAutopilotWorkflowsByUserId } from "@/lib/data/db-helpers";
 import {
-  estimateNextRunAt,
   normalizeCronExpression,
   normalizeTimezone,
   normalizeWorkflowName,
@@ -84,13 +83,5 @@ async function createWorkflow(request: Request) {
     policyHash: await currentAutopilotPolicyHash(),
   });
 
-  return NextResponse.json(
-    {
-      workflow: {
-        ...workflow,
-        nextRunAt: workflow.nextRunAt ?? estimateNextRunAt(),
-      },
-    },
-    { status: 201 }
-  );
+  return NextResponse.json({ workflow }, { status: 201 });
 }
