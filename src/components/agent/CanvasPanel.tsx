@@ -24,6 +24,7 @@ import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { embedPageImages } from "@/lib/builder/page-images-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import { documentFile, pageFile, projectText, setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
 import { openCanvasTab } from "@/lib/builder/canvas-tab";
 import { copyText } from "@/lib/clipboard";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
@@ -196,33 +197,22 @@ function FileBundlePreview({
   );
 }
 
-function createNextJsSetupScript(files: Record<string, string>): string {
-  const escaped = JSON.stringify(files, null, 2).replace(/<\//g, "<\\/");
-
-  return [
-    '$ErrorActionPreference = "Stop"',
-    '$Target = if ($args.Length -gt 0) { $args[0] } else { "./nirlo-nextjs-app" }',
-    "New-Item -ItemType Directory -Path $Target -Force | Out-Null",
-    "$json = @'",
-    escaped,
-    "'@",
-    "$files = $json | ConvertFrom-Json -AsHashtable",
-    "foreach ($path in $files.Keys) {",
-    "  $fullPath = Join-Path $Target $path",
-    "  $dir = Split-Path $fullPath -Parent",
-    "  if ($dir) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }",
-    "  Set-Content -Path $fullPath -Value $files[$path] -Encoding UTF8",
-    "}",
-    'Write-Host "Next.js bundle files written to $Target"',
-    "Push-Location $Target",
-    "try {",
-    "  npm install",
-    "  npm run build",
-    '  Write-Host "Bundle validated. Run: npm run dev"',
-    "} finally {",
-    "  Pop-Location",
-    "}",
-  ].join("\n");
+/** In place of a React preview: being built (with the wheel), or failed (with the reason only). */
+export function PreviewNotice({ preview }: { preview: PreviewState }) {
+  const t = useT();
+  const systemText = useSystemText();
+  return (
+    <div className="flex items-center justify-center h-full gap-3 text-quill-code-preview-muted-2">
+      {preview.status !== "error" && <ArrowPathIcon className="h-4 w-4 animate-spin" aria-hidden="true" />}
+      <span className="text-sm">
+        {preview.status === "loading"
+          ? t("Building preview...")
+          : preview.status === "error"
+            ? systemText(preview.message)
+            : t("Preview unavailable.")}
+      </span>
+    </div>
+  );
 }
 
 function applyMobilePreviewGuardrails(html: string): string {
@@ -390,7 +380,6 @@ export function CanvasPanel({
     ? analyzeBundleReadiness(fileBundle.type, fileBundle.payload.files, fileBundle.payload.entry)
     : null;
   const isReactApp = fileBundle?.type === "react-app";
-  const previewLoading = isReactApp && preview.status === "loading";
   const hasPreview = isHTML || fileBundle?.type === "react-app";
   const effectiveTab: Tab = isWorking || !hasPreview ? "code" : preferredTab;
   const showRawStream = isWorking && !isHTML && !fileBundle;
@@ -404,14 +393,7 @@ export function CanvasPanel({
   }, [content, isWorking, effectiveTab]);
 
   // What the user made, never the envelope it came in.
-  const sourceText = fileBundle
-    ? Object.entries(fileBundle.payload.files)
-        .map(([path, code]) => `// ${path}\n${code}`)
-        .join("\n\n")
-    : isHTML
-      ? htmlSrc
-      : markdownSrc || content;
-  const downloadExt = fileBundle ? "zip" : isHTML ? "html" : "md";
+  const sourceText = fileBundle ? projectText(fileBundle.payload.files) : isHTML ? htmlSrc : markdownSrc || content;
   const qualityTone: { label: Message; className: string } | null = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
@@ -426,17 +408,18 @@ export function CanvasPanel({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleDownload = async () => {
-    if (fileBundle) return handleExportAsZip();
-    const type = isHTML ? "text/html" : "text/markdown";
-    const blob = new Blob([await embedPageImages(sourceText, chatId)], { type });
+  const saveFile = async (file: CanvasFile) => {
+    const blob = new Blob([await embedPageImages(file.text, chatId)], { type: file.mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nirlo-${artifactType}.${downloadExt}`;
+    a.download = file.name;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleDownload = () =>
+    fileBundle ? handleExportAsZip() : saveFile(isHTML ? pageFile(sourceText) : documentFile(sourceText));
 
   const handleLivePreview = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
@@ -471,14 +454,7 @@ export function CanvasPanel({
 
   const handleDownloadSetupScript = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
-    const script = await embedPageImages(createNextJsSetupScript(fileBundle.payload.files), chatId);
-    const blob = new Blob([script], { type: "text/x-powershell" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "nirlo-nextjs-setup.ps1";
-    a.click();
-    URL.revokeObjectURL(url);
+    await saveFile(setupScriptFile(fileBundle.payload.files));
   };
 
   const handleExportAsZip = async () => {
@@ -609,7 +585,7 @@ export function CanvasPanel({
                   variant="ghost"
                   size="icon"
                   disabled={!content}
-                  aria-label={t("Download .{ext}", { ext: downloadExt })}
+                  aria-label={t("Download .{ext}", { ext: isHTML ? "html" : "md" })}
                   className={`hidden h-7 w-7 rounded-lg transition-all disabled:opacity-40 md:inline-flex ${
                     dark
                       ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
@@ -619,7 +595,7 @@ export function CanvasPanel({
                   <ArrowDownTrayIcon className="h-3.25 w-3.25" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">{t("Download .{ext}", { ext: downloadExt })}</TooltipContent>
+              <TooltipContent side="bottom">{t("Download .{ext}", { ext: isHTML ? "html" : "md" })}</TooltipContent>
             </Tooltip>}
 
             {/* Export as ZIP — For bundled artifacts */}
@@ -826,17 +802,7 @@ export function CanvasPanel({
                   </div>
                 </div>
               ) : (
-                /* Loading / error states */
-                <div className="flex items-center justify-center h-full gap-3 text-quill-code-preview-muted-2">
-                  {preview.status !== "error" && <ArrowPathIcon className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  <span className="text-sm">
-                    {previewLoading
-                      ? t("Building preview...")
-                      : preview.status === "error"
-                        ? systemText(preview.message)
-                        : t("Preview unavailable.")}
-                  </span>
-                </div>
+                <PreviewNotice preview={preview} />
               )
             ) : (
               <FileBundlePreview

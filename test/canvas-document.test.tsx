@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
-import { CanvasPanel } from "@/components/agent/CanvasPanel";
+import { CanvasPanel, PreviewNotice } from "@/components/agent/CanvasPanel";
+import { documentFile, pageFile, projectText, setupScriptFile } from "@/lib/builder/canvas-files";
 import { CANVAS_TAB_PAGE, CANVAS_TAB_READY, openCanvasTab, readCanvasTabPage } from "@/lib/builder/canvas-tab";
 
 const render = (text: string) => renderToStaticMarkup(<CanvasDocument text={text} />);
@@ -9,7 +10,24 @@ const render = (text: string) => renderToStaticMarkup(<CanvasDocument text={text
 describe("CanvasDocument", () => {
   it("shows links, and only web ones as links", () => {
     expect(render("See [the **site**](https://nirlo.app).")).toMatch(/<a href="https:\/\/nirlo\.app"[^>]*>the <strong[^>]*>site<\/strong><\/a>/);
-    expect(render("[x](javascript:alert)")).not.toContain("<a");
+    const other = render("[x](javascript:alert)");
+    expect(other).not.toContain("<a");
+    expect(other).toContain("x (javascript:alert)");
+    expect(render("[Email us](mailto:a@b.c)")).toContain('<a href="mailto:a@b.c"');
+  });
+
+  it("keeps the whole address of a link, with its parentheses, and drops its title", () => {
+    const html = render("([W](https://en.wikipedia.org/wiki/Foo_(bar)), [a](https://x.y \"title\")) end");
+    expect(html).toContain('href="https://en.wikipedia.org/wiki/Foo_(bar)"');
+    expect(html).toContain("W</a>, <a ");
+    expect(html).toContain('href="https://x.y"');
+    expect(html).toContain("a</a>) end");
+  });
+
+  it("combines bold and italic", () => {
+    expect(render("***both*** then")).toMatch(/<strong[^>]*><em>both<\/em><\/strong> then/);
+    expect(render("*see **this** now*")).toMatch(/<em>see <strong[^>]*>this<\/strong> now<\/em>/);
+    expect(render("**a *b* c**")).toMatch(/<strong[^>]*>a <em>b<\/em> c<\/strong>/);
   });
 
   it("shows bold, italic and struck text, and leaves other stars and underscores alone", () => {
@@ -69,6 +87,32 @@ describe("CanvasPanel actions", () => {
   it("offers Code only where there is something else to see", () => {
     expect(panel({ type: "document", payload: { markdown: "# A" } })).not.toContain(">Code<");
     expect(panel({ type: "page", payload: { html: "<!doctype html><html></html>" } })).toContain(">Code<");
+  });
+});
+
+describe("what Copy and Save give", () => {
+  const files = { "app/page.tsx": "export default 1;", "package.json": "{}" };
+
+  it("copies a project as text, each file under its path", () => {
+    expect(projectText(files)).toBe("// app/page.tsx\nexport default 1;\n\n// package.json\n{}");
+  });
+
+  it("saves the content itself, under Nirlo's name", () => {
+    expect(documentFile("# A")).toEqual({ name: "nirlo-document.md", mime: "text/markdown", text: "# A" });
+    expect(pageFile("<p>")).toEqual({ name: "nirlo-page.html", mime: "text/html", text: "<p>" });
+    const script = setupScriptFile(files);
+    expect(script.name).toBe("nirlo-nextjs-setup.ps1");
+    expect(script.text).toContain("./nirlo-nextjs-app");
+    expect(script.text).toContain('"app/page.tsx": "export default 1;"');
+  });
+});
+
+describe("PreviewNotice", () => {
+  it("turns the wheel while building, and stops it on an error", () => {
+    expect(renderToStaticMarkup(<PreviewNotice preview={{ status: "loading" }} />)).toContain("animate-spin");
+    const failed = renderToStaticMarkup(<PreviewNotice preview={{ status: "error", message: "It broke" }} />);
+    expect(failed).toContain("It broke");
+    expect(failed).not.toContain("animate-spin");
   });
 });
 

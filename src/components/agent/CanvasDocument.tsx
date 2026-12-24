@@ -4,8 +4,8 @@ import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { parseMarkdownTable } from "@/lib/ai/markdown-table";
 
 const INLINE =
-  /(`[^`\n]+`|!?\[[^[\]]*\]\([^)\s]{1,2048}\)|\*\*(?=\S).+?\*\*|(?<![\p{L}\p{N}])__(?=\S).+?__(?![\p{L}\p{N}])|~~(?=\S).+?~~|\*(?=[^\s*])[^*\n]*[^\s*]\*|(?<![\p{L}\p{N}_])_(?=[^\s_])[^_\n]*[^\s_]_(?![\p{L}\p{N}_]))/u;
-const LINK = /^(!?)\[([^[\]]*)\]\(([^)\s]+)\)$/;
+  /(`[^`\n]+`|!?\[[^[\]]*\]\((?:[^()\s]|\([^()\s]*\)){1,2048}(?:\s+"[^"\n]*")?\)|\*\*\*(?=\S).+?\*\*\*|\*\*(?=\S).+?\*\*|(?<![\p{L}\p{N}])__(?=\S).+?__(?![\p{L}\p{N}])|~~(?=\S).+?~~|\*(?=[^\s*])(?:[^*\n]|\*\*[^*\n]+\*\*)*(?<=\S)\*(?!\*)|(?<![\p{L}\p{N}_])_(?=[^\s_])[^_\n]*[^\s_]_(?![\p{L}\p{N}_]))/u;
+const LINK = /^(!?)\[([^[\]]*)\]\((\S+?)(?:\s+"[^"]*")?\)$/;
 /** Images of the conversation. A remote one is only linked: its address could carry data out. */
 const OWN_IMAGE = /^\/api\/files\/[\w-]+$/;
 
@@ -34,8 +34,8 @@ function renderInline(text: string): ReactNode[] {
           <img key={i} src={href} alt={label} className="my-3 max-h-100 max-w-full rounded-xl object-contain" />
         );
       }
-      // Only web links become clickable; anything else (javascript:, data:…) stays text.
-      if (!/^https?:\/\//i.test(href)) return label;
+      // Only web, e-mail and phone links become clickable; anything else (javascript:, data:…) stays text.
+      if (!/^(?:https?:\/\/|mailto:|tel:)/i.test(href)) return image ? label : `${label} (${href})`;
       return (
         <a
           key={i}
@@ -49,6 +49,13 @@ function renderInline(text: string): ReactNode[] {
       );
     }
 
+    if (part.length > 6 && part.startsWith("***") && part.endsWith("***")) {
+      return (
+        <strong key={i} className="font-semibold text-quill-code-preview-text">
+          <em>{renderInline(part.slice(3, -3))}</em>
+        </strong>
+      );
+    }
     if (part.startsWith("**") || part.startsWith("__")) {
       return (
         <strong key={i} className="font-semibold text-quill-code-preview-text">
