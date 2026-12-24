@@ -7,6 +7,7 @@ import {
   updateAutopilotWorkflowByUserId,
 } from "@/lib/data/db-helpers";
 import {
+  computeNextRunAt,
   normalizeCronExpression,
   normalizeTimezone,
   normalizeWorkflowName,
@@ -108,6 +109,14 @@ async function updateWorkflow(request: Request, { params }: Params) {
     // Approving after a refused run clears the refusal, so the page does not offer it again.
     if (existing.lastRunStatus === "refused") updates.lastRunStatus = null;
   }
+
+  // The next run follows a changed schedule. Resuming also starts from now: a date that passed
+  // during the pause would otherwise run the workflow at the next check, whatever its day.
+  const cronExpression = updates.cronExpression ?? existing.cronExpression;
+  const timezone = updates.timezone ?? existing.timezone;
+  const scheduleChanged = cronExpression !== existing.cronExpression || timezone !== existing.timezone;
+  const resumed = updates.status === "active" && existing.status === "paused";
+  if (scheduleChanged || resumed) updates.nextRunAt = computeNextRunAt(cronExpression, timezone);
 
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "No updates supplied" }, { status: 400 });

@@ -91,7 +91,7 @@ import os, httpx
 
 async def push_to_quill(title: str, summary: str, source: str = "hermes", **kwargs):
     key = os.environ.get("QUILL_API_KEY")
-    base = os.environ.get("QUILL_BASE_URL", "https://app.quill.ai")
+    base = os.environ.get("QUILL_BASE_URL", "https://nirlo.app")
     if not key:
         return  # skip silently if not configured
 
