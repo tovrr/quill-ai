@@ -11,6 +11,8 @@ import { PLACEHOLDERS, STARTER_PROMPTS, suggestionToAccept } from "@/components/
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { checkoutText } from "@/components/pricing/CheckoutButton";
 import { KILLERS } from "@/lib/ai/killers";
+import { detectBuildIntent } from "@/lib/chat/build-intent";
+import { detectResearchIntent } from "@/lib/chat/research-intent";
 import { FR } from "@/lib/i18n/fr";
 import { CHECKOUT_FR, HERO_FR } from "@/lib/i18n/site-client-fr";
 import { SITE_FR } from "@/lib/i18n/site-fr";
@@ -101,6 +103,16 @@ describe("French texts of the site", () => {
     expect(suggestionToAccept({ value: "", placeholderIndex: 1, reducedMotion: false, locale: "fr" })).toBe(HERO_FR[PLACEHOLDERS[1]]);
     const html = render(<FrenchHomePage />);
     for (const { prompt } of STARTER_PROMPTS) expect(html).toContain(HERO_FR[prompt]);
+  });
+
+  it("makes each example do the same thing as in English: build a page, search the web or answer", () => {
+    const examples = [...PLACEHOLDERS, ...STARTER_PROMPTS.map(({ prompt }) => prompt)];
+    for (const example of examples) {
+      const french = HERO_FR[example];
+      expect([detectBuildIntent(french), detectResearchIntent(french)], french).toEqual([detectBuildIntent(example), detectResearchIntent(example)]);
+    }
+    const builds = STARTER_PROMPTS.filter(({ prompt }) => detectBuildIntent(HERO_FR[prompt])).map(({ label }) => label);
+    expect(builds).toEqual(["Build a page"]);
   });
 
   it("explains a refused payment in French, whatever the server answers", () => {

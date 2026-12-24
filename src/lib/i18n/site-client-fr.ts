@@ -25,7 +25,7 @@ export const HERO_FR = {
 
   // Examples typed in the box
   "Research top AI startups from Q1 2026 and write a report...":
-    "Recherche les start-up IA marquantes du 1er trimestre 2026 et rédige un rapport…",
+    "Recherche les meilleures start-up IA du 1er trimestre 2026 et rédige un rapport…",
   "Build a Next.js landing page with Tailwind and animations...":
     "Crée une page d’accueil Next.js avec Tailwind et des animations…",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...":
@@ -41,7 +41,7 @@ export const HERO_FR = {
   "Research the top 5 AI coding assistants in 2026 and compare them in a table.":
     "Recherche les 5 meilleurs assistants de code IA en 2026 et compare-les dans un tableau.",
   "Build a landing page for a coffee subscription startup with Tailwind.":
-    "Crée avec Tailwind une page d’accueil pour une start-up d’abonnement au café.",
+    "Crée une page d’accueil avec Tailwind pour une start-up d’abonnement au café.",
   "Write 3 short cold email variants for a B2B SaaS targeting CTOs.":
     "Écris 3 versions courtes d’un e-mail de prospection pour un SaaS B2B, destiné à des directeurs techniques.",
   "Analyze the pros and cons of moving our app from REST to GraphQL.":
