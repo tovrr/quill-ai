@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -73,6 +73,11 @@ const MENU_ITEM_CLASS = "cursor-pointer items-start gap-3 px-3 py-2.5 text-sm";
 export function isWebSearchLocked(input: { state?: WebSearchState; remaining?: number; enabled: boolean }): boolean {
   if (input.state === "coming-soon") return true;
   return !input.enabled && input.remaining !== undefined && input.remaining <= 0;
+}
+
+/** Nothing to send, or a file that Nirlo cannot read. */
+export function isSendBlocked(input: { text: string; disabled?: boolean; files: readonly File[] }): boolean {
+  return !input.text.trim() || Boolean(input.disabled) || attachmentProblem(input.files) !== null;
 }
 
 export function TaskInput({
@@ -165,11 +170,11 @@ export function TaskInput({
 
   const files = attachedFiles ? Array.from(attachedFiles) : [];
   const fileProblem = attachmentProblem(files);
-  const filesRefused = fileProblem !== null;
+  const sendBlocked = isSendBlocked({ text: value, disabled: isDisabled, files });
 
-  const handleSend = useCallback(async () => {
+  const handleSend = async () => {
     const trimmed = value.trim();
-    if (!trimmed || isDisabled || filesRefused) return;
+    if (sendBlocked) return;
 
     if (imageMode && onGenerateImage) {
       await onGenerateImage(trimmed);
@@ -181,7 +186,7 @@ export function TaskInput({
       setAttachedFiles(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
-  }, [value, isDisabled, imageMode, onGenerateImage, onSend, attachedFiles, filesRefused]);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (sendOnEnter && e.key === "Enter" && !e.shiftKey) {
@@ -428,7 +433,7 @@ export function TaskInput({
             onClick={handleSend}
             type="button"
             size="icon"
-            disabled={!value.trim() || isDisabled || filesRefused}
+            disabled={sendBlocked}
             aria-label={imageMode ? t("Create") : t("Send")}
             style={{ touchAction: "manipulation" }}
             className="h-10 w-10 shrink-0 rounded-xl bg-quill-text text-quill-bg hover:bg-quill-text/90 disabled:opacity-35"

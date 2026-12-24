@@ -70,7 +70,7 @@ const ADDRESS = "/api/files/00000002-1111-4111-8111-111111111111";
 async function send() {
   vi.resetModules();
   const { POST } = await import("@/app/api/chat/route");
-  const image = { type: "file", mediaType: "image/png", filename: "logo.png", url: "data:image/png;base64,AAAA" };
+  const image = { type: "file", mediaType: "image/png", filename: "logo.png", url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4z8AAAAMBAQCc479ZAAAAAElFTkSuQmCC" };
   const messages = [{ id: "u1", role: "user", parts: [image, { type: "text", text: "a page with my logo" }] }];
   const res = await POST(
     new Request("http://localhost/api/chat", {

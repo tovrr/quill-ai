@@ -43,7 +43,7 @@ import {
 } from "@/lib/chat/request-utils";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
-import { prepareAttachments } from "@/lib/chat/attachments";
+import { prepareAttachments, withoutModelFiles } from "@/lib/chat/attachments";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
@@ -512,7 +512,7 @@ export async function POST(req: Request) {
     const compaction = compactConversation(modelMessages, {
       maxInputTokens: getContextTokenBudget(userTier, selectedMode),
     });
-    const contextMessages = compaction.messages;
+    let contextMessages = compaction.messages;
     if (compaction.stats.compacted) {
       console.info("[chat] context compacted", {
         requestId: requestContext.requestId,
@@ -545,10 +545,12 @@ export async function POST(req: Request) {
     // other path gets the web_search tool (registry.ts) and cites what it returns.
     const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
     const resolvedModel = await resolveModelForMode(selectedMode, attachments.hasModelFiles);
-    if (attachments.hasModelFiles && resolvedModel.provider !== "google") {
+    const readsFiles = resolvedModel.provider === "google";
+    if (attachments.needsFileModel && !readsFiles) {
       logApiCompletion(requestContext, { status: 400, error: "attachment_needs_file_model" });
       return jsonResponse({ error: ATTACHMENT_TEXT.textOnlyModel }, 400, { "x-request-id": requestContext.requestId });
     }
+    if (attachments.hasModelFiles && !readsFiles) contextMessages = withoutModelFiles(contextMessages);
 
     // Monthly dollar budget: the expected cost is reserved (budget-reservations.ts). Guests save
     // no usage under an id, so they have no spend to check. An attached file is inlined in the

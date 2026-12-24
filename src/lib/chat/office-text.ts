@@ -5,27 +5,44 @@ import JSZip from "jszip";
  * and formulas are left out. Throws when the file is not one of these.
  */
 
-/** A small zip can unpack to gigabytes: reading stops here. */
-const MAX_UNPACKED_BYTES = 20_000_000;
+/** Bytes that may still be unpacked. One object for all the files of a request. */
+export type UnpackBudget = { left: number };
+export const newUnpackBudget = (): UnpackBudget => ({ left: 20_000_000 });
 
-function readEntry(zip: JSZip, path: string): Promise<string | null> {
+export type OfficeText = {
+  text: string;
+  /** The file holds more than `text`. */
+  cut: boolean;
+};
+
+const MAX_SHEETS = 50;
+const MAX_COLUMNS = 1_000;
+
+/** The start of an entry, as far as the budget goes. Null when the zip has no such entry. */
+function readEntry(zip: JSZip, path: string, budget: UnpackBudget): Promise<{ xml: string; cut: boolean } | null> {
   const entry = zip.file(path);
   if (!entry) return Promise.resolve(null);
+  if (budget.left <= 0) return Promise.resolve({ xml: "", cut: true });
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    let size = 0;
+    let done = false;
+    const finish = (cut: boolean) => {
+      done = true;
+      resolve({ xml: Buffer.concat(chunks).toString("utf8"), cut });
+    };
     const stream = entry.nodeStream();
     stream.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > MAX_UNPACKED_BYTES) {
-        stream.pause();
-        reject(new Error("Office file too large once unpacked"));
-        return;
-      }
-      chunks.push(chunk);
+      if (done) return;
+      chunks.push(chunk.subarray(0, budget.left));
+      budget.left -= chunk.length;
+      if (budget.left > 0) return;
+      stream.pause();
+      finish(true);
     });
     stream.on("error", reject);
-    stream.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    stream.on("end", () => {
+      if (!done) finish(false);
+    });
   });
 }
 
@@ -64,18 +81,22 @@ function* xmlTokens(xml: string): Generator<XmlToken> {
   }
 }
 
+const ATTRIBUTE_PATTERNS = new Map<string, RegExp>();
+
 function attribute(attributes: string, name: string): string | null {
-  const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`).exec(attributes);
+  let pattern = ATTRIBUTE_PATTERNS.get(name);
+  if (!pattern) ATTRIBUTE_PATTERNS.set(name, (pattern = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`)));
+  const match = pattern.exec(attributes);
   return match ? decodeXml(match[1] ?? match[2]) : null;
 }
 
-/** The text, up to a little over `maxChars` characters. */
-export async function docxText(bytes: Buffer, maxChars: number): Promise<string> {
-  const xml = await readEntry(await JSZip.loadAsync(bytes), "word/document.xml");
-  if (xml === null) throw new Error("Not a Word file");
+/** The text, up to `maxChars` characters. */
+export async function docxText(bytes: Buffer, maxChars: number, budget = newUnpackBudget()): Promise<OfficeText> {
+  const entry = await readEntry(await JSZip.loadAsync(bytes), "word/document.xml", budget);
+  if (entry === null) throw new Error("Not a Word file");
   let out = "";
   let inText = false;
-  for (const token of xmlTokens(xml)) {
+  for (const token of xmlTokens(entry.xml)) {
     if (out.length > maxChars) break;
     if ("text" in token) {
       if (inText) out += decodeXml(token.text);
@@ -83,13 +104,16 @@ export async function docxText(bytes: Buffer, maxChars: number): Promise<string>
     // With attributes, `tab` is a tab stop of the paragraph style, not a character.
     else if (token.tag === "tab" && !token.attributes.trim()) out += "\t";
     else if (token.tag === "br" || (token.tag === "p" && token.kind !== "open")) out += "\n";
-    else if (token.tag === "tc" && token.kind === "close") out = `${out.replace(/\n$/, "")}\t`;
+    else if (token.tag === "tc" && token.kind === "close") out = `${out.endsWith("\n") ? out.slice(0, -1) : out}\t`;
     else if (token.tag === "tr" && token.kind === "close") out += "\n";
   }
-  return out.trim();
+  return { text: out.slice(0, maxChars).trim(), cut: entry.cut || out.length > maxChars };
 }
 
-function sharedStrings(xml: string): string[] {
+/** One line, no longer than what can be shown. */
+const cellText = (value: string, maxChars: number): string => value.slice(0, maxChars + 1).replace(/\s+/g, " ");
+
+function sharedStrings(xml: string, maxChars: number): string[] {
   const strings: string[] = [];
   let current = "";
   let inText = false;
@@ -101,36 +125,64 @@ function sharedStrings(xml: string): string[] {
     else if (token.tag === "rPh") phonetic = token.kind === "open";
     else if (token.tag === "si") {
       if (token.kind === "open") current = "";
-      else strings.push(token.kind === "empty" ? "" : current);
+      else strings.push(token.kind === "empty" ? "" : cellText(current, maxChars));
     }
   }
   return strings;
 }
 
-/** For each cell style, whether it shows a date: Excel saves a date as a number of days. */
-function dateStyles(xml: string): boolean[] {
-  const customDates = new Set<string>();
-  const styles: boolean[] = [];
+/** How a cell style shows a number that is a date or a time: Excel saves both as a number of days. */
+type DateStyle = { date: boolean; time: "clock" | "elapsed" | null };
+
+const BUILT_IN_DATES: Record<string, DateStyle> = Object.fromEntries([
+  ...[14, 15, 16, 17].map((id) => [id, { date: true, time: null }]),
+  ...[18, 19, 20, 21, 45, 47].map((id) => [id, { date: false, time: "clock" }]),
+  [22, { date: true, time: "clock" }],
+  [46, { date: false, time: "elapsed" }],
+]);
+
+function dateStyleOf(formatCode: string): DateStyle | null {
+  // Texts, colours and currencies are not part of the date; [h], [m] and [s] count elapsed time.
+  const code = formatCode
+    .slice(0, 200)
+    .replace(/"[^"]*"|\\.|\[(?!(?:h+|m+|s+)\])[^\]]*\]|AM\/PM|A\/P/gi, "")
+    .toLowerCase();
+  const elapsed = /\[[hms]/.test(code);
+  const time = elapsed ? "elapsed" : /[hs]/.test(code) ? "clock" : null;
+  // Next to hours or seconds, `m` is minutes.
+  const date = /[yd]/.test(code) || (!time && code.includes("m"));
+  return date || time ? { date, time } : null;
+}
+
+function dateStyles(xml: string): (DateStyle | null)[] {
+  const custom = new Map<string, DateStyle | null>();
+  const styles: (DateStyle | null)[] = [];
   let inCellFormats = false;
   for (const token of xmlTokens(xml)) {
     if ("text" in token) continue;
     if (token.tag === "numFmt") {
-      const code = (attribute(token.attributes, "formatCode") ?? "").replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
-      if (/[yd]/i.test(code)) customDates.add(attribute(token.attributes, "numFmtId") ?? "");
+      custom.set(attribute(token.attributes, "numFmtId") ?? "", dateStyleOf(attribute(token.attributes, "formatCode") ?? ""));
     } else if (token.tag === "cellXfs") inCellFormats = token.kind === "open";
     else if (token.tag === "xf" && inCellFormats && token.kind !== "close") {
       const id = attribute(token.attributes, "numFmtId") ?? "0";
-      styles.push(customDates.has(id) || (Number(id) >= 14 && Number(id) <= 17) || id === "22");
+      styles.push(custom.get(id) ?? BUILT_IN_DATES[id] ?? null);
     }
   }
   return styles;
 }
 
-function excelDate(value: string, from1904: boolean): string {
-  const days = Number(value) + (from1904 ? 1462 : 0);
+function excelDate(value: string, style: DateStyle, from1904: boolean): string {
+  const days = Number(value) + (from1904 && style.date ? 1462 : 0);
+  if (!Number.isFinite(days) || days < 0 || days > 2_958_466) return value;
+  const minutes = Math.round(days * 1_440);
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (!style.date) {
+    const hours = Math.floor(minutes / 60);
+    return `${two(style.time === "elapsed" ? hours : hours % 24)}:${two(minutes % 60)}`;
+  }
   // Day 60 is 29 February 1900, which never existed: dates before it are left as numbers.
-  if (!Number.isFinite(days) || days < 61 || days > 2_958_466) return value;
-  const iso = new Date(Math.round((days - 25_569) * 86_400) * 1000).toISOString();
+  if (days < 61) return value;
+  const iso = new Date((minutes - 25_569 * 1_440) * 60_000).toISOString();
   return Number.isInteger(days) ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 }
 
@@ -140,20 +192,24 @@ function columnIndex(reference: string | null): number | null {
 }
 
 /** Each sheet under its name, one line per row, cells separated by tabs. */
-export async function xlsxText(bytes: Buffer, maxChars: number): Promise<string> {
+export async function xlsxText(bytes: Buffer, maxChars: number, budget = newUnpackBudget()): Promise<OfficeText> {
   const zip = await JSZip.loadAsync(bytes);
-  const [workbook, relations, stringsXml, stylesXml] = await Promise.all([
-    readEntry(zip, "xl/workbook.xml"),
-    readEntry(zip, "xl/_rels/workbook.xml.rels"),
-    readEntry(zip, "xl/sharedStrings.xml"),
-    readEntry(zip, "xl/styles.xml"),
-  ]);
+  const workbook = await readEntry(zip, "xl/workbook.xml", budget);
+  const relations = await readEntry(zip, "xl/_rels/workbook.xml.rels", budget);
   if (workbook === null || relations === null) throw new Error("Not an Excel file");
+  const stylesEntry = await readEntry(zip, "xl/styles.xml", budget);
+  // Half at most for the shared texts, so that some room is left for the sheets that use them.
+  const half = Math.ceil(Math.max(0, budget.left) / 2);
+  const stringsBudget = { left: half };
+  const stringsEntry = await readEntry(zip, "xl/sharedStrings.xml", stringsBudget);
+  budget.left -= half - Math.max(0, stringsBudget.left);
 
-  const strings = sharedStrings(stringsXml ?? "");
-  const isDate = dateStyles(stylesXml ?? "");
+  const strings = sharedStrings(stringsEntry?.xml ?? "", maxChars);
+  const styles = dateStyles(stylesEntry?.xml ?? "");
+  let cut = [workbook, relations, stylesEntry, stringsEntry].some((entry) => entry?.cut);
+
   const targets = new Map<string, string>();
-  for (const token of xmlTokens(relations)) {
+  for (const token of xmlTokens(relations.xml)) {
     if ("tag" in token && token.tag === "Relationship") {
       const target = attribute(token.attributes, "Target") ?? "";
       targets.set(attribute(token.attributes, "Id") ?? "", target.startsWith("/") ? target.slice(1) : `xl/${target}`);
@@ -161,50 +217,77 @@ export async function xlsxText(bytes: Buffer, maxChars: number): Promise<string>
   }
 
   let from1904 = false;
-  let out = "";
-  for (const token of xmlTokens(workbook)) {
-    if (out.length > maxChars) break;
+  const sheets = new Map<string, string>();
+  for (const token of xmlTokens(workbook.xml)) {
     if ("text" in token) continue;
     if (token.tag === "workbookPr") from1904 = /^(1|true)$/.test(attribute(token.attributes, "date1904") ?? "");
     if (token.tag !== "sheet" || token.kind === "close") continue;
-    const xml = await readEntry(zip, targets.get(attribute(token.attributes, "r:id") ?? "") ?? "");
+    const target = targets.get(attribute(token.attributes, "r:id") ?? "");
+    if (!target || sheets.has(target)) continue;
+    if (sheets.size === MAX_SHEETS) {
+      cut = true;
+      break;
+    }
+    sheets.set(target, cellText(attribute(token.attributes, "name") ?? "Sheet", 100));
+  }
+
+  let out = "";
+  for (const [target, name] of sheets) {
+    if (out.length > maxChars) break;
+    const sheet = await readEntry(zip, target, budget);
     // A sheet that holds only a chart has no cells.
-    if (xml === null) continue;
-    out += `## ${attribute(token.attributes, "name") ?? "Sheet"}\n`;
+    if (sheet === null) continue;
+    cut ||= sheet.cut;
+    out += `## ${name}\n`;
 
     let row: string[] = [];
+    let rowChars = 0;
     let cell = { column: 0, type: "", style: 0, value: "" };
+    let nextColumn = 0;
     let inValue = false;
-    for (const part of xmlTokens(xml)) {
-      if (out.length > maxChars) break;
+    for (const part of xmlTokens(sheet.xml)) {
+      if (out.length + rowChars > maxChars) break;
       if ("text" in part) {
         if (inValue) cell.value += decodeXml(part.text);
       } else if (part.tag === "v" || part.tag === "t") inValue = part.kind === "open";
-      else if (part.tag === "c" && part.kind === "open") {
+      else if (part.tag === "c" && part.kind !== "close") {
+        const column = columnIndex(attribute(part.attributes, "r")) ?? nextColumn;
+        nextColumn = column + 1;
         cell = {
-          column: columnIndex(attribute(part.attributes, "r")) ?? row.length,
+          column,
           type: attribute(part.attributes, "t") ?? "n",
           style: Number(attribute(part.attributes, "s") ?? 0),
           value: "",
         };
-      } else if (part.tag === "c" && part.kind === "close") {
-        const { type, value } = cell;
+      } else if (part.tag === "c") {
+        const { type, value, column } = cell;
+        const style = styles[cell.style];
         const shown =
           type === "s"
             ? (strings[Number(value)] ?? "")
             : type === "b"
               ? value === "1" ? "TRUE" : "FALSE"
-              : type === "n" && value && isDate[cell.style]
-                ? excelDate(value, from1904)
-                : value;
-        while (row.length < cell.column) row.push("");
-        row[cell.column] = shown.replace(/\s*\n\s*/g, " ");
+              : type === "n" && value && style
+                ? excelDate(value, style, from1904)
+                : cellText(value, maxChars);
+        if (!shown) continue;
+        if (column >= MAX_COLUMNS) {
+          cut = true;
+          continue;
+        }
+        while (row.length < column) row.push("");
+        row[column] = shown;
+        rowChars += shown.length + 1;
       } else if (part.tag === "row") {
-        if (part.kind === "close" && row.some(Boolean)) out += `${row.join("\t").trimEnd()}\n`;
+        if (row.length > 0) out += `${row.join("\t")}\n`;
         row = [];
+        rowChars = 0;
+        nextColumn = 0;
       }
     }
+    // The row being read when the text was cut.
+    if (row.length > 0) out += `${row.join("\t")}\n`;
     out += "\n";
   }
-  return out.trim();
+  return { text: out.slice(0, maxChars).trim(), cut: cut || out.length > maxChars };
 }

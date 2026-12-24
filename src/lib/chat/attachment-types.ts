@@ -1,3 +1,5 @@
+import type { FileUIPart, UIMessage } from "ai";
+
 /**
  * Which attached files Nirlo can read, for the screen (refused before they are sent) and for the
  * server (src/lib/chat/attachments.ts). No server import here.
@@ -118,4 +120,13 @@ export function withRecentFilesOnly(messages: readonly unknown[]): unknown[] {
     kept.unshift({ ...(message as object), parts: nextParts });
   }
   return kept;
+}
+
+/** What "Regenerate" sends again: the text of the message, and its files if it has some. */
+export function regeneratePayload(
+  messages: readonly UIMessage[],
+  target: { messageId: string; text: string },
+): { text: string; files?: FileUIPart[] } {
+  const files = messages.find((message) => message.id === target.messageId)?.parts.filter((part) => part.type === "file") ?? [];
+  return files.length > 0 ? { text: target.text, files } : { text: target.text };
 }

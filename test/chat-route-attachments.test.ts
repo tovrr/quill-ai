@@ -29,7 +29,7 @@ vi.mock("@/lib/chat/budget-reservations", () => ({
 vi.mock("@/lib/models/openrouter", () => ({ getBestFreeModel: async () => "free-model" }));
 
 const PDF = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
-const request = (mode: string, filename = "MPS API_ENG.pdf", mediaType = "application/pdf") =>
+const request = (mode: string, filename = "MPS API_ENG.pdf", mediaType = "application/pdf", later: object[] = []) =>
   new Request("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -45,6 +45,7 @@ const request = (mode: string, filename = "MPS API_ENG.pdf", mediaType = "applic
             { type: "text", text: "Summarise the attached document in five points." },
           ],
         },
+        ...later,
       ],
     }),
   });
@@ -107,6 +108,21 @@ describe("chat route: attached PDF", () => {
     expect(res.status).toBe(400);
     expect(res.text).toContain("cannot read PDFs or images");
     expect(network).not.toHaveBeenCalled();
+  });
+
+  it("does not refuse a later question without a file on a model that reads text only", async () => {
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "k");
+    const res = await post(
+      request("fast", "doc.pdf", "application/pdf", [
+        { id: "a1", role: "assistant", parts: [{ type: "text", text: "Five points" }] },
+        { id: "u2", role: "user", parts: [{ type: "text", text: "Thanks. What is a VAT number?" }] },
+      ]),
+    );
+    expect(res.status).toBe(200);
+    const sent = String(network.mock.calls[0][1]?.body);
+    expect(sent).toContain("The content of doc.pdf is not available to you");
+    expect(sent).not.toContain(PDF);
   });
 
   it("refuses a file it cannot read before any model call", async () => {

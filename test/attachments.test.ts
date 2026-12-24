@@ -6,9 +6,11 @@ import {
   attachmentProblem,
   ATTACHMENT_TEXT,
   MAX_ATTACHMENT_BYTES,
+  regeneratePayload,
   withRecentFilesOnly,
 } from "@/lib/chat/attachment-types";
-import { MAX_ATTACHMENT_TEXT_CHARS, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
+import { MAX_ATTACHMENT_TEXT_CHARS, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
+import { isSendBlocked } from "@/components/agent/TaskInput";
 import { docxText, xlsxText } from "@/lib/chat/office-text";
 
 const PDF = Buffer.from("%PDF-1.4\n%%EOF");
@@ -30,6 +32,17 @@ const xlsx = () =>
     "xl/worksheets/sheet1.xml":
       '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row><row r="2"/><row r="3"><c r="A3" s="1"><v>46023</v></c><c r="B3" s="2"><v>46023</v></c><c r="C3"><f>A1*2</f><v>12.5</v></c><c r="D3" t="b"><v>1</v></c><c r="E3" t="inlineStr"><is><t>note</t></is></c></row></sheetData></worksheet>',
   });
+
+const workbook = (sheets: string[], options: { copies?: number; strings?: string; formats?: string[] } = {}) => {
+  const listed = sheets.flatMap((_, i) => Array.from({ length: options.copies ?? 1 }, () => i + 1));
+  return zip({
+    "xl/workbook.xml": `<workbook><sheets>${listed.map((n, i) => `<sheet name="S${i + 1}" r:id="r${i}"/>`).join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships>${listed.map((n, i) => `<Relationship Id="r${i}" Target="worksheets/${n}.xml"/>`).join("")}</Relationships>`,
+    "xl/sharedStrings.xml": `<sst>${options.strings ?? ""}</sst>`,
+    "xl/styles.xml": `<styleSheet><numFmts>${(options.formats ?? []).map((code, i) => `<numFmt numFmtId="${200 + i}" formatCode="${code}"/>`).join("")}</numFmts><cellXfs>${(options.formats ?? []).map((_, i) => `<xf numFmtId="${200 + i}"/>`).join("")}</cellXfs></styleSheet>`,
+    ...Object.fromEntries(sheets.map((rows, i) => [`xl/worksheets/${i + 1}.xml`, `<worksheet><sheetData>${rows}</sheetData></worksheet>`])),
+  });
+};
 
 const part = (filename: string, mediaType: string, bytes: Buffer) => ({
   type: "file",
@@ -73,31 +86,79 @@ describe("attachment types", () => {
   });
 });
 
+describe("on the screen", () => {
+  it("sends the files again with a regenerated answer", () => {
+    const file = { type: "file" as const, mediaType: "application/pdf", filename: "a.pdf", url: "/api/files/f1" };
+    const messages = [
+      { id: "u1", role: "user" as const, parts: [file, { type: "text" as const, text: "Summarise" }] },
+      { id: "u2", role: "user" as const, parts: [{ type: "text" as const, text: "Hello" }] },
+    ];
+    expect(regeneratePayload(messages, { messageId: "u1", text: "Summarise" })).toEqual({ text: "Summarise", files: [file] });
+    expect(regeneratePayload(messages, { messageId: "u2", text: "Hello" })).toEqual({ text: "Hello" });
+  });
+
+  it("blocks Send for a file that is refused", () => {
+    const send = (name: string) => isSendBlocked({ text: "Summarise", files: [new File(["x"], name)] });
+    expect(send("a.pdf")).toBe(false);
+    expect(send("a.zip")).toBe(true);
+    expect(isSendBlocked({ text: " ", files: [] })).toBe(true);
+  });
+});
+
 describe("Word and Excel", () => {
   it("reads paragraphs, tabs and tables of a Word file", async () => {
     const bytes = await docx(
       '<w:p><w:pPr><w:tabs><w:tab w:val="left"/></w:tabs></w:pPr><w:r><w:t>Terms &amp; price</w:t></w:r></w:p><w:p/>' +
         "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B</w:t><w:tab/><w:t>C</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:delText>gone</w:delText></w:r></w:p>",
     );
-    expect(await docxText(bytes, 1000)).toBe("Terms & price\n\nA\tB\tC");
+    expect(await docxText(bytes, 1000)).toEqual({ text: "Terms & price\n\nA\tB\tC", cut: false });
   });
 
   it("reads sheets, shared texts, dates and empty cells of an Excel file", async () => {
-    expect(await xlsxText(await xlsx(), 1000)).toBe("## Sales & costs\nMonth\t\tTotal\n2026-01-01\t46023\t12.5\tTRUE\tnote");
+    expect(await xlsxText(await xlsx(), 1000)).toEqual({
+      text: "## Sales & costs\nMonth\t\tTotal\n2026-01-01\t46023\t12.5\tTRUE\tnote",
+      cut: false,
+    });
   });
 
-  it("stops on a file that unpacks to too much", async () => {
-    await expect(docxText(await docx("a".repeat(21_000_000)), 1000)).rejects.toThrow(/too large/);
+  it("reads the start of a very large file and says that it is cut", async () => {
+    const word = await docxText(await docx(`<w:p><w:r><w:t>Start</w:t></w:r></w:p>${" ".repeat(21_000_000)}`), 1000);
+    expect(word).toEqual({ text: "Start", cut: true });
+
+    const strings = `<si><t>Month</t></si>${`<si><t>${"x".repeat(1000)}</t></si>`.repeat(21_000)}`;
+    const excel = await xlsxText(await workbook(['<row><c t="s"><v>0</v></c><c><v>7</v></c></row>'], { strings }), 1000);
+    expect(excel).toEqual({ text: "## S1\nMonth\t7", cut: true });
+  });
+
+  it("reads each sheet once, and a limited number of sheets and columns", async () => {
+    const same = await workbook(["<row><c><v>1</v></c></row>"], { copies: 3 });
+    expect(await xlsxText(same, 1000)).toEqual({ text: "## S1\n1", cut: false });
+
+    const many = await xlsxText(await workbook(Array.from({ length: 60 }, (_, i) => `<row><c><v>${i}</v></c></row>`)), 10_000);
+    expect(many.cut).toBe(true);
+    expect(many.text.match(/^## /gm)).toHaveLength(50);
+
+    const wide = await workbook(['<row><c r="A1"><v>1</v></c><c r="ZZZ1"><v>2</v></c></row><row><c r="ZZZ2"/></row>']);
+    expect(await xlsxText(wide, 1000)).toEqual({ text: "## S1\n1", cut: true });
+  });
+
+  it("shows times, months and durations as they are read in Excel", async () => {
+    const formats = ["h:mm", "mmm", "[h]:mm", "dd/mm/yyyy hh:mm", "0.00", "[Red]0 \\d"];
+    const row = [0.375, 46023, 1.5, 46023.375, 0.375, 3].map((value, i) => `<c s="${i}"><v>${value}</v></c>`).join("");
+    expect((await xlsxText(await workbook([`<row>${row}</row>`], { formats }), 1000)).text).toBe(
+      "## S1\n09:00\t2026-01-01\t36:00\t2026-01-01 09:00\t0.375\t3",
+    );
   });
 });
 
 describe("prepareAttachments", () => {
   it("keeps a PDF and an image as files for the model", async () => {
-    const prepared = await prepareAttachments(ask(part("doc.pdf", "", PDF), part("a.png", "image/png", Buffer.from("x"))), null);
-    expect(prepared).toMatchObject({ refusal: null, hasModelFiles: true });
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "red" } }).png().toBuffer();
+    const prepared = await prepareAttachments(ask(part("doc.pdf", "", PDF), part("a.png", "image/png", png)), null);
+    expect(prepared).toMatchObject({ refusal: null, hasModelFiles: true, needsFileModel: true });
     expect(partsOf(prepared)).toEqual([
       part("doc.pdf", "application/pdf", PDF),
-      part("a.png", "image/png", Buffer.from("x")),
+      part("a.png", "image/png", png),
       { type: "text", text: "Summarise" },
     ]);
   });
@@ -130,6 +191,7 @@ describe("prepareAttachments", () => {
   it.each([
     ["old.doc", Buffer.from("x"), "cannot read old.doc"],
     ["bad.pdf", Buffer.from("not a pdf"), "could not open bad.pdf"],
+    ["bad.png", Buffer.from("not an image"), "could not open bad.png"],
     ["bad.docx", Buffer.from("not a zip"), "could not open bad.docx"],
     ["empty.txt", Buffer.alloc(0), "could not open empty.txt"],
   ])("refuses %s in the message to answer, and only names it in an older one", async (name, bytes, reason) => {
@@ -140,6 +202,32 @@ describe("prepareAttachments", () => {
     const prepared = await prepareAttachments(later, null);
     expect(prepared.refusal).toBeNull();
     expect(partsOf(prepared)[0].text).toContain(`The content of ${name} is not available`);
+  });
+
+  it.each([
+    ["the model failed", [{ role: "assistant", parts: [{ type: "text", text: "I hit an error while responding: An error occurred." }] }], false],
+    ["no answer was saved", [], false],
+    ["the model answered", [{ role: "assistant", parts: [{ type: "text", text: "Five points" }] }], true],
+  ])("a file of an earlier message when %s", async (_name, answer, sent) => {
+    const messages = [...ask(part("doc.pdf", "", PDF)).messages, ...answer, { role: "user", parts: [{ type: "text", text: "And now?" }] }];
+    const prepared = await prepareAttachments({ messages }, null);
+    expect(prepared).toMatchObject({ refusal: null, hasModelFiles: sent, needsFileModel: false });
+    expect(partsOf(prepared)[0].type).toBe(sent ? "file" : "text");
+  });
+
+  it("reads a limited number and size of saved files, newest first", async () => {
+    const saved = (id: string) => ({ type: "file", filename: `${id}.txt`, mediaType: "text/plain", url: `/api/files/${id}` });
+    const messages = Array.from({ length: MAX_SAVED_FILES + 2 }, (_, i) => ({ role: "user", parts: [saved(`f${i}`)] }));
+    const load = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, mediaType: "text/plain", dataBase64: "YQ==" })));
+    await prepareAttachments({ messages }, load);
+    expect(load.mock.calls[0][0]).toEqual(Array.from({ length: MAX_SAVED_FILES }, (_, i) => `f${MAX_SAVED_FILES + 1 - i}`));
+
+    const big = Buffer.alloc(MAX_SAVED_FILE_BYTES * 0.6, "a").toString("base64");
+    const prepared = await prepareAttachments({ messages: messages.slice(0, 2) }, async (ids) =>
+      ids.map((id) => ({ id, mediaType: "text/plain", dataBase64: big })),
+    );
+    expect(partsOf(prepared, 1)[1].text).toContain("aaa");
+    expect(partsOf(prepared, 0)[1].text).toContain("not available");
   });
 
   it("never sends a remote address to the model", async () => {

@@ -12,7 +12,8 @@ import {
   PencilSquareIcon,
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, isFileUIPart, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { regeneratePayload } from "@/lib/chat/attachment-types";
 import { chatTitleToSave, UNNAMED_CHAT_TITLE } from "@/lib/chat/chat-title";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
@@ -1476,10 +1477,10 @@ export default function AgentPage() {
     // the search choice of the previous answer is never reused. The history is cut only
     // when the card is answered, so typing something else keeps the last answer.
     // Like a new message, one with files is sent without the card, and with its files.
-    const files = messages.find((message) => message.id === target.messageId)?.parts.filter(isFileUIPart) ?? [];
-    if (files.length === 0 && offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
+    const payload = regeneratePayload(messages, target);
+    if (!payload.files && offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
     setMessages(target.keep);
-    sendMessageTracked(files.length > 0 ? { text: target.text, files } : { text: target.text });
+    sendMessageTracked(payload);
   }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
   const handleContinue = useCallback(() => {

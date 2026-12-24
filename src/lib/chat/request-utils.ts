@@ -174,8 +174,8 @@ export function getLastUserParts(body: ChatRequestBody): ChatRequestPart[] | und
 }
 
 /**
- * True when the last user message itself carries a file or an image. Unlike
- * requestHasImageInput, an image in an older message does not count.
+ * True when the last user message itself carries a file or an image: one in an
+ * older message does not count.
  */
 export function lastUserMessageHasAttachment(body: ChatRequestBody): boolean {
   if (!body.messages) return false;
