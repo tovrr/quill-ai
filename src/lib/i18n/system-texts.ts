@@ -130,6 +130,9 @@ const PATTERNS = SYSTEM_TEXTS.filter((text) => text.includes("{")).map((text) =>
   return { text, names, regex: new RegExp(`^${source}$`) };
 });
 
+/** Longer than any system text with its values: a longer text is one of the model or of a user. */
+const MAX_SYSTEM_TEXT = 2000;
+
 /**
  * The text in the language of `messages`; `null` is English. A text not known here (a network error,
  * a code of GitHub) gives the `fallback`, or is returned as it is without one.
@@ -138,7 +141,7 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
   if (!messages && !fallback) return text;
   const known = text.trim();
   if (EXACT.has(known)) return translate(messages, known);
-  for (const { text: pattern, names, regex } of PATTERNS) {
+  for (const { text: pattern, names, regex } of known.length > MAX_SYSTEM_TEXT ? [] : PATTERNS) {
     const match = regex.exec(known);
     // A value can be a text of its own: "I hit an error while responding: …".
     if (match) {
@@ -157,10 +160,15 @@ const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothin
  * one paragraph each: only those are translated.
  */
 export function answerText(messages: Messages | null, text: string): string {
-  const end = text.lastIndexOf("\n\n");
-  const last = text.slice(end + 2);
-  if (end < 0 || !NOTICE_START.test(last)) return systemText(messages, text);
-  return `${answerText(messages, text.slice(0, end))}\n\n${systemText(messages, last)}`;
+  if (!messages) return text;
+  let notices = "";
+  let end = text.lastIndexOf("\n\n");
+  while (end >= 0 && NOTICE_START.test(text.slice(end + 2))) {
+    notices = `\n\n${systemText(messages, text.slice(end + 2))}${notices}`;
+    text = text.slice(0, end);
+    end = text.lastIndexOf("\n\n");
+  }
+  return systemText(messages, text) + notices;
 }
 
 /** The saved result of an Autopilot run, shown. The notice of a cut run comes first, before its text. */
@@ -177,7 +185,7 @@ export function sharedMediaText(messages: Messages | null, text: string): string
   return text
     .replaceAll("[File not shared]", () => translate(messages, "[File not shared]"))
     .replaceAll("[Image not shared]", () => translate(messages, "[Image not shared]"))
-    .replace(/\[Image not shared: (.*?)\](?!\])/g, (_, caption: string) =>
+    .replace(/\[Image not shared: (.{0,200}?)\](?!\])/g, (_, caption: string) =>
       translate(messages, "[Image not shared: {caption}]", { caption }),
     );
 }

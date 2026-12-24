@@ -27,7 +27,7 @@ import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { refuseIfPolicyChanged } from "@/lib/autopilot/tool-policy";
 import { FILE_NOT_SHARED_TEXT, imageNotSharedText } from "@/lib/chat/shared-message";
-import { answerText, runText, systemText } from "@/lib/i18n/system-texts";
+import { answerText, runText, sharedMediaText, systemText } from "@/lib/i18n/system-texts";
 import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { getErrorResponse } from "@/lib/observability/logging";
 import { buildLoopGuardMessage, withLoopGuardNotice, type LoopStopReason } from "@/lib/agent/loop-guards";
@@ -563,5 +563,14 @@ describe("the other pages in French", () => {
       ).replaceAll("&amp;", "&");
     expect(shared(FR)).toContain("Look: [Fichier non partagé] [Image non partagée] [Image non partagée\u00a0: a $& cat]");
     expect(shared(null)).toContain(text);
+    expect(sharedMediaText(FR, `[Image not shared: ${"a".repeat(200)}]`)).toMatch(/^\[Image non partagée/);
+  });
+});
+
+describe("repeated marks and notices", () => {
+  const units = ["[Image not shared: ", "Usage limit reached: ", "I hit an error while responding: ", "\n\nNothing was built: x", "This run is incomplete: x\n\n"];
+  it.each(units)("keep the end of the text (%j)", { timeout: 2000 }, (unit) => {
+    const text = `${unit.repeat(400_000 / unit.length)}x`;
+    for (const show of [systemText, answerText, runText, sharedMediaText]) expect(show(FR, text)).toMatch(/x$/);
   });
 });

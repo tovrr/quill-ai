@@ -24,6 +24,8 @@ vi.mock("next/navigation", () => ({
 import SharePage, { dynamic, generateMetadata } from "@/app/share/[token]/page";
 import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import { ShareChatDialog, ShareChatPanel } from "@/components/agent/ShareChat";
+import { LocaleProvider } from "@/components/LocaleProvider";
+import { FR } from "@/lib/i18n/fr";
 import { INITIAL_SHARE_STATE, createShareController, type ShareState } from "@/lib/chat/share-controller";
 
 type Share = { path: string; hasNewMessages: boolean };
@@ -290,11 +292,24 @@ describe("/share/[token]", () => {
     expect(html).not.toContain("<img");
   });
 
-  it.each(["![", "[", "[a](", "`a", "**a"])("shows a very long message (%j)", async (unit) => {
+  const LONG_UNITS = ["![", "[", "[a](", "`a", "**a", "[Image not shared: ", "Usage limit reached: ", "\n\nNothing was built: x"];
+  it.each(LONG_UNITS.flatMap((unit) => [[unit, "en"], [unit, "fr"]]))("shows a very long message (%j, %s)", async (unit, locale) => {
     const text = `# A\n${unit.repeat(50_000 / unit.length)}x`;
-    const start = performance.now();
-    await render([{ role: "assistant", kind: "text", text }]);
-    expect(performance.now() - start).toBeLessThan(1500);
+    const messages = [
+      { role: "assistant", kind: "text", text },
+      { role: "assistant", kind: "text", text: text.slice(4) },
+      { role: "user", kind: "text", text },
+    ];
+    mocks.getSharedChat.mockResolvedValue({ title: "Trip", createdAt: null, messages });
+    mocks.locale = locale;
+    try {
+      const start = performance.now();
+      const page = await open();
+      renderToStaticMarkup(<LocaleProvider messages={locale === "fr" ? FR : null}>{page}</LocaleProvider>);
+      expect(performance.now() - start).toBeLessThan(3000);
+    } finally {
+      mocks.locale = undefined;
+    }
   });
 
   it("is in French for a visitor who chose French", async () => {
