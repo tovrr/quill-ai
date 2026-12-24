@@ -157,7 +157,7 @@ describe("what the model is told", () => {
     const messages = await extractModelMessages(body);
     expect(messages[0].content).toEqual([
       { type: "text", text: `[Attached earlier: logo.png (image/png), /api/files/${ATTACHED}]` },
-      { type: "text", text: "[The content of logo.png is not available to you. Say so if the user asks about it.]" },
+      { type: "text", text: "[The content of logo.png is not available to you. If the user asks about it, say so and ask them to attach it again.]" },
       { type: "text", text: "use it" },
     ]);
   });

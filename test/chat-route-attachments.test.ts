@@ -29,7 +29,7 @@ vi.mock("@/lib/chat/budget-reservations", () => ({
 vi.mock("@/lib/models/openrouter", () => ({ getBestFreeModel: async () => "free-model" }));
 
 const PDF = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
-const request = (mode: string, filename = "MPS API_ENG.pdf", mediaType = "application/pdf", later: object[] = []) =>
+const request = (mode: string, filename = "MPS API_ENG.pdf", mediaType = "application/pdf", later: object[] = [], question = "Summarise the attached document in five points.") =>
   new Request("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -42,7 +42,7 @@ const request = (mode: string, filename = "MPS API_ENG.pdf", mediaType = "applic
           role: "user",
           parts: [
             { type: "file", filename, mediaType, url: `data:${mediaType};base64,${PDF}` },
-            { type: "text", text: "Summarise the attached document in five points." },
+            { type: "text", text: question },
           ],
         },
         ...later,
@@ -108,6 +108,36 @@ describe("chat route: attached PDF", () => {
     expect(res.status).toBe(400);
     expect(res.text).toContain("cannot read PDFs or images");
     expect(network).not.toHaveBeenCalled();
+  });
+
+  const failWith = (status: number, code: string, message: string) =>
+    network.mockImplementationOnce(async () => Response.json({ error: { code: status, status: code, message } }, { status }));
+  const REFUSED = "Nirlo could not open MPS API_ENG.pdf.";
+
+  it.each(["Summarise the attached document in five points.", "Build a landing page from this document"])(
+    "says and saves that Google refused the file: %s",
+    async (question) => {
+      failWith(400, "INVALID_ARGUMENT", "The document has no pages.");
+      const res = await post(request("thinking", undefined, undefined, [], question));
+      expect(res.text).toContain(REFUSED);
+      await vi.waitFor(() =>
+        expect(saveMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({ role: "assistant", content: expect.stringContaining(REFUSED) }),
+        ),
+      );
+      expect(network).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    [403, "PERMISSION_DENIED", "No access"],
+    [400, "INVALID_ARGUMENT", "API key not valid"],
+  ])("does not blame the file for another failure: %s %s %s", async (status, code, message) => {
+    failWith(status, code, message);
+    const res = await post(request("thinking"));
+    expect(res.text).toContain("a technical problem interrupted it");
+    expect(res.text).not.toContain(REFUSED);
+    expect(saveMessage).toHaveBeenCalledTimes(1);
   });
 
   it("does not refuse a later question without a file on a model that reads text only", async () => {

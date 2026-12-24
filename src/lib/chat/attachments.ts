@@ -1,9 +1,10 @@
-import type { ModelMessage } from "ai";
+import { APICallError, type ModelMessage } from "ai";
 import type { ChatRequestBody, ChatRequestMessage, ChatRequestPart } from "@/lib/chat-request";
 import {
   ATTACHMENT_TEXT,
   attachmentKind,
   attachmentMediaType,
+  MAX_ATTACHMENT_BYTES,
 } from "@/lib/chat/attachment-types";
 import { docxText, newUnpackBudget, xlsxText, type UnpackBudget } from "@/lib/chat/office-text";
 
@@ -29,17 +30,17 @@ export type PreparedAttachments = {
   body: ChatRequestBody;
   /** Why the message to answer is refused, to show to the user. */
   refusal: string | null;
-  /** A PDF or an image is left in the request: a model that reads files should answer. */
-  hasModelFiles: boolean;
-  /** The message to answer holds one: another model cannot answer. */
-  needsFileModel: boolean;
+  /** The PDFs and images of the message to answer: only a model that reads files can answer it. */
+  newFiles: string[];
+  /** Those of earlier messages, still sent. */
+  olderFiles: string[];
 };
 
 type FilePart = ChatRequestPart & { url?: unknown; mediaType?: unknown; filename?: unknown };
 
 const isFile = (part: ChatRequestPart | null | undefined): part is FilePart => part?.type === "file";
 const text = (value: string): ChatRequestPart => ({ type: "text", text: value });
-const unavailable = (name: string) => `[The content of ${name} is not available to you. Say so if the user asks about it.]`;
+const unavailable = (name: string) => `[The content of ${name} is not available to you. If the user asks about it, say so and ask them to attach it again.]`;
 // One line, without brackets: the name is written by the user inside our own line.
 const nameOf = (part: FilePart): string =>
   (typeof part.filename === "string" && part.filename.replace(/[\s[\]]+/g, " ").trim().slice(0, 200)) || "attachment";
@@ -68,6 +69,11 @@ function plainText(bytes: Buffer): string {
   }
 }
 
+/** What reading the files of one request may use, all files together. */
+type ReadBudget = { files: number; pixels: number; unpack: UnpackBudget };
+export const MAX_FILES_READ = 20;
+export const MAX_CONVERTED_PIXELS = 30_000_000;
+
 const loadSharp = async () => (await import("sharp")).default;
 
 /** The parts for the model, or null when the file cannot be opened. */
@@ -75,10 +81,12 @@ async function readFile(
   name: string,
   mediaType: string,
   bytes: Buffer,
-  budget: UnpackBudget,
-): Promise<ChatRequestPart[] | null> {
+  budget: ReadBudget,
+): Promise<ChatRequestPart[] | "too large" | null> {
   const kind = attachmentKind({ filename: name, mediaType });
   if (!kind || bytes.length === 0) return null;
+  if (budget.files <= 0) return "too large";
+  budget.files -= 1;
   const type = attachmentMediaType({ filename: name, mediaType });
   const file = (fileType: string, data: Buffer): ChatRequestPart[] => [
     { type: "file", mediaType: fileType, filename: name, url: `data:${fileType};base64,${data.toString("base64")}` },
@@ -91,15 +99,19 @@ async function readFile(
     }
     if (kind === "pdf") return bytes.subarray(0, 1024).includes("%PDF-") ? file(type, bytes) : null;
     if (kind === "convertible-image") {
-      const picture = (await loadSharp())(bytes, { limitInputPixels: 50_000_000 }).resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true });
+      const picture = (await loadSharp())(bytes);
+      const { width, height } = await picture.metadata();
+      if (width * height > budget.pixels) return "too large";
+      budget.pixels -= width * height;
+      picture.resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true });
       return file("image/png", await picture.png().toBuffer());
     }
     const whole = kind === "text" ? plainText(bytes).trim() : "";
     const { text: content, cut } =
       kind === "docx"
-        ? await docxText(bytes, MAX_ATTACHMENT_TEXT_CHARS, budget)
+        ? await docxText(bytes, MAX_ATTACHMENT_TEXT_CHARS, budget.unpack)
         : kind === "xlsx"
-          ? await xlsxText(bytes, MAX_ATTACHMENT_TEXT_CHARS, budget)
+          ? await xlsxText(bytes, MAX_ATTACHMENT_TEXT_CHARS, budget.unpack)
           : { text: whole.slice(0, MAX_ATTACHMENT_TEXT_CHARS), cut: whole.length > MAX_ATTACHMENT_TEXT_CHARS };
     if (!content && !cut) return null;
     const note = cut ? "\n\n[The file is longer: only its beginning is above. Say so in your answer.]" : "";
@@ -141,18 +153,34 @@ async function loadSavedFiles(
   }
 }
 
-/** The text the browser puts in the chat when the model call itself failed (page.tsx). */
-const FAILED_ANSWER = "I hit an error while responding: An error occurred.";
+/** What the user reads, and the chat keeps, when the model refuses these files. */
+export function refusedFilesText(names: readonly string[]): string {
+  return ATTACHMENT_TEXT.unreadable.replace("{file}", () => names.join(", "));
+}
+
+/** The provider says that the request itself is wrong: sending the same file again would fail again. */
+export function isFileRefusal(error: unknown): boolean {
+  return (
+    APICallError.isInstance(error) &&
+    error.statusCode === 400 &&
+    /INVALID_ARGUMENT/.test(error.responseBody ?? "") &&
+    !/api.?key/i.test(error.message)
+  );
+}
 
 /**
- * Whether the model answered this message. One it did not answer may hold a file it refuses, which
- * would then fail every later message of the chat: that file is not sent again.
+ * The names in a `refusedFilesText` answer. A refused file stays out of the later messages, which
+ * would all fail with it. After any other failure (provider down, answer stopped) it is sent again.
  */
-function wasAnswered(messages: readonly ChatRequestMessage[], index: number): boolean {
-  const next = messages[index + 1];
-  if (next?.role !== "assistant") return false;
-  const content = next.parts?.map((part) => (part.type === "text" ? part.text : "")).join("") ?? next.content;
-  return typeof content !== "string" || content.trim() !== FAILED_ANSWER;
+function refusedNames(message: ChatRequestMessage): string | null {
+  if (message.role !== "assistant") return null;
+  const [before, after] = ATTACHMENT_TEXT.unreadable.split("{file}");
+  const texts = message.parts?.map((part) => part.text) ?? [message.content];
+  for (const value of texts) {
+    const line = typeof value === "string" ? value.trim() : "";
+    if (line.startsWith(before) && line.endsWith(after)) return line.slice(before.length, -after.length);
+  }
+  return null;
 }
 
 /** For a model that reads text only: older PDFs and images are named instead of sent. */
@@ -178,19 +206,21 @@ export async function prepareAttachments(
 ): Promise<PreparedAttachments> {
   const messages = body.messages ?? [];
   if (!messages.some((message) => message.parts?.some(isFile))) {
-    return { body, refusal: null, hasModelFiles: false, needsFileModel: false };
+    return { body, refusal: null, newFiles: [], olderFiles: [] };
   }
 
   const saved = await loadSavedFiles(messages, load);
   const lastUser = messages.findLastIndex((message) => message.role === "user");
   let refusal: string | null = null;
-  let hasModelFiles = false;
-  let needsFileModel = false;
-  const budget = newUnpackBudget();
+  const newFiles: string[] = [];
+  const olderFiles: string[] = [];
+  let refusedLater = "";
+  const budget: ReadBudget = { files: MAX_FILES_READ, pixels: MAX_CONVERTED_PIXELS, unpack: newUnpackBudget() };
 
   const prepared: ChatRequestMessage[] = [];
   // Newest first: the message to answer has the first claim on the budget.
   for (const [index, message] of [...messages.entries()].reverse()) {
+    refusedLater += `, ${refusedNames(message) ?? ""}, `;
     if (!message.parts?.some(isFile)) {
       prepared.unshift(message);
       continue;
@@ -203,7 +233,10 @@ export async function prepareAttachments(
       }
       const name = nameOf(part);
       const url = typeof part.url === "string" ? part.url : "";
-      const savedFile = saved.get(SAVED_FILE.exec(url)?.[1] ?? "");
+      const savedId = SAVED_FILE.exec(url)?.[1] ?? "";
+      const savedFile = saved.get(savedId);
+      // Once is enough for the model.
+      saved.delete(savedId);
       const mediaType = savedFile?.mediaType ?? (typeof part.mediaType === "string" ? part.mediaType : "");
       const bytes = savedFile
         ? Buffer.from(savedFile.dataBase64, "base64")
@@ -214,22 +247,24 @@ export async function prepareAttachments(
       // The address of a saved image is what the page builder writes in a page (page-images.ts).
       if (SAVED_FILE.test(url)) parts.push(text(`[Attached earlier: ${name} (${mediaType || "file"}), ${url}]`));
 
-      const read = message.role === "user" && bytes ? await readFile(name, mediaType, bytes, budget) : null;
-      const isModelFile = Boolean(read?.some(isFile));
-      if (read && (!isModelFile || index >= lastUser || wasAnswered(messages, index))) {
+      const read = message.role === "user" && bytes && !refusedLater.includes(`, ${name}, `) ? await readFile(name, mediaType, bytes, budget) : null;
+      if (Array.isArray(read)) {
         parts.push(...read);
-        hasModelFiles ||= isModelFile;
-        needsFileModel ||= isModelFile && index === lastUser;
+        if (read.some(isFile)) (index === lastUser ? newFiles : olderFiles).push(name);
         continue;
       }
       if (index === lastUser) {
-        const reason = attachmentKind({ filename: name, mediaType }) ? ATTACHMENT_TEXT.unreadable : ATTACHMENT_TEXT.unsupported;
-        refusal ??= reason.replace("{file}", () => name);
+        refusal ??=
+          read === "too large"
+            ? ATTACHMENT_TEXT.tooLarge.replace("{n}", String(MAX_ATTACHMENT_BYTES / 1_000_000))
+            : attachmentKind({ filename: name, mediaType })
+              ? refusedFilesText([name])
+              : ATTACHMENT_TEXT.unsupported.replace("{file}", () => name);
       }
       parts.push(text(unavailable(name)));
     }
     prepared.unshift({ ...message, parts });
   }
 
-  return { body: { ...body, messages: prepared }, refusal, hasModelFiles, needsFileModel };
+  return { body: { ...body, messages: prepared }, refusal, newFiles, olderFiles };
 }

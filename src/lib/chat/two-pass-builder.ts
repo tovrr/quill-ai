@@ -54,6 +54,8 @@ type TwoPassBuilderParams = {
   questionId?: string;
   /** Called for a model stream error or a failure of the builder itself (for error reports). */
   onStreamError?: (error: unknown) => void;
+  /** The text that replaces the general one when the model refused an attached file. */
+  fileRefusal?: () => string | null;
 };
 
 function safeRecordBuilderMetric(input: {
@@ -362,6 +364,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     budgetTier,
     reservation,
     onStreamError,
+    fileRefusal,
   } = params;
   const reportModelError = ({ error }: { error: unknown }) => onStreamError?.(error);
 
@@ -404,7 +407,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       // A cut draft ends the build here: the next passes would spend more calls on half a page,
       // and nothing of it is shown, parsed or saved as a version.
       if (draft.incomplete) {
-        const notice = BUILDER_INCOMPLETE_TEXT[draft.incomplete];
+        const notice = fileRefusal?.() ?? BUILDER_INCOMPLETE_TEXT[draft.incomplete];
         safeRecordBuilderMetric({ parseSuccess: false, requestedTarget: requestedBuilderTarget });
         writer.write({ type: "text-start", id: "final" });
         writer.write({ type: "text-delta", id: "final", delta: notice });

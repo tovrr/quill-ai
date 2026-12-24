@@ -9,7 +9,8 @@ import {
   regeneratePayload,
   withRecentFilesOnly,
 } from "@/lib/chat/attachment-types";
-import { MAX_ATTACHMENT_TEXT_CHARS, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
+import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { MAX_ATTACHMENT_TEXT_CHARS, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, refusedFilesText, type SavedFile } from "@/lib/chat/attachments";
 import { isSendBlocked } from "@/components/agent/TaskInput";
 import { docxText, xlsxText } from "@/lib/chat/office-text";
 
@@ -155,7 +156,7 @@ describe("prepareAttachments", () => {
   it("keeps a PDF and an image as files for the model", async () => {
     const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "red" } }).png().toBuffer();
     const prepared = await prepareAttachments(ask(part("doc.pdf", "", PDF), part("a.png", "image/png", png)), null);
-    expect(prepared).toMatchObject({ refusal: null, hasModelFiles: true, needsFileModel: true });
+    expect(prepared).toMatchObject({ refusal: null, newFiles: ["doc.pdf", "a.png"] });
     expect(partsOf(prepared)).toEqual([
       part("doc.pdf", "application/pdf", PDF),
       part("a.png", "image/png", png),
@@ -179,7 +180,7 @@ describe("prepareAttachments", () => {
       ),
       null,
     );
-    expect(prepared).toMatchObject({ refusal: null, hasModelFiles: false });
+    expect(prepared).toMatchObject({ refusal: null, newFiles: [] });
     const texts = partsOf(prepared).map((p) => String(p.text));
     expect(texts[0]).toContain("Hello");
     expect(texts[1]).toContain("Sales & costs");
@@ -204,15 +205,39 @@ describe("prepareAttachments", () => {
     expect(partsOf(prepared)[0].text).toContain(`The content of ${name} is not available`);
   });
 
+  const failure = (value: string) => [{ role: "assistant", parts: [{ type: "text", text: value }] }];
   it.each([
-    ["the model failed", [{ role: "assistant", parts: [{ type: "text", text: "I hit an error while responding: An error occurred." }] }], false],
-    ["no answer was saved", [], false],
-    ["the model answered", [{ role: "assistant", parts: [{ type: "text", text: "Five points" }] }], true],
-  ])("a file of an earlier message when %s", async (_name, answer, sent) => {
+    ["the model refused it", failure(refusedFilesText(["a.png", "doc.pdf"])), false],
+    ["the model refused another file", failure(refusedFilesText(["my doc.pdf"])), true],
+    ["the chat failed for a moment", failure(CHAT_INCOMPLETE_TEXT.error), true],
+    ["the page builder failed for a moment", failure(BUILDER_INCOMPLETE_TEXT.error), true],
+    ["the answer was stopped", [], true],
+    ["the model answered", failure("Five points"), true],
+  ])("sends a file of an earlier message again unless the model refused it: %s", async (_name, answer, sent) => {
     const messages = [...ask(part("doc.pdf", "", PDF)).messages, ...answer, { role: "user", parts: [{ type: "text", text: "And now?" }] }];
     const prepared = await prepareAttachments({ messages }, null);
-    expect(prepared).toMatchObject({ refusal: null, hasModelFiles: sent, needsFileModel: false });
+    expect(prepared).toMatchObject({ refusal: null, newFiles: [], olderFiles: sent ? ["doc.pdf"] : [] });
     expect(partsOf(prepared)[0].type).toBe(sent ? "file" : "text");
+  });
+
+  it("sends a refused file that the user attached again", async () => {
+    const messages = [...ask(part("doc.pdf", "", PDF)).messages, ...failure(refusedFilesText(["doc.pdf"])), ...ask(part("doc.pdf", "", PDF)).messages];
+    expect(await prepareAttachments({ messages }, null)).toMatchObject({ refusal: null, newFiles: ["doc.pdf"], olderFiles: [] });
+  });
+
+  it("reads a limited number of files and image size per request, newest first", async () => {
+    const tiff = await sharp({ create: { width: 4_000, height: 4_000, channels: 3, background: "red" } })
+      .tiff({ compression: "deflate" })
+      .toBuffer();
+    const image = part("a.tiff", "image/tiff", tiff);
+    const message = (...files: object[]) => ask(...files).messages[0];
+    const older = await prepareAttachments({ messages: [message(image), message(image)] }, null);
+    expect(older).toMatchObject({ refusal: null, newFiles: ["a.tiff"], olderFiles: [] });
+    expect((await prepareAttachments(ask(image, image), null)).refusal).toBe("Your files are too large: 3 MB at most per message. Attach a smaller file.");
+
+    const notes = Array.from({ length: MAX_FILES_READ + 1 }, () => part("a.txt", "", Buffer.from("a")));
+    expect((await prepareAttachments(ask(...notes), null)).refusal).toContain("too large");
+    expect((await prepareAttachments(ask(...notes.slice(1)), null)).refusal).toBeNull();
   });
 
   it("reads a limited number and size of saved files, newest first", async () => {
