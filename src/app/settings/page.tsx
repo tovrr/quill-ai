@@ -103,7 +103,7 @@ function isSubscriptionStatus(status: string): status is (typeof SUBSCRIPTION_ST
   return SUBSCRIPTION_STATUSES.some((known) => known === status);
 }
 
-type IntegrationStatus = "configured" | "not-configured" | "managed";
+type IntegrationStatus = "configured" | "not-configured" | "managed" | "coming-soon";
 
 function statusClasses(status: IntegrationStatus): string {
   if (status === "configured") return "bg-[var(--color-quill-green)]/15 text-quill-green";
@@ -114,6 +114,7 @@ function statusClasses(status: IntegrationStatus): string {
 function statusLabel(status: IntegrationStatus): Message {
   if (status === "configured") return "Configured";
   if (status === "managed") return "Managed";
+  if (status === "coming-soon") return "Coming soon";
   return "Not configured";
 }
 
@@ -128,7 +129,8 @@ function IntegrationRow({
   name: string;
   description: string;
   status: IntegrationStatus;
-  href: string;
+  /** Left out when there is nothing to open yet: the row then has no button. */
+  href?: string;
   cta?: string;
   t: Translate;
 }) {
@@ -141,9 +143,11 @@ function IntegrationRow({
         </div>
         <p className="text-xs text-quill-muted mt-0.5">{description}</p>
       </div>
-      <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
-        <Link href={href}>{cta ?? t("Manage")}</Link>
-      </Button>
+      {href && (
+        <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
+          <Link href={href}>{cta ?? t("Manage")}</Link>
+        </Button>
+      )}
     </div>
   );
 }
@@ -214,9 +218,7 @@ export default async function SettingsPage() {
   const configuredSkillIds = new Set(installedSkills.filter((skill) => skill.enabled).map((skill) => skill.skillId));
 
   const googleStatus: IntegrationStatus = googleConnection ? "configured" : "not-configured";
-  const notionStatus: IntegrationStatus = configuredSkillIds.has("notion") ? "configured" : "not-configured";
   const githubStatus: IntegrationStatus = configuredSkillIds.has("github") ? "configured" : "not-configured";
-  const slackStatus: IntegrationStatus = configuredSkillIds.has("slack") ? "configured" : "not-configured";
   const linearStatus: IntegrationStatus = configuredSkillIds.has("linear") ? "configured" : "not-configured";
   const mcpStatus: IntegrationStatus = mcpServers.length > 0 ? "configured" : "not-configured";
   const apiKeyStatus: IntegrationStatus = apiKeys.length > 0 ? "configured" : "not-configured";
@@ -536,9 +538,8 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name="Slack"
-                    description={t("Channel automation via Skills and bridge tooling")}
-                    status={slackStatus}
-                    href="/skills"
+                    description={t("Searching and sending Slack messages is not available yet")}
+                    status="coming-soon"
                   />
                 </div>
               </div>
@@ -549,16 +550,15 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name={t("Google Account")}
-                    description={t("Access Gmail, Calendar, and Docs from Workspace")}
+                    description={t("See your Docs, Drive files, and Calendar in Workspace. Gmail is not included.")}
                     status={googleStatus}
                     href="/workspace"
                   />
                   <IntegrationRow
                     t={t}
                     name="Notion"
-                    description={t("Read and update Notion pages and databases")}
-                    status={notionStatus}
-                    href="/skills"
+                    description={t("Reading Notion pages in the chat is not available yet")}
+                    status="coming-soon"
                   />
                 </div>
               </div>
