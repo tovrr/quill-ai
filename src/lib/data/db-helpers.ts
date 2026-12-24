@@ -279,8 +279,8 @@ export async function listChatImages(chatId: string, mediaTypes: string[], limit
     .limit(limit);
 }
 
-/** Images of one conversation of the user, with their bytes. */
-export async function getChatImages(input: { userId: string; chatId: string; ids: string[] }) {
+/** Images and attached files of one conversation of the user, with their bytes. */
+export async function getChatFiles(input: { userId: string; chatId: string; ids: string[] }) {
   return db
     .select({ id: messageFiles.id, mediaType: messageFiles.mediaType, dataBase64: messageFiles.dataBase64 })
     .from(messageFiles)

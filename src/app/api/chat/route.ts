@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
 import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extensions/customization";
-import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
+import { createChat, getChatFiles, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
@@ -39,10 +39,11 @@ import {
   getLastUserParts,
   lastUserMessageHasAttachment,
   parseChatRequestBody,
-  requestHasImageInput,
   summarizeLastUserInput,
 } from "@/lib/chat/request-utils";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
+import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
+import { prepareAttachments } from "@/lib/chat/attachments";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
@@ -383,7 +384,17 @@ export async function POST(req: Request) {
       console.log("[chat] body keys:", JSON.stringify(Object.keys(body)));
     }
 
-    const modelMessages = await extractModelMessages(body);
+    const savedChatId = (body.chatId as string) || (body.id as string);
+    const attachments = await prepareAttachments(
+      body,
+      userId !== GUEST_USER_ID && savedChatId ? (ids) => getChatFiles({ userId, chatId: savedChatId, ids }) : null,
+    );
+    if (attachments.refusal) {
+      logApiCompletion(requestContext, { status: 400, error: "attachment_unreadable" });
+      return jsonResponse({ error: attachments.refusal }, 400, { "x-request-id": requestContext.requestId });
+    }
+
+    const modelMessages = await extractModelMessages(attachments.body);
     if (DEBUG_CHAT_LOGS) {
       console.log("[chat] extracted model messages:", modelMessages.length);
     }
@@ -407,7 +418,6 @@ export async function POST(req: Request) {
     const requestedBuilderLocks = normalizeBuilderLocks(body.builderLocks ?? DEFAULT_BUILDER_LOCKS);
     const builderSession = normalizeBuilderSession(body.builderSession);
     const userCustomization = normalizeUserProfile(body.userCustomization);
-    const preferVision = requestHasImageInput(body);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
@@ -534,7 +544,11 @@ export async function POST(req: Request) {
     // The two-pass builder runs without tools: it keeps the search made up front. Every
     // other path gets the web_search tool (registry.ts) and cites what it returns.
     const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
-    const resolvedModel = await resolveModelForMode(selectedMode, preferVision);
+    const resolvedModel = await resolveModelForMode(selectedMode, attachments.hasModelFiles);
+    if (attachments.hasModelFiles && resolvedModel.provider !== "google") {
+      logApiCompletion(requestContext, { status: 400, error: "attachment_needs_file_model" });
+      return jsonResponse({ error: ATTACHMENT_TEXT.textOnlyModel }, 400, { "x-request-id": requestContext.requestId });
+    }
 
     // Monthly dollar budget: the expected cost is reserved (budget-reservations.ts). Guests save
     // no usage under an id, so they have no spend to check. An attached file is inlined in the

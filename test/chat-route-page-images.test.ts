@@ -26,7 +26,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   spendToolApprovals: vi.fn(),
   getChatById: async () => ({ id: "chat-1", userId: "user-1" }),
   listChatImages: mocks.listChatImages,
-  getChatImages: vi.fn(),
+  getChatFiles: vi.fn(),
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
 vi.mock("@/lib/observability/rate-limit", () => ({

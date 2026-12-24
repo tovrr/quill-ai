@@ -15,6 +15,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { StopIcon } from "@heroicons/react/20/solid";
+import { ATTACHMENT_ACCEPT, attachmentProblem } from "@/lib/chat/attachment-types";
 import { fillDraft } from "@/lib/chat/home-draft";
 import { formatSearchesLeft, WEB_SEARCH_OFFER_TEXT, type WebSearchQuota } from "@/lib/chat/web-search-offer";
 import { Button } from "@/components/ui/button";
@@ -162,9 +163,13 @@ export function TaskInput({
     enabled: webSearchEnabled,
   });
 
+  const files = attachedFiles ? Array.from(attachedFiles) : [];
+  const fileProblem = attachmentProblem(files);
+  const filesRefused = fileProblem !== null;
+
   const handleSend = useCallback(async () => {
     const trimmed = value.trim();
-    if (!trimmed || isDisabled) return;
+    if (!trimmed || isDisabled || filesRefused) return;
 
     if (imageMode && onGenerateImage) {
       await onGenerateImage(trimmed);
@@ -176,7 +181,7 @@ export function TaskInput({
       setAttachedFiles(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
-  }, [value, isDisabled, imageMode, onGenerateImage, onSend, attachedFiles]);
+  }, [value, isDisabled, imageMode, onGenerateImage, onSend, attachedFiles, filesRefused]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (sendOnEnter && e.key === "Enter" && !e.shiftKey) {
@@ -222,7 +227,6 @@ export function TaskInput({
   const visibleModes = showLockedModes ? MODES : MODES.filter((m) => enabledModes.has(m.id));
   const currentModeLabel = t(MODES.find((m) => m.id === mode)?.label ?? "Auto");
   const showWorkingGlow = Boolean(isWorking) || Boolean(isGeneratingImage);
-  const files = attachedFiles ? Array.from(attachedFiles) : [];
   const webSearchDetail =
     webSearchState === "auth-required"
       ? t("Sign in to use web search")
@@ -261,6 +265,9 @@ export function TaskInput({
           ))}
         </ul>
       )}
+      <p role="alert" className="px-4 text-xs text-quill-accent-2 wrap-anywhere not-empty:pt-2">
+        {fileProblem ? t(fileProblem.text, fileProblem.values) : null}
+      </p>
 
       <textarea
         ref={textareaRef}
@@ -288,7 +295,7 @@ export function TaskInput({
           className="hidden"
           onChange={handleFileChange}
           multiple
-          accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx"
+          accept={ATTACHMENT_ACCEPT}
         />
 
         <DropdownMenu>
@@ -421,7 +428,7 @@ export function TaskInput({
             onClick={handleSend}
             type="button"
             size="icon"
-            disabled={!value.trim() || isDisabled}
+            disabled={!value.trim() || isDisabled || filesRefused}
             aria-label={imageMode ? t("Create") : t("Send")}
             style={{ touchAction: "manipulation" }}
             className="h-10 w-10 shrink-0 rounded-xl bg-quill-text text-quill-bg hover:bg-quill-text/90 disabled:opacity-35"
