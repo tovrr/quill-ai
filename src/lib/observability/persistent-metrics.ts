@@ -84,17 +84,19 @@ export class PersistentMetricsService {
 
       if (usageRows.length === 0 && cachedMetrics.length === 0) return null;
 
-      const totalRequests = usageRows.length + cachedMetrics.length;
+      // A chat or Canvas check is not a request of the user's: its tokens count, nothing else.
+      const answers = usageRows.filter((row) => row.feature !== "canvas-intent");
+      const totalRequests = answers.length + cachedMetrics.length;
       const totalTokens = usageRows.reduce((sum, row) => sum + (row.inputTokens ?? 0) + (row.outputTokens ?? 0), 0);
 
       const entitlement = await db.query.userEntitlements.findFirst({
         where: eq(userEntitlements.userId, userId),
       });
 
-      const preferredMode = this.calculatePreferredMode(usageRows);
+      const preferredMode = this.calculatePreferredMode(answers);
       const featuresUsed = this.extractFeaturesUsed(
         cachedMetrics,
-        usageRows.map((row) => row.feature ?? undefined),
+        answers.map((row) => row.feature ?? undefined),
       );
       const timestamps = [
         ...usageRows.map((row) => row.createdAt?.getTime() ?? 0),

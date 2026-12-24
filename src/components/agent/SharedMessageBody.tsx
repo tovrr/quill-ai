@@ -3,12 +3,13 @@
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
 import { ARTIFACT_KIND_LABELS, MarkdownText, hasMarkdownSyntax } from "@/components/agent/RealMessageBubble";
 import type { SharedMessage } from "@/lib/chat/shared-message";
-import { useAnswerText, useT } from "@/components/LocaleProvider";
+import { useAnswerText, useSharedMediaText, useT } from "@/components/LocaleProvider";
 
 /** The text of a message on the public page of a shared chat, formatted as in the chat. */
 export function SharedMessageBody({ message }: { message: SharedMessage }) {
   const t = useT();
   const answerText = useAnswerText();
+  const sharedMediaText = useSharedMediaText();
   if (message.kind === "artifact") {
     const kind = t(ARTIFACT_KIND_LABELS[message.type]);
     return (
@@ -19,7 +20,7 @@ export function SharedMessageBody({ message }: { message: SharedMessage }) {
       </span>
     );
   }
-  const text = message.role === "assistant" ? answerText(message.text) : message.text;
+  const text = sharedMediaText(message.role === "assistant" ? answerText(message.text) : message.text);
   if (message.role === "assistant" && hasMarkdownSyntax(text)) {
     return <MarkdownText text={text} images={false} />;
   }
