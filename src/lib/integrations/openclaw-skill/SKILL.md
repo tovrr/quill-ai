@@ -2,7 +2,7 @@
 
 ## What This Skill Does
 
-Automatically syncs every significant OpenClaw session into the **Quill Mission Inbox** at `https://your-quill-domain/missions`.
+Automatically syncs every significant OpenClaw session into the **Quill Mission Inbox** at `https://nirlo.app/missions`.
 After completing a task or conversation on any channel (Telegram, WhatsApp, Slack, Discord, Signal, iMessage, Matrix…), OpenClaw calls the Quill ingest API so all your agent activity appears in one place.
 
 This skill also connects OpenClaw to the Quill MCP server so it can *read* your mission history and open Quill chats directly.
@@ -19,7 +19,7 @@ This skill also connects OpenClaw to the Quill MCP server so it can *read* your 
    ```bash
    # ~/.bashrc, ~/.zshrc, or .env in your OpenClaw workspace
    export QUILL_API_KEY="qak_your_key_here"
-   export QUILL_BASE_URL="https://your-quill-domain.vercel.app"
+   export QUILL_BASE_URL="https://nirlo.app"
    ```
 
 ### 2. Install the Skill
@@ -38,7 +38,7 @@ Open **OpenClaw → Settings → MCPs** and add:
 | Field | Value |
 |-------|-------|
 | Name | Quill Inbox |
-| URL | `https://your-quill-domain.vercel.app/api/agent/mcp` |
+| URL | `https://nirlo.app/api/agent/mcp` |
 | Auth type | Bearer |
 | Token | `qak_your_key_here` |
 
