@@ -39,6 +39,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { CanvasLayout } from "@/components/agent/CanvasLayout";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import {
   buildAssistantFallbackMessage,
@@ -255,69 +256,6 @@ function toImportableMessages(messages: UIMessage[]): ImportableMessage[] {
 function getSearchParam(key: string): string | null {
   if (typeof window === "undefined") return null;
   return new URLSearchParams(window.location.search).get(key);
-}
-
-function isLikelyCanvasBuildIntent(input: string | null): boolean {
-  if (!input) return false;
-  const lower = input.toLowerCase();
-  const buildWords = ["build", "create", "make", "design", "generate"];
-  const previewTargets = [
-    "landing page",
-    "website",
-    "web app",
-    "webapp",
-    "page",
-    "dashboard",
-    "component",
-    "ui",
-    "hero section",
-    "next.js",
-    "nextjs",
-    "react",
-    "tailwind",
-    "artifact",
-    "doc",
-    "docs",
-    "document",
-    "report",
-    "slides",
-    "deck",
-    "sheet",
-    "spreadsheet",
-    "table",
-  ];
-
-  return buildWords.some((word) => lower.includes(word)) && previewTargets.some((word) => lower.includes(word));
-}
-
-function isLikelyCodeTaskIntent(input: string | null): boolean {
-  if (!input) return false;
-  const lower = input.toLowerCase();
-  const codeWords = [
-    "code",
-    "function",
-    "class",
-    "component",
-    "script",
-    "bug",
-    "fix",
-    "debug",
-    "refactor",
-    "typescript",
-    "javascript",
-    "python",
-    "sql",
-    "api",
-    "endpoint",
-  ];
-
-  return codeWords.some((word) => lower.includes(word));
-}
-
-function looksLikeCodeStream(text: string): boolean {
-  return /```[a-zA-Z]*|\b(import|export|const|let|var|function|class|interface|type|def|async|await|from|SELECT|INSERT|UPDATE|CREATE TABLE)\b/.test(
-    text,
-  );
 }
 
 function extractMessageText(message: UIMessage): string {
@@ -801,7 +739,7 @@ export default function AgentPage() {
         searchAvailable: webSearchState === "available",
         paid: canUsePaidModes,
         webSearchOn: webSearchEnabled,
-        buildRequest: builderTarget !== "auto" || isLikelyCanvasBuildIntent(text),
+        buildRequest: builderTarget !== "auto" || detectBuildIntent(text, artifact?.type),
         quota: webSearchQuota,
       });
       if (offer) {
@@ -816,7 +754,7 @@ export default function AgentPage() {
       }
       return offer;
     },
-    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, webSearchQuota, chatId],
+    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, artifact?.type, webSearchQuota, chatId],
   );
 
   // Auto-send task from ?q= query param (e.g. from homepage hero input)
@@ -1178,14 +1116,8 @@ export default function AgentPage() {
     }
   }, [displayMessages]);
 
-  // Update canvas content; auto-open for renderable artifacts/pages
+  // Update canvas content; auto-open for renderable artifacts/pages. Any other answer stays in the chat.
   useEffect(() => {
-    const lastUser = [...messages].reverse().find((m) => m.role === "user");
-    const lastUserText = lastUser ? extractMessageText(lastUser) : null;
-    const hasExplicitBuilderTarget = builderTarget !== "auto";
-    const userBuildIntent = hasExplicitBuilderTarget || isLikelyCanvasBuildIntent(lastUserText);
-    const userCodeIntent = isLikelyCodeTaskIntent(lastUserText);
-
     const lastAssistantWithText = [...messages]
       .reverse()
       .find((m) => m.role === "assistant" && extractMessageText(m).length > 0);
@@ -1193,26 +1125,15 @@ export default function AgentPage() {
     if (!lastAssistantWithText) return;
 
     const text = extractMessageText(lastAssistantWithText);
-    const renderableNow = isCanvasRenderableContent(text);
-    const looksLikeArtifactStream =
-      /<quill-artifact>|artifactVersion|"type"\s*:\s*"(page|document|react-app|nextjs-bundle)"|```(?:json|html)/i.test(
-        text,
-      );
-    const looksCodeLike = looksLikeCodeStream(text);
-    const shouldTrackInCanvas =
-      renderableNow ||
-      (isLoading && userBuildIntent && looksLikeArtifactStream) ||
-      (isLoading && userCodeIntent && looksCodeLike);
+    // The envelope is only written for a build request, so it needs no check of the question.
+    const isArtifactStream = isLoading && /<quill-artifact>|"artifactVersion"/i.test(text);
 
-    if (shouldTrackInCanvas) {
+    if (isCanvasRenderableContent(text) || isArtifactStream) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the streamed assistant text into the canvas panel
       setCanvasContent(text);
+      if (uiSettings.autoOpenCanvas) setCanvasMode(true);
     }
-
-    if (shouldTrackInCanvas && uiSettings.autoOpenCanvas) {
-      setCanvasMode(true);
-    }
-  }, [messages, isLoading, builderTarget, uiSettings.autoOpenCanvas]);
+  }, [messages, isLoading, uiSettings.autoOpenCanvas]);
 
   const handleMessagesScroll = useCallback(() => {
     const el = messagesContainerRef.current;
@@ -1306,8 +1227,7 @@ export default function AgentPage() {
       setCanvasExpanded(false);
       setActiveTaskTitle(text.trim().slice(0, 80) || t("Task"));
       setStatusStepCount(1);
-      const shouldUseCanvas =
-        builderTarget !== "auto" || isLikelyCanvasBuildIntent(text) || isLikelyCodeTaskIntent(text);
+      const shouldUseCanvas = builderTarget !== "auto" || detectBuildIntent(text, artifact?.type);
       if (!shouldUseCanvas) {
         setCanvasMode(false);
       }
@@ -1319,7 +1239,7 @@ export default function AgentPage() {
         sendMessageTracked({ text }, options);
       }
     },
-    [sendMessageTracked, builderTarget, selectedMode, t],
+    [sendMessageTracked, builderTarget, artifact?.type, selectedMode, t],
   );
 
   const handleSend = useCallback(
