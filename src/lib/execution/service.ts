@@ -363,7 +363,7 @@ export const SUPPORTED_LANGUAGES = ["python"] as string[];
  *
  * Routing logic:
  * 1. If EXECUTION_SERVICE_PROVIDER is set → use remote service
- * 2. Else if QUILL_SANDBOX_CONTAINER_ENABLED is true → use local Docker
+ * 2. Else if NIRLO_SANDBOX_CONTAINER_ENABLED is true → use local Docker
  * 3. Else → return disabled error
  *
  * This allows:
@@ -400,7 +400,7 @@ export async function executeCode(input: ExecuteCodeRequest): Promise<ExecuteCod
     exitCode: 1,
     durationMs: 0,
     error:
-      "Code execution is disabled. Set QUILL_SANDBOX_CONTAINER_ENABLED=true (local) or EXECUTION_SERVICE_PROVIDER (remote).",
+      "Code execution is disabled. Set NIRLO_SANDBOX_CONTAINER_ENABLED=true (local) or EXECUTION_SERVICE_PROVIDER (remote).",
   };
 }
 

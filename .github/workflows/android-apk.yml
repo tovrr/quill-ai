@@ -43,8 +43,9 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
         env:
-          # Optional repository variable; empty means production (mobile/capacitor.config.ts).
-          QUILL_APP_URL: ${{ vars.QUILL_APP_URL }}
+          # Optional repository variable (QUILL_APP_URL is its former name); empty means production
+          # (mobile/capacitor.config.ts).
+          NIRLO_APP_URL: ${{ vars.NIRLO_APP_URL || vars.QUILL_APP_URL }}
 
       # Optional repository secret: a fixed debug keystore (base64), so every test APK has the same
       # signing certificate and the App Link can be verified for it (assetlinks.json). Without it

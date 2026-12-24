@@ -49,14 +49,14 @@ async function main() {
   console.log(`✓ Backend: ${backend}`);
   console.log("\nConfiguration:");
   console.log(`  - EXECUTION_SERVICE_PROVIDER: ${provider || "(not set)"}`);
-  console.log(`  - QUILL_SANDBOX_CONTAINER_ENABLED: ${process.env.QUILL_SANDBOX_CONTAINER_ENABLED || "(not set)"}`);
+  console.log(`  - NIRLO_SANDBOX_CONTAINER_ENABLED: ${process.env.NIRLO_SANDBOX_CONTAINER_ENABLED || process.env.QUILL_SANDBOX_CONTAINER_ENABLED || "(not set)"}`);
   console.log(`  - E2B_API_KEY: ${process.env.E2B_API_KEY ? "✓ SET" : "✗ NOT SET"}`);
 
   console.log("\n─".repeat(60));
 
   if (!available) {
     console.log("\n⚠️  Execution is disabled. To test, set one of:");
-    console.log("   1. QUILL_SANDBOX_CONTAINER_ENABLED=true (requires Docker)");
+    console.log("   1. NIRLO_SANDBOX_CONTAINER_ENABLED=true (requires Docker)");
     console.log("   2. EXECUTION_SERVICE_PROVIDER=e2b with E2B_API_KEY (no Docker needed)");
     process.exit(1);
   }

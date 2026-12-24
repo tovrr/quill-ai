@@ -10,7 +10,8 @@
  *
  * Config (in order of priority):
  *   CLI flags:       --url, --key, --mode
- *   Env vars:        QUILL_URL, QUILL_CLI_KEY, QUILL_MODE
+ *   Env vars:        NIRLO_URL, NIRLO_CLI_KEY, NIRLO_MODE, NIRLO_TIER
+ *                    (the former QUILL_* names still work; NIRLO_* wins)
  *   Config file:     ~/.quillrc  (JSON: { "url": "...", "key": "...", "mode": "..." })
  */
 
@@ -50,6 +51,13 @@ function loadRcFile() {
   }
 }
 
+// NIRLO_<name> first, then the former QUILL_<name>. An empty value stays empty when nothing else is
+// set: an empty URL must not turn into the default address and send the key there.
+function envVar(name) {
+  const current = process.env[`NIRLO_${name}`];
+  return current || (process.env[`QUILL_${name}`] ?? current);
+}
+
 function parseArgs(argv) {
   const args = { flags: {}, positional: [] };
   let i = 0;
@@ -81,7 +89,7 @@ ${paint(c.bold, "Usage:")}
 
 ${paint(c.bold, "Flags:")}
   --url   <url>   API base URL  (default: https://nirlo.app)
-  --key   <key>   CLI API key   (default: QUILL_CLI_KEY env var or ~/.quillrc)
+  --key   <key>   CLI API key   (default: NIRLO_CLI_KEY env var or ~/.quillrc)
   --mode  <mode>  fast | thinking | advanced  (default: fast)
   --tier  <tier>  quality tier critical|quick|experimental (default: quick)
   --help          show this help
@@ -102,10 +110,11 @@ ${paint(c.bold, "Config file:")}  ~/.quillrc
   ${paint(c.gray, '{ "url": "https://...", "key": "your-key", "mode": "fast", "tier": "quick" }')}
 
 ${paint(c.bold, "Environment variables:")}
-  QUILL_URL        API base URL
-  QUILL_CLI_KEY    CLI API key
-  QUILL_MODE       default mode
-  QUILL_TIER       default quality tier
+  NIRLO_URL        API base URL
+  NIRLO_CLI_KEY    CLI API key
+  NIRLO_MODE       default mode
+  NIRLO_TIER       default quality tier
+  The former QUILL_* names still work.
 `);
 }
 
@@ -349,18 +358,18 @@ async function main() {
 
   const rc = loadRcFile();
 
-  const apiUrl = (flags.url ?? process.env.QUILL_URL ?? rc.url ?? "https://nirlo.app").replace(/\/$/, "");
-  const apiKey = flags.key ?? process.env.QUILL_CLI_KEY ?? rc.key ?? "";
-  const mode = flags.mode ?? process.env.QUILL_MODE ?? rc.mode ?? "fast";
-  const tier = flags.tier ?? process.env.QUILL_TIER ?? rc.tier ?? "quick";
+  const apiUrl = (flags.url ?? envVar("URL") ?? rc.url ?? "https://nirlo.app").replace(/\/$/, "");
+  const apiKey = flags.key ?? envVar("CLI_KEY") ?? rc.key ?? "";
+  const mode = flags.mode ?? envVar("MODE") ?? rc.mode ?? "fast";
+  const tier = flags.tier ?? envVar("TIER") ?? rc.tier ?? "quick";
 
   if (!apiKey) {
     console.error(
       paint(c.red, "Error: No CLI key provided.\n") +
         paint(
           c.dim,
-          'Set QUILL_CLI_KEY env var, pass --key <key>, or add "key" to ~/.quillrc\n' +
-            "The server must also have QUILL_CLI_KEY set to the same value.",
+          'Set NIRLO_CLI_KEY env var, pass --key <key>, or add "key" to ~/.quillrc\n' +
+            "The server must also have NIRLO_CLI_KEY (or QUILL_CLI_KEY) set to the same value.",
         ),
     );
     process.exit(1);

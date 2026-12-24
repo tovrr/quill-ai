@@ -20,7 +20,7 @@ npm ci
 npm run apk:debug
 ```
 
-The APK is in `android/app/build/outputs/apk/debug/`. Set `QUILL_APP_URL` before `npx cap
+The APK is in `android/app/build/outputs/apk/debug/`. Set `NIRLO_APP_URL` before `npx cap
 sync` to point the app at a preview deployment instead of production.
 
 ## Icons

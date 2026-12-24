@@ -5,9 +5,9 @@
  */
 
 const BASE_URL = process.argv.find((a) => a.startsWith("--url="))?.slice(6) ??
-  process.env.QUILL_URL ?? "http://localhost:3000";
+  (process.env.NIRLO_URL || process.env.QUILL_URL) ?? "http://localhost:3000";
 const CLI_KEY = process.argv.find((a) => a.startsWith("--key="))?.slice(6) ??
-  process.env.QUILL_CLI_KEY ?? "quill-dev-local-key";
+  (process.env.NIRLO_CLI_KEY || process.env.QUILL_CLI_KEY) ?? "quill-dev-local-key";
 
 const ENDPOINT = `${BASE_URL}/api/cli/chat`;
 
