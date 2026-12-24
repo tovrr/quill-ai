@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
-import { getGoogleConnectionByUserId, deleteGoogleConnectionByUserId } from "@/lib/data/db-helpers";
+import { deleteGoogleConnectionByUserId } from "@/lib/data/db-helpers";
 import { parseBoundedInt, readSafeErrorMessage, sanitizeGoogleNameQuery } from "@/lib/auth/security";
 import { logAuditEvent } from "@/lib/data/audit-log";
-import { googleFetch } from "@/lib/integrations/google-api";
+import { getUsableGoogleConnection, googleFetch, revokeRetiredGoogleGrant } from "@/lib/integrations/google-api";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
-    const conn = await getGoogleConnectionByUserId(session.user.id);
+    const conn = await getUsableGoogleConnection(session.user.id);
     if (!conn) {
       logApiCompletion(context, { status: 403, error: "not_connected" });
       return withRequestHeaders(NextResponse.json({ error: "not_connected" }, { status: 403 }), context.requestId);
@@ -76,6 +76,7 @@ export async function DELETE(req: NextRequest) {
     context.userId = session.user.id;
     logApiStart(context);
 
+    await revokeRetiredGoogleGrant(session.user.id);
     await deleteGoogleConnectionByUserId(session.user.id);
     logAuditEvent({
       action: "google.connection.deleted",

@@ -9,13 +9,14 @@ import { AccountMenu } from "@/components/layout/AccountMenu";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { githubConnections, userApiKeys, userSkills } from "@/db/schema";
+import { githubConnections, userApiKeys } from "@/db/schema";
 import {
   countUserMessagesToday,
   getGoogleConnectionByUserId,
   getMcpServersByUserId,
   getUserEntitlementByUserId,
 } from "@/lib/data/db-helpers";
+import { googleReconnectReason } from "@/lib/integrations/google-scopes";
 import { scheduleErrorReport } from "@/lib/observability/logging";
 import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
 import { SettingsIndex } from "@/components/settings/SettingsIndex";
@@ -106,7 +107,7 @@ function isSubscriptionStatus(status: string): status is (typeof SUBSCRIPTION_ST
   return SUBSCRIPTION_STATUSES.some((known) => known === status);
 }
 
-type IntegrationStatus = "configured" | "not-configured" | "managed";
+type IntegrationStatus = "configured" | "not-configured" | "managed" | "coming-soon";
 
 function statusClasses(status: IntegrationStatus): string {
   if (status === "configured") return "bg-[var(--color-quill-green)]/15 text-quill-green";
@@ -117,6 +118,7 @@ function statusClasses(status: IntegrationStatus): string {
 function statusLabel(status: IntegrationStatus): Message {
   if (status === "configured") return "Configured";
   if (status === "managed") return "Managed";
+  if (status === "coming-soon") return "Coming soon";
   return "Not configured";
 }
 
@@ -131,7 +133,8 @@ function IntegrationRow({
   name: string;
   description: string;
   status: IntegrationStatus;
-  href: string;
+  /** Left out when there is nothing to open yet: the row then has no button. */
+  href?: string;
   cta?: string;
   t: Translate;
 }) {
@@ -144,9 +147,11 @@ function IntegrationRow({
         </div>
         <p className="text-xs text-quill-muted mt-0.5">{description}</p>
       </div>
-      <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
-        <Link href={href}>{cta ?? t("Manage")}</Link>
-      </Button>
+      {href && (
+        <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
+          <Link href={href}>{cta ?? t("Manage")}</Link>
+        </Button>
+      )}
     </div>
   );
 }
@@ -175,7 +180,6 @@ export default async function SettingsPage() {
       undefined,
     ),
     loadSettingsSection("mcp", () => getMcpServersByUserId(userId), []),
-    loadSettingsSection("skills", () => db.query.userSkills.findMany({ where: eq(userSkills.userId, userId) }), []),
     loadSettingsSection("api-keys", () => db.query.userApiKeys.findMany({ where: eq(userApiKeys.userId, userId) }), []),
     loadSettingsSection(
       "budget",
@@ -197,7 +201,6 @@ export default async function SettingsPage() {
     { value: googleConnection },
     { value: githubConnection },
     { value: mcpServers },
-    { value: installedSkills },
     { value: apiKeys },
     { value: budgetStatus },
     { value: agentActions },
@@ -214,13 +217,9 @@ export default async function SettingsPage() {
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
-  const configuredSkillIds = new Set(installedSkills.filter((skill) => skill.enabled).map((skill) => skill.skillId));
 
-  const googleStatus: IntegrationStatus = googleConnection ? "configured" : "not-configured";
-  const notionStatus: IntegrationStatus = configuredSkillIds.has("notion") ? "configured" : "not-configured";
-  const githubStatus: IntegrationStatus = configuredSkillIds.has("github") ? "configured" : "not-configured";
-  const slackStatus: IntegrationStatus = configuredSkillIds.has("slack") ? "configured" : "not-configured";
-  const linearStatus: IntegrationStatus = configuredSkillIds.has("linear") ? "configured" : "not-configured";
+  const googleStatus: IntegrationStatus =
+    googleConnection && !googleReconnectReason(googleConnection.scopes) ? "configured" : "not-configured";
   const mcpStatus: IntegrationStatus = mcpServers.length > 0 ? "configured" : "not-configured";
   // The same limits access-gates.ts enforces: every message of the day counts, whatever its mode.
   const modeLimits = {
@@ -546,9 +545,8 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name="Slack"
-                    description={t("Channel automation via Skills and bridge tooling")}
-                    status={slackStatus}
-                    href="/skills"
+                    description={t("Searching and sending Slack messages is not available yet")}
+                    status="coming-soon"
                   />
                 </div>
               </div>
@@ -559,16 +557,15 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name={t("Google Account")}
-                    description={t("Access Gmail, Calendar, and Docs from Workspace")}
+                    description={t("Create Google Docs and folders in Workspace, and see your Calendar. Gmail is not included.")}
                     status={googleStatus}
                     href="/workspace"
                   />
                   <IntegrationRow
                     t={t}
                     name="Notion"
-                    description={t("Read and update Notion pages and databases")}
-                    status={notionStatus}
-                    href="/skills"
+                    description={t("Reading Notion pages in the chat is not available yet")}
+                    status="coming-soon"
                   />
                 </div>
               </div>
@@ -579,16 +576,14 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name={t("GitHub Skill (MCP)")}
-                    description={t("Code operations and repository workflows via Skills")}
-                    status={githubStatus}
-                    href="/skills"
+                    description={t("Working with GitHub issues in the chat is not available yet")}
+                    status="coming-soon"
                   />
                   <IntegrationRow
                     t={t}
                     name="Linear"
-                    description={t("Issue tracking and cycle workflows")}
-                    status={linearStatus}
-                    href="/skills"
+                    description={t("Working with Linear issues in the chat is not available yet")}
+                    status="coming-soon"
                   />
                   <IntegrationRow
                     t={t}

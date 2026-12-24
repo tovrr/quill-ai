@@ -139,6 +139,11 @@ const DOCUMENT_PART =
   "doc|docs|document|report|rapport|outline|brief|proposal|plan|presentation|pr[ée]sentation|spreadsheet|sheet|deck|slides?|" +
   "tables?|tableaux?|sections?|title|titre|heading|introduction|conclusion|paragraphs?|paragraphes?|lists?|listes?";
 
+/** Sent by a button of the chat, not typed: there is nothing to guess. */
+export function isRefineRequest(text: string): boolean {
+  return REFINE_ARTIFACT.test(text);
+}
+
 /** Sentences, with "Next.js" kept in one piece. */
 function sentencesOf(text: string): string[] {
   return text
@@ -180,7 +185,7 @@ export function asksForCanvas(text: string | null | undefined): boolean {
  */
 export function detectBuildIntent(text: string | null | undefined, openArtifact?: BuilderArtifactType): boolean {
   if (!text) return false;
-  if (asksForCanvas(text) || REFINE_ARTIFACT.test(text)) return true;
+  if (asksForCanvas(text) || isRefineRequest(text)) return true;
 
   const part = openArtifact === "document" ? DOCUMENT_PART : PAGE_PART;
   const openPart = openArtifact ? word(`${DEFINITE}(?:[\\p{L}-]+\\s+)?(?:${part})`) : null;

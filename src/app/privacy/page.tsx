@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 23, 2026"
+      lastUpdated="December 24, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -55,7 +55,7 @@ export default function PrivacyPage() {
             "Tavily: when web search is on, your search queries are sent to Tavily to fetch results.",
             "Tavily may use search queries to improve its service, so avoid putting personal information in a web search.",
             "E2B: when Nirlo runs code for you, the code and the files it needs are sent to an E2B cloud sandbox.",
-            "Google and GitHub: if you connect them, Nirlo reads the files, documents, calendar events or repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
+            "Google: if you connect it, Nirlo reads your calendar events and only the Drive files and documents it created. GitHub: if you connect it, Nirlo reads the repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
             "MCP servers: if you add one, Nirlo sends it the data needed for the tools you use. Its own terms apply.",
             "Claude Code: if you connect it, the Nirlo plugin on your computer sends us the name of each tool it uses, whether it worked, how long it took, an identifier of the session, the first line of each command, the path of each changed file and the address of each web page. It does not send the content of your files or your conversation. We delete these actions after 90 days.",

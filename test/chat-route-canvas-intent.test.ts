@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  streamText: vi.fn(),
+  evaluateChatAccess: vi.fn(),
+  resolveModelForMode: vi.fn(),
+  resolveUserEntitlements: vi.fn(),
+  countUserMessagesToday: vi.fn(),
+  session: null as null | { user: { id: string; email: string } },
+  decideCanvasIntent: vi.fn(),
+  evaluatePolicyRuntime: vi.fn(),
+  buildTwoPassBuilderStream: vi.fn(),
+}));
+
+function emptyStream() {
+  return new ReadableStream({
+    start(controller) {
+      controller.close();
+    },
+  });
+}
+
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
+  streamText: mocks.streamText,
+}));
+vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => mocks.session } } }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  createChat: vi.fn(),
+  saveMessage: vi.fn(),
+  updateChatTitle: vi.fn(),
+  getChatById: vi.fn(async () => null),
+  countUserMessagesToday: mocks.countUserMessagesToday,
+}));
+vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
+vi.mock("@/lib/observability/rate-limit", () => ({
+  checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
+}));
+vi.mock("@/lib/integrations/web-search", () => ({
+  buildWebSearchContext: vi.fn(),
+  searchWeb: vi.fn(),
+  isWebSearchConfigured: () => false,
+}));
+vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: mocks.evaluateChatAccess }));
+vi.mock("@/lib/chat/canvas-intent", () => ({ decideCanvasIntent: mocks.decideCanvasIntent }));
+vi.mock("@/lib/chat/policy-runtime", () => ({ evaluatePolicyRuntime: mocks.evaluatePolicyRuntime }));
+vi.mock("@/lib/chat/token-budgets", () => ({
+  checkTokenBudget: async () => ({ allowed: true }),
+  getContextTokenBudget: () => 50_000,
+}));
+vi.mock("@/lib/chat/model-selection", () => ({
+  resolveModelForMode: mocks.resolveModelForMode,
+  getDailyLimitForMode: (mode: string) => ({ fast: 80, thinking: 40, advanced: 120 })[mode] ?? 0,
+}));
+vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
+vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
+
+import { POST } from "@/app/api/chat/route";
+
+const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
+  new Request("http://localhost/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "fast", messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }], ...body }),
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.session = null;
+  mocks.buildTwoPassBuilderStream.mockImplementation(() => emptyStream());
+  mocks.evaluatePolicyRuntime.mockImplementation(async (input: { inferredCanvasBuildIntent: boolean }) => ({
+    killer: null,
+    policyWarnings: [],
+    effectiveWebSearchRequested: false,
+    canvasBuildIntent: input.inferredCanvasBuildIntent,
+    sandboxStatus: null,
+    canRunCode: false,
+  }));
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  mocks.streamText.mockImplementation(() => ({ toUIMessageStream: () => emptyStream() }));
+  mocks.evaluateChatAccess.mockResolvedValue({ hasPaidAccess: false, userTier: "free" });
+  mocks.resolveModelForMode.mockResolvedValue({ model: {}, modelId: "fake-model", provider: "google" });
+});
+
+describe("chat route: chat or Canvas", () => {
+  it("answers in the chat when decideCanvasIntent says so, against the word rule", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false });
+    expect((await POST(chatRequest("Je veux le site de la mairie"))).status).toBe(200);
+    expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
+    expect(mocks.streamText).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("builds, with the document format allowed only for a text (%s)", async (textInCanvas) => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas });
+    await POST(chatRequest("N'oublie pas de le mettre dans le canvas"));
+    const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
+    expect(systemPrompt.includes("Document artifact requirements:")).toBe(textInCanvas);
+  });
+
+  it("tells it a guest from an account", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false });
+    await POST(chatRequest("Build a site"));
+    expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: "Build a site", user: null, targetChosen: false, continuesAnswer: false }),
+    );
+    mocks.session = { user: { id: "user-1", email: "user-1@example.test" } };
+    await POST(chatRequest("Build a site"));
+    expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ user: { id: "user-1", email: "user-1@example.test" }, requestedMode: "fast" }),
+    );
+  });
+
+  it("tells it that the user chose a format", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false });
+    await POST(chatRequest("Bees", { builderTarget: "page" }));
+    expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(expect.objectContaining({ targetChosen: true }));
+  });
+
+  it("tells it that the request carries on an answer that waited for an approval", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false });
+    const approved = {
+      type: "dynamic-tool",
+      toolName: "demo_send",
+      toolCallId: "call-1",
+      state: "approval-responded",
+      input: {},
+      approval: { id: "approval-1", approved: true },
+    };
+    await POST(
+      chatRequest("", {
+        messages: [
+          { id: "u1", role: "user", parts: [{ type: "text", text: "Send the page" }] },
+          { id: "a1", role: "assistant", parts: [approved] },
+        ],
+      }),
+    );
+    expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(expect.objectContaining({ continuesAnswer: true }));
+  });
+});

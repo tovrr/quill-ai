@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
-const { cookie } = vi.hoisted(() => ({ cookie: { value: undefined as string | undefined } }));
+const { cookie, google } = vi.hoisted(() => ({
+  cookie: { value: undefined as string | undefined },
+  google: { connection: undefined as { scopes: string } | undefined },
+}));
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
@@ -28,7 +31,6 @@ vi.mock("@/db", () => ({
   db: {
     query: {
       githubConnections: { findFirst: async () => undefined },
-      userSkills: { findMany: async () => [] },
       userApiKeys: { findMany: async () => [
         { id: "k1", label: "Portable", keyHash: "hash-not-shown", createdAt: new Date("2026-12-01T12:00:00Z"), lastUsedAt: null },
         { id: "k2", label: "Bureau", keyHash: "hash-not-shown", createdAt: new Date("2026-12-02T12:00:00Z"), lastUsedAt: new Date("2026-12-03T12:00:00Z") },
@@ -38,7 +40,7 @@ vi.mock("@/db", () => ({
 }));
 vi.mock("@/lib/data/db-helpers", () => ({
   countUserMessagesToday: async () => 3,
-  getGoogleConnectionByUserId: async () => undefined,
+  getGoogleConnectionByUserId: async () => google.connection,
   getMcpServersByUserId: async () => [{ status: "connected" }, { status: "error" }],
   getUserEntitlementByUserId: async () => ({
     plan: "pro",
@@ -63,8 +65,17 @@ async function renderPage() {
   return renderToStaticMarkup(<LocaleProvider messages={cookie.value === "fr" ? FR : null}>{page}</LocaleProvider>);
 }
 
+/** The markup of one integration row: from its name to the next row. */
+function row(html: string, name: string) {
+  const start = html.indexOf(`>${name}<`);
+  expect(start).toBeGreaterThan(-1);
+  const next = html.indexOf('<p class="text-sm font-medium', start + 1);
+  return html.slice(start, next === -1 ? undefined : next);
+}
+
 beforeEach(() => {
   cookie.value = undefined;
+  google.connection = undefined;
 });
 
 describe("/settings", () => {
@@ -87,5 +98,35 @@ describe("/settings", () => {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("Réglages");
+  });
+
+  it("marks what is not available yet as coming soon, with no button", async () => {
+    cookie.value = "fr";
+    const html = await renderPage();
+    for (const name of ["Slack", "Notion", "Linear"]) {
+      expect(row(html, name)).toContain("Bientôt");
+      expect(row(html, name)).not.toContain("<a ");
+    }
+  });
+
+  it("says what the Google connection covers, in both languages", async () => {
+    const english = row(await renderPage(), "Google Account");
+    expect(english).toContain(
+      "Create Google Docs and folders in Workspace, and see your Calendar. Gmail is not included.",
+    );
+    expect(english).toContain('href="/workspace"');
+    cookie.value = "fr";
+    expect(await renderPage()).toContain(
+      "Créez des documents Google Docs et des dossiers dans l’espace de travail, et consultez Agenda. Gmail n’est pas inclus.",
+    );
+  });
+
+  it("shows Google as set up only with the reduced Drive access", async () => {
+    google.connection = { scopes: "https://www.googleapis.com/auth/drive.readonly" };
+    const old = row(await renderPage(), "Google Account");
+    google.connection = { scopes: "https://www.googleapis.com/auth/drive.file" };
+    const current = row(await renderPage(), "Google Account");
+    expect(old).toContain("Not configured");
+    expect(current).not.toContain("Not configured");
   });
 });
