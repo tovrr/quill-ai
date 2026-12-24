@@ -40,3 +40,9 @@ export const WORKFLOW_EXAMPLES: readonly WorkflowExample[] = [
     cronExpression: "0 0 1 * *",
   },
 ];
+
+/** The form after picking an example: its three fields change, the rest (the timezone) stays. */
+export function fillFromExample<Form extends WorkflowDraft>(form: Form, example: WorkflowExample): Form {
+  const { name, prompt, cronExpression } = example;
+  return { ...form, name, prompt, cronExpression };
+}

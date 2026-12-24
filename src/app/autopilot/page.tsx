@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth/client";
 import { readApiError } from "@/lib/autopilot/api-error";
-import type { WorkflowExample } from "@/lib/autopilot/examples";
+import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
@@ -130,6 +130,16 @@ export default function AutopilotPage() {
   const [requestText, setRequestText] = useState("");
   const [requestHint, setRequestHint] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // The example's button disappears when the form opens: the focus goes to the form's title,
+  // which also brings the form into view. Not to a field: on a phone that opens the keyboard.
+  const formTitleRef = useRef<HTMLHeadingElement>(null);
+  const focusFormRef = useRef(false);
+  useEffect(() => {
+    if (!showNewForm || !focusFormRef.current) return;
+    focusFormRef.current = false;
+    formTitleRef.current?.focus();
+  }, [showNewForm]);
+
   // Session gate
   useEffect(() => {
     authClient.getSession().then((result) => {
@@ -194,11 +204,12 @@ export default function AutopilotPage() {
     setRequestHint({ ok: true, text: `${result.schedule} (${form.timezone}). Review the fields below, then create.` });
   }
 
-  function handlePickExample({ name, prompt, cronExpression }: WorkflowExample) {
-    setForm((f) => ({ ...f, name, prompt, cronExpression }));
+  function handlePickExample(example: WorkflowExample) {
+    setForm((f) => fillFromExample(f, example));
     setRequestText("");
     setRequestHint(null);
     setFormError(null);
+    focusFormRef.current = true;
     setShowNewForm(true);
   }
 
@@ -429,7 +440,7 @@ export default function AutopilotPage() {
           {showNewForm && (
             <div className="mb-6 rounded-xl border border-quill-border bg-quill-surface p-4">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-quill-text">New workflow</h2>
+                <h2 ref={formTitleRef} tabIndex={-1} className="text-sm font-semibold text-quill-text outline-none">New workflow</h2>
                 <Button
                   type="button"
                   variant="ghost"
