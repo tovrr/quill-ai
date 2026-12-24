@@ -105,6 +105,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
 }));
 
 import { jsonSchema, tool } from "ai";
+import { CronExpressionParser } from "cron-parser";
 import { GET, POST } from "@/app/api/autopilot/cron/route";
 import { MAX_WORKFLOWS_PER_INVOCATION } from "@/lib/autopilot/run-workflow";
 import { AUTOPILOT_TOOL_ALLOWLIST, currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
@@ -1131,7 +1132,16 @@ describe("autopilot cron: a workflow runs only on its schedule", () => {
   });
 
   it("a next date cron-parser cannot find is logged and looked for again, without another run", async () => {
-    // A valid schedule on which cron-parser 5.10 gives up ("loop limit exceeded") until late March.
+    // cron-parser 5.10 gives up on this valid schedule until late March. Its real loop limit takes
+    // seconds of CPU to reach, so the failure is simulated on the same dates.
+    const parse = CronExpressionParser.parse.bind(CronExpressionParser);
+    const parser = vi.spyOn(CronExpressionParser, "parse").mockImplementation((expression, options) => {
+      const after = new Date(options?.currentDate as Date);
+      if (options?.tz === "Australia/Lord_Howe" && after < new Date("2029-03-31T19:00:00Z")) {
+        throw new Error("Invalid expression, loop limit exceeded");
+      }
+      return parse(expression, options);
+    });
     const due = { cronExpression: "0 9 1 * *", timezone: "Australia/Lord_Howe" };
     const savedDate = () => mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2].nextRunAt as Date;
 
@@ -1156,5 +1166,6 @@ describe("autopilot cron: a workflow runs only on its schedule", () => {
     mocks.dueRows = [workflow(1, { ...due, nextRunAt: new Date("2029-03-31T00:20:00.001Z") })];
     expect(await (await runCron()).json()).toMatchObject({ ran: 0, skipped: 1 });
     expect(savedDate()).toEqual(new Date("2029-03-31T22:30:00Z"));
+    parser.mockRestore();
   });
 });
