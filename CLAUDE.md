@@ -98,6 +98,7 @@ The logic lives in `src/lib/chat/`:
 | `finish-after-disconnect.ts` | lets a streamed answer end when its reader leaves, so that its cost is saved. Every new streamed answer that counts in a budget goes through it |
 | `context-compaction.ts` | deterministic summary of the oldest turns when the history is over the context budget |
 | `auto-mode.ts` | the `auto` mode: picks fast, thinking or advanced per message before the access checks, within the plan and the daily limits |
+| `build-intent.ts` | the one rule, for the server and the screen, that tells a page or app request (or an explicit ask for the Canvas) from a text that stays in the chat |
 | `generated-images.ts` | images of `/api/generate-image`: caps on saved images, row ids (`img-`), the link shown in the chat |
 
 The model's tools live in `src/lib/tools/`: `registry.ts` lists them (`ToolSpec`) and
