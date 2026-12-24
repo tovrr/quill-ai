@@ -18,6 +18,7 @@ describe("terminal client", () => {
   let home: string;
   let keys: (string | undefined)[];
   let modes: string[];
+  let tiers: string[];
 
   beforeAll(async () => {
     server = createServer((req, res) => {
@@ -26,6 +27,7 @@ describe("terminal client", () => {
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
         modes.push(JSON.parse(body).mode);
+        tiers.push(JSON.parse(body).tier);
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         res.end('data: {"type":"text","delta":"PONG"}\n\ndata: {"type":"done","usage":{}}\n\n');
       });
@@ -41,32 +43,36 @@ describe("terminal client", () => {
   beforeEach(() => {
     keys = [];
     modes = [];
+    tiers = [];
     rmSync(join(home, ".quillrc"), { force: true });
   });
 
-  function run(env: Record<string, string>) {
-    return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) =>
-      execFile(
+  function run(env: Record<string, string>, args = ["hi"], input = "") {
+    return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+      const child = execFile(
         process.execPath,
-        ["cli/index.mjs", "hi"],
+        ["cli/index.mjs", ...args],
         // Only these variables: a key or an address of the developer's shell must not leak in.
         { env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, ...env } as unknown as NodeJS.ProcessEnv },
         (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr }),
-      ),
-    );
+      );
+      child.stdin?.end(input);
+    });
   }
 
   it("reads the NIRLO_ names", async () => {
-    const result = await run({ NIRLO_URL: url, NIRLO_CLI_KEY: "new", NIRLO_MODE: "thinking" });
+    const result = await run({ NIRLO_URL: url, NIRLO_CLI_KEY: "new", NIRLO_MODE: "thinking", NIRLO_TIER: "critical" });
     expect(result.stdout).toContain("PONG");
     expect(keys).toEqual(["Bearer new"]);
     expect(modes).toEqual(["thinking"]);
+    expect(tiers).toEqual(["critical"]);
   });
 
   it("still reads the QUILL_ names", async () => {
-    await run({ QUILL_URL: url, QUILL_CLI_KEY: "old", QUILL_MODE: "thinking" });
+    await run({ QUILL_URL: url, QUILL_CLI_KEY: "old", QUILL_MODE: "thinking", QUILL_TIER: "critical" });
     expect(keys).toEqual(["Bearer old"]);
     expect(modes).toEqual(["thinking"]);
+    expect(tiers).toEqual(["critical"]);
   });
 
   it("prefers NIRLO_ when both are set, and QUILL_ when NIRLO_ is empty", async () => {
@@ -80,6 +86,14 @@ describe("terminal client", () => {
     await run({});
     await run({ NIRLO_CLI_KEY: "new" });
     expect(keys).toEqual(["Bearer file", "Bearer new"]);
+  });
+
+  it("calls itself Nirlo in the help and when it opens", async () => {
+    const help = await run({}, ["--help"]);
+    expect(help.stdout).toContain("Nirlo CLI — your AI agent in the terminal");
+    const session = await run({ NIRLO_URL: url, NIRLO_CLI_KEY: "new" }, [], "exit\n");
+    expect(session.stdout).toContain(`Nirlo — fast mode · ${url}`);
+    expect(help.stdout + session.stdout).not.toContain("Quill AI");
   });
 
   it("does not replace an empty address with the default one", async () => {
@@ -126,5 +140,18 @@ describe("local sandbox switch", () => {
     vi.stubEnv("NIRLO_SANDBOX_CONTAINER_ENABLED", current);
     vi.stubEnv("QUILL_SANDBOX_CONTAINER_ENABLED", former);
     expect(isSandboxEnabled()).toBe(expected);
+  });
+});
+
+describe("Android app address", () => {
+  it.each([
+    ["https://new.example", "https://old.example", "https://new.example"],
+    ["", "https://old.example", "https://old.example"],
+    ["", "", "https://nirlo.app"],
+  ])("NIRLO_=%j QUILL_=%j gives %s", async (current, former, expected) => {
+    vi.stubEnv("NIRLO_APP_URL", current);
+    vi.stubEnv("QUILL_APP_URL", former);
+    const { default: config } = await import("../mobile/capacitor.config");
+    expect(config.server?.url).toBe(expected);
   });
 });
