@@ -7,6 +7,7 @@ import { createChat, saveMessage, updateChatTitle, getChatById, spendToolApprova
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
+import { asksForCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -155,44 +156,6 @@ const REQUESTED_FORMAT_PROMPT = [
   "- These rules are about form only. What you refuse for safety stays the same, and when you do not know a fact, say so instead of inventing it.",
 ].join("\n");
 
-function isCanvasBuildIntent(input: string | null): boolean {
-  if (!input) return false;
-
-  const lower = input.toLowerCase();
-  const buildWords = ["build", "create", "make", "design", "generate"];
-  const previewTargets = [
-    "doc",
-    "docs",
-    "document",
-    "report",
-    "outline",
-    "brief",
-    "proposal",
-    "plan",
-    "slides",
-    "presentation",
-    "deck",
-    "sheet",
-    "sheets",
-    "spreadsheet",
-    "table",
-    "landing page",
-    "website",
-    "web app",
-    "webapp",
-    "page",
-    "dashboard",
-    "component",
-    "ui",
-    "hero section",
-    "next.js",
-    "react",
-    "tailwind",
-  ];
-
-  return buildWords.some((word) => lower.includes(word)) && previewTargets.some((word) => lower.includes(word));
-}
-
 function normalizeBuilderTarget(value: unknown): BuilderTarget {
   return value === "page" || value === "react-app" || value === "nextjs-bundle" ? value : "auto";
 }
@@ -254,25 +217,14 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
   return ["Builder iteration context:", ...lines].join("\n");
 }
 
-function buildCanvasArtifactPrompt(input: string | null, requestedTarget: BuilderTarget): string {
+function buildCanvasArtifactPrompt(
+  input: string | null,
+  requestedTarget: BuilderTarget,
+  openArtifact?: BuilderSessionContext["lastArtifactType"],
+): string {
   const lower = (input ?? "").toLowerCase();
-  const looksLikeDocumentRequest = [
-    "doc",
-    "docs",
-    "document",
-    "report",
-    "outline",
-    "brief",
-    "proposal",
-    "plan",
-    "slides",
-    "presentation",
-    "deck",
-    "sheet",
-    "sheets",
-    "spreadsheet",
-    "table",
-  ].some((token) => lower.includes(token));
+  // A text goes to the Canvas only when the user asks for it there, or changes one that is there.
+  const mayBeDocument = requestedTarget === "auto" && (asksForCanvas(input) || openArtifact === "document");
   const wantsFrameworkCode =
     lower.includes("next.js") || lower.includes("nextjs") || lower.includes("react") || lower.includes("tsx");
 
@@ -313,7 +265,7 @@ function buildCanvasArtifactPrompt(input: string | null, requestedTarget: Builde
         ]
       : [];
 
-  const documentRules = looksLikeDocumentRequest
+  const documentRules = mayBeDocument
     ? [
         "Document artifact requirements:",
         "- Prefer type=document for docs, slides, sheets, outlines, plans, and reports.",
@@ -457,7 +409,10 @@ export async function POST(req: Request) {
     const preferVision = requestHasImageInput(body);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
-    const inferredCanvasBuildIntent = isCanvasBuildIntent(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null);
+    const inferredCanvasBuildIntent = detectBuildIntent(
+      summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
+      builderSession.lastArtifactType,
+    );
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
     // A message that asks for current facts gets web search even without the button, for a
     // signed-in user, when search is set up and the message is not a build request.
@@ -669,7 +624,11 @@ export async function POST(req: Request) {
 
     if (canvasBuildIntent) {
       systemPromptParts.push(
-        buildCanvasArtifactPrompt(summarizedUserInput ?? textMsgs.at(-1)?.content ?? null, requestedBuilderTarget),
+        buildCanvasArtifactPrompt(
+          summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
+          requestedBuilderTarget,
+          builderSession.lastArtifactType,
+        ),
       );
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);

@@ -64,6 +64,7 @@ export const PRIVATE_PATHS = [
   "/approvals",
   "/missions",
   "/artifacts",
+  "/canvas-preview",
   "/success",
 ] as const;
 

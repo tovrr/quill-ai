@@ -2,7 +2,7 @@
 
 ## What This Skill Does
 
-Automatically syncs every significant OpenClaw session into the **Quill Mission Inbox** at `https://your-quill-domain/missions`.
+Automatically syncs every significant OpenClaw session into the **Quill Mission Inbox** at `https://nirlo.app/missions`.
 After completing a task or conversation on any channel (Telegram, WhatsApp, Slack, Discord, Signal, iMessage, Matrix…), OpenClaw calls the Quill ingest API so all your agent activity appears in one place.
 
 This skill also connects OpenClaw to the Quill MCP server so it can *read* your mission history and open Quill chats directly.
@@ -19,8 +19,9 @@ This skill also connects OpenClaw to the Quill MCP server so it can *read* your 
    ```bash
    # ~/.bashrc, ~/.zshrc, or .env in your OpenClaw workspace
    export QUILL_API_KEY="qak_your_key_here"
-   export QUILL_BASE_URL="https://your-quill-domain.vercel.app"
+   export QUILL_BASE_URL="https://nirlo.app"
    ```
+   Self-hosted? Use your own server's address.
 
 ### 2. Install the Skill
 
@@ -38,7 +39,7 @@ Open **OpenClaw → Settings → MCPs** and add:
 | Field | Value |
 |-------|-------|
 | Name | Quill Inbox |
-| URL | `https://your-quill-domain.vercel.app/api/agent/mcp` |
+| URL | `https://nirlo.app/api/agent/mcp` |
 | Auth type | Bearer |
 | Token | `qak_your_key_here` |
 
@@ -175,7 +176,7 @@ If you want to send tasks *from* Quill to OpenClaw via the OpenClaw gateway:
 | `QUILL_API_KEY` not set | Set env var or check Settings → API Keys |
 | 401 Unauthorized | Regenerate key — shown once only |
 | MCP tool not found | Confirm Quill MCP server URL is correct and gateway is running |
-| Sessions not appearing | Confirm `source` is one of: `openclaw telegram gmail notion slack hermes agent custom` |
+| Sessions not appearing | Confirm `source` is one of: `openclaw hermes agent custom` |
 | Webhook not firing | Check OpenClaw Automations → Webhook logs for errors |
 
 ---

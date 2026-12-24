@@ -1,5 +1,5 @@
 // GitHub-flavoured Markdown tables for our own Markdown parsers: the chat bubble
-// (RealMessageBubble.tsx) and the Canvas document (CanvasPanel.tsx). Kept here, without React, so the rules are easy to test.
+// (RealMessageBubble.tsx) and the Canvas document (CanvasDocument.tsx). Kept here, without React, so the rules are easy to test.
 
 export type TableAlign = "left" | "center" | "right" | null;
 

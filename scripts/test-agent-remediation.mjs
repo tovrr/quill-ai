@@ -16,24 +16,11 @@ async function main() {
   const pageSource = await readWorkspaceFile("src/app/agent/page.tsx");
   const statusBarSource = await readWorkspaceFile("src/components/agent/AgentStatusBar.tsx");
 
-  // Guard 1: Canvas build intent supports document workflows.
-  const docKeywords = [
-    '"doc"',
-    '"docs"',
-    '"document"',
-    '"report"',
-    '"slides"',
-    '"deck"',
-    '"sheet"',
-    '"spreadsheet"',
-    '"table"',
-  ];
-  for (const keyword of docKeywords) {
-    assert(
-      pageSource.includes(keyword),
-      `Missing document intent keyword in isLikelyCanvasBuildIntent: ${keyword}`,
-    );
-  }
+  // Guard 1: the screen decides with the same rule as the server (cases in test/build-intent.test.ts).
+  assert(
+    pageSource.includes("detectBuildIntent(text, artifact?.type)"),
+    "AgentPage no longer uses the shared build intent rule.",
+  );
 
   // Guard 2: Assistant display canonicalization preserves structured parts.
   assert(

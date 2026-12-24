@@ -1,4 +1,5 @@
-import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { documentFile, pageFile, projectText, type CanvasFile } from "@/lib/builder/canvas-files";
 
 function extractHTML(content: string): string {
   const trimmed = content.trim();
@@ -32,4 +33,30 @@ export function isCanvasRenderableContent(content: string): boolean {
   const artifact = parseBuilderArtifact(content);
   if (artifact) return true;
   return isHTMLContent(content);
+}
+
+export interface CanvasSource {
+  type: BuilderArtifactType;
+  /** The page, or "". */
+  html: string;
+  /** The document, or "". */
+  markdown: string;
+  /** What "Copy" gives. */
+  copy: string;
+  /** What "Save" gives, or null for a project, which is saved as a ZIP. */
+  save: CanvasFile | null;
+}
+
+/** What the user made in this answer, out of the artifact envelope it came in. */
+export function canvasSource(content: string): CanvasSource {
+  const artifact = parseBuilderArtifact(content);
+  if (artifact?.type === "react-app" || artifact?.type === "nextjs-bundle") {
+    return { type: artifact.type, html: "", markdown: "", copy: projectText(artifact.payload.files), save: null };
+  }
+  if (artifact?.type === "page" || (!artifact && isHTMLContent(content))) {
+    const html = artifact?.type === "page" ? artifact.payload.html : extractHTML(content);
+    return { type: "page", html, markdown: "", copy: html, save: pageFile(html) };
+  }
+  const markdown = artifact?.type === "document" ? artifact.payload.markdown : content;
+  return { type: "document", html: "", markdown, copy: markdown, save: documentFile(markdown) };
 }
