@@ -545,6 +545,8 @@ describe("the other pages in French", () => {
       BASE_ERROR_CODES.PASSWORD_TOO_LONG,
     ];
     for (const { message } of codes) expect(systemText(FR, message), message).not.toBe(message);
+    // Sent by better-auth's rate limiter.
+    expect(systemText(FR, "Too many requests. Please try again later.")).toBe("Trop de demandes. Réessayez plus tard.");
   });
 
   it("translates the mission inbox and the error page", () => {
@@ -563,7 +565,7 @@ describe("the other pages in French", () => {
       ).replaceAll("&amp;", "&");
     expect(shared(FR)).toContain("Look: [Fichier non partagé] [Image non partagée] [Image non partagée\u00a0: a $& cat]");
     expect(shared(null)).toContain(text);
-    expect(sharedMediaText(FR, `[Image not shared: ${"a".repeat(200)}]`)).toMatch(/^\[Image non partagée/);
+    expect(sharedMediaText(FR, `[Image not shared: ${"a".repeat(300)}]`)).toMatch(/^\[Image non partagée/);
   });
 });
 

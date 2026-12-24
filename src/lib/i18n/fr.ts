@@ -782,4 +782,5 @@ export const FR = {
   "User already exists. Use another email.": "Un compte existe déjà avec cet e-mail. Utilisez-en un autre.",
   "Password too short": "Mot de passe trop court",
   "Password too long": "Mot de passe trop long",
+  "Too many requests. Please try again later.": "Trop de demandes. Réessayez plus tard.",
 } as const;

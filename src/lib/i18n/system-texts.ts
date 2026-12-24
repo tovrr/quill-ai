@@ -117,6 +117,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "User already exists. Use another email.",
   "Password too short",
   "Password too long",
+  "Too many requests. Please try again later.",
 ];
 
 const EXACT: ReadonlySet<string> = new Set(SYSTEM_TEXTS);
@@ -179,13 +180,16 @@ export function runText(messages: Messages | null, text: string): string {
   return `${systemText(messages, first)}${text.slice(end)}`;
 }
 
-/** The marks left by `shared-message.ts` where a file or an image was, translated inside the text. */
+/**
+ * The marks left by `shared-message.ts` where a file or an image was, translated inside the text.
+ * A caption has at most 300 characters (`generatedImageCaption`).
+ */
 export function sharedMediaText(messages: Messages | null, text: string): string {
   if (!messages) return text;
   return text
     .replaceAll("[File not shared]", () => translate(messages, "[File not shared]"))
     .replaceAll("[Image not shared]", () => translate(messages, "[Image not shared]"))
-    .replace(/\[Image not shared: (.{0,200}?)\](?!\])/g, (_, caption: string) =>
+    .replace(/\[Image not shared: (.{0,300}?)\](?!\])/g, (_, caption: string) =>
       translate(messages, "[Image not shared: {caption}]", { caption }),
     );
 }
