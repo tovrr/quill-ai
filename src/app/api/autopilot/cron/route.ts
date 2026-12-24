@@ -42,7 +42,7 @@ import {
   createAutopilotRun,
   updateAutopilotWorkflowByUserId,
 } from "@/lib/data/db-helpers";
-import { computeNextRunAt, scheduledRunAt } from "@/lib/extensions/autopilot";
+import { computeNextRunAt, isScheduleDate, normalizeCronExpression } from "@/lib/extensions/autopilot";
 import { MAX_WORKFLOWS_PER_INVOCATION, runWorkflow } from "@/lib/autopilot/run-workflow";
 import {
   describeErrorForLog,
@@ -122,9 +122,15 @@ async function runDueWorkflows() {
   for (const workflow of dueWorkflows) {
     try {
       const { cronExpression, timezone } = workflow;
-      const scheduledAt = scheduledRunAt(cronExpression, timezone, workflow.nextRunAt ?? now);
-      const due = scheduledAt !== null && scheduledAt <= now;
-      const nextRunAt = due ? computeNextRunAt(cronExpression, timezone, now) : scheduledAt;
+
+      // A stored expression that can never fire has no next date: it stops being due.
+      const valid = normalizeCronExpression(cronExpression) !== null;
+      const stored = workflow.nextRunAt ?? now;
+      const scheduledAt = !valid || isScheduleDate(stored) ? stored : computeNextRunAt(cronExpression, timezone, stored);
+      const known = isScheduleDate(scheduledAt);
+      const due = valid && known && scheduledAt <= now;
+      const upcoming = known && !due ? scheduledAt : null;
+      const nextRunAt = valid ? (upcoming ?? computeNextRunAt(cronExpression, timezone, now)) : null;
 
       // 1. Claim. If nextRunAt cannot move, running the model would only bill it again
       // on the next tick, so the workflow is skipped and the others carry on.
@@ -136,11 +142,11 @@ async function runDueWorkflows() {
         continue;
       }
 
-      // Not on its schedule today: the date is now corrected, and nothing is called.
+      // Not due after all: the date is now corrected, and nothing is called.
       if (!due) {
         console.warn(
           JSON.stringify({
-            event: "autopilot.cron.rescheduled",
+            event: valid ? "autopilot.cron.rescheduled" : "autopilot.cron.schedule_invalid",
             workflowId: workflow.id,
             nextRunAt: nextRunAt?.toISOString() ?? null,
           }),

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { computeNextRunAt, normalizeCronExpression, scheduledRunAt } from "@/lib/extensions/autopilot";
+import { describe, expect, it, vi } from "vitest";
+import { computeNextRunAt, isScheduleDate, normalizeCronExpression } from "@/lib/extensions/autopilot";
 
 const THURSDAY = new Date("2026-12-24T00:20:11.123Z");
 const next = (cron: string, timezone?: string, after = THURSDAY) =>
-  computeNextRunAt(cron, timezone, after)?.toISOString() ?? null;
+  computeNextRunAt(cron, timezone, after).toISOString();
 
 describe("computeNextRunAt", () => {
   it("follows the cron expression", () => {
@@ -22,18 +22,23 @@ describe("computeNextRunAt", () => {
     expect(next("0 0 * * 1", "UTC", new Date("2026-12-28T00:00:00Z"))).toBe("2027-01-04T00:00:00.000Z");
   });
 
-  it("gives no date, instead of a guess, when the expression never fires", () => {
-    expect(next("0 99 * * *")).toBeNull();
-    expect(next("0 0 30 2 *")).toBeNull();
-    expect(next("not a cron")).toBeNull();
+  it("logs the parser's error and returns a date that is not a schedule date when it finds none", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const date = computeNextRunAt("0 99 * * *", "UTC", THURSDAY);
+    expect(date.toISOString()).toBe("2026-12-24T00:20:00.001Z");
+    expect(isScheduleDate(date)).toBe(false);
+    expect(JSON.parse(log.mock.calls[0][0] as string)).toMatchObject({
+      event: "autopilot.schedule.next_date_failed",
+      cronExpression: "0 99 * * *",
+    });
+    log.mockRestore();
   });
 });
 
-describe("scheduledRunAt", () => {
-  it("keeps a date that is on the schedule and moves one that is not", () => {
-    const monday = new Date("2026-12-28T00:00:00Z");
-    expect(scheduledRunAt("0 0 * * 1", "UTC", monday)).toEqual(monday);
-    expect(scheduledRunAt("0 0 * * 1", "UTC", THURSDAY)).toEqual(monday);
+describe("isScheduleDate", () => {
+  it("tells a schedule date from an old one-hour date", () => {
+    expect(isScheduleDate(computeNextRunAt("30 2 * * 0", "Europe/Brussels", THURSDAY))).toBe(true);
+    expect(isScheduleDate(THURSDAY)).toBe(false);
   });
 });
 

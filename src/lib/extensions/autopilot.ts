@@ -42,28 +42,48 @@ export function normalizeCronExpression(input: unknown): string | null {
   if (parts.length !== 5) return null;
   if (!parts.every((part) => SIMPLE_CRON_PART.test(part))) return null;
   // The shape is right; the values must also give a date ("0 99 * * *" does not).
-  return computeNextRunAt(expression) ? expression : null;
-}
-
-/**
- * The first time a 5-field cron expression fires after a given moment, in the workflow's
- * timezone. Null when it never fires (an hour 99, a 30 February): such a workflow is never
- * due. There is no guessed date on purpose, because a guess would run, and bill, the
- * workflow on days its owner did not choose.
- */
-export function computeNextRunAt(cronExpression: string, timezone = "UTC", after = new Date()): Date | null {
   try {
-    return CronExpressionParser.parse(cronExpression, { currentDate: after, tz: timezone }).next().toDate();
+    parseNextRunAt(expression, "UTC", new Date());
+    return expression;
   } catch {
     return null;
   }
 }
 
+function parseNextRunAt(cronExpression: string, timezone: string, after: Date): Date {
+  return CronExpressionParser.parse(cronExpression, { currentDate: after, tz: timezone }).next().toDate();
+}
+
 /**
- * The scheduled time a stored nextRunAt stands for: itself when it is on the schedule,
- * otherwise the first one after it. Dates saved before computeNextRunAt followed the
- * schedule were always "one hour later", whatever the cron expression said.
+ * The first time a 5-field cron expression fires after a given moment, in the workflow's
+ * timezone. cron-parser can fail on a valid schedule (around a half-hour clock change, for
+ * instance). The error is then logged and the result is `after` itself, one millisecond past
+ * its minute: isScheduleDate tells it from a real date, so the daily check picks the
+ * workflow up, runs nothing, and looks for the date again.
  */
-export function scheduledRunAt(cronExpression: string, timezone: string, nextRunAt: Date): Date | null {
-  return computeNextRunAt(cronExpression, timezone, new Date(nextRunAt.getTime() - 1));
+export function computeNextRunAt(cronExpression: string, timezone = "UTC", after = new Date()): Date {
+  try {
+    return parseNextRunAt(cronExpression, timezone, after);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "autopilot.schedule.next_date_failed",
+        cronExpression,
+        timezone,
+        after: after.toISOString(),
+        errorMessage: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return new Date(Math.floor(after.getTime() / 60_000) * 60_000 + 1);
+  }
+}
+
+/**
+ * True for a date the schedule gave: a cron expression fires on a whole minute. The dates saved
+ * before computeNextRunAt followed the schedule ("one hour later", to the millisecond) and the
+ * ones it returns when it finds none do not. Asking the parser again would not do: it does not
+ * give back a time that falls in the hour skipped by the change to summer time.
+ */
+export function isScheduleDate(date: Date): boolean {
+  return date.getTime() % 60_000 === 0;
 }
