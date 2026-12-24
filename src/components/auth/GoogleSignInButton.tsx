@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoogleLogo } from "@/components/ui/GoogleLogo";
-import { authClient } from "@/lib/auth/client";
+import { onPageRestored, redirectToGoogle, runGoogleSignIn } from "@/lib/auth/google-sign-in";
 import { canUseNativeGoogleSignIn, startNativeGoogleSignIn } from "@/lib/mobile-auth-client";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 
@@ -11,40 +11,35 @@ interface GoogleSignInButtonProps {
   size?: "default" | "sm";
   className?: string;
   redirectPath?: string;
+  /** Called with true when a sign-in could not start, with false when a new one is tried. */
+  onFailedChange?: (failed: boolean) => void;
 }
 
-export function GoogleSignInButton({ size = "default", className, redirectPath = "/" }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({
+  size = "default",
+  className,
+  redirectPath = "/",
+  onFailedChange,
+}: GoogleSignInButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleGoogleSignIn = async () => {
-    setIsLoading(true);
+  useEffect(() => onPageRestored(window, () => setIsLoading(false)), []);
 
-    try {
-      if (canUseNativeGoogleSignIn()) {
-        // Android app: Google refuses sign-in inside a WebView, so the flow runs in the system
-        // browser and comes back through a deep link (src/lib/mobile-auth.ts).
-        await startNativeGoogleSignIn(redirectPath);
-        setIsLoading(false);
-        return;
-      }
-      await authClient.signIn.social({
-        provider: "google",
-        callbackURL: `${window.location.origin}${redirectPath}`,
-      });
-    } catch (error) {
-      // Better-auth surfaces Google's raw 401 invalid_client etc. as a
-      // thrown error. Log it for debugging; the user will see Google's
-      // own error page (which is correct — the fix is on the deploy side:
-      // GOOGLE_CLIENT_ID/SECRET in Vercel + redirect URI in Google Cloud
-      // Console).
-      const message = error instanceof Error ? error.message : "Unknown error";
-      console.error("Google sign-in failed:", message);
-      setIsLoading(false);
-    }
-  };
+  const handleGoogleSignIn = () =>
+    runGoogleSignIn({
+      // Android app: Google refuses sign-in inside a WebView, so the flow runs in the system
+      // browser and comes back through a deep link (src/lib/mobile-auth.ts).
+      start: canUseNativeGoogleSignIn()
+        ? () => startNativeGoogleSignIn(redirectPath).then(() => "elsewhere" as const)
+        : () => redirectToGoogle(redirectPath).then(() => "leaving" as const),
+      setSpinning: setIsLoading,
+      onFailedChange,
+    });
 
+  // type="button": in the login form, a submit button here would take the Enter key from the e-mail sign-in.
   return (
     <Button
+      type="button"
       size={size}
       variant="outline"
       className={`flex items-center gap-2.5 ${className}`}

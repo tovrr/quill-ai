@@ -22,7 +22,9 @@ import {
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { embedPageImages } from "@/lib/builder/page-images-client";
+import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import { parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
 import { Button } from "@/components/ui/button";
@@ -106,6 +108,13 @@ function MarkdownDocument({ text }: { text: string }) {
         </div>,
       );
       i++;
+      continue;
+    }
+
+    const table = parseMarkdownTable(lines, i);
+    if (table) {
+      elements.push(<MarkdownTableView key={i} table={table} renderCell={renderInlineCanvas} tone="document" />);
+      i = table.end;
       continue;
     }
 
