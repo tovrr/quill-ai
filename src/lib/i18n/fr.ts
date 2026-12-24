@@ -239,7 +239,8 @@ export const FR = {
   "Searching and sending Slack messages is not available yet": "La recherche et l’envoi de messages Slack ne sont pas encore disponibles",
   "Productivity": "Productivité",
   "Google Account": "Compte Google",
-  "See your Docs, Drive files, and Calendar in Workspace. Gmail is not included.": "Consultez Docs, vos fichiers Drive et Agenda dans l’espace de travail. Gmail n’est pas inclus.",
+  "Create Google Docs and folders in Workspace, and see your Calendar. Gmail is not included.":
+    "Créez des documents Google Docs et des dossiers dans l’espace de travail, et consultez Agenda. Gmail n’est pas inclus.",
   "Reading Notion pages in the chat is not available yet": "La lecture de pages Notion dans le chat n’est pas encore disponible",
   "Developer Tools": "Outils de développement",
   "GitHub Skill (MCP)": "Skill GitHub (MCP)",

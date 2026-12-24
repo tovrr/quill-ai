@@ -69,9 +69,9 @@ export const SKILLS_REGISTRY: Skill[] = [
   {
     id: "google-workspace",
     name: "Google Workspace",
-    description: "Read and write your Google Docs, Drive files, and Calendar events.",
+    description: "Create and edit Google Docs and Drive folders, and see your Calendar events.",
     longDescription:
-      "Nirlo can list, search, create, and edit your Google Docs and Drive files. Calendar events are read-only. Requires a Google OAuth connection.",
+      "From the Workspace page, you can create, edit, search and delete the Google Docs and folders made with Nirlo. Your other Drive files stay out of reach. Calendar events are read-only. Requires a Google OAuth connection.",
     category: "productivity",
     status: "available",
     oauthHref: "/workspace",

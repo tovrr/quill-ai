@@ -16,6 +16,7 @@ import {
   getMcpServersByUserId,
   getUserEntitlementByUserId,
 } from "@/lib/data/db-helpers";
+import { googleReconnectReason } from "@/lib/integrations/google-scopes";
 import { scheduleErrorReport } from "@/lib/observability/logging";
 import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
 import { SettingsIndex } from "@/components/settings/SettingsIndex";
@@ -214,7 +215,8 @@ export default async function SettingsPage() {
   const showCancelSubscription = hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
 
-  const googleStatus: IntegrationStatus = googleConnection ? "configured" : "not-configured";
+  const googleStatus: IntegrationStatus =
+    googleConnection && !googleReconnectReason(googleConnection.scopes) ? "configured" : "not-configured";
   const mcpStatus: IntegrationStatus = mcpServers.length > 0 ? "configured" : "not-configured";
   const apiKeyStatus: IntegrationStatus = apiKeys.length > 0 ? "configured" : "not-configured";
   // The same limits access-gates.ts enforces: every message of the day counts, whatever its mode.
@@ -545,7 +547,7 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name={t("Google Account")}
-                    description={t("See your Docs, Drive files, and Calendar in Workspace. Gmail is not included.")}
+                    description={t("Create Google Docs and folders in Workspace, and see your Calendar. Gmail is not included.")}
                     status={googleStatus}
                     href="/workspace"
                   />
