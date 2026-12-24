@@ -119,6 +119,13 @@ const TEXTS = [
   "Create a cover letter for a web design job",
   "Create a one line summary",
   "Crée un tableau comparatif des sites de voyage",
+  "I built a website last year",
+  "We create websites for bakeries",
+  "I need my website fixed",
+  "I want my website to load faster",
+  "Je veux mon site plus rapide",
+  "Je veux que mon site soit plus rapide",
+  "I would like to improve the website",
 ];
 
 const PAGES = [
@@ -197,6 +204,20 @@ const PAGES = [
   "Build a snake game with HTML and JavaScript",
   "Create a website, and make it blue",
   "Create a portfolio website that shows how I work",
+  "Can we build a website?",
+  "Could we make a landing page?",
+  "Can I create a website here?",
+  "May I create a website?",
+  "Shall we design a landing page?",
+  "Pourrait-on créer un site web ?",
+  "Est-ce possible ? On peut créer un site ?",
+  "Pourrais-je créer une page web ?",
+  "I want my own website",
+  "Je veux mon site web",
+  "I need the landing page for my shop",
+  "Je voudrais mon propre site",
+  "We need our own dashboard",
+  "I want my own app to sell candles",
 ];
 
 // Said while a page is open: each one changes it, or is another question.
@@ -241,6 +262,12 @@ const FOR_THE_CANVAS = [
   "Utilise le canvas",
   "Write a report that is not too long in the canvas",
   "Fais-moi un tableau comparatif dans le canvas",
+  "Write a poem without rhymes in the canvas",
+  "Écris un texte pas trop long dans le canvas",
+  "Mets-le dans le canvas, pas dans le chat",
+  "Put it in the canvas, don't use the chat",
+  "Don't worry. Put it in the canvas",
+  "Not in the chat, put it in the canvas",
 ];
 
 const NOT_FOR_THE_CANVAS = [
@@ -255,6 +282,15 @@ const NOT_FOR_THE_CANVAS = [
   "Fais un business model canvas pour ma boutique",
   "Fais une peinture sur toile (canvas)",
   "Buy canvas shoes",
+  "I don't want you to put this in the canvas",
+  "Don't write it or put it in the canvas",
+  "Écris ceci sans utiliser le canvas",
+  "Sans utiliser le canvas, écris un poème",
+  "Write a poem without using the canvas",
+  "Write this without opening it in the canvas",
+  "Je ne veux pas que tu mettes ce texte dans le canvas",
+  "Je ne veux pas voir ce texte, écris-le hors du chat mais pas dans le canvas",
+  "I can't open this in the canvas",
 ];
 
 describe("detectBuildIntent", () => {

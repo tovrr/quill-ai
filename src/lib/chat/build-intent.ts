@@ -60,9 +60,19 @@ const ELEMENT_IN_FRAMEWORK = new RegExp(
 const OTHER_WORDS =
   "about|between|among|entre|parmi|on|for|of|to|from|with|how|why|into|sure|sur|pour|comment|de|des|du|avec|que|qui|that|which|d['’]\\p{L}+";
 const OTHER_SUBJECT = word(OTHER_WORDS);
-// A wish names something new: "I need a website", not "I want the app to be faster".
-const WISH_OTHER_SUBJECT = word(
-  `${OTHER_WORDS}|the|this|that|my|your|our|their|le|la|les|ce|cet|cette|mon|ma|mes|ton|ta|votre|notre|leur`,
+// "I want my own website" is a wish for a site; in "I'd like to know what my website lacks" or
+// "je veux améliorer mon site", the site is not the first thing wished for.
+const POINTED = "the|this|that|my|your|our|their|le|la|les|ce|cet|cette|mon|ma|mes|ton|ta|votre|notre|leur";
+const WISH_OTHER_SUBJECT = new RegExp(
+  `${START}(?:${OTHER_WORDS})${END}|^\\s*[\\p{L}'’-]+\\s(?:.*\\s)?(?:${POINTED})\\s`,
+  "iu",
+);
+/** "I want the app to be faster", "I need my website fixed": about a site that exists. */
+const POINTED_START = new RegExp(`^\\s*(?:${POINTED})\\s`, "iu");
+const STATE_AFTER = new RegExp(
+  `^(?:\\s+(?:web|internet))?\\s+(?:to\\s+(?:be|have|load|look|feel|work|run|open|start|stop|show|use|get|rank|appear|stay|support)|` +
+    `more|less|faster|better|back|plus|moins|(?!red)\\p{L}{2,}ed)${END}`,
+  "iu",
 );
 
 // The sentence asks a question, or asks for a text.
@@ -73,9 +83,11 @@ const ABOUT_BUILDING = new RegExp(
 );
 // Before the verb, these words make it something other than an order: "tips on how to build a
 // website", "I build websites", "j'ai fait un site", "don't create a page".
+// "Can we build a website?" and "pourrait-on créer un site ?" are polite orders.
+const MODAL = "can|could|shall|may|peux|puis|pourrais|peut|pourrait|pouvons|pourrions";
 const NOT_AN_ORDER = new RegExp(
   `${START}(?:how\\s+(?:to|do|can|would|should)|comment)${END}` +
-    `|${START}(?:i|we|they|who|that|which|je|qui|il|elle|on|nous|ils|elles)\\s+$` +
+    `|${START}(?<!${START}(?:${MODAL})[\\s-]+)(?:i|we|they|who|that|which|je|qui|il|elle|on|nous|ils|elles)\\s+$` +
     `|(?:${START}|['’])(?:ai|as|a|avons|avez|ont|avait|avais)\\s+(?:\\p{L}+\\s+)?$` +
     `|${START}(?:don['’]?t|do\\s+not|never|ne|jamais)\\s+(?:\\p{L}+\\s+)?$`,
   "iu",
@@ -93,12 +105,19 @@ const CANVAS_PLACE = new RegExp(
   "iu",
 );
 const CANVAS_USED = new RegExp(`^\\s+(?:canvas|${THE_CANVAS})${END}`, "iu");
-/** "Don't put", "ne mets pas", and "put it in the chat, not in the canvas". */
-const NEGATION_BEFORE = new RegExp(`${START}(?:don['’]?t|do\\s+not|never|not|ne|jamais)\\s+(?:\\p{L}+\\s+)?$`, "iu");
-const NEGATION_AFTER = new RegExp(
-  `^(?:-\\p{L}+)*\\s+(?:pas|plus|jamais|not)${END}|${START}(?:not|pas)\\s+(?:in|into|on|to|dans|en|sur)\\s+(?:canvas|${THE_CANVAS})$`,
+/**
+ * A negation before the word "canvas", in the same sentence, is a refusal: "I don't want this in the
+ * canvas", "sans utiliser le canvas", "in the chat, not in the canvas". Not "a report that is not
+ * too long", "not in the chat", nor "a poem without rhymes".
+ */
+const REFUSAL = new RegExp(
+  `${START}(?:(?:do|does|did|would|should|could|ca|wo)n['’]?t|cannot|never|not|ne|jamais|pas)${END}` +
+    `(?!\\s+(?:too|very|only|just|trop|tr[èe]s|seulement|(?:in|dans)\\s+(?:the|le)\\s+chat)${END})` +
+    `|${START}n['’]\\p{L}` +
+    `|${START}(?:without|sans)\\s+(?:\\p{L}+ing|\\p{L}+(?:er|ir)|mettre|[ée]crire|the|le|canvas)${END}`,
   "iu",
 );
+const NOT_AFTER_VERB = new RegExp(`^(?:-\\p{L}+)*\\s+(?:pas|plus|jamais|not)${END}`, "iu");
 // The drawing element of a web page, not Nirlo's panel.
 const HTML_CANVAS =
   /<canvas|\bhtml5?\s+canvas\b|\bcanvas\s+(?:api|element|context|2d)\b|\bcanvas\s+(?:to|for|pour)\s+(?:draw|render|animat|dessin)/i;
@@ -128,13 +147,14 @@ function sentencesOf(text: string): string[] {
     .split(/[.!?\n]+/);
 }
 
-function hasNearTarget(sentence: string, verbs: string, target: RegExp, notBetween = OTHER_SUBJECT): boolean {
+function hasNearTarget(sentence: string, verbs: string, target: RegExp, notBetween = OTHER_SUBJECT, notAfter?: RegExp): boolean {
   for (const verb of sentence.matchAll(word(verbs, "giu"))) {
     if (NOT_AN_ORDER.test(sentence.slice(0, verb.index))) continue;
     const rest = sentence.slice(verb.index + verb[0].length);
     const match = target.exec(rest);
     if (!match) continue;
     const between = rest.slice(0, match.index);
+    if (notAfter?.test(rest.slice(match.index + match[0].length)) && POINTED_START.test(between)) continue;
     if (between.split(/\s+/).filter(Boolean).length <= 5 && !notBetween.test(between)) return true;
   }
   return false;
@@ -147,7 +167,9 @@ export function asksForCanvas(text: string | null | undefined): boolean {
   for (const verb of sample.matchAll(CANVAS_VERB)) {
     const rest = sample.slice(verb.index + verb[0].length);
     const place = (/^(?:use|utilise)/i.test(verb[0]) ? CANVAS_USED : CANVAS_PLACE).exec(rest);
-    if (place && !NEGATION_BEFORE.test(sample.slice(0, verb.index)) && !NEGATION_AFTER.test(place[0])) return true;
+    if (!place || NOT_AFTER_VERB.test(place[0])) continue;
+    const before = sample.slice(0, verb.index).split(/[.!?\n]/).at(-1);
+    if (!REFUSAL.test(`${before}${verb[0]}${place[0]}`)) return true;
   }
   return false;
 }
@@ -169,7 +191,7 @@ export function detectBuildIntent(text: string | null | undefined, openArtifact?
     return (
       hasNearTarget(sentence, BUILD_VERB, BUILD_TARGET) ||
       hasNearTarget(sentence, BUILD_VERB, ELEMENT_IN_FRAMEWORK) ||
-      hasNearTarget(sentence, WISH, WISH_TARGET, WISH_OTHER_SUBJECT) ||
+      hasNearTarget(sentence, WISH, WISH_TARGET, WISH_OTHER_SUBJECT, STATE_AFTER) ||
       (openPart !== null && hasNearTarget(sentence, EDIT_VERB, openPart)) ||
       (newPart !== null && hasNearTarget(sentence, ADD_VERB, newPart))
     );
