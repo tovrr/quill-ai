@@ -13,6 +13,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { chatTitleToSave, UNNAMED_CHAT_TITLE } from "@/lib/chat/chat-title";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { IMAGE_FAILED_TEXT } from "@/lib/chat/generated-images";
@@ -70,6 +71,7 @@ import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, questionSent } from "@/lib/chat/answer-turn";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
+import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
 const GUEST_SESSION_KEY = "quill_guest_active_session_v1";
 const GUEST_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24;
@@ -80,12 +82,17 @@ const GUEST_CHAT_TITLE_PREFIX = "quill_guest_chat_title_v1:";
 const MESSAGE_WINDOW_SIZE = 40;
 const MESSAGE_WINDOW_INCREMENT = 40;
 
-const CanvasPanel = dynamicImport(() => import("@/components/agent/CanvasPanel").then((mod) => mod.CanvasPanel), {
-  loading: () => (
+function CanvasLoading() {
+  const t = useT();
+  return (
     <div className="flex h-full w-full items-center justify-center border-l border-quill-border bg-quill-bg text-sm text-quill-muted">
-      Loading canvas...
+      {t("Loading canvas...")}
     </div>
-  ),
+  );
+}
+
+const CanvasPanel = dynamicImport(() => import("@/components/agent/CanvasPanel").then((mod) => mod.CanvasPanel), {
+  loading: CanvasLoading,
 });
 
 type StoredGuestSession = {
@@ -339,6 +346,9 @@ function replaceOrAppendAssistantFallback(prev: UIMessage[], text: string): UIMe
 }
 
 export default function AgentPage() {
+  const t = useT();
+  const planText = usePlanText();
+  const systemText = useSystemText();
   const router = useRouter();
 
   // Initialise chatId from URL or generate new
@@ -773,7 +783,7 @@ export default function AgentPage() {
 
         return replaceOrAppendAssistantFallback(
           prev,
-          "The response stream timed out before rendering in the browser. Please retry. If it repeats, refresh the page and disable extensions for localhost.",
+          "The answer did not reach your browser. Please retry, or reload the page.",
         );
       });
       setAgentStatus("error");
@@ -1093,7 +1103,7 @@ export default function AgentPage() {
 
             return replaceOrAppendAssistantFallback(
               prev,
-              "I received your request but the browser dropped the response stream before rendering it. Please retry. If this keeps happening, disable browser extensions for localhost and hard-refresh.",
+              "The answer did not reach your browser. Please retry, or reload the page.",
             );
           });
         }
@@ -1294,7 +1304,7 @@ export default function AgentPage() {
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
       // The answer must be seen.
       setCanvasExpanded(false);
-      setActiveTaskTitle(text.trim().slice(0, 80) || "Task");
+      setActiveTaskTitle(text.trim().slice(0, 80) || t("Task"));
       setStatusStepCount(1);
       const shouldUseCanvas =
         builderTarget !== "auto" || isLikelyCanvasBuildIntent(text) || isLikelyCodeTaskIntent(text);
@@ -1309,7 +1319,7 @@ export default function AgentPage() {
         sendMessageTracked({ text }, options);
       }
     },
-    [sendMessageTracked, builderTarget, selectedMode],
+    [sendMessageTracked, builderTarget, selectedMode, t],
   );
 
   const handleSend = useCallback(
@@ -1426,7 +1436,7 @@ export default function AgentPage() {
       trackUiEvent("composer_generate_image", { promptLength: prompt.length });
       setPageError(null);
       setIsGeneratingImage(true);
-      setActiveTaskTitle(prompt.trim().slice(0, 80) || "Generate image");
+      setActiveTaskTitle(prompt.trim().slice(0, 80) || t("Generate image"));
       setStatusStepCount(1);
       setAgentStatus("thinking");
 
@@ -1473,7 +1483,7 @@ export default function AgentPage() {
         setIsGeneratingImage(false);
       }
     },
-    [chatId, setMessages],
+    [chatId, setMessages, t],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
@@ -1496,10 +1506,10 @@ export default function AgentPage() {
   }, [chatId, isAuthenticated]);
 
   const saveChatTitle = useCallback(async () => {
-    const normalized = chatTitleDraft.replace(/\s+/g, " ").trim();
-    const nextTitle = normalized || "New chat";
+    const nextTitle = chatTitleToSave({ draft: chatTitleDraft, current: chatTitle, shownUnnamed: t(UNNAMED_CHAT_TITLE) });
 
-    if (nextTitle === chatTitle) {
+    if (nextTitle === null) {
+      setChatTitleDraft(chatTitle);
       setIsEditingChatTitle(false);
       return;
     }
@@ -1536,7 +1546,7 @@ export default function AgentPage() {
       setIsSavingChatTitle(false);
       setIsEditingChatTitle(false);
     }
-  }, [chatId, chatTitle, chatTitleDraft, isAuthenticated]);
+  }, [chatId, chatTitle, chatTitleDraft, isAuthenticated, t]);
 
   const handleRegenerate = useCallback(() => {
     if (isLoading) return;
@@ -1577,6 +1587,9 @@ export default function AgentPage() {
     setCanvasMode(true);
   }, [hasCanvasContent]);
 
+  const shownChatTitle = chatTitle === UNNAMED_CHAT_TITLE ? t(UNNAMED_CHAT_TITLE) : chatTitle;
+  const olderMessageCount = Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount);
+
   return (
     <div className="agent-screen relative flex h-screen bg-quill-bg overflow-hidden">
       {!uiSettings.focusMode && <DesktopSidebar />}
@@ -1614,7 +1627,7 @@ export default function AgentPage() {
             variant="ghost"
             size="sm"
             className="icon-btn md:hidden h-auto rounded-lg p-1.5 text-quill-muted transition-all hover:bg-quill-surface-2 hover:text-quill-text"
-            aria-label="Toggle sidebar"
+            aria-label={t("Toggle sidebar")}
           >
             <Bars3Icon className="h-4.25 w-4.25" aria-hidden="true" />
           </Button>
@@ -1646,20 +1659,23 @@ export default function AgentPage() {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setIsEditingChatTitle(true)}
+                onClick={() => {
+                  setChatTitleDraft(shownChatTitle);
+                  setIsEditingChatTitle(true);
+                }}
                 className="group h-8 max-w-md justify-start gap-1.5 rounded-lg px-2 text-sm font-semibold text-quill-text hover:bg-quill-surface-2"
               >
-                <span className="truncate">{chatTitle}</span>
+                <span className="truncate">{shownChatTitle}</span>
                 <PencilSquareIcon
                   className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
                   aria-hidden="true"
                 />
               </Button>
             )}
-            {isSavingChatTitle && <span className="text-[10px] text-quill-muted">Saving...</span>}
+            {isSavingChatTitle && <span className="text-[10px] text-quill-muted">{t("Saving...")}</span>}
             {isTrialPlan && (
               <span className="shrink-0 rounded-full border border-quill-border-2 px-2.5 py-1 text-[11px] text-quill-muted">
-                {trialDaysLeft !== null ? `Trial: ${Math.max(0, trialDaysLeft)}d left` : planLabel}
+                {trialDaysLeft !== null ? t("Trial: {days}d left", { days: Math.max(0, trialDaysLeft) }) : planText(planLabel)}
               </span>
             )}
           </div>
@@ -1667,7 +1683,7 @@ export default function AgentPage() {
           {/* Mobile-only: chat title, cut before the buttons */}
           {chatTitle && (
             <span className="min-w-0 flex-1 truncate px-2 text-center text-xs text-quill-muted md:hidden">
-              {chatTitle}
+              {shownChatTitle}
             </span>
           )}
 
@@ -1691,7 +1707,7 @@ export default function AgentPage() {
                   onClick={() => setStatusBarCollapsed(!statusBarCollapsed)}
                   type="button"
                   className="w-full px-3 py-2 flex items-center justify-between hover:bg-quill-surface transition-colors text-[11px] font-medium text-quill-muted"
-                  aria-label={statusBarCollapsed ? "Show status" : "Hide status"}
+                  aria-label={statusBarCollapsed ? t("Show status") : t("Hide status")}
                 >
                   <span className="flex items-center gap-1.5">
                     <span
@@ -1700,7 +1716,7 @@ export default function AgentPage() {
                       }`}
                       style={{ background: getAgentStatusColor(agentStatus) }}
                     />
-                    Agent {getAgentStatusMessage(agentStatus)}
+                    {t("Agent {status}", { status: t(getAgentStatusMessage(agentStatus)) })}
                   </span>
                   <svg
                     className={`w-3.5 h-3.5 transition-transform ${statusBarCollapsed ? "" : "rotate-180"}`}
@@ -1720,10 +1736,10 @@ export default function AgentPage() {
                 {/* Mobile: Expanded status details */}
                 {!statusBarCollapsed && (
                   <div className="px-3 py-2 border-t border-quill-border bg-quill-surface text-[10px] text-quill-muted space-y-1">
-                    {activeTaskTitle && <div className="truncate">Task: {activeTaskTitle}</div>}
+                    {activeTaskTitle && <div className="truncate">{t("Task: {task}", { task: activeTaskTitle })}</div>}
                     {statusStepCount !== undefined && (
                       <div>
-                        Progress: {statusStepCount}/{statusStepCount !== undefined ? 3 : 0}
+                        {t("Progress: {step}", { step: `${statusStepCount}/3` })}
                       </div>
                     )}
                   </div>
@@ -1761,9 +1777,10 @@ export default function AgentPage() {
                       onClick={handleLoadOlderMessages}
                       className="h-auto rounded-full border-quill-border bg-quill-surface px-3 py-1.5 text-[11px] text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
                     >
-                      Show {Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount)} older message
-                      {Math.min(MESSAGE_WINDOW_INCREMENT, hiddenMessageCount) === 1 ? "" : "s"}
-                      <span className="ml-1 text-[10px] text-quill-muted/70">({hiddenMessageCount} hidden)</span>
+                      {t(olderMessageCount === 1 ? "Show {n} older message" : "Show {n} older messages", {
+                        n: olderMessageCount,
+                      })}
+                      <span className="ml-1 text-[10px] text-quill-muted/70">{t("({n} hidden)", { n: hiddenMessageCount })}</span>
                     </Button>
                   </div>
                 )}
@@ -1804,10 +1821,12 @@ export default function AgentPage() {
                         ))}
                         <span className="text-xs text-quill-muted">
                           {activeToolNames.length > 0
-                            ? `Running ${activeToolNames.length} tool${activeToolNames.length > 1 ? "s" : ""}...`
+                            ? t(activeToolNames.length > 1 ? "Running {n} tools..." : "Running {n} tool...", {
+                                n: activeToolNames.length,
+                              })
                             : hasActiveAssistantMessage
-                              ? "Streaming response..."
-                              : "Thinking..."}
+                              ? t("Streaming response...")
+                              : t("Thinking...")}
                         </span>
                         {streamClockMs > 500 && (
                           <span className="text-[10px] text-quill-muted/60 ml-1">{formatElapsed(streamClockMs)}</span>
@@ -1824,7 +1843,7 @@ export default function AgentPage() {
                             </span>
                           ))}
                           {activeToolNames.length > 3 && (
-                            <span className="text-[10px] text-quill-muted">+{activeToolNames.length - 3} more</span>
+                            <span className="text-[10px] text-quill-muted">{t("+{n} more", { n: activeToolNames.length - 3 })}</span>
                           )}
                         </div>
                       )}
@@ -1839,7 +1858,7 @@ export default function AgentPage() {
                     </div>
                     <div className="rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-glow-22 px-4 py-3 flex items-center gap-2">
                       <ArrowPathIcon className="h-3.25 w-3.25 animate-spin text-quill-accent-2" aria-hidden="true" />
-                      <span className="text-xs text-quill-accent-2">Generating image...</span>
+                      <span className="text-xs text-quill-accent-2">{t("Generating image...")}</span>
                     </div>
                   </div>
                 )}
@@ -1859,7 +1878,7 @@ export default function AgentPage() {
                         className="h-3.5 w-3.5 shrink-0 mt-0.5 text-quill-accent-2"
                         aria-hidden="true"
                       />
-                      <p className="text-[12px] leading-relaxed text-quill-accent-2">{pageError}</p>
+                      <p className="text-[12px] leading-relaxed text-quill-accent-2">{systemText(pageError)}</p>
                     </div>
                     <Button
                       type="button"
@@ -1867,7 +1886,7 @@ export default function AgentPage() {
                       variant="outline"
                       className="h-auto shrink-0 rounded-lg border-quill-glow-22 px-2 py-1 text-[11px] text-quill-accent-2 hover:bg-quill-glow-10"
                     >
-                      Dismiss
+                      {t("Dismiss")}
                     </Button>
                   </div>
                 )}
@@ -1908,7 +1927,7 @@ export default function AgentPage() {
                   disabled={isLoading}
                   isGeneratingImage={isGeneratingImage}
                   isWorking={isLoading || isGeneratingImage}
-                  placeholder={activeKiller ? `Ask ${activeKiller.name}...` : "Ask Nirlo"}
+                  placeholder={activeKiller ? t("Ask {name}...", { name: activeKiller.name }) : t("Ask Nirlo")}
                   initialDraft={initialComposerDraft}
                   requestedDraft={requestedDraft}
                   initialAttachedFile={initialHomepageFile}

@@ -28,6 +28,8 @@ import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useSystemText, useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -225,6 +227,7 @@ function FileBundlePreview({
   entry?: string;
   type: "react-app" | "nextjs-bundle";
 }) {
+  const t = useT();
   const paths = Object.keys(files).sort();
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -241,13 +244,13 @@ function FileBundlePreview({
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-quill-code-preview-muted-3">
-                {type === "react-app" ? "React app files" : "Next.js bundle files"}
+                {type === "react-app" ? t("React app files") : t("Next.js bundle files")}
               </div>
-              <div className="mt-1 text-[11px] text-quill-muted">{paths.length} files ready to inspect</div>
+              <div className="mt-1 text-[11px] text-quill-muted">{t("{n} files ready to inspect", { n: paths.length })}</div>
             </div>
             {entry && (
               <span className="rounded-full border border-quill-border bg-quill-surface px-2 py-1 text-[10px] text-quill-muted">
-                entry
+                {t("entry")}
               </span>
             )}
           </div>
@@ -255,7 +258,7 @@ function FileBundlePreview({
             type="text"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search files"
+            placeholder={t("Search files")}
             className="mt-3 w-full rounded-xl border border-quill-border bg-quill-surface-2 px-3 py-2 text-[12px] text-quill-text outline-none placeholder:text-quill-muted pointer-coarse:text-base"
           />
         </div>
@@ -266,7 +269,7 @@ function FileBundlePreview({
               type="button"
               variant="ghost"
               onClick={() => setSelectedPath(path)}
-              aria-label={`Open file ${path}`}
+              aria-label={t("Open file {path}", { path })}
               className={`h-auto w-full justify-start rounded-xl px-2.5 py-2 text-[12px] font-mono truncate ${
                 path === activePath
                   ? "bg-quill-border text-quill-text ring-1 ring-inset ring-quill-glow-22"
@@ -278,7 +281,7 @@ function FileBundlePreview({
           ))}
           {filteredPaths.length === 0 && query.trim().length > 0 && (
             <div className="rounded-xl border border-dashed border-quill-border px-3 py-4 text-center text-[11px] text-quill-muted">
-              No files match &quot;{query}&quot;.
+              {t('No files match "{query}".', { query })}
             </div>
           )}
         </div>
@@ -286,12 +289,12 @@ function FileBundlePreview({
       <div className="overflow-auto min-h-0">
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-quill-border bg-quill-surface-2/95 px-4 py-2.5 backdrop-blur">
           <div className="min-w-0">
-            <div className="truncate text-[12px] font-medium text-quill-text">{activePath ?? "No file selected"}</div>
-            <div className="mt-0.5 text-[11px] text-quill-muted">{activeLineCount} lines</div>
+            <div className="truncate text-[12px] font-medium text-quill-text">{activePath ?? t("No file selected")}</div>
+            <div className="mt-0.5 text-[11px] text-quill-muted">{t("{n} lines", { n: activeLineCount })}</div>
           </div>
           {activePath === entry && (
             <span className="rounded-full border border-quill-glow-green-20 bg-quill-glow-green-08 px-2.5 py-1 text-[10px] font-medium text-quill-green">
-              Entry point
+              {t("Entry point")}
             </span>
           )}
         </div>
@@ -365,6 +368,8 @@ export function CanvasPanel({
   onToggleExpanded,
   isWorking = false,
 }: CanvasPanelProps) {
+  const t = useT();
+  const systemText = useSystemText();
   const [preferredTab, setPreferredTab] = useState<Tab>("preview");
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
@@ -518,7 +523,7 @@ export function CanvasPanel({
 
   const downloadMime = isArtifact ? "application/json" : isHTML ? "text/html" : "text/markdown";
   const downloadExt = isArtifact ? "json" : isHTML ? "html" : "md";
-  const qualityTone = artifactQuality
+  const qualityTone: { label: Message; className: string } | null = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
       : artifactQuality.score >= 60
@@ -601,7 +606,7 @@ export function CanvasPanel({
         onProgress: (status) => console.log("[export]", status),
         onError: (error) => {
           console.error("[export] Error:", error);
-          alert(`Export failed: ${error}`);
+          alert(t("Export failed: {error}", { error: String(error) }));
         },
       });
     } catch (error) {
@@ -639,11 +644,11 @@ export function CanvasPanel({
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <span className={`truncate text-sm font-semibold ${dark ? "text-quill-text" : "text-quill-code-preview-text"}`}>
-                {artifact?.title?.trim() || "Canvas"}
+                {artifact?.title?.trim() || t("Canvas")}
               </span>
-              {isWorking && <span className="text-[11px] text-quill-code-preview-warning">Generating...</span>}
+              {isWorking && <span className="text-[11px] text-quill-code-preview-warning">{t("Generating...")}</span>}
               {qualityTone && qualityTone.label !== "Ready" && (
-                <span className={`hidden whitespace-nowrap text-[11px] 2xl:inline ${qualityTone.className}`}>{qualityTone.label}</span>
+                <span className={`hidden whitespace-nowrap text-[11px] 2xl:inline ${qualityTone.className}`}>{t(qualityTone.label)}</span>
               )}
             </div>
 
@@ -657,11 +662,11 @@ export function CanvasPanel({
                 <TabsList className="h-auto rounded-lg border border-quill-border bg-quill-surface p-0.5">
                   {(isHTML || fileBundle?.type === "react-app") && (
                     <TabsTrigger value="preview" className="px-2.5 py-1 text-[11px]">
-                      Preview
+                      {t("Preview")}
                     </TabsTrigger>
                   )}
                   <TabsTrigger value="code" className="px-2.5 py-1 text-[11px]">
-                    Code
+                    {t("Code")}
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
@@ -679,13 +684,13 @@ export function CanvasPanel({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Open preview in new tab"
+                    aria-label={t("Open preview in new tab")}
                     className="h-7 w-7 rounded-lg text-quill-muted hover:text-quill-text hover:bg-quill-border"
                   >
                     <ArrowTopRightOnSquareIcon className="h-3.25 w-3.25" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">Open in new tab</TooltipContent>
+                <TooltipContent side="bottom">{t("Open in new tab")}</TooltipContent>
               </Tooltip>
             )}
 
@@ -695,7 +700,7 @@ export function CanvasPanel({
               type="button"
               variant="ghost"
               disabled={!content}
-              aria-label="Copy source"
+              aria-label={t("Copy source")}
               className={`hidden md:flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium transition-all disabled:opacity-40 ${
                 dark
                   ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
@@ -707,7 +712,7 @@ export function CanvasPanel({
               ) : (
                 <DocumentTextIcon className="h-3 w-3" aria-hidden="true" />
               )}
-              {copied ? "Copied" : "Copy"}
+              {copied ? t("Copied") : t("Copy")}
             </Button>
 
             {/* Download */}
@@ -719,7 +724,7 @@ export function CanvasPanel({
                   variant="ghost"
                   size="icon"
                   disabled={!content}
-                  aria-label={`Download .${downloadExt}`}
+                  aria-label={t("Download .{ext}", { ext: downloadExt })}
                   className={`hidden h-7 w-7 rounded-lg transition-all disabled:opacity-40 md:inline-flex ${
                     dark
                       ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
@@ -729,7 +734,7 @@ export function CanvasPanel({
                   <ArrowDownTrayIcon className="h-3.25 w-3.25" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">Download .{downloadExt}</TooltipContent>
+              <TooltipContent side="bottom">{t("Download .{ext}", { ext: downloadExt })}</TooltipContent>
             </Tooltip>
 
             {/* Export as ZIP — For bundled artifacts */}
@@ -739,14 +744,14 @@ export function CanvasPanel({
                 type="button"
                 variant="ghost"
                 disabled={!content}
-                aria-label="Export files as ZIP"
+                aria-label={t("Export files as ZIP")}
                 className={`hidden md:flex px-2 py-1.5 rounded-lg text-[11px] font-medium transition-all disabled:opacity-40 ${
                   dark
                     ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
                     : "text-quill-code-preview-muted hover:bg-quill-code-preview-bg hover:text-quill-accent"
                 }`}
               >
-                Export ZIP
+                {t("Export ZIP")}
               </Button>
             )}
 
@@ -757,7 +762,7 @@ export function CanvasPanel({
                 type="button"
                 variant="ghost"
                 disabled={!content}
-                aria-label="Publish to GitHub"
+                aria-label={t("Publish to GitHub")}
                 className={`hidden md:flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium transition-all disabled:opacity-40 ${
                   dark
                     ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
@@ -765,7 +770,7 @@ export function CanvasPanel({
                 }`}
               >
                 <CloudArrowUpIcon className="h-3.25 w-3.25" aria-hidden="true" />
-                Publish
+                {t("Publish")}
               </Button>
             )}
 
@@ -775,18 +780,18 @@ export function CanvasPanel({
                 type="button"
                 variant="ghost"
                 disabled={livePreview.status === "booting"}
-                aria-label="Launch live preview sandbox"
+                aria-label={t("Launch live preview sandbox")}
                 className="hidden md:flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all disabled:opacity-40"
               >
                 {livePreview.status === "booting" ? (
                   <>
                     <ArrowPathIcon className="h-3 w-3 animate-spin" aria-hidden="true" />
-                    Booting&hellip;
+                    {t("Booting…")}
                   </>
                 ) : livePreview.status === "ready" ? (
-                  "Reload Preview"
+                  t("Reload Preview")
                 ) : (
-                  "Live Preview"
+                  t("Live Preview")
                 )}
               </Button>
             )}
@@ -796,10 +801,10 @@ export function CanvasPanel({
                 onClick={handleDownloadSetupScript}
                 type="button"
                 variant="ghost"
-                aria-label="Download setup script"
+                aria-label={t("Download setup script")}
                 className="hidden md:flex px-2 py-1.5 rounded-lg text-[11px] font-medium text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
               >
-                Export PS
+                {t("Export PS")}
               </Button>
             )}
 
@@ -812,7 +817,7 @@ export function CanvasPanel({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label={expanded ? "Shrink canvas" : "Expand canvas"}
+                    aria-label={expanded ? t("Shrink canvas") : t("Expand canvas")}
                     className={`hidden h-7 w-7 rounded-lg transition-all lg:inline-flex ${
                       dark
                         ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
@@ -826,7 +831,7 @@ export function CanvasPanel({
                     )}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">{expanded ? "Shrink canvas" : "Expand canvas"}</TooltipContent>
+                <TooltipContent side="bottom">{expanded ? t("Shrink canvas") : t("Expand canvas")}</TooltipContent>
               </Tooltip>
             )}
 
@@ -838,7 +843,7 @@ export function CanvasPanel({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Close canvas"
+                  aria-label={t("Close canvas")}
                   className={`h-7 w-7 rounded-lg transition-all ${
                     dark
                       ? "text-quill-muted hover:text-quill-text hover:bg-quill-border"
@@ -848,7 +853,7 @@ export function CanvasPanel({
                   <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">Close canvas</TooltipContent>
+              <TooltipContent side="bottom">{t("Close canvas")}</TooltipContent>
             </Tooltip>
           </div>
         </div>
@@ -864,9 +869,9 @@ export function CanvasPanel({
                 <CodeBracketIcon className="h-5.5 w-5.5 text-quill-accent" aria-hidden="true" />
               </div>
               <div>
-                <p className={`text-sm font-medium ${dark ? "text-quill-text" : "text-quill-code-preview-text-2"}`}>Canvas is empty</p>
+                <p className={`text-sm font-medium ${dark ? "text-quill-text" : "text-quill-code-preview-text-2"}`}>{t("Canvas is empty")}</p>
                 <p className={`text-xs mt-1 max-w-55 ${dark ? "text-quill-muted" : "text-quill-code-preview-muted"}`}>
-                  Ask Nirlo to build a landing page, UI component, or write a document to see it rendered here.
+                  {t("Ask Nirlo to build a landing page, UI component, or write a document to see it rendered here.")}
                 </p>
               </div>
             </div>
@@ -874,16 +879,15 @@ export function CanvasPanel({
             <div className="h-full overflow-y-auto bg-quill-surface-2">
               <div className="p-5 space-y-3">
                 <div className="rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-3">
-                  <p className="text-sm font-semibold text-quill-accent-2">Builder artifact could not be parsed</p>
+                  <p className="text-sm font-semibold text-quill-accent-2">{t("Builder artifact could not be parsed")}</p>
                   <p className="text-xs text-quill-code-preview-lighter mt-1">
-                    Ask Quill to re-send the response as a valid artifact block wrapped in &lt;quill-artifact&gt; with
-                    artifactVersion=1.
+                    {t("Ask Nirlo to build it again.")}
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-quill-border bg-quill-surface-2">
                   <div className="px-3 py-2 border-b border-quill-border text-[11px] font-semibold uppercase tracking-wide text-quill-code-preview-muted-3">
-                    Raw response
+                    {t("Raw response")}
                   </div>
                   <pre className="p-4 text-[12px] font-mono text-quill-muted leading-relaxed whitespace-pre-wrap break-all max-h-120 overflow-auto">
                     {content}
@@ -899,7 +903,7 @@ export function CanvasPanel({
                 chatId={chatId}
                 html={htmlPreviewSrc}
                 className="w-full h-full border-0"
-                title="Page preview"
+                title={t("Page preview")}
               />
             ) : (
               /* Code view */
@@ -917,20 +921,22 @@ export function CanvasPanel({
                   chatId={chatId}
                   html={preview.html}
                   className="w-full h-full border-0 bg-quill-surface-2"
-                  title="React app preview"
+                  title={t("React app preview")}
                 />
               ) : preview.status === "auth-required" ? (
                 <div className="h-full flex items-center justify-center px-6">
                   <div className="max-w-md rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-4 text-center space-y-2">
-                    <p className="text-sm font-semibold text-quill-accent-2">Sign in required for additional previews</p>
+                    <p className="text-sm font-semibold text-quill-accent-2">{t("Sign in required for additional previews")}</p>
                     <p className="text-xs text-quill-code-preview-lighter">
-                      {preview.message ?? "You used your free guest previews. Sign in to keep using live preview."}
+                      {systemText(
+                        preview.message ?? "You used your free guest previews. Sign in to keep using live preview.",
+                      )}
                     </p>
                     <a
                       href="/login"
                       className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-medium bg-quill-accent text-white hover:bg-quill-accent transition-colors"
                     >
-                      Sign in to preview
+                      {t("Sign in to preview")}
                     </a>
                   </div>
                 </div>
@@ -940,10 +946,10 @@ export function CanvasPanel({
                   <ArrowPathIcon className="h-4 w-4 animate-spin" aria-hidden="true" />
                   <span className="text-sm">
                     {previewLoading
-                      ? "Building preview..."
+                      ? t("Building preview...")
                       : preview.status === "error"
-                        ? preview.message
-                        : "Preview unavailable."}
+                        ? systemText(preview.message)
+                        : t("Preview unavailable.")}
                   </span>
                 </div>
               )
@@ -962,28 +968,28 @@ export function CanvasPanel({
               // storage (Next.js needs it). It cannot navigate this page or open windows.
               sandbox="allow-scripts allow-same-origin allow-forms"
               className="w-full h-full border-0 bg-quill-surface-2"
-              title="Next.js live preview"
+              title={t("Next.js live preview")}
             />
           ) : fileBundle?.type === "nextjs-bundle" && livePreview.status === "booting" ? (
             <div className="flex flex-col items-center justify-center h-full gap-3 text-quill-code-preview-muted-2">
               <ArrowPathIcon className="h-5 w-5 animate-spin" aria-hidden="true" />
-              <p className="text-sm">Booting preview sandbox&hellip;</p>
+              <p className="text-sm">{t("Booting preview sandbox…")}</p>
               <p className="text-xs text-quill-muted max-w-64 text-center">
-                Installing dependencies and starting the dev server. This takes about 30&ndash;60 s.
+                {t("Installing dependencies and starting the dev server. This takes about 30–60 s.")}
               </p>
             </div>
           ) : fileBundle?.type === "nextjs-bundle" && livePreview.status === "error" ? (
             <div className="flex flex-col items-center justify-center h-full gap-3 px-6">
               <div className="max-w-md rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-4 text-center space-y-2">
-                <p className="text-sm font-semibold text-quill-accent-2">Preview sandbox failed</p>
-                <p className="text-xs text-quill-text">{livePreview.error}</p>
+                <p className="text-sm font-semibold text-quill-accent-2">{t("Preview sandbox failed")}</p>
+                <p className="text-xs text-quill-text">{systemText(livePreview.error ?? "Preview sandbox failed.")}</p>
                 <Button
                   type="button"
                   variant="ghost"
                   onClick={() => setLivePreview({ status: "idle" })}
                   className="text-xs px-3 py-1.5 rounded-lg border border-quill-border text-quill-muted hover:text-quill-text"
                 >
-                  Dismiss
+                  {t("Dismiss")}
                 </Button>
               </div>
             </div>
@@ -992,9 +998,9 @@ export function CanvasPanel({
               {fileBundle.type === "nextjs-bundle" && bundleReadiness && (
                 <details className="mx-4 mt-4 rounded-xl border border-quill-border bg-quill-surface-2">
                   <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-medium text-quill-code-preview-muted-3">
-                    Export readiness
+                    {t("Export readiness")}
                     <span className={bundleReadiness.errors.length > 0 ? "text-quill-accent-2" : "text-quill-green"}>
-                      {bundleReadiness.errors.length > 0 ? `${bundleReadiness.errors.length} issue(s)` : "Ready"}
+                      {bundleReadiness.errors.length > 0 ? t("{n} issue(s)", { n: bundleReadiness.errors.length }) : t("Ready to export")}
                     </span>
                   </summary>
                   <div className="border-t border-quill-border p-3 space-y-1.5">
@@ -1049,7 +1055,7 @@ export function CanvasPanel({
                   variant="outline"
                   className={`h-9 rounded-lg ${effectiveTab === "preview" ? "border-quill-glow-border text-quill-accent-2 bg-quill-glow-10" : "border-quill-border text-quill-muted"}`}
                 >
-                  Preview
+                  {t("Preview")}
                 </Button>
               )}
               <Button
@@ -1058,7 +1064,7 @@ export function CanvasPanel({
                 variant="outline"
                 className={`h-9 rounded-lg ${effectiveTab === "code" ? "border-quill-glow-border text-quill-accent-2 bg-quill-glow-10" : "border-quill-border text-quill-muted"}`}
               >
-                Code
+                {t("Code")}
               </Button>
               <Button
                 type="button"
@@ -1066,7 +1072,7 @@ export function CanvasPanel({
                 onClick={handleCopy}
                 className="h-9 rounded-lg border-quill-border text-quill-muted"
               >
-                {copied ? "Copied" : "Copy"}
+                {copied ? t("Copied") : t("Copy")}
               </Button>
               <Button
                 type="button"
@@ -1074,7 +1080,7 @@ export function CanvasPanel({
                 onClick={handleDownload}
                 className="h-9 rounded-lg border-quill-border text-quill-muted"
               >
-                Save
+                {t("Save")}
               </Button>
             </div>
           </div>
@@ -1087,7 +1093,7 @@ export function CanvasPanel({
           onClose={() => setPublishDialogOpen(false)}
           files={fileBundle.payload.files}
           chatId={chatId}
-          defaultTitle={fileBundle.title ?? "Nirlo artifact"}
+          defaultTitle={fileBundle.title ?? t("Nirlo artifact")}
         />
       )}
     </TooltipProvider>

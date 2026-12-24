@@ -24,6 +24,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useT } from "@/components/LocaleProvider";
+import type { Message } from "@/lib/i18n/translate";
 
 export type Mode = "auto" | "fast" | "thinking" | "advanced";
 
@@ -57,7 +59,7 @@ interface TaskInputProps {
   sendOnEnter?: boolean;
 }
 
-export const MODES: { id: Mode; label: string; desc: string }[] = [
+export const MODES: { id: Mode; label: Message; desc: Message }[] = [
   { id: "auto", label: "Auto", desc: "Picks Fast, Think or Pro for each message" },
   { id: "fast", label: "Fast", desc: "Fastest responses, lighter reasoning" },
   { id: "thinking", label: "Think", desc: "Slower, deeper reasoning for tougher tasks" },
@@ -96,6 +98,7 @@ export function TaskInput({
   initialAttachedFile,
   sendOnEnter = true,
 }: TaskInputProps) {
+  const t = useT();
   const router = useRouter();
   const [value, setValue] = useState("");
   const [imageMode, setImageMode] = useState(false);
@@ -151,7 +154,7 @@ export function TaskInput({
   }, [initialAttachedFile]);
 
   const isDisabled = disabled || isGeneratingImage;
-  const searchesLeftLabel = formatSearchesLeft(webSearchQuota ?? null);
+  const searchesLeftLabel = formatSearchesLeft(webSearchQuota ?? null, t);
   const searchesExhausted = Boolean(webSearchQuota && webSearchQuota.remaining <= 0);
   const webSearchLocked = isWebSearchLocked({
     state: webSearchState,
@@ -214,19 +217,19 @@ export function TaskInput({
     setAttachedFiles(null);
   };
 
-  const currentPlaceholder = imageMode ? "Describe the image to generate..." : (placeholder ?? "Ask Nirlo");
+  const currentPlaceholder = imageMode ? t("Describe the image to generate...") : (placeholder ?? t("Ask Nirlo"));
   const enabledModes = new Set(allowedModes ?? MODES.map((m) => m.id));
   const visibleModes = showLockedModes ? MODES : MODES.filter((m) => enabledModes.has(m.id));
-  const currentModeLabel = MODES.find((m) => m.id === mode)?.label ?? "Auto";
+  const currentModeLabel = t(MODES.find((m) => m.id === mode)?.label ?? "Auto");
   const showWorkingGlow = Boolean(isWorking) || Boolean(isGeneratingImage);
   const files = attachedFiles ? Array.from(attachedFiles) : [];
   const webSearchDetail =
     webSearchState === "auth-required"
-      ? "Sign in to use web search"
+      ? t("Sign in to use web search")
       : webSearchState === "coming-soon"
-        ? "Coming soon"
+        ? t("Coming soon")
         : searchesExhausted
-          ? WEB_SEARCH_OFFER_TEXT.noneLeft
+          ? t(WEB_SEARCH_OFFER_TEXT.noneLeft)
           : searchesLeftLabel;
 
   return (
@@ -249,7 +252,7 @@ export function TaskInput({
                 variant="ghost"
                 size="icon"
                 onClick={() => removeFile(index)}
-                aria-label={`Remove ${file.name}`}
+                aria-label={t("Remove {file}", { file: file.name })}
                 className="h-6 w-6 rounded-md text-quill-muted hover:text-quill-text"
               >
                 <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -295,8 +298,8 @@ export function TaskInput({
               variant="ghost"
               size="icon"
               disabled={isDisabled}
-              aria-label="Add a file, web search or image"
-              title="Add a file, web search or image"
+              aria-label={t("Add a file, web search or image")}
+              title={t("Add a file, web search or image")}
               className="h-10 w-10 shrink-0 rounded-xl text-quill-text hover:bg-quill-surface-2"
             >
               <PlusIcon className="h-5 w-5" aria-hidden="true" />
@@ -305,28 +308,28 @@ export function TaskInput({
           <DropdownMenuContent align="start" side="top" className="w-72 border-quill-border bg-quill-surface">
             <DropdownMenuItem onClick={() => fileInputRef.current?.click()} className={MENU_ITEM_CLASS}>
               <PaperClipIcon className="mt-0.5 h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
-              Attach file
+              {t("Attach file")}
             </DropdownMenuItem>
             {showWebSearch && (
               <DropdownMenuItem disabled={webSearchLocked} onClick={toggleWebSearch} className={MENU_ITEM_CLASS}>
                 <GlobeAltIcon className="mt-0.5 h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
                 <span className="flex flex-1 flex-col">
-                  Search the web
+                  {t("Search the web")}
                   {webSearchDetail && <span className="text-xs text-quill-muted">{webSearchDetail}</span>}
                 </span>
-                {webSearchEnabled && <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-label="On" />}
+                {webSearchEnabled && <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-label={t("On")} />}
               </DropdownMenuItem>
             )}
             {onGenerateImage && (
               <DropdownMenuItem onClick={toggleImageMode} className={MENU_ITEM_CLASS}>
                 <PhotoIcon className="mt-0.5 h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
                 <span className="flex flex-1 flex-col">
-                  Generate an image
+                  {t("Generate an image")}
                   {canGenerateImage === false && (
-                    <span className="text-xs text-quill-muted">Sign in to generate images</span>
+                    <span className="text-xs text-quill-muted">{t("Sign in to generate images")}</span>
                   )}
                 </span>
-                {imageMode && <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-label="On" />}
+                {imageMode && <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-label={t("On")} />}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -334,12 +337,12 @@ export function TaskInput({
 
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {webSearchEnabled && (
-            <ActiveOption label="Web search" offLabel="Disable web search" onOff={onWebSearchToggle} disabled={isDisabled} />
+            <ActiveOption label={t("Web search")} offLabel={t("Disable web search")} onOff={onWebSearchToggle} disabled={isDisabled} />
           )}
           {imageMode && (
             <ActiveOption
-              label="Image"
-              offLabel="Disable image generation"
+              label={t("Image")}
+              offLabel={t("Disable image generation")}
               onOff={() => setImageMode(false)}
               disabled={isDisabled}
             />
@@ -348,16 +351,16 @@ export function TaskInput({
             <span
               className="flex min-w-0 items-center gap-1 text-[11px] text-quill-muted"
               data-testid="web-search-quota"
-              title={searchesExhausted ? WEB_SEARCH_OFFER_TEXT.noneLeft : searchesLeftLabel}
+              title={searchesExhausted ? t(WEB_SEARCH_OFFER_TEXT.noneLeft) : searchesLeftLabel}
             >
               {/* Short on phones, where the toolbar has little room. */}
-              <span className="whitespace-nowrap sm:hidden">{webSearchQuota?.remaining ?? 0} left</span>
+              <span className="whitespace-nowrap sm:hidden">{t("{n} left", { n: webSearchQuota?.remaining ?? 0 })}</span>
               <span className="hidden truncate sm:inline">
-                {searchesExhausted ? WEB_SEARCH_OFFER_TEXT.noneLeft : searchesLeftLabel}
+                {searchesExhausted ? t(WEB_SEARCH_OFFER_TEXT.noneLeft) : searchesLeftLabel}
               </span>
               {searchesExhausted && webSearchCanUpgrade && (
                 <Link href="/pricing" className="text-quill-text underline underline-offset-2">
-                  {WEB_SEARCH_OFFER_TEXT.upgrade}
+                  {t(WEB_SEARCH_OFFER_TEXT.upgrade)}
                 </Link>
               )}
             </span>
@@ -370,7 +373,7 @@ export function TaskInput({
               type="button"
               variant="ghost"
               disabled={isDisabled}
-              aria-label={`Mode: ${currentModeLabel}`}
+              aria-label={t("Mode: {mode}", { mode: currentModeLabel })}
               className="h-10 shrink-0 gap-1.5 rounded-xl px-3 text-[13px] font-medium text-quill-text hover:bg-quill-surface-2"
             >
               {currentModeLabel}
@@ -387,15 +390,15 @@ export function TaskInput({
                   className={MENU_ITEM_CLASS}
                 >
                   <span className="flex flex-1 flex-col">
-                    <span className={isEnabled ? "font-medium text-quill-text" : "text-quill-muted"}>{m.label}</span>
-                    <span className="text-xs text-quill-muted">{m.desc}</span>
+                    <span className={isEnabled ? "font-medium text-quill-text" : "text-quill-muted"}>{t(m.label)}</span>
+                    <span className="text-xs text-quill-muted">{t(m.desc)}</span>
                   </span>
                   {!isEnabled ? (
                     <span className="rounded-full border border-quill-border-2 px-2 py-0.5 text-[11px] text-quill-muted">
-                      Paid
+                      {t("Paid")}
                     </span>
                   ) : mode === m.id ? (
-                    <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-label="Selected" />
+                    <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-label={t("Selected")} />
                   ) : null}
                 </DropdownMenuItem>
               );
@@ -408,7 +411,7 @@ export function TaskInput({
             onClick={onStop}
             type="button"
             size="icon"
-            aria-label="Stop generation"
+            aria-label={t("Stop generation")}
             className="h-10 w-10 shrink-0 rounded-xl bg-quill-text text-quill-bg hover:bg-quill-text/90"
           >
             <StopIcon className="h-4 w-4" aria-hidden="true" />
@@ -419,7 +422,7 @@ export function TaskInput({
             type="button"
             size="icon"
             disabled={!value.trim() || isDisabled}
-            aria-label={imageMode ? "Create" : "Send"}
+            aria-label={imageMode ? t("Create") : t("Send")}
             style={{ touchAction: "manipulation" }}
             className="h-10 w-10 shrink-0 rounded-xl bg-quill-text text-quill-bg hover:bg-quill-text/90 disabled:opacity-35"
           >

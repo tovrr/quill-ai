@@ -35,7 +35,8 @@ export type ExecuteCodeResult = {
 };
 
 export function isSandboxEnabled(): boolean {
-  return process.env.QUILL_SANDBOX_CONTAINER_ENABLED === "true";
+  // QUILL_SANDBOX_CONTAINER_ENABLED is the former name, still accepted.
+  return (process.env.NIRLO_SANDBOX_CONTAINER_ENABLED || process.env.QUILL_SANDBOX_CONTAINER_ENABLED) === "true";
 }
 
 export async function executeCode(request: ExecuteCodeRequest): Promise<ExecuteCodeResult> {
@@ -46,7 +47,7 @@ export async function executeCode(request: ExecuteCodeRequest): Promise<ExecuteC
       stderr: "",
       exitCode: 1,
       durationMs: 0,
-      error: "Sandbox execution is disabled. Set QUILL_SANDBOX_CONTAINER_ENABLED=true to enable it.",
+      error: "Sandbox execution is disabled. Set NIRLO_SANDBOX_CONTAINER_ENABLED=true to enable it.",
     };
   }
 

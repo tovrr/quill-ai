@@ -4,13 +4,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
+import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { MOBILE_TABS, MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { GithubRepoView } from "@/components/settings/GithubRepoPicker";
 import { AppearancePanel, GeneralPanel, PrivacyPanel } from "@/components/settings/PreferencePanels";
+import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT, withNoticePart } from "@/lib/agent/incomplete-answer";
+import { ASSISTANT_PENDING_TEXT, NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT } from "@/lib/ai/assistant-message-utils";
+import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { FR } from "@/lib/i18n/fr";
-import { systemText } from "@/lib/i18n/system-texts";
+import { answerText, systemText } from "@/lib/i18n/system-texts";
+import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
+import { getErrorResponse } from "@/lib/observability/logging";
+import { buildLoopGuardMessage, withLoopGuardNotice, type LoopStopReason } from "@/lib/agent/loop-guards";
+import { TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE, TOOL_APPROVAL_REFUSED_MESSAGE } from "@/lib/tools/approvals";
 import { parseLocale, planText, translate } from "@/lib/i18n/translate";
 import { DEFAULT_SETTINGS } from "@/lib/ui-settings";
 
@@ -18,7 +26,21 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/agent", useRouter: () =
 
 /** The files already translated. Add the files of each new batch: a text left in English fails below. */
 const TRANSLATED = [
+  "app/agent/page.tsx",
   "app/settings/page.tsx",
+  "components/agent/AgentStatusBar.tsx",
+  "components/agent/CanvasLayout.tsx",
+  "components/agent/CanvasPanel.tsx",
+  "components/agent/ChatHeaderActions.tsx",
+  "components/agent/ChatHome.tsx",
+  "components/agent/GithubPublishDialog.tsx",
+  "components/agent/IncompleteAnswerNotice.tsx",
+  "components/agent/RealMessageBubble.tsx",
+  "components/agent/ShareChat.tsx",
+  "components/agent/SharedMessageBody.tsx",
+  "components/agent/TaskInput.tsx",
+  "components/agent/ToolApprovalCard.tsx",
+  "components/agent/WebSearchOfferCard.tsx",
   "components/layout/AccountMenu.tsx",
   "components/layout/DesktopSidebar.tsx",
   "components/layout/MobileTabBar.tsx",
@@ -37,12 +59,42 @@ const TRANSLATED = [
   "components/ui/SettingsModal.tsx",
 ];
 
+/** Never shown as they are: errors caught where they are thrown, a plan name (`usePlanText`), a code language. */
+const NOT_SHOWN = new Set([
+  "The conversation is not ready",
+  "Guest import failed",
+  "Failed to save title",
+  "Paid access",
+  "code",
+]);
+
+/** Answers to a malformed request, which the app's own screens never send, and texts only the model reads. */
+const STILL_ENGLISH = new Set([
+  "Invalid request body at 0: 0",
+  "No messages provided",
+  "Prompt is required",
+  "Invalid conversation id",
+  "Invalid JSON",
+  "Invalid JSON body.",
+  "Invalid request body",
+  "File keys and values must be strings",
+  "File value for '0' must be a string.",
+  "Missing 'artifactType' field.",
+  "Missing or empty 'files' field.",
+  "Unsupported artifactType '0'. Supported: 0",
+  "Another code execution is still running. Please retry when it finishes.",
+  "Daily code execution limit reached (0/day).",
+]);
+
+const LOOP_STOP_REASONS: LoopStopReason[] = ["empty_steps", "repeated_steps", "tool_failures"];
+
 /** The same in every language. */
 const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
-const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "hint", "alt", "name", "description", "cta"]);
+const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "tooltip", "hint", "alt", "name", "description", "cta"]);
 
-/** Functions whose argument ends up on the screen: `setError(…)`, `toast(…)`, `toast.error(…)`. */
-const SHOWN_BY = /^(set\w*(Error|Message|Notice|Text|Label)|toast(\.\w+)?)$/;
+/** `setError(…)` keeps a text that is shown later; `toast(…)` and `toast.error(…)` show it as it is. */
+const KEEPS_TEXT = /^set\w*(Error|Message|Notice|Text|Label)$/;
+const SHOWS_TEXT = /^toast(\.\w+)?$/;
 
 /** The texts an expression can give, as they are written: the calls (`t(…)`) and variables are left out. */
 function textsOf(node: ts.Node | undefined): string[] {
@@ -71,7 +123,10 @@ function textsOf(node: ts.Node | undefined): string[] {
   return [];
 }
 
-/** Texts shown without `t`. An error kept in English must be one that `systemText` translates. */
+/**
+ * Texts shown without `t`. An error can be kept in English when `systemText` knows it, and the file
+ * uses `systemText` to show it.
+ */
 function rawTexts(source: string): string[] {
   const file = ts.createSourceFile("x.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
@@ -80,7 +135,7 @@ function rawTexts(source: string): string[] {
     if (/[A-Za-z]{2}/.test(clean) && !NAMES.has(clean)) found.push(clean);
   };
   const addError = (text: string) => {
-    if (systemText(FR, text) === text) add(text);
+    if (!source.includes("systemText(") || systemText(FR, text) === text) add(text);
   };
   const visit = (node: ts.Node) => {
     if (ts.isJsxText(node)) add(node.text);
@@ -89,7 +144,11 @@ function rawTexts(source: string): string[] {
       textsOf(value).forEach(add);
     }
     if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) textsOf(node.expression).forEach(add);
-    if (ts.isCallExpression(node) && SHOWN_BY.test(node.expression.getText())) node.arguments.flatMap(textsOf).forEach(addError);
+    if (ts.isCallExpression(node)) {
+      const name = node.expression.getText();
+      if (SHOWS_TEXT.test(name)) node.arguments.flatMap(textsOf).forEach(add);
+      if (KEEPS_TEXT.test(name)) node.arguments.flatMap(textsOf).forEach(addError);
+    }
     if (ts.isNewExpression(node) && node.expression.getText() === "Error") node.arguments?.flatMap(textsOf).forEach(addError);
     ts.forEachChild(node, visit);
   };
@@ -121,6 +180,7 @@ describe("French texts", () => {
     ["a text inside a template", '<p>{`${on ? "Yes" : t("No")} ${n}`}</p>', ["Yes"]],
     ["an attribute with a template", "<a aria-label={`Open ${name}`} />", ["Open 0"]],
     ["an attribute with a condition", '<a title={on ? "Hide" : t("Show")} />', ["Hide"]],
+    ["a tooltip", '<a tooltip={copied ? "Copied!" : t("Copy")} />', ["Copied!"]],
     ["an attribute with a fallback", '<a title={name ?? "Untitled"} />', ["Untitled"]],
     ["a setter", 'setError("It broke")', ["It broke"]],
     ["a setter with a fallback", 'setSaveError(err instanceof Error ? err.message : "It broke")', ["It broke"]],
@@ -128,14 +188,17 @@ describe("French texts", () => {
     ["a toast method", 'toast.error("It broke")', ["It broke"]],
     ["an error", "throw new Error(data.error ?? `It broke (${status})`)", ["It broke (0)"]],
     ["nothing, for a translated text", '<p title={t("No")} className={on ? "flex gap-2" : "grid"}>{on && t("Yes")}</p>', []],
-    ["nothing, for an error translated when shown", "throw new Error(`Failed to load repos (${status})`)", []],
+    ["a known error, in a toast", 'toast({ title: "Unauthorized" }); systemText(error)', ["Unauthorized"]],
+    ["a known error, in a file that does not translate errors", 'setError("Unauthorized")', ["Unauthorized"]],
+    ["nothing, for an error translated when shown", "setError(`Failed to load repos (${status})`); systemText(error)", []],
   ])("left in English are found: %s", (_form, source, expected) => {
     expect(rawTexts(source)).toEqual(expected);
   });
 
   it("are used by every translated file", () => {
     for (const file of TRANSLATED) {
-      expect(rawTexts(readFileSync(path.resolve(__dirname, "../src", file), "utf8")), file).toEqual([]);
+      const raw = rawTexts(readFileSync(path.resolve(__dirname, "../src", file), "utf8"));
+      expect(raw.filter((text) => !NOT_SHOWN.has(text)), file).toEqual([]);
     }
   });
 });
@@ -216,8 +279,112 @@ describe("the errors of the GitHub repos", () => {
     expect(html).toContain("acme/site");
   });
 
-  it("stay as they are in English", () => {
-    expect(renderToStaticMarkup(view("error", "Failed to fetch"))).toContain(">Failed to fetch<");
+  it("are shown before the invitation to connect, when the connection could not be read", () => {
+    const html = renderToStaticMarkup(
+      <GithubRepoView
+        state="error"
+        configured={null}
+        connected={false}
+        repos={[]}
+        error={{ text: "Failed to fetch", fallback: "Failed to load GitHub repos" }}
+        pendingId={null}
+        pullingId={null}
+        onToggle={() => {}}
+        onPull={() => {}}
+      />,
+    );
+    expect(html).toContain("Failed to load GitHub repos");
+    expect(html).not.toContain("Connect GitHub");
+  });
+
+  it("are the same in English, with the general one for a text not known", () => {
+    expect(renderToStaticMarkup(view("error", "GitHub not connected"))).toContain(">GitHub not connected<");
+    expect(renderToStaticMarkup(view("ready", "github_branch_lookup_failed_404"))).toContain(">Failed to pull repo into Canvas<");
     expect(renderToStaticMarkup(view("ready", "Failed to pull repo (500)"))).toContain(">Failed to pull repo (500)<");
+  });
+});
+
+describe("texts that arrive as data", () => {
+  const answer = (text: string) =>
+    inFrench(<RealMessageBubble message={{ id: "m1", role: "assistant", parts: [{ type: "text", text }] }} />);
+
+  it("translates every notice and fallback of the chat", () => {
+    const texts = [
+      ...Object.values(CHAT_INCOMPLETE_TEXT),
+      ...Object.values(BUILDER_INCOMPLETE_TEXT),
+      ASSISTANT_PENDING_TEXT,
+      NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT,
+      conversationLoadErrorText(404),
+      conversationLoadErrorText(500),
+      getErrorResponse("internal_error", "r1").error,
+      TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE,
+      TOOL_APPROVAL_REFUSED_MESSAGE,
+      ...LOOP_STOP_REASONS.map(buildLoopGuardMessage),
+    ];
+    for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+  });
+
+  it.each([
+    "app/api/chat/route.ts",
+    "app/api/generate-image/route.ts",
+    "app/api/preview/route.ts",
+    "app/api/sandbox/preview/route.ts",
+    "lib/chat/access-gates.ts",
+    "lib/execution/limits.ts",
+  ])("translates the errors written in %s", (file) => {
+    const source = readFileSync(path.resolve(__dirname, "../src", file), "utf8");
+    const texts = [...source.matchAll(/(?:error|message|Message|STREAM_ERROR_TEXT)(?::| =)\s*(["`])([A-Z].*?)\1/g)]
+      .map((match) => match[2].replace(/\$\{[^}]*\}/g, "0"))
+      .filter((text) => !STILL_ENGLISH.has(text));
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+  });
+
+  it("translates the notice at the end of a saved answer, not the answer", () => {
+    for (const reason of LOOP_STOP_REASONS) {
+      const html = answer(withLoopGuardNotice("Settings\n\nDone", reason));
+      expect(html).toContain("Settings\n\nDone\n\nJ’ai arrêté ici");
+      expect(html).not.toContain("I stopped here");
+    }
+    expect(answerText(null, withLoopGuardNotice("Done", "empty_steps"))).toBe(withLoopGuardNotice("Done", "empty_steps"));
+  });
+
+  it("translates the notices of an answer on the public page of a shared chat, and nothing the user wrote", () => {
+    const shared = (role: "user" | "assistant", text: string) =>
+      inFrench(<SharedMessageBody message={{ role, kind: "text", text }} />);
+    const { content } = withNoticePart(withLoopGuardNotice("Settings", "tool_failures"), CHAT_INCOMPLETE_TEXT["step-limit"]);
+    const html = shared("assistant", content);
+    expect(html).toContain("Settings\n\nJ’ai arrêté ici");
+    expect(html).toContain("\n\nCette réponse est incomplète");
+    expect(html).not.toMatch(/I stopped here|This answer is incomplete/);
+    for (const text of Object.values(BUILDER_INCOMPLETE_TEXT)) expect(shared("assistant", text)).toContain("Rien n’a été créé");
+    expect(shared("user", content)).toContain("I stopped here");
+  });
+
+  it("keeps the numbers, and translates an error inside another", () => {
+    expect(systemText(FR, "Daily web search limit reached (20/day).")).toBe("Limite de recherches web atteinte (20 par jour).");
+    expect(systemText(FR, "I hit an error while responding: Too many requests. Please retry shortly.")).toBe(
+      "Une erreur est survenue pendant la réponse\u00a0: Trop de demandes. Réessayez dans un instant.",
+    );
+    expect(systemText(FR, "Publish failed (500)", "Failed to publish")).toBe("La publication a échoué (500)");
+    expect(systemText(FR, "github_ref_update_failed_422", "Failed to publish")).toBe("La publication a échoué");
+    expect(systemText(FR, "Provider said no")).toBe("Provider said no");
+    expect(systemText(null, "Something went wrong.")).toBe("Something went wrong.");
+  });
+
+  it("never changes an answer of the model, even one that is a word of the interface", () => {
+    expect(answer("Done")).toContain(">Done<");
+    expect(answer("Settings")).toContain(">Settings<");
+  });
+
+  it("shows the notice of a cut answer in French, with its buttons", () => {
+    const html = inFrench(
+      <RealMessageBubble
+        message={{ id: "m1", role: "assistant", parts: [{ type: "text", text: "A" }, { type: "text", text: CHAT_INCOMPLETE_TEXT.length }] }}
+        onContinue={() => {}}
+        onRegenerate={() => {}}
+      />,
+    );
+    for (const text of ["Cette réponse est incomplète", ">Continuer<", ">Réessayer<"]) expect(html).toContain(text);
   });
 });
