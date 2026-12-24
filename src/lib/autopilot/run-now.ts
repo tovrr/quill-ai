@@ -2,6 +2,8 @@
  * What "Run now" tells the user. No server import: the Autopilot page uses it too.
  */
 
+import { inEnglish, type Translate } from "@/lib/i18n/translate";
+
 export const RUN_IN_PROGRESS_MESSAGE = "This workflow is already running. Wait for it to finish.";
 
 export const RUN_NOT_RECORDED_MESSAGE =
@@ -16,17 +18,23 @@ export function runNowToast(
   name: string,
   run: FinishedRun,
   savedInChat: boolean,
+  t: Translate = inEnglish,
 ): { message: string; tone: "success" | "error" } {
   switch (run.status) {
     case "success":
-      if (run.mode === "observe") return { message: `"${name}" dry run complete`, tone: "success" };
-      return { message: `"${name}" run complete${savedInChat ? ". The result is in your chats." : ""}`, tone: "success" };
+      if (run.mode === "observe") return { message: t('"{name}" dry run complete', { name }), tone: "success" };
+      return {
+        message: savedInChat
+          ? t('"{name}" run complete. The result is in your chats.', { name })
+          : t('"{name}" run complete', { name }),
+        tone: "success",
+      };
     case "refused":
       return {
-        message: `"${name}" was not run: the tools Autopilot may use changed. Approve it to resume.`,
+        message: t('"{name}" was not run: the tools Autopilot may use changed. Approve it to resume.', { name }),
         tone: "error",
       };
     default:
-      return { message: `"${name}" failed. The reason is in the run history.`, tone: "error" };
+      return { message: t('"{name}" failed. The reason is in the run history.', { name }), tone: "error" };
   }
 }

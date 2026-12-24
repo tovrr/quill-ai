@@ -9,6 +9,13 @@ import { fillFromExample, WORKFLOW_EXAMPLES } from "@/lib/autopilot/examples";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import { AUTOPILOT_TOOL_ALLOWLIST } from "@/lib/autopilot/tool-policy";
 import { normalizeCronExpression } from "@/lib/extensions/autopilot";
+import { inEnglish } from "@/lib/i18n/translate";
+
+// Some tests call the component as a function, where a hook cannot run.
+vi.mock("@/components/LocaleProvider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/LocaleProvider")>()),
+  useT: () => inEnglish,
+}));
 
 type ButtonElement = ReactElement<{ onClick: () => void }>;
 
@@ -31,7 +38,8 @@ describe("Autopilot examples", () => {
   it("asks for nothing Autopilot cannot do while it has no tool", () => {
     expect(AUTOPILOT_TOOL_ALLOWLIST).toEqual([]);
     const page = readFileSync("src/app/autopilot/page.tsx", "utf8");
-    const placeholders = [...page.matchAll(/placeholder="([^"]*)"/g)].map((m) => m[1]);
+    const placeholders = [...page.matchAll(/placeholder=\{t\("([^"]*)"\)\}/g)].map((m) => m[1]);
+    expect(placeholders).toContain("Client update");
     for (const text of [...WORKFLOW_EXAMPLES.map((e) => e.prompt), ...placeholders]) {
       expect(text).not.toMatch(/\b(news|latest|search|web page|website|inbox|calendar)\b/i);
     }

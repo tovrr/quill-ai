@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { QuillLogo } from "@/components/ui/QuillLogo";
+import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
@@ -23,6 +24,8 @@ export default function LoginPage() {
 }
 
 function LoginContent() {
+  const t = useT();
+  const systemText = useSystemText();
   const router = useRouter();
   const searchParams = useSearchParams();
   // Only same-origin paths (no protocol-relative, external, control-character or /login URLs).
@@ -54,8 +57,8 @@ function LoginContent() {
     };
   }, [callbackUrl, router]);
 
-  const handleTabChange = (t: Tab) => {
-    setTab(t);
+  const handleTabChange = (next: Tab) => {
+    setTab(next);
     setError("");
     setSuccess("");
     setEmail("");
@@ -83,7 +86,7 @@ function LoginContent() {
           setLoading(false);
           return;
         }
-        setSuccess("Account created! Signing you in…");
+        setSuccess(t("Account created! Signing you in…"));
       }
 
       const { error: signInError } = await authClient.signIn.email({
@@ -118,25 +121,25 @@ function LoginContent() {
           <div className="w-12 h-12 rounded-2xl bg-quill-surface border border-quill-border flex items-center justify-center mb-4">
             <QuillLogo size={28} />
           </div>
-          <h1 className="font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.025em]">Welcome to Nirlo</h1>
-          <p className="text-sm text-quill-muted mt-1 text-center">Secure control center for AI agents</p>
+          <h1 className="font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.025em]">{t("Welcome to Nirlo")}</h1>
+          <p className="text-sm text-quill-muted mt-1 text-center">{t("Secure control center for AI agents")}</p>
         </div>
 
         {/* Card */}
         <div className="bg-quill-surface-2 border border-quill-border rounded-2xl p-6">
           {/* Tab switcher */}
           <div className="flex rounded-xl bg-quill-surface p-1 mb-5">
-            {(["signin", "signup"] as Tab[]).map((t) => (
+            {(["signin", "signup"] as Tab[]).map((name) => (
               <Button
-                key={t}
+                key={name}
                 type="button"
                 variant="ghost"
-                onClick={() => handleTabChange(t)}
+                onClick={() => handleTabChange(name)}
                 className={`h-auto flex-1 py-1.5 rounded-lg text-sm font-medium ${
-                  tab === t ? "bg-quill-border text-quill-text shadow-sm" : "text-quill-muted hover:text-quill-text"
+                  tab === name ? "bg-quill-border text-quill-text shadow-sm" : "text-quill-muted hover:text-quill-text"
                 }`}
               >
-                {t === "signin" ? "Sign in" : "Sign up"}
+                {name === "signin" ? t("Sign in") : t("Sign up")}
               </Button>
             ))}
           </div>
@@ -145,20 +148,20 @@ function LoginContent() {
             {tab === "signup" && (
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-medium text-quill-muted">
-                  Name <span className="text-quill-muted">(optional)</span>
+                  {t("Name")} <span className="text-quill-muted">{t("(optional)")}</span>
                 </label>
                 <Input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Your name"
+                  placeholder={t("Your name")}
                   className="w-full rounded-xl border-quill-border bg-quill-surface px-4 py-2.5 text-sm text-quill-text placeholder-quill-muted"
                 />
               </div>
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-quill-muted">Email address</label>
+              <label className="text-xs font-medium text-quill-muted">{t("Email address")}</label>
               <Input
                 type="email"
                 value={email}
@@ -171,7 +174,7 @@ function LoginContent() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-quill-muted">Password</label>
+              <label className="text-xs font-medium text-quill-muted">{t("Password")}</label>
               <Input
                 type="password"
                 value={password}
@@ -190,7 +193,7 @@ function LoginContent() {
                   <div className="w-full border-t border-quill-border" />
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-quill-bg px-2 text-quill-muted">Or continue with</span>
+                  <span className="bg-quill-bg px-2 text-quill-muted">{t("Or continue with")}</span>
                 </div>
               </div>
               <GoogleSignInButton 
@@ -202,7 +205,7 @@ function LoginContent() {
 
             {error && (
               <p className="text-xs text-quill-red bg-[var(--color-quill-red)]/10 border border-[var(--color-quill-red)]/20 rounded-lg px-3 py-2">
-                {error}
+                {systemText(error)}
               </p>
             )}
             {success && (
@@ -217,22 +220,22 @@ function LoginContent() {
               className="h-auto w-full rounded-xl bg-quill-accent py-2.5 text-sm font-semibold text-white shadow-lg shadow-[var(--color-quill-glow-22)] hover:bg-quill-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {loading
-                ? tab === "signup" ? "Creating account…" : "Signing in…"
-                : tab === "signup" ? "Create account" : "Continue with email"}
+                ? tab === "signup" ? t("Creating account…") : t("Signing in…")
+                : tab === "signup" ? t("Create account") : t("Continue with email")}
             </Button>
           </form>
 
           <p className="text-xs text-quill-muted text-center mt-4">
             {tab === "signin"
-              ? "Enter your email and password to sign in."
-              : "Free to use. No credit card required."}
+              ? t("Enter your email and password to sign in.")
+              : t("Free to use. No credit card required.")}
           </p>
         </div>
 
         {/* Guest */}
         <div className="flex items-center justify-center mt-4">
           <Link href="/agent" className="text-xs text-quill-muted hover:text-quill-text transition-colors">
-            Continue without signing in →
+            {t("Continue without signing in →")}
           </Link>
         </div>
       </div>
