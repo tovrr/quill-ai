@@ -70,7 +70,6 @@ export const PLANS = {
       "80 messages a day",
       "Web search with cited sources (20 a day)",
       "Page, React and Next.js builder with live preview",
-      "Community support",
     ],
   },
   PRO: {

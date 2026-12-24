@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { GoogleLogo } from "@/components/ui/GoogleLogo";
 import { onPageRestored, redirectToGoogle, runGoogleSignIn } from "@/lib/auth/google-sign-in";
@@ -21,6 +22,7 @@ export function GoogleSignInButton({
   redirectPath = "/",
   onFailedChange,
 }: GoogleSignInButtonProps) {
+  const t = useT();
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => onPageRestored(window, () => setIsLoading(false)), []);
@@ -51,7 +53,7 @@ export function GoogleSignInButton({
       ) : (
         <GoogleLogo className="h-4 w-4 shrink-0" />
       )}
-      <span>Continue with Google</span>
+      <span>{t("Continue with Google")}</span>
     </Button>
   );
 }

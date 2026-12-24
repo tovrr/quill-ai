@@ -20,12 +20,18 @@ type Values = Readonly<Record<string, string | number>>;
 /** `t("{n} a day", { n: 20 })`. */
 export type Translate = (message: Message, values?: Values) => string;
 
-/** The text of a message in the language of `messages`; `null` is English. */
+/**
+ * The text of a message in the language of `messages`; `null` is English. A key can end with a
+ * context, not shown, when one English word needs two translations: "active|workflow".
+ */
 export function translate(messages: Messages | null, message: string, values?: Values): string {
-  const text = messages && Object.hasOwn(messages, message) ? messages[message] : message;
+  const text = messages && Object.hasOwn(messages, message) ? messages[message] : message.replace(/\|\w+$/, "");
   if (!values) return text;
   return text.replace(/\{(\w+)\}/g, (hole, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : hole));
 }
+
+/** The default of functions that also run without a page's language. */
+export const inEnglish: Translate = (message, values) => translate(null, message, values);
 
 /** The plan name sent by the server (src/lib/auth/entitlements.ts). A name not known here is shown as it is. */
 export function planText(messages: Messages | null, label: string): string {

@@ -66,6 +66,6 @@ describe("the results of Autopilot use it", () => {
   // The page loads its runs in an effect, which a server render does not run: its source is read.
   it("in Agents > Run history", () => {
     const source = readFileSync(join(__dirname, "../src/app/autopilot/page.tsx"), "utf8");
-    expect(source.slice(source.indexOf("Run history</h2>"))).toMatch(/<ClampedText text=\{run\.summary\}/);
+    expect(source.slice(source.indexOf('{t("Run history")}</h2>'))).toMatch(/<ClampedText text=\{runText\(run\.summary\)\}/);
   });
 });

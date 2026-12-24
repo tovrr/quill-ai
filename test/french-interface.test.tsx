@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
+import { BASE_ERROR_CODES } from "better-auth";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
@@ -14,23 +15,44 @@ import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT, withNoticePart } from "@
 import { ASSISTANT_PENDING_TEXT, NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT } from "@/lib/ai/assistant-message-utils";
 import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { FR } from "@/lib/i18n/fr";
-import { answerText, systemText } from "@/lib/i18n/system-texts";
+import { ApprovalDetail } from "@/components/approvals/ApprovalDetail";
+import { ApprovalCard } from "@/components/autopilot/ApprovalCard";
+import { WorkflowExamples } from "@/components/autopilot/WorkflowExamples";
+import GlobalError from "@/app/error";
+import LoginPage from "@/app/login/page";
+import MissionsPage from "@/app/missions/page";
+import { autopilotIncompleteText, type IncompleteReason } from "@/lib/agent/incomplete-answer";
+import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
+import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
+import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
+import { refuseIfPolicyChanged } from "@/lib/autopilot/tool-policy";
+import { FILE_NOT_SHARED_TEXT, imageNotSharedText } from "@/lib/chat/shared-message";
+import { answerText, runText, sharedMediaText, systemText } from "@/lib/i18n/system-texts";
 import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { getErrorResponse } from "@/lib/observability/logging";
 import { buildLoopGuardMessage, withLoopGuardNotice, type LoopStopReason } from "@/lib/agent/loop-guards";
 import { TOOL_APPROVAL_ALREADY_ANSWERED_MESSAGE, TOOL_APPROVAL_REFUSED_MESSAGE } from "@/lib/tools/approvals";
-import { parseLocale, planText, translate } from "@/lib/i18n/translate";
+import { inEnglish, parseLocale, planText, translate, type Translate } from "@/lib/i18n/translate";
 import { DEFAULT_SETTINGS } from "@/lib/ui-settings";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/agent", useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/agent", useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 /** The files already translated. Add the files of each new batch: a text left in English fails below. */
 const TRANSLATED = [
   "app/agent/page.tsx",
+  "app/approvals/page.tsx",
+  "app/autopilot/page.tsx",
+  "app/error.tsx",
+  "app/login/page.tsx",
+  "app/missions/page.tsx",
+  "app/not-found.tsx",
   "app/settings/page.tsx",
+  "app/share/[token]/page.tsx",
   "components/agent/AgentStatusBar.tsx",
   "components/agent/CanvasLayout.tsx",
+  "components/agent/CanvasDocument.tsx",
   "components/agent/CanvasPanel.tsx",
+  "components/agent/CanvasTab.tsx",
   "components/agent/ChatHeaderActions.tsx",
   "components/agent/ChatHome.tsx",
   "components/agent/GithubPublishDialog.tsx",
@@ -41,6 +63,10 @@ const TRANSLATED = [
   "components/agent/TaskInput.tsx",
   "components/agent/ToolApprovalCard.tsx",
   "components/agent/WebSearchOfferCard.tsx",
+  "components/approvals/ApprovalDetail.tsx",
+  "components/auth/GoogleSignInButton.tsx",
+  "components/autopilot/ApprovalCard.tsx",
+  "components/autopilot/WorkflowExamples.tsx",
   "components/layout/AccountMenu.tsx",
   "components/layout/DesktopSidebar.tsx",
   "components/layout/MobileTabBar.tsx",
@@ -57,6 +83,9 @@ const TRANSLATED = [
   "components/settings/SignOutButton.tsx",
   "components/settings/UsageMeter.tsx",
   "components/ui/SettingsModal.tsx",
+  "components/ui/clamped-text.tsx",
+  "components/ui/dialog.tsx",
+  "components/ui/sheet.tsx",
 ];
 
 /** Never shown as they are: errors caught where they are thrown, a plan name (`usePlanText`), a code language. */
@@ -84,12 +113,19 @@ const STILL_ENGLISH = new Set([
   "Unsupported artifactType '0'. Supported: 0",
   "Another code execution is still running. Please retry when it finishes.",
   "Daily code execution limit reached (0/day).",
+  "Invalid name",
+  "Invalid prompt",
+  "Invalid cron expression",
+  "Invalid status",
+  "Invalid mode",
+  "Invalid approvePolicy",
+  "No updates supplied",
 ]);
 
 const LOOP_STOP_REASONS: LoopStopReason[] = ["empty_steps", "repeated_steps", "tool_failures"];
 
 /** The same in every language. */
-const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0"]);
+const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0", "Autopilot", "you@example.com", "America/New_York"]);
 const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "tooltip", "hint", "alt", "name", "description", "cta"]);
 
 /** `setError(…)` keeps a text that is shown later; `toast(…)` and `toast.error(…)` show it as it is. */
@@ -331,6 +367,9 @@ describe("texts that arrive as data", () => {
     "app/api/sandbox/preview/route.ts",
     "lib/chat/access-gates.ts",
     "lib/execution/limits.ts",
+    "app/api/autopilot/workflows/route.ts",
+    "app/api/autopilot/workflows/[workflowId]/route.ts",
+    "app/api/autopilot/workflows/[workflowId]/run/route.ts",
   ])("translates the errors written in %s", (file) => {
     const source = readFileSync(path.resolve(__dirname, "../src", file), "utf8");
     const texts = [...source.matchAll(/(?:error|message|Message|STREAM_ERROR_TEXT)(?::| =)\s*(["`])([A-Z].*?)\1/g)]
@@ -386,5 +425,154 @@ describe("texts that arrive as data", () => {
       />,
     );
     for (const text of ["Cette réponse est incomplète", ">Continuer<", ">Réessayer<"]) expect(html).toContain(text);
+  });
+});
+
+const inFR: Translate = (message, values) => translate(FR, message, values);
+
+describe("Autopilot in French", () => {
+  const workflow = {
+    id: "w1",
+    name: "Digest",
+    prompt: "Write",
+    cronExpression: "0 9 * * 1,5",
+    timezone: "Europe/Brussels",
+    status: "active" as const,
+    mode: "observe" as const,
+    lastRunStatus: null,
+    nextRunAt: "2026-12-25T09:00:00.000Z",
+  };
+
+  it.each([
+    ["0 */3 * * *", "Toutes les 3 heures, à l’heure pile"],
+    ["0 * * * *", "Chaque heure, à l’heure pile"],
+    ["5 * * * *", "Chaque heure, à 05 min"],
+    ["0 8 * * *", "Chaque jour à 08:00"],
+    ["30 7 * * 1-5", "Du lundi au vendredi à 07:30"],
+    ["0 9 * * 0", "Chaque dimanche à 09:00"],
+    ["0 9 * * 1,3,5", "Chaque lundi, mercredi et vendredi à 09:00"],
+    ["0 0 1 * *", "Le 1er de chaque mois à 00:00"],
+    ["0 0 21 * *", "Le 21 de chaque mois à 00:00"],
+    ["0 0 2 * *", "Le 2 de chaque mois à 00:00"],
+  ])("reads the schedule %s", (cron, text) => {
+    expect(describeCron(cron, inFR)).toBe(text);
+  });
+
+  it("understands its own French example of a request", () => {
+    const result = parseWorkflowRequest(inFR("Every Monday, draft a weekly update for our clients in 200 words"));
+    expect(result).toMatchObject({ ok: true, draft: { cronExpression: "0 9 * * 1" } });
+  });
+
+  it("translates the questions, and the messages at the end of a run", () => {
+    expect(approvalQuestion("dry-run", "Digest", inFR)).toBe(
+      "Activer «\u00a0Digest\u00a0»\u00a0? Sa prochaine exécution agira pour de vrai.",
+    );
+    const runs = [
+      { status: "success", mode: "active" },
+      { status: "success", mode: "observe" },
+      { status: "refused" },
+      { status: "failed" },
+    ] as const;
+    for (const run of runs) {
+      for (const saved of [true, false]) {
+        const { message } = runNowToast("Digest", run, saved, inFR);
+        expect(message).toContain("«\u00a0Digest\u00a0»");
+        expect(message).not.toBe(runNowToast("Digest", run, saved).message);
+      }
+    }
+    expect(inFR(RUNNING_TEXT)).not.toBe(RUNNING_TEXT);
+    // The two states whose English word already had another translation.
+    expect([inFR("active|workflow"), inFR("active"), inEnglish("active|workflow")]).toEqual(["actif", "active", "active"]);
+  });
+
+  it("translates the approvals, their schedule and their past runs", () => {
+    const run = { id: "r1", workflowId: "w1", startedAt: "2026-12-21T00:00:00.000Z", errorMessage: null };
+    const card = inFrench(<ApprovalCard workflow={workflow} kind="dry-run" busyId={null} onApprove={() => {}} />);
+    const detail = inFrench(
+      <ApprovalDetail
+        workflow={workflow}
+        kind="policy"
+        text="The tools Autopilot may use changed. Nothing runs until you approve."
+        action="Approve"
+        runs={[{ ...run, status: "failed", summary: "The model returned an empty response." }]}
+        saving={false}
+        disabled={false}
+        onApprove={() => {}}
+      />,
+    );
+    for (const text of ["Chaque lundi et vendredi à 09:00", "Essai à blanc seulement", ">Vérifier<", ">Activer<", 'aria-label="Activer «\u00a0Digest\u00a0»"']) expect(card).toContain(text);
+    for (const text of ["En attente de votre accord", ">Consigne<", ">Échoué<", "Le modèle a renvoyé une réponse vide."]) expect(detail).toContain(text);
+    expect(detail).toContain("déc.");
+  });
+
+  it("translates the examples", () => {
+    const html = inFrench(<WorkflowExamples onPick={() => {}} />);
+    for (const text of ["Partir d’un exemple", "Point client", "Bilan du mois"]) expect(html).toContain(text);
+  });
+
+  it("translates every notice of a run, first or last, and not the text of the run", async () => {
+    const reasons: IncompleteReason[] = ["length", "content-filter", "error", "step-limit"];
+    for (const reason of reasons) {
+      for (const saved of [true, false]) {
+        const notice = autopilotIncompleteText(reason, saved);
+        const french = systemText(FR, notice);
+        expect(french).toMatch(/^Cette exécution est incomplète/);
+        expect(runText(FR, notice)).toBe(french);
+        expect(runText(FR, `${notice}\n\nDone\n\nSettings`)).toBe(`${french}\n\nDone\n\nSettings`);
+        expect(answerText(FR, `Done\n\n${notice}`)).toBe(`Done\n\n${french}`);
+      }
+    }
+    expect(runText(FR, withLoopGuardNotice("Done", "empty_steps"))).toMatch(/^Done\n\nJ’ai arrêté ici/);
+    expect(runText(FR, "Done")).toBe("Done");
+    const refusal = await refuseIfPolicyChanged({ mode: "active", policyHash: "old" } as never);
+    expect(runText(FR, refusal!.summary)).toMatch(/^Refusé/);
+    for (const text of [RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE]) expect(systemText(FR, text)).not.toBe(text);
+    expect(systemText(FR, "Usage limit reached: Monthly usage limit reached. It resets on the 1st of next month (UTC).")).toBe(
+      "Limite d’utilisation atteinte\u00a0: Limite du mois atteinte. Remise à zéro le 1er du mois prochain (UTC).",
+    );
+  });
+});
+
+describe("the other pages in French", () => {
+  it("translates the sign-in page and the errors of a wrong password or a known e-mail", () => {
+    const html = inFrench(<LoginPage />);
+    for (const text of ["Bienvenue sur Nirlo", "Continuer avec Google", "Continuer avec l’e-mail", ">Mot de passe<"]) expect(html).toContain(text);
+    const codes = [
+      BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
+      BASE_ERROR_CODES.INVALID_EMAIL,
+      BASE_ERROR_CODES.USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL,
+      BASE_ERROR_CODES.PASSWORD_TOO_SHORT,
+      BASE_ERROR_CODES.PASSWORD_TOO_LONG,
+    ];
+    for (const { message } of codes) expect(systemText(FR, message), message).not.toBe(message);
+    // Sent by better-auth's rate limiter.
+    expect(systemText(FR, "Too many requests. Please try again later.")).toBe("Trop de demandes. Réessayez plus tard.");
+  });
+
+  it("translates the mission inbox and the error page", () => {
+    expect(inFrench(<MissionsPage />)).toContain("Agents Nirlo (spécialistes et personnalisés)");
+    const html = inFrench(<GlobalError error={Object.assign(new Error("x"), { digest: "42" })} reset={() => {}} />);
+    for (const text of ["Un problème est survenu", "Numéro de l’erreur\u00a0: 42", "Réessayer"]) expect(html).toContain(text);
+  });
+
+  it("translates the marks of what is not shared, inside a message", () => {
+    const text = `Look: ${FILE_NOT_SHARED_TEXT} ${imageNotSharedText("")} ${imageNotSharedText("a $& cat")}`;
+    const shared = (messages: typeof FR | null) =>
+      renderToStaticMarkup(
+        <LocaleProvider messages={messages}>
+          <SharedMessageBody message={{ role: "user", kind: "text", text }} />
+        </LocaleProvider>,
+      ).replaceAll("&amp;", "&");
+    expect(shared(FR)).toContain("Look: [Fichier non partagé] [Image non partagée] [Image non partagée\u00a0: a $& cat]");
+    expect(shared(null)).toContain(text);
+    expect(sharedMediaText(FR, `[Image not shared: ${"a".repeat(300)}]`)).toMatch(/^\[Image non partagée/);
+  });
+});
+
+describe("repeated marks and notices", () => {
+  const units = ["[Image not shared: ", "Usage limit reached: ", "I hit an error while responding: ", "\n\nNothing was built: x", "This run is incomplete: x\n\n"];
+  it.each(units)("keep the end of the text (%j)", { timeout: 2000 }, (unit) => {
+    const text = `${unit.repeat(400_000 / unit.length)}x`;
+    for (const show of [systemText, answerText, runText, sharedMediaText]) expect(show(FR, text)).toMatch(/x$/);
   });
 });

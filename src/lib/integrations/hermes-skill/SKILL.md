@@ -2,7 +2,7 @@
 
 ## What This Skill Does
 
-Automatically syncs every significant Hermes session into the **Quill Mission Inbox** at https://your-quill-domain/missions.
+Automatically syncs every significant Hermes session into the **Quill Mission Inbox** at https://nirlo.app/missions.
 After completing a task or conversation on any channel (Telegram, Discord, Slack, WhatsApp, Signal, Email…), Hermes calls the Quill ingest API so you can see all your agent activity in one place.
 
 This skill also lets Hermes read and search your Quill chat history via the Quill MCP server.
@@ -19,8 +19,9 @@ This skill also lets Hermes read and search your Quill chat history via the Quil
    ```bash
    # add to ~/.bashrc, ~/.zshrc, or your Hermes .env file
    export QUILL_API_KEY="qak_your_key_here"
-   export QUILL_BASE_URL="https://your-quill-domain.vercel.app"
+   export QUILL_BASE_URL="https://nirlo.app"
    ```
+   Self-hosted? Use your own server's address.
 
 ### 2. Install the Skill
 
@@ -147,7 +148,7 @@ When connected via MCP, Hermes can call:
 | `QUILL_API_KEY` not set | Set env var or check Settings → API Keys |
 | 401 Unauthorized | Regenerate key — keys are shown once only |
 | 503 from ingest | Check your Quill deployment is running |
-| Sessions not appearing | Confirm `source` is one of: `hermes telegram gmail notion slack openclaw agent custom` |
+| Sessions not appearing | Confirm `source` is one of: `hermes openclaw agent custom` |
 
 ---
 
