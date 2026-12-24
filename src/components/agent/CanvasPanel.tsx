@@ -22,9 +22,10 @@ import {
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { embedPageImages } from "@/lib/builder/page-images-client";
-import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
+import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
-import { parseMarkdownTable } from "@/lib/ai/markdown-table";
+import { openCanvasTab } from "@/lib/builder/canvas-tab";
+import { copyText } from "@/lib/clipboard";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
 import { Button } from "@/components/ui/button";
@@ -53,126 +54,6 @@ function extractHTML(content: string): string {
   if (htmlBlockMatch) return htmlBlockMatch[0].trim();
 
   return trimmed;
-}
-
-function renderInlineCanvas(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={i} className="font-semibold text-quill-code-preview-text">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return (
-        <code
-          key={i}
-          className="px-1.5 py-0.5 rounded bg-quill-code-preview-bg text-quill-code-preview-accent text-[12px] font-mono border border-quill-code-preview-border"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return part;
-  });
-}
-
-function MarkdownDocument({ text }: { text: string }) {
-  const lines = text.split("\n");
-  const elements: React.ReactNode[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    if (line.startsWith("```")) {
-      const lang = line.slice(3).trim();
-      const codeLines: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].startsWith("```")) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      elements.push(
-        <div key={i} className="my-4 rounded-xl overflow-hidden border border-quill-code-preview-soft-border">
-          {lang && (
-            <div className="px-3 py-1.5 bg-quill-code-preview-soft-bg-2 border-b border-quill-code-preview-soft-border text-[10px] text-quill-accent font-mono uppercase tracking-wide">
-              {lang}
-            </div>
-          )}
-          <pre className="p-4 bg-quill-code-preview-soft-bg overflow-x-auto text-[12px] font-mono text-quill-code-preview-darker leading-relaxed">
-            <code>{codeLines.join("\n")}</code>
-          </pre>
-        </div>,
-      );
-      i++;
-      continue;
-    }
-
-    const table = parseMarkdownTable(lines, i);
-    if (table) {
-      elements.push(<MarkdownTableView key={i} table={table} renderCell={renderInlineCanvas} tone="document" />);
-      i = table.end;
-      continue;
-    }
-
-    if (line.startsWith("# ")) {
-      elements.push(
-        <h1 key={i} className="text-2xl font-bold text-quill-code-preview-text mt-6 mb-2 leading-tight">
-          {renderInlineCanvas(line.slice(2))}
-        </h1>,
-      );
-    } else if (line.startsWith("## ")) {
-      elements.push(
-        <h2 key={i} className="text-lg font-bold text-quill-code-preview-text mt-5 mb-1.5">
-          {renderInlineCanvas(line.slice(3))}
-        </h2>,
-      );
-    } else if (line.startsWith("### ")) {
-      elements.push(
-        <h3 key={i} className="text-base font-semibold text-quill-code-preview-text-2 mt-4 mb-1">
-          {renderInlineCanvas(line.slice(4))}
-        </h3>,
-      );
-    } else if (line.startsWith("- ") || line.startsWith("* ")) {
-      elements.push(
-        <div key={i} className="flex gap-2.5 pl-2 py-0.5">
-          <span className="text-quill-accent mt-1 shrink-0 text-xs">●</span>
-          <span className="text-quill-code-preview-darker text-sm leading-relaxed">{renderInlineCanvas(line.slice(2))}</span>
-        </div>,
-      );
-    } else if (/^\d+\. /.test(line)) {
-      const match = line.match(/^(\d+)\. (.*)/);
-      if (match) {
-        elements.push(
-          <div key={i} className="flex gap-2.5 pl-2 py-0.5">
-            <span className="text-quill-accent shrink-0 tabular-nums text-sm font-medium">{match[1]}.</span>
-            <span className="text-quill-code-preview-darker text-sm leading-relaxed">{renderInlineCanvas(match[2])}</span>
-          </div>,
-        );
-      }
-    } else if (line.startsWith("> ")) {
-      elements.push(
-        <blockquote key={i} className="pl-4 border-l-4 border-quill-accent text-quill-code-preview-muted italic my-2 py-1">
-          {renderInlineCanvas(line.slice(2))}
-        </blockquote>,
-      );
-    } else if (line === "" || line === "---") {
-      elements.push(<div key={i} className="h-3" />);
-    } else {
-      elements.push(
-        <p key={i} className="text-quill-code-preview-darker text-sm leading-relaxed">
-          {renderInlineCanvas(line)}
-        </p>,
-      );
-    }
-
-    i++;
-  }
-
-  return <div className="space-y-1">{elements}</div>;
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +201,7 @@ function createNextJsSetupScript(files: Record<string, string>): string {
 
   return [
     '$ErrorActionPreference = "Stop"',
-    '$Target = if ($args.Length -gt 0) { $args[0] } else { "./quill-nextjs-app" }',
+    '$Target = if ($args.Length -gt 0) { $args[0] } else { "./nirlo-nextjs-app" }',
     "New-Item -ItemType Directory -Path $Target -Force | Out-Null",
     "$json = @'",
     escaped,
@@ -522,16 +403,15 @@ export function CanvasPanel({
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [content, isWorking, effectiveTab]);
 
-  const copyText = isArtifact ? JSON.stringify({ artifactVersion: 1, artifact }, null, 2) : isHTML ? htmlSrc : content;
-
-  const downloadText = isArtifact
-    ? JSON.stringify({ artifactVersion: 1, artifact }, null, 2)
+  // What the user made, never the envelope it came in.
+  const sourceText = fileBundle
+    ? Object.entries(fileBundle.payload.files)
+        .map(([path, code]) => `// ${path}\n${code}`)
+        .join("\n\n")
     : isHTML
       ? htmlSrc
-      : content;
-
-  const downloadMime = isArtifact ? "application/json" : isHTML ? "text/html" : "text/markdown";
-  const downloadExt = isArtifact ? "json" : isHTML ? "html" : "md";
+      : markdownSrc || content;
+  const downloadExt = fileBundle ? "zip" : isHTML ? "html" : "md";
   const qualityTone: { label: Message; className: string } | null = artifactQuality
     ? artifactQuality.score >= 80
       ? { label: "Ready", className: "text-quill-green" }
@@ -540,19 +420,20 @@ export function CanvasPanel({
         : { label: "Needs work", className: "text-quill-accent-2" }
     : null;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(copyText).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+  const handleCopy = async () => {
+    if (!(await copyText(sourceText))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = async () => {
-    const blob = new Blob([await embedPageImages(downloadText, chatId)], { type: downloadMime });
+    if (fileBundle) return handleExportAsZip();
+    const type = isHTML ? "text/html" : "text/markdown";
+    const blob = new Blob([await embedPageImages(sourceText, chatId)], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `quill-${artifactType}.${downloadExt}`;
+    a.download = `nirlo-${artifactType}.${downloadExt}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -595,7 +476,7 @@ export function CanvasPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "quill-nextjs-setup.ps1";
+    a.download = "nirlo-nextjs-setup.ps1";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -623,12 +504,7 @@ export function CanvasPanel({
     }
   };
 
-  const handleOpenInTab = async () => {
-    // Opened first: a browser blocks a tab that opens after a wait.
-    const tab = window.open("", "_blank");
-    const blob = new Blob([await embedPageImages(htmlSrc, chatId)], { type: "text/html" });
-    if (tab) tab.location.href = URL.createObjectURL(blob);
-  };
+  const handleOpenInTab = () => openCanvasTab({ html: htmlPreviewSrc, chatId });
 
   const dark = isHTML || artifactType === "react-app" || artifactType === "nextjs-bundle";
 
@@ -724,8 +600,8 @@ export function CanvasPanel({
               {copied ? t("Copied") : t("Copy")}
             </Button>
 
-            {/* Download */}
-            <Tooltip>
+            {/* Download: for files, "Export ZIP" below */}
+            {!fileBundle && <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   onClick={handleDownload}
@@ -744,7 +620,7 @@ export function CanvasPanel({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">{t("Download .{ext}", { ext: downloadExt })}</TooltipContent>
-            </Tooltip>
+            </Tooltip>}
 
             {/* Export as ZIP — For bundled artifacts */}
             {fileBundle && (
@@ -952,7 +828,7 @@ export function CanvasPanel({
               ) : (
                 /* Loading / error states */
                 <div className="flex items-center justify-center h-full gap-3 text-quill-code-preview-muted-2">
-                  <ArrowPathIcon className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  {preview.status !== "error" && <ArrowPathIcon className="h-4 w-4 animate-spin" aria-hidden="true" />}
                   <span className="text-sm">
                     {previewLoading
                       ? t("Building preview...")
@@ -1047,8 +923,8 @@ export function CanvasPanel({
           ) : (
             /* Markdown document */
             <div className="h-full overflow-y-auto">
-              <div className="px-10 py-8">
-                <MarkdownDocument text={markdownSrc || content} />
+              <div className="px-5 py-6 md:px-10 md:py-8">
+                <CanvasDocument text={markdownSrc || content} />
               </div>
             </div>
           )}
@@ -1067,14 +943,16 @@ export function CanvasPanel({
                   {t("Preview")}
                 </Button>
               )}
-              <Button
-                onClick={() => setPreferredTab("code")}
-                type="button"
-                variant="outline"
-                className={`h-9 rounded-lg ${effectiveTab === "code" ? "border-quill-glow-border text-quill-accent-2 bg-quill-glow-10" : "border-quill-border text-quill-muted"}`}
-              >
-                {t("Code")}
-              </Button>
+              {hasPreview && (
+                <Button
+                  onClick={() => setPreferredTab("code")}
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-lg ${effectiveTab === "code" ? "border-quill-glow-border text-quill-accent-2 bg-quill-glow-10" : "border-quill-border text-quill-muted"}`}
+                >
+                  {t("Code")}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"

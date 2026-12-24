@@ -1,0 +1,105 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CanvasDocument } from "@/components/agent/CanvasDocument";
+import { CanvasPanel } from "@/components/agent/CanvasPanel";
+import { CANVAS_TAB_PAGE, CANVAS_TAB_READY, openCanvasTab, readCanvasTabPage } from "@/lib/builder/canvas-tab";
+
+const render = (text: string) => renderToStaticMarkup(<CanvasDocument text={text} />);
+
+describe("CanvasDocument", () => {
+  it("shows links, and only web ones as links", () => {
+    expect(render("See [the **site**](https://nirlo.app).")).toMatch(/<a href="https:\/\/nirlo\.app"[^>]*>the <strong[^>]*>site<\/strong><\/a>/);
+    expect(render("[x](javascript:alert)")).not.toContain("<a");
+  });
+
+  it("shows bold, italic and struck text, and leaves other stars and underscores alone", () => {
+    expect(render("*a b* _c_ ~~d~~ __e__")).toMatch(/<em>a b<\/em> <em>c<\/em> <del>d<\/del> <strong[^>]*>e<\/strong>/);
+    expect(render("2 * 3 * 4 and snake_case_name")).toContain("2 * 3 * 4 and snake_case_name");
+    expect(render("`a_b_ *c*`")).toContain(">a_b_ *c*</code>");
+  });
+
+  it("shows every heading level", () => {
+    const html = render("#### Four\n###### Six");
+    expect(html).toMatch(/<h4[^>]*>Four<\/h4>/);
+    expect(html).toMatch(/<h6[^>]*>Six<\/h6>/);
+  });
+
+  it("indents sub-lists, with any bullet and either number style", () => {
+    const html = render("- one\n  - two\n    - three\n+ four\n1) five");
+    expect([...html.matchAll(/padding-left:([\d.]+)rem/g)].map((m) => m[1])).toEqual(["0.5", "1.75", "3", "0.5", "0.5"]);
+    expect(html).toContain(">1.</span>");
+  });
+
+  it("shows task boxes", () => {
+    const html = render("- [ ] todo\n- [x] done");
+    expect(html.match(/role="checkbox"/g)).toHaveLength(2);
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+  });
+
+  it("reads a code block indented in a list", () => {
+    expect(render("1. Install\n   ```bash\n   npm i\n     --save\n   ```\nAfter")).toContain("<code>npm i\n  --save</code>");
+  });
+
+  it("loads images of the conversation, and only links remote ones", () => {
+    expect(render("![Chart](/api/files/img-1)")).toContain('<img src="/api/files/img-1"');
+    const remote = render("![Chart](https://example.com/a.png?q=1)");
+    expect(remote).not.toContain("<img");
+    expect(remote).toContain(">Chart</a>");
+  });
+
+  it("breaks long words instead of widening the document", () => {
+    expect(render("x")).toContain("wrap-anywhere");
+  });
+});
+
+describe("CanvasPanel actions", () => {
+  const panel = (artifact: object) =>
+    renderToStaticMarkup(
+      <CanvasPanel
+        content={`<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact })}</quill-artifact>`}
+        onClose={() => {}}
+      />,
+    );
+
+  it("saves a document as Markdown and a page as HTML, not as JSON", () => {
+    expect(panel({ type: "document", payload: { markdown: "# A" } })).toContain('aria-label="Download .md"');
+    expect(panel({ type: "page", payload: { html: "<!doctype html><html></html>" } })).toContain('aria-label="Download .html"');
+  });
+
+  it("offers Code only where there is something else to see", () => {
+    expect(panel({ type: "document", payload: { markdown: "# A" } })).not.toContain(">Code<");
+    expect(panel({ type: "page", payload: { html: "<!doctype html><html></html>" } })).toContain(">Code<");
+  });
+});
+
+describe("Open in new tab", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives the page to the tab it opened, and to nothing else", () => {
+    const origin = "https://nirlo.app";
+    const tab = { closed: false, postMessage: vi.fn() };
+    let listener: (event: unknown) => void = () => {};
+    vi.stubGlobal("window", {
+      location: { origin },
+      open: vi.fn(() => tab),
+      addEventListener: (_: string, fn: typeof listener) => (listener = fn),
+    });
+    openCanvasTab({ html: "<p>hi</p>" });
+
+    const ready = { type: CANVAS_TAB_READY };
+    listener({ source: {}, origin, data: ready });
+    listener({ source: tab, origin: "https://evil.example", data: ready });
+    expect(tab.postMessage).not.toHaveBeenCalled();
+    listener({ source: tab, origin, data: ready });
+    expect(tab.postMessage).toHaveBeenCalledWith({ type: CANVAS_TAB_PAGE, page: { html: "<p>hi</p>" } }, origin);
+  });
+
+  it("reads only the answer of the window that opened it", () => {
+    const opener = {} as Window;
+    const data = { type: CANVAS_TAB_PAGE, page: { html: "x" } };
+    expect(readCanvasTabPage({ source: opener, origin: "o", data }, opener, "o")).toEqual({ html: "x" });
+    expect(readCanvasTabPage({ source: opener, origin: "p", data }, opener, "o")).toBeNull();
+    expect(readCanvasTabPage({ source: {} as Window, origin: "o", data }, opener, "o")).toBeNull();
+    expect(readCanvasTabPage({ source: null, origin: "o", data }, null, "o")).toBeNull();
+  });
+});
