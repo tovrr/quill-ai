@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Quill AI CLI
+ * Nirlo CLI
  *
  * Usage:
  *   quill                          # interactive REPL
@@ -79,7 +79,7 @@ function parseArgs(argv) {
 
 function printHelp() {
   console.log(`
-${paint(c.quill + c.bold, "Quill AI CLI")} ${paint(c.gray, "— your AI agent in the terminal")}
+${paint(c.quill + c.bold, "Nirlo CLI")} ${paint(c.gray, "— your AI agent in the terminal")}
 
 ${paint(c.bold, "Usage:")}
   quill                              interactive REPL session
@@ -208,7 +208,7 @@ async function runRepl(config) {
   const prompt = paint(c.quill + c.bold, "you") + paint(c.gray, " › ");
 
   console.log(
-    paint(c.quill + c.bold, "Quill AI") +
+    paint(c.quill + c.bold, "Nirlo") +
       paint(c.gray, ` — ${mode} mode · ${apiUrl}`) +
       "\n" +
       paint(c.dim, 'Type your message and press Enter. "exit" or Ctrl+C to quit.\n'),
@@ -252,7 +252,7 @@ async function runRepl(config) {
 
       if (text === ".help") {
         console.log(`
-${paint(c.bold, "Quill CLI Commands:")}
+${paint(c.bold, "Nirlo CLI Commands:")}
   .mode fast|thinking|advanced       Change AI mode
   .tier critical|quick|experimental   Change quality tier
   .clear                              Clear conversation
@@ -264,7 +264,7 @@ ${paint(c.bold, "Quill CLI Commands:")}
 
       history.push({ role: "user", content: text });
 
-      process.stdout.write("\n" + paint(c.quill + c.bold, "quill") + paint(c.gray, " › "));
+      process.stdout.write("\n" + paint(c.quill + c.bold, "nirlo") + paint(c.gray, " › "));
 
       let fullResponse = "";
 
