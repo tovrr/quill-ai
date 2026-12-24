@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoogleLogo } from "@/components/ui/GoogleLogo";
-import { redirectToGoogle } from "@/lib/auth/google-sign-in";
+import { onPageRestored, redirectToGoogle, runGoogleSignIn } from "@/lib/auth/google-sign-in";
 import { canUseNativeGoogleSignIn, startNativeGoogleSignIn } from "@/lib/mobile-auth-client";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 
@@ -23,40 +23,23 @@ export function GoogleSignInButton({
 }: GoogleSignInButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
 
-  // Back from Google's page, the browser may restore this one as it was left, still spinning.
-  useEffect(() => {
-    const handlePageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setIsLoading(false);
-    };
-    window.addEventListener("pageshow", handlePageShow);
-    return () => window.removeEventListener("pageshow", handlePageShow);
-  }, []);
+  useEffect(() => onPageRestored(window, () => setIsLoading(false)), []);
 
-  const handleGoogleSignIn = async () => {
-    setIsLoading(true);
-    onFailedChange?.(false);
+  const handleGoogleSignIn = () =>
+    runGoogleSignIn({
+      // Android app: Google refuses sign-in inside a WebView, so the flow runs in the system
+      // browser and comes back through a deep link (src/lib/mobile-auth.ts).
+      start: canUseNativeGoogleSignIn()
+        ? () => startNativeGoogleSignIn(redirectPath).then(() => "elsewhere" as const)
+        : () => redirectToGoogle(redirectPath).then(() => "leaving" as const),
+      setSpinning: setIsLoading,
+      onFailedChange,
+    });
 
-    try {
-      if (canUseNativeGoogleSignIn()) {
-        // Android app: Google refuses sign-in inside a WebView, so the flow runs in the system
-        // browser and comes back through a deep link (src/lib/mobile-auth.ts).
-        await startNativeGoogleSignIn(redirectPath);
-        setIsLoading(false);
-        return;
-      }
-      // The button keeps spinning until the browser leaves for Google's page.
-      await redirectToGoogle(redirectPath);
-    } catch (error) {
-      // Usually a deploy setting: GOOGLE_CLIENT_ID/SECRET, the redirect URI or the trusted origins.
-      const message = error instanceof Error ? error.message : "Unknown error";
-      console.error("Google sign-in failed:", message);
-      setIsLoading(false);
-      onFailedChange?.(true);
-    }
-  };
-
+  // type="button": in the login form, a submit button here would take the Enter key from the e-mail sign-in.
   return (
     <Button
+      type="button"
       size={size}
       variant="outline"
       className={`flex items-center gap-2.5 ${className}`}

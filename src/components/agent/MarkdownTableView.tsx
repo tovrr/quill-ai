@@ -11,11 +11,12 @@ const ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-rig
 
 /** `document`: the Canvas document, which keeps its light colours in both themes. */
 const TONE_CLASS = {
-  chat: { border: "border-quill-border", head: "bg-quill-surface-2 text-quill-text", cell: "text-quill-text" },
+  chat: { border: "border-quill-border", head: "bg-quill-surface-2 text-quill-text", cell: "text-quill-text", copy: "text-quill-muted" },
   document: {
     border: "border-quill-code-preview-soft-border",
     head: "bg-quill-code-preview-soft-bg-2 text-quill-code-preview-text",
     cell: "text-quill-code-preview-darker",
+    copy: "text-quill-code-preview-darker hover:bg-quill-code-preview-bg hover:text-quill-code-preview-text",
   },
 } as const;
 
@@ -30,7 +31,7 @@ export function MarkdownTableView({
   tone?: keyof typeof TONE_CLASS;
 }) {
   const t = useT();
-  const { border, head, cell: cellTone } = TONE_CLASS[tone];
+  const { border, head, cell: cellTone, copy } = TONE_CLASS[tone];
   const alignClass = (c: number) => ALIGN_CLASS[table.align[c] ?? "left"];
   const [copied, setCopied] = useState(false);
 
@@ -49,11 +50,12 @@ export function MarkdownTableView({
             tooltip={copied ? t("Copied!") : t("Copy table")}
             label={copied ? t("Copied") : t("Copy table")}
             onClick={handleCopy}
+            className={copy}
           >
             {copied ? (
               <CheckIcon className="h-3 w-3 text-quill-green" aria-hidden="true" />
             ) : (
-              <ClipboardDocumentIcon className="h-3 w-3 text-quill-muted" aria-hidden="true" />
+              <ClipboardDocumentIcon className="h-3 w-3" aria-hidden="true" />
             )}
           </MessageAction>
         </MessageActions>
