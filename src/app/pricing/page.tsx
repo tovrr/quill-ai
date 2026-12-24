@@ -82,10 +82,7 @@ export default function PricingPage() {
           </div>
 
           {/* Pro */}
-          <div className="flex flex-col p-6 rounded-2xl border-2 border-quill-accent bg-quill-surface-2 relative">
-            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-quill-accent text-white text-[11px] font-bold tracking-wide whitespace-nowrap">
-              MOST POPULAR
-            </div>
+          <div className="flex flex-col p-6 rounded-2xl border-2 border-quill-accent bg-quill-surface-2">
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-accent mb-3">{PLANS.PRO.name}</p>
             <div className="flex items-end gap-1 mb-1">
               <span className="text-4xl font-black text-quill-text">${PLANS.PRO.price}</span>
