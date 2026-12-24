@@ -59,6 +59,18 @@ const THINKING_MODEL_ID = process.env.THINKING_MODEL_OVERRIDE ?? "gemini-3.5-fla
 const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-3.8-flash";
 const OPENROUTER_FAST_ENABLED = process.env.OPENROUTER_FAST_ENABLED === "true";
 
+/** Fixed, unlike the tiers: the price and the "no thinking" setting of canvas-intent.ts are for this model. */
+const INTENT_MODEL_ID: string = "gemini-2.5-flash-lite";
+
+/**
+ * The small model that answers one-word questions about a message. Null without a Google key, and
+ * when the chat runs on Apex or Hermes: a message meant for our own hardware is not sent to Google.
+ */
+export function resolveIntentModel(): ResolvedModel | null {
+  if (APEX_CHAT_ENABLED || HERMES_CHAT_ENABLED || !process.env.GOOGLE_GENERATIVE_AI_API_KEY) return null;
+  return { model: google(INTENT_MODEL_ID), provider: "google", modelId: INTENT_MODEL_ID };
+}
+
 function mapModelIdForGateway(modelId: string): string {
   if (!AI_GATEWAY_ENABLED || !AI_GATEWAY_MODEL_PREFIX) return modelId;
   return `${AI_GATEWAY_MODEL_PREFIX}${modelId}`;
