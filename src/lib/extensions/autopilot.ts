@@ -1,3 +1,5 @@
+import { CronExpressionParser } from "cron-parser";
+
 const SIMPLE_CRON_PART = /^([*]|\d+|\d+-\d+|\*\/\d+|\d+(,\d+)*)$/;
 
 function normalizeWhitespace(input: string) {
@@ -38,34 +40,30 @@ export function normalizeCronExpression(input: unknown): string | null {
 
   const parts = expression.split(" ");
   if (parts.length !== 5) return null;
-  const valid = parts.every((part) => SIMPLE_CRON_PART.test(part));
-  return valid ? expression : null;
-}
-
-export function estimateNextRunAt(): Date {
-  return new Date(Date.now() + 60 * 60 * 1000);
+  if (!parts.every((part) => SIMPLE_CRON_PART.test(part))) return null;
+  // The shape is right; the values must also give a date ("0 99 * * *" does not).
+  return computeNextRunAt(expression) ? expression : null;
 }
 
 /**
- * Compute the next Date when a cron expression fires after a given reference time.
- * Uses cron-parser (5-field standard cron). Falls back to +1 hour on parse error.
+ * The first time a 5-field cron expression fires after a given moment, in the workflow's
+ * timezone. Null when it never fires (an hour 99, a 30 February): such a workflow is never
+ * due. There is no guessed date on purpose, because a guess would run, and bill, the
+ * workflow on days its owner did not choose.
  */
-export function computeNextRunAt(cronExpression: string, timezone = "UTC", after = new Date()): Date {
+export function computeNextRunAt(cronExpression: string, timezone = "UTC", after = new Date()): Date | null {
   try {
-    const parser = require("cron-parser") as {
-      parseExpression: (
-        expr: string,
-        opts?: { currentDate?: Date; tz?: string },
-      ) => {
-        next(): { toDate(): Date };
-      };
-    };
-    const interval = parser.parseExpression(cronExpression, {
-      currentDate: after,
-      tz: timezone,
-    });
-    return interval.next().toDate();
+    return CronExpressionParser.parse(cronExpression, { currentDate: after, tz: timezone }).next().toDate();
   } catch {
-    return new Date(after.getTime() + 60 * 60 * 1000);
+    return null;
   }
+}
+
+/**
+ * The scheduled time a stored nextRunAt stands for: itself when it is on the schedule,
+ * otherwise the first one after it. Dates saved before computeNextRunAt followed the
+ * schedule were always "one hour later", whatever the cron expression said.
+ */
+export function scheduledRunAt(cronExpression: string, timezone: string, nextRunAt: Date): Date | null {
+  return computeNextRunAt(cronExpression, timezone, new Date(nextRunAt.getTime() - 1));
 }

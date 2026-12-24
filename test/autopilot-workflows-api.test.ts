@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -45,6 +45,8 @@ const existing = (overrides: Record<string, unknown> = {}) => ({
   userId: OWNER,
   mode: "observe",
   status: "active",
+  cronExpression: "0 0 * * 1",
+  timezone: "UTC",
   policyHash: null,
   ...overrides,
 });
@@ -159,6 +161,47 @@ describe("PATCH /api/autopilot/workflows/[id]: the owner's approval", () => {
 
     expect((await patch({ mode: "active" })).status).toBe(404);
     expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+  });
+});
+
+describe("the next run follows the schedule", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T09:00:00Z")); // a Thursday
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const saved = () => mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2];
+
+  it("a changed schedule or timezone moves the next run", async () => {
+    await patch({ cronExpression: "0 9 1 * *" });
+    expect(saved()).toEqual({ cronExpression: "0 9 1 * *", nextRunAt: new Date("2027-01-01T09:00:00Z") });
+
+    mocks.updateAutopilotWorkflowByUserId.mockClear();
+    await patch({ timezone: "Europe/Brussels" });
+    expect(saved()).toEqual({ timezone: "Europe/Brussels", nextRunAt: new Date("2026-12-27T23:00:00Z") });
+  });
+
+  it("the same schedule sent again leaves the next run alone", async () => {
+    await patch({ name: "New name", cronExpression: "0 0 * * 1", timezone: "UTC" });
+    expect(saved()).not.toHaveProperty("nextRunAt");
+  });
+
+  it("resuming a paused workflow waits for its next scheduled day", async () => {
+    mocks.getAutopilotWorkflowById.mockResolvedValue(
+      existing({ status: "paused", nextRunAt: new Date("2026-11-02T00:00:00Z") }),
+    );
+    await patch({ status: "active" });
+    expect(saved()).toEqual({ status: "active", nextRunAt: new Date("2026-12-28T00:00:00Z") });
+  });
+
+  it.each(["0 99 * * *", "0 0 30 2 *"])("refuses %s, which never fires", async (cronExpression) => {
+    expect((await patch({ cronExpression })).status).toBe(400);
+    expect((await POST(json("POST", { name: "Digest", prompt: "Summarize", cronExpression }))).status).toBe(400);
+    expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+    expect(mocks.createAutopilotWorkflow).not.toHaveBeenCalled();
   });
 });
 

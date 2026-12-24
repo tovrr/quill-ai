@@ -17,6 +17,10 @@
  * (and billed) again on every tick: when the claim fails the model is not called. The
  * cost is at-most-once delivery: a run lost after the claim waits for its next slot.
  *
+ * A stored nextRunAt that is not on the workflow's schedule (saved before computeNextRunAt
+ * followed it) is corrected first: when the real date is still to come, the workflow is
+ * rescheduled and not run.
+ *
  * When the database is behind the code (an Autopilot column is missing, Postgres 42703),
  * the due-workflows query fails: the route answers 503 and names the migration file
  * instead of a bare 500 (see src/lib/autopilot/schema-guard.ts).
@@ -38,7 +42,7 @@ import {
   createAutopilotRun,
   updateAutopilotWorkflowByUserId,
 } from "@/lib/data/db-helpers";
-import { computeNextRunAt } from "@/lib/extensions/autopilot";
+import { computeNextRunAt, scheduledRunAt } from "@/lib/extensions/autopilot";
 import { MAX_WORKFLOWS_PER_INVOCATION, runWorkflow } from "@/lib/autopilot/run-workflow";
 import {
   describeErrorForLog,
@@ -117,7 +121,10 @@ async function runDueWorkflows() {
 
   for (const workflow of dueWorkflows) {
     try {
-      const nextRunAt = computeNextRunAt(workflow.cronExpression, workflow.timezone, now);
+      const { cronExpression, timezone } = workflow;
+      const scheduledAt = scheduledRunAt(cronExpression, timezone, workflow.nextRunAt ?? now);
+      const due = scheduledAt !== null && scheduledAt <= now;
+      const nextRunAt = due ? computeNextRunAt(cronExpression, timezone, now) : scheduledAt;
 
       // 1. Claim. If nextRunAt cannot move, running the model would only bill it again
       // on the next tick, so the workflow is skipped and the others carry on.
@@ -125,6 +132,19 @@ async function runDueWorkflows() {
         await updateAutopilotWorkflowByUserId(workflow.id, workflow.userId, { nextRunAt });
       } catch (err) {
         logBookkeepingFailure("autopilot.cron.claim_failed", workflow.id, err);
+        results.push({ id: workflow.id, status: "skipped" });
+        continue;
+      }
+
+      // Not on its schedule today: the date is now corrected, and nothing is called.
+      if (!due) {
+        console.warn(
+          JSON.stringify({
+            event: "autopilot.cron.rescheduled",
+            workflowId: workflow.id,
+            nextRunAt: nextRunAt?.toISOString() ?? null,
+          }),
+        );
         results.push({ id: workflow.id, status: "skipped" });
         continue;
       }
