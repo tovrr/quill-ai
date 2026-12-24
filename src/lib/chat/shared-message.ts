@@ -5,6 +5,9 @@ export type SharedMessage =
   | { role: "user" | "assistant"; kind: "text"; text: string }
   | { role: "assistant"; kind: "artifact"; type: BuilderArtifactType; title: string | null };
 
+/** The title shown for a chat without a readable one. The page translates it. */
+export const UNTITLED_SHARED_CHAT = "Shared conversation";
+
 export const FILE_NOT_SHARED_TEXT = "[File not shared]";
 
 /** Saved by sanitizeStoredMessage for a message without text. */
@@ -16,7 +19,7 @@ export function imageNotSharedText(caption: string): string {
 
 /** A title made from a message without text is the start of its JSON: it says nothing to a reader. */
 export function toSharedTitle(title: string): string {
-  return /^\s*\{\s*"/.test(title) ? "Shared conversation" : title;
+  return /^\s*\{\s*"/.test(title) ? UNTITLED_SHARED_CHAT : title;
 }
 
 /** The form of a message sent to a reader of a shared chat: its text, or the name of what it created. */

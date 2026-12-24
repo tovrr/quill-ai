@@ -22,6 +22,7 @@ import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { WorkflowExamples } from "@/components/autopilot/WorkflowExamples";
+import { useRunText, useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { ClampedText } from "@/components/ui/clamped-text";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,8 @@ import { readApiError } from "@/lib/autopilot/api-error";
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
-import { describeCron, parseWorkflowRequest } from "@/lib/autopilot/natural-language";
+import { describeCron, parseWorkflowRequest, UNNAMED_WORKFLOW } from "@/lib/autopilot/natural-language";
+import type { Message, Translate } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
 
@@ -62,35 +64,35 @@ interface Run {
   completedAt: string | null;
 }
 
-const CRON_TEMPLATES = [
+const CRON_TEMPLATES: { label: Message; value: string }[] = [
   { label: "Every day at 8am", value: "0 8 * * *" },
   { label: "Every Monday at 9am", value: "0 9 * * 1" },
   { label: "Every hour", value: "0 * * * *" },
   { label: "Every weekday at 7am", value: "0 7 * * 1-5" },
 ];
 
-function formatRelativeTime(dateString: string | null): string {
-  if (!dateString) return "Never";
+function formatRelativeTime(dateString: string | null, t: Translate): string {
+  if (!dateString) return t("Never");
   const diff = Date.now() - new Date(dateString).getTime();
   const minutes = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);
   const days = Math.floor(diff / 86400000);
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  return `${days}d ago`;
+  if (minutes < 1) return t("Just now");
+  if (minutes < 60) return t("{n}m ago", { n: minutes });
+  if (hours < 24) return t("{n}h ago", { n: hours });
+  return t("{n}d ago", { n: days });
 }
 
-function formatUpcomingTime(dateString: string | null): string {
+function formatUpcomingTime(dateString: string | null, t: Translate): string {
   if (!dateString) return "—";
   const diff = new Date(dateString).getTime() - Date.now();
   const minutes = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);
   const days = Math.floor(diff / 86400000);
-  if (diff < 0) return "Overdue";
-  if (minutes < 60) return `in ${minutes}m`;
-  if (hours < 24) return `in ${hours}h`;
-  return `in ${days}d`;
+  if (diff < 0) return t("Overdue");
+  if (minutes < 60) return t("in {n}m", { n: minutes });
+  if (hours < 24) return t("in {n}h", { n: hours });
+  return t("in {n}d", { n: days });
 }
 
 type Toast = { message: string; tone: "success" | "error" };
@@ -112,6 +114,9 @@ const DEFAULT_FORM: FormState = {
 };
 
 export default function AutopilotPage() {
+  const t = useT();
+  const systemText = useSystemText();
+  const runText = useRunText();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
@@ -192,20 +197,29 @@ export default function AutopilotPage() {
   function handleFillFromRequest() {
     const result = parseWorkflowRequest(requestText);
     if (!result.ok && result.unsupportedMonthDay !== undefined) {
-      setRequestHint({ ok: false, text: `Day ${result.unsupportedMonthDay} does not exist in every month: pick a day from 1 to 28. The form was not changed.` });
+      setRequestHint({ ok: false, text: t("Day {day} does not exist in every month: pick a day from 1 to 28. The form was not changed.", { day: result.unsupportedMonthDay }) });
       return;
     }
     if (!result.ok) {
-      const needs = result.missing.map((m) => (m === "schedule" ? "when it should run (e.g. “every Monday at 9am”)" : "what it should do")).join(" and ");
-      setRequestHint({ ok: false, text: `Add ${needs}. The form was not changed.` });
+      const [what, more] = result.missing.map((m) =>
+        m === "schedule" ? t("when it should run (e.g. “every Monday at 9am”)") : t("what it should do"),
+      );
+      const text = more
+        ? t("Add {what} and {more}. The form was not changed.", { what, more })
+        : t("Add {what}. The form was not changed.", { what });
+      setRequestHint({ ok: false, text });
       return;
     }
-    setForm((f) => ({ ...f, ...result.draft }));
-    setRequestHint({ ok: true, text: `${result.schedule} (${form.timezone}). Review the fields below, then create.` });
+    const { draft } = result;
+    const name = draft.name === UNNAMED_WORKFLOW ? t(UNNAMED_WORKFLOW) : draft.name;
+    setForm((f) => ({ ...f, ...draft, name }));
+    const schedule = describeCron(draft.cronExpression, t) ?? result.schedule;
+    const text = t("{schedule} ({timezone}). Review the fields below, then create.", { schedule, timezone: form.timezone });
+    setRequestHint({ ok: true, text });
   }
 
   function handlePickExample(example: WorkflowExample) {
-    setForm((f) => fillFromExample(f, example));
+    setForm((f) => fillFromExample(f, example, t));
     setRequestText("");
     setRequestHint(null);
     setFormError(null);
@@ -235,9 +249,9 @@ export default function AutopilotPage() {
       setRequestText("");
       setRequestHint(null);
       setShowNewForm(false);
-      showToast(`"${form.name}" created as a dry run`);
+      showToast(t('"{name}" created as a dry run', { name: form.name }));
     } catch {
-      setFormError("Network error. Please try again.");
+      setFormError(NETWORK_ERROR_MESSAGE);
     } finally {
       setFormSaving(false);
     }
@@ -265,7 +279,7 @@ export default function AutopilotPage() {
   // Switching a dry run to active is the owner's approval: the server stores the tool
   // policy in force at that moment, and a later change of policy refuses the runs.
   async function handleActivate(workflow: Workflow) {
-    if (!window.confirm(approvalQuestion("dry-run", workflow.name))) return;
+    if (!window.confirm(approvalQuestion("dry-run", workflow.name, t))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
@@ -275,9 +289,9 @@ export default function AutopilotPage() {
       });
       if (res.ok) {
         setWorkflows((prev) => prev.map((w) => (w.id === workflow.id ? { ...w, mode: "active" } : w)));
-        showToast(`"${workflow.name}" is now active`);
+        showToast(t('"{name}" is now active', { name: workflow.name }));
       } else {
-        showToast(await readApiError(res, `Could not switch "${workflow.name}" to active.`), "error");
+        showToast(await readApiError(res, t('Could not switch "{name}" to active.', { name: workflow.name })), "error");
       }
     } catch {
       showToast(NETWORK_ERROR_MESSAGE, "error");
@@ -288,7 +302,7 @@ export default function AutopilotPage() {
 
   // After a run was refused because the tools Autopilot may use changed.
   async function handleApprovePolicy(workflow: Workflow) {
-    if (!window.confirm(approvalQuestion("policy", workflow.name))) return;
+    if (!window.confirm(approvalQuestion("policy", workflow.name, t))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
@@ -298,9 +312,9 @@ export default function AutopilotPage() {
       });
       if (res.ok) {
         setWorkflows((prev) => prev.map((w) => (w.id === workflow.id ? { ...w, lastRunStatus: null } : w)));
-        showToast(`"${workflow.name}" approved`);
+        showToast(t('"{name}" approved', { name: workflow.name }));
       } else {
-        showToast(await readApiError(res, `Could not approve "${workflow.name}".`), "error");
+        showToast(await readApiError(res, t('Could not approve "{name}".', { name: workflow.name })), "error");
       }
     } catch {
       showToast(NETWORK_ERROR_MESSAGE, "error");
@@ -316,13 +330,13 @@ export default function AutopilotPage() {
         method: "POST",
       });
       if (!res.ok) {
-        showToast(await readApiError(res, `Could not run "${workflow.name}".`), "error");
+        showToast(await readApiError(res, t('Could not run "{name}".', { name: workflow.name })), "error");
         return;
       }
       const data = await res.json() as { run?: Run; chatId?: string | null };
       const run = data.run;
       if (!run) {
-        showToast(`Could not run "${workflow.name}".`, "error");
+        showToast(t('Could not run "{name}".', { name: workflow.name }), "error");
         return;
       }
       setRuns((prev) => [run, ...prev.slice(0, 19)]);
@@ -330,7 +344,7 @@ export default function AutopilotPage() {
       setWorkflows((prev) =>
         prev.map((w) => (w.id === workflow.id ? { ...w, lastRunAt: run.startedAt, lastRunStatus: run.status } : w))
       );
-      const { message, tone } = runNowToast(workflow.name, run, Boolean(data.chatId));
+      const { message, tone } = runNowToast(workflow.name, run, Boolean(data.chatId), t);
       showToast(message, tone);
     } catch {
       showToast(NETWORK_ERROR_MESSAGE, "error");
@@ -344,7 +358,7 @@ export default function AutopilotPage() {
   }
 
   async function handleDelete(workflow: Workflow) {
-    if (!window.confirm(`Delete "${workflow.name}"?`)) return;
+    if (!window.confirm(t('Delete "{name}"?', { name: workflow.name }))) return;
     setActioningId(workflow.id);
     try {
       const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
@@ -352,7 +366,7 @@ export default function AutopilotPage() {
       });
       if (res.ok) {
         setWorkflows((prev) => prev.filter((w) => w.id !== workflow.id));
-        showToast(`"${workflow.name}" deleted`);
+        showToast(t('"{name}" deleted', { name: workflow.name }));
       }
     } finally {
       setActioningId(null);
@@ -362,7 +376,7 @@ export default function AutopilotPage() {
   if (sessionStatus === "loading") {
     return (
       <div className="flex h-screen items-center justify-center bg-quill-bg">
-        <div className="text-sm text-quill-muted">Loading…</div>
+        <div className="text-sm text-quill-muted">{t("Loading…")}</div>
       </div>
     );
   }
@@ -416,7 +430,7 @@ export default function AutopilotPage() {
           <div className="flex flex-1 items-center gap-2 min-w-0">
             <ClockIcon className="h-4 w-4 shrink-0 text-quill-accent" />
             <span className="truncate text-sm font-medium text-quill-text">Autopilot</span>
-            <span className="hidden text-xs text-quill-muted sm:inline">Recurring AI workflows</span>
+            <span className="hidden text-xs text-quill-muted sm:inline">{t("Recurring AI workflows")}</span>
           </div>
 
           <Button
@@ -428,7 +442,7 @@ export default function AutopilotPage() {
             }}
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            New workflow
+            {t("New workflow")}
           </Button>
 
           <AccountMenu compact />
@@ -440,7 +454,7 @@ export default function AutopilotPage() {
           {showNewForm && (
             <div className="mb-6 rounded-xl border border-quill-border bg-quill-surface p-4">
               <div className="mb-4 flex items-center justify-between">
-                <h2 ref={formTitleRef} tabIndex={-1} className="text-sm font-semibold text-quill-text outline-none">New workflow</h2>
+                <h2 ref={formTitleRef} tabIndex={-1} className="text-sm font-semibold text-quill-text outline-none">{t("New workflow")}</h2>
                 <Button
                   type="button"
                   variant="ghost"
@@ -454,14 +468,14 @@ export default function AutopilotPage() {
               <form onSubmit={(e) => { void handleCreate(e); }} className="space-y-3">
                 <div className="rounded-lg border border-dashed border-quill-border p-3">
                   <label htmlFor="autopilot-request" className="mb-1 block text-xs font-medium text-quill-muted">
-                    Describe it in a sentence (optional)
+                    {t("Describe it in a sentence (optional)")}
                   </label>
                   <Textarea
                     id="autopilot-request"
                     rows={2}
                     value={requestText}
                     onChange={(e) => { setRequestText(e.target.value); setRequestHint(null); }}
-                    placeholder="Every Monday, draft a weekly update for our clients in 200 words"
+                    placeholder={t("Every Monday, draft a weekly update for our clients in 200 words")}
                     className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -472,7 +486,7 @@ export default function AutopilotPage() {
                       onClick={handleFillFromRequest}
                       className="h-auto rounded-lg px-3 py-1.5 text-xs font-medium text-quill-text hover:bg-quill-surface-2 disabled:opacity-50"
                     >
-                      Fill the form
+                      {t("Fill the form")}
                     </Button>
                     {requestHint && (
                       <p className={`text-xs ${requestHint.ok ? "text-quill-muted" : "text-quill-accent"}`} aria-live="polite">
@@ -482,30 +496,30 @@ export default function AutopilotPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-quill-muted">Name</label>
+                  <label className="mb-1 block text-xs font-medium text-quill-muted">{t("Name")}</label>
                   <Input
                     type="text"
                     required
                     value={form.name}
                     onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    placeholder="Client update"
+                    placeholder={t("Client update")}
                     className="w-full rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-quill-muted">Prompt</label>
+                  <label className="mb-1 block text-xs font-medium text-quill-muted">{t("Prompt")}</label>
                   <Textarea
                     required
                     rows={3}
                     value={form.prompt}
                     onChange={(e) => setForm((f) => ({ ...f, prompt: e.target.value }))}
-                    placeholder="Write a weekly client update in under 150 words. Put every fact I must add in [brackets]."
+                    placeholder={t("Write a weekly client update in under 150 words. Put every fact I must add in [brackets].")}
                     className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
                   />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-quill-muted">Schedule (cron)</label>
+                    <label className="mb-1 block text-xs font-medium text-quill-muted">{t("Schedule (cron)")}</label>
                     <Input
                       type="text"
                       required
@@ -515,24 +529,24 @@ export default function AutopilotPage() {
                       className="w-full rounded-lg border-quill-border bg-quill-bg px-3 py-2 font-mono text-sm text-quill-text placeholder-quill-muted"
                     />
                     <p className="mt-1 text-xs text-quill-muted">
-                      {describeCron(form.cronExpression) ?? "Custom schedule"}
+                      {describeCron(form.cronExpression, t) ?? t("Custom schedule")}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      {CRON_TEMPLATES.map((t) => (
+                      {CRON_TEMPLATES.map((template) => (
                         <Button
-                          key={t.value}
+                          key={template.value}
                           type="button"
                           variant="ghost"
                           className="h-auto rounded px-1.5 py-0.5 text-xs text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
-                          onClick={() => setForm((f) => ({ ...f, cronExpression: t.value }))}
+                          onClick={() => setForm((f) => ({ ...f, cronExpression: template.value }))}
                         >
-                          {t.label}
+                          {t(template.label)}
                         </Button>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-quill-muted">Timezone</label>
+                    <label className="mb-1 block text-xs font-medium text-quill-muted">{t("Timezone")}</label>
                     <Input
                       type="text"
                       value={form.timezone}
@@ -543,7 +557,7 @@ export default function AutopilotPage() {
                   </div>
                 </div>
                 {formError && (
-                  <p className="text-xs text-quill-accent">{formError}</p>
+                  <p className="text-xs text-quill-accent">{systemText(formError)}</p>
                 )}
                 <div className="flex gap-2 pt-1">
                   <Button
@@ -551,7 +565,7 @@ export default function AutopilotPage() {
                     disabled={formSaving}
                     className="h-auto items-center gap-1.5 rounded-lg bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {formSaving ? "Saving…" : "Create workflow"}
+                    {formSaving ? t("Saving…") : t("Create workflow")}
                   </Button>
                   <Button
                     type="button"
@@ -559,7 +573,7 @@ export default function AutopilotPage() {
                     className="h-auto rounded-lg px-4 py-2 text-xs font-medium text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
                     onClick={() => { setShowNewForm(false); setFormError(null); }}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                 </div>
               </form>
@@ -576,9 +590,9 @@ export default function AutopilotPage() {
           ) : workflows.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-10 text-center sm:py-16">
               <ClockIcon className="h-10 w-10 text-quill-muted" />
-              <p className="text-sm font-medium text-quill-text">No workflows yet</p>
+              <p className="text-sm font-medium text-quill-text">{t("No workflows yet")}</p>
               <p className="max-w-xs text-xs text-quill-muted">
-                Autopilot writes a text for you on a schedule, such as a draft or a checklist. It has no web access.
+                {t("Autopilot writes a text for you on a schedule, such as a draft or a checklist. It has no web access.")}
               </p>
               <Button
                 type="button"
@@ -586,7 +600,7 @@ export default function AutopilotPage() {
                 onClick={() => { setShowNewForm(true); setFormError(null); }}
               >
                 <PlusIcon className="h-3.5 w-3.5" />
-                Create your first workflow
+                {t("Create your first workflow")}
               </Button>
               {!showNewForm && <WorkflowExamples onPick={handlePickExample} />}
             </div>
@@ -623,11 +637,11 @@ export default function AutopilotPage() {
                               : "bg-quill-muted/10 text-quill-muted"
                           }`}
                         >
-                          {workflow.status}
+                          {workflow.status === "active" ? t("active|workflow") : t("paused")}
                         </span>
                         {workflow.mode === "observe" && (
                           <span className="rounded border border-quill-border px-1.5 py-0.5 text-xs font-medium text-quill-muted">
-                            dry run
+                            {t("dry run")}
                           </span>
                         )}
                       </div>
@@ -635,11 +649,11 @@ export default function AutopilotPage() {
                       <div className="flex flex-wrap gap-3 pt-1 text-xs text-quill-muted">
                         <span className="flex items-center gap-1">
                           <ClockIcon className="h-3 w-3" />
-                          Last run: {formatRelativeTime(workflow.lastRunAt)}
+                          {t("Last run: {time}", { time: formatRelativeTime(workflow.lastRunAt, t) })}
                         </span>
                         <span className="flex items-center gap-1">
                           <ChevronRightIcon className="h-3 w-3" />
-                          Next: {formatUpcomingTime(workflow.nextRunAt)}
+                          {t("Next: {time}", { time: formatUpcomingTime(workflow.nextRunAt, t) })}
                         </span>
                         {workflow.lastRunStatus && (
                           <span
@@ -652,14 +666,14 @@ export default function AutopilotPage() {
                             ) : (
                               <ExclamationCircleIcon className="h-3 w-3" />
                             )}
-                            {workflow.lastRunStatus}
+                            {t(workflow.lastRunStatus)}
                           </span>
                         )}
                       </div>
 
                       {workflow.mode === "observe" && (
                         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-quill-muted">
-                          <span>Runs record what they would do and execute nothing.</span>
+                          <span>{t("Runs record what they would do and execute nothing.")}</span>
                           <Button
                             type="button"
                             variant="outline"
@@ -668,13 +682,13 @@ export default function AutopilotPage() {
                             onClick={() => { void handleActivate(workflow); }}
                             className="h-7 rounded-lg px-2 text-xs"
                           >
-                            Switch to active
+                            {t("Switch to active")}
                           </Button>
                         </div>
                       )}
                       {workflow.lastRunStatus === "refused" && (
                         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-quill-accent">
-                          <span>The tools Autopilot may use changed. Nothing ran.</span>
+                          <span>{t("The tools Autopilot may use changed. Nothing ran.")}</span>
                           <Button
                             type="button"
                             variant="outline"
@@ -683,21 +697,21 @@ export default function AutopilotPage() {
                             onClick={() => { void handleApprovePolicy(workflow); }}
                             className="h-7 rounded-lg px-2 text-xs"
                           >
-                            Approve and resume
+                            {t("Approve and resume")}
                           </Button>
                         </div>
                       )}
 
                       {isRunning && (
                         <p role="status" className="pt-1 text-xs text-quill-muted">
-                          {RUNNING_TEXT}
+                          {t(RUNNING_TEXT)}
                         </p>
                       )}
 
                       {/* Last run summary inline */}
                       {!isRunning && lastRun?.summary && (
                         <p className="mt-1 rounded-lg border border-quill-border bg-quill-bg px-2 py-1.5 text-xs text-quill-muted line-clamp-2">
-                          {lastRun.summary}
+                          {runText(lastRun.summary)}
                         </p>
                       )}
                     </div>
@@ -707,7 +721,7 @@ export default function AutopilotPage() {
                       <Button
                         type="button"
                         disabled={isActioning}
-                        aria-label={workflow.status === "active" ? "Pause workflow" : "Resume workflow"}
+                        aria-label={workflow.status === "active" ? t("Pause workflow") : t("Resume workflow")}
                         variant="outline"
                         size="icon"
                         onClick={() => { void handleTogglePause(workflow); }}
@@ -722,7 +736,7 @@ export default function AutopilotPage() {
                       <Button
                         type="button"
                         disabled={isActioning || workflow.status !== "active"}
-                        aria-label="Run workflow now"
+                        aria-label={t("Run workflow now")}
                         variant="outline"
                         size="icon"
                         onClick={() => { void handleRunNow(workflow); }}
@@ -733,7 +747,7 @@ export default function AutopilotPage() {
                       <Button
                         type="button"
                         disabled={isActioning}
-                        aria-label="Delete workflow"
+                        aria-label={t("Delete workflow")}
                         variant="outline"
                         size="icon"
                         onClick={() => { void handleDelete(workflow); }}
@@ -751,7 +765,7 @@ export default function AutopilotPage() {
           {/* Run history */}
           {runs.length > 0 && (
             <div className="mt-8">
-              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-quill-muted">Run history</h2>
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-quill-muted">{t("Run history")}</h2>
               <div className="flex flex-col gap-2">
                 {runs.slice(0, 10).map((run) => {
                   const workflow = workflows.find((w) => w.id === run.workflowId);
@@ -770,21 +784,23 @@ export default function AutopilotPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs font-medium text-quill-text">
-                            {workflow?.name ?? "Unknown workflow"}
+                            {workflow?.name ?? t("Unknown workflow")}
                           </span>
-                          <span className="text-xs text-quill-muted">{formatRelativeTime(run.startedAt)}</span>
-                          {run.mode === "observe" && <span className="text-xs text-quill-muted">dry run</span>}
+                          <span className="text-xs text-quill-muted">{formatRelativeTime(run.startedAt, t)}</span>
+                          {run.mode === "observe" && <span className="text-xs text-quill-muted">{t("dry run")}</span>}
                         </div>
                         {run.summary && (
-                          <ClampedText text={run.summary} className="mt-0.5 text-xs text-quill-muted" />
+                          <ClampedText text={runText(run.summary)} className="mt-0.5 text-xs text-quill-muted" />
                         )}
                         {run.toolCalls && run.toolCalls.length > 0 && (
                           <p className="mt-0.5 text-xs text-quill-muted line-clamp-1">
-                            {run.mode === "observe" ? "Would call" : "Called"}: {run.toolCalls.map((call) => call.toolName).join(", ")}
+                            {t(run.mode === "observe" ? "Would call: {tools}" : "Called: {tools}", {
+                              tools: run.toolCalls.map((call) => call.toolName).join(", "),
+                            })}
                           </p>
                         )}
                         {run.errorMessage && run.errorMessage !== run.summary && (
-                          <p className="mt-0.5 text-xs text-quill-accent line-clamp-1">{run.errorMessage}</p>
+                          <p className="mt-0.5 text-xs text-quill-accent line-clamp-1">{runText(run.errorMessage)}</p>
                         )}
                       </div>
                     </div>
@@ -807,7 +823,7 @@ export default function AutopilotPage() {
               : "border-quill-green/30 text-quill-green"
           }`}
         >
-          {toast.message}
+          {systemText(toast.message)}
         </div>
       )}
     </div>

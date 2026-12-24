@@ -90,6 +90,33 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Unauthorized",
   "GitHub not connected",
   "No text files found in this repo (or all files were too large/binary).",
+  "This run is incomplete: the answer reached the maximum length. Shorten the workflow's instruction.",
+  "This run is incomplete: the answer reached the maximum length. Shorten the workflow's instruction. To get the rest now, reply \"continue\" in this run's chat.",
+  "This run is incomplete: the AI provider's safety filter stopped it. Rephrase the workflow's instruction.",
+  "This run is incomplete: a technical problem interrupted it. The next scheduled run will try again.",
+  "This run is incomplete: it reached the maximum number of steps. Simplify the workflow's instruction.",
+  "Refused: the tools Autopilot may use changed after you approved this workflow. Nothing was run. Review it and approve the new policy to resume.",
+  "Token budget exhausted: {reason}",
+  "Usage limit reached: {reason}",
+  "The model returned an empty response.",
+  "The model did not answer within {n} s.",
+  "This workflow is already running. Wait for it to finish.",
+  "The workflow ran, but its result could not be saved to the run history. Check your chats before you run it again.",
+  "Could not update \"{name}\". Please try again.",
+  "Network error. Please try again.",
+  "Failed to create workflow",
+  "Workflow not found",
+  "Workflow is paused",
+  "Invalid payload",
+  "Google sign-in did not finish. Please try again.",
+  "Registration failed. Please try again.",
+  "Sign in failed. Please check your credentials and try again.",
+  "Something went wrong. Check your connection and try again.",
+  "Invalid email or password",
+  "Invalid email",
+  "User already exists. Use another email.",
+  "Password too short",
+  "Password too long",
 ];
 
 const EXACT: ReadonlySet<string> = new Set(SYSTEM_TEXTS);
@@ -123,7 +150,7 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
 }
 
 /** How the notices start that are saved after the text of an answer (`loop-guards.ts`, `incomplete-answer.ts`). */
-const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothing was built:) /;
+const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothing was built:|This run is incomplete:) /;
 
 /**
  * An answer of the model, shown. A saved answer that was cut can end with notices in the same text,
@@ -134,4 +161,23 @@ export function answerText(messages: Messages | null, text: string): string {
   const last = text.slice(end + 2);
   if (end < 0 || !NOTICE_START.test(last)) return systemText(messages, text);
   return `${answerText(messages, text.slice(0, end))}\n\n${systemText(messages, last)}`;
+}
+
+/** The saved result of an Autopilot run, shown. The notice of a cut run comes first, before its text. */
+export function runText(messages: Messages | null, text: string): string {
+  const end = text.indexOf("\n\n");
+  const first = text.slice(0, end);
+  if (end < 0 || !NOTICE_START.test(first)) return answerText(messages, text);
+  return `${systemText(messages, first)}${text.slice(end)}`;
+}
+
+/** The marks left by `shared-message.ts` where a file or an image was, translated inside the text. */
+export function sharedMediaText(messages: Messages | null, text: string): string {
+  if (!messages) return text;
+  return text
+    .replaceAll("[File not shared]", () => translate(messages, "[File not shared]"))
+    .replaceAll("[Image not shared]", () => translate(messages, "[Image not shared]"))
+    .replace(/\[Image not shared: (.*?)\](?!\])/g, (_, caption: string) =>
+      translate(messages, "[Image not shared: {caption}]", { caption }),
+    );
 }

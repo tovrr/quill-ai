@@ -1,4 +1,5 @@
 import type { WorkflowDraft } from "@/lib/autopilot/natural-language";
+import { inEnglish, type Message, type Translate } from "@/lib/i18n/translate";
 
 /**
  * Ready-made workflows offered when the user has none yet. Picking one only fills the form.
@@ -8,7 +9,7 @@ import type { WorkflowDraft } from "@/lib/autopilot/natural-language";
  * Due workflows are looked for once a day around midnight UTC, so the schedules name a day and
  * stay at midnight instead of promising an hour.
  */
-export type WorkflowExample = WorkflowDraft & { description: string };
+export type WorkflowExample = { name: Message; description: Message; prompt: Message; cronExpression: string };
 
 export const WORKFLOW_EXAMPLES: readonly WorkflowExample[] = [
   {
@@ -42,7 +43,11 @@ export const WORKFLOW_EXAMPLES: readonly WorkflowExample[] = [
 ];
 
 /** The form after picking an example: its three fields change, the rest (the timezone) stays. */
-export function fillFromExample<Form extends WorkflowDraft>(form: Form, example: WorkflowExample): Form {
+export function fillFromExample<Form extends WorkflowDraft>(
+  form: Form,
+  example: WorkflowExample,
+  t: Translate = inEnglish,
+): Form {
   const { name, prompt, cronExpression } = example;
-  return { ...form, name, prompt, cronExpression };
+  return { ...form, name: t(name), prompt: t(prompt), cronExpression };
 }

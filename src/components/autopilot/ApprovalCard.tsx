@@ -1,19 +1,21 @@
 import Link from "next/link";
 import { ClockIcon } from "@heroicons/react/24/outline";
+import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
+import type { Message } from "@/lib/i18n/translate";
 
-export const APPROVAL_COPY: Record<ApprovalKind, { text: string; action: string; done: string }> = {
+export const APPROVAL_COPY: Record<ApprovalKind, { text: Message; action: Message; done: Message }> = {
   policy: {
     text: "The tools Autopilot may use changed. Nothing runs until you approve.",
     action: "Approve",
-    done: "approved",
+    done: '"{name}" approved.',
   },
   "dry-run": {
     text: "Dry run only. Once turned on, its next run executes for real.",
     action: "Turn on",
-    done: "turned on",
+    done: '"{name}" turned on.',
   },
 };
 
@@ -30,6 +32,7 @@ export function ApprovalCard({
   busyId: string | null;
   onApprove: (workflow: ApprovalWorkflow, kind: ApprovalKind) => void;
 }) {
+  const t = useT();
   const { text, action } = APPROVAL_COPY[kind];
   return (
     <article className="rounded-2xl border border-quill-border bg-quill-surface p-4">
@@ -40,21 +43,21 @@ export function ApprovalCard({
       <h3 className="mt-2 break-words text-[17px] font-semibold leading-snug">{workflow.name}</h3>
       <p className="mt-1 whitespace-pre-line break-words text-sm">{workflow.prompt}</p>
       <p className="mt-1 text-sm text-quill-muted">
-        {describeCron(workflow.cronExpression) ?? workflow.cronExpression} ({workflow.timezone})
+        {describeCron(workflow.cronExpression, t) ?? workflow.cronExpression} ({workflow.timezone})
       </p>
-      <p className="mt-3 text-sm text-quill-muted">{text}</p>
+      <p className="mt-3 text-sm text-quill-muted">{t(text)}</p>
       <div className="mt-3 flex gap-2.5">
         <Button asChild variant="outline" className="h-12 flex-1 rounded-xl text-[15px] font-semibold">
-          <Link href="/autopilot">Review</Link>
+          <Link href="/autopilot">{t("Review")}</Link>
         </Button>
         <Button
           type="button"
           disabled={busyId !== null}
           onClick={() => onApprove(workflow, kind)}
-          aria-label={`${action} "${workflow.name}"`}
+          aria-label={t('{action} "{name}"', { action: t(action), name: workflow.name })}
           className="h-12 flex-1 rounded-xl bg-quill-text text-[15px] font-semibold text-quill-bg hover:bg-quill-text/90"
         >
-          {busyId === workflow.id ? "Saving…" : action}
+          {busyId === workflow.id ? t("Saving…") : t(action)}
         </Button>
       </div>
     </article>

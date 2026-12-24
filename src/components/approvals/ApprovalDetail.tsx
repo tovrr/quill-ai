@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { ClockIcon } from "@heroicons/react/24/outline";
+import { useDateLocale, useRunText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { ClampedText } from "@/components/ui/clamped-text";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
+import { inEnglish, type Message, type Translate } from "@/lib/i18n/translate";
 
 export type ApprovalRun = {
   id: string;
@@ -14,29 +16,24 @@ export type ApprovalRun = {
   startedAt: string;
 };
 
-const RUN_STATUS: Record<ApprovalRun["status"], { label: string; className: string }> = {
+const RUN_STATUS: Record<ApprovalRun["status"], { label: Message; className: string }> = {
   success: { label: "Success", className: "" },
   failed: { label: "Failed", className: "text-quill-red" },
   refused: { label: "Refused", className: "text-quill-yellow" },
 };
 
-export function scheduleText(workflow: Pick<ApprovalWorkflow, "cronExpression">): string {
-  return describeCron(workflow.cronExpression) ?? workflow.cronExpression;
+export function scheduleText(workflow: Pick<ApprovalWorkflow, "cronExpression">, t: Translate = inEnglish): string {
+  return describeCron(workflow.cronExpression, t) ?? workflow.cronExpression;
 }
 
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
+function formatDateTime(value: string, locale: string | undefined): string {
+  return new Date(value).toLocaleString(locale, {
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function nextRunText(workflow: ApprovalWorkflow, kind: ApprovalKind): string {
-  if (kind === "policy") return "On hold until you approve";
-  return workflow.nextRunAt ? formatDateTime(workflow.nextRunAt) : "—";
 }
 
 /** The right side of the Approvals page on wide screens. */
@@ -52,14 +49,18 @@ export function ApprovalDetail({
 }: {
   workflow: ApprovalWorkflow;
   kind: ApprovalKind;
-  text: string;
-  action: string;
+  text: Message;
+  action: Message;
   /** Recent runs of this workflow; null when they could not be loaded. */
   runs: ApprovalRun[] | null;
   saving: boolean;
   disabled: boolean;
   onApprove: () => void;
 }) {
+  const t = useT();
+  const runText = useRunText();
+  const locale = useDateLocale();
+  const nextRun = workflow.nextRunAt ? formatDateTime(workflow.nextRunAt, locale) : "—";
   return (
     <article className="mx-auto w-full max-w-3xl px-10 py-8">
       <p className="flex items-center gap-2 text-[13px] text-quill-muted">
@@ -67,58 +68,58 @@ export function ApprovalDetail({
         Autopilot
       </p>
       <h2 className="mt-2 break-words text-2xl font-semibold tracking-tight">{workflow.name}</h2>
-      <p className="mt-2 text-[15px]">{text}</p>
+      <p className="mt-2 text-[15px]">{t(text)}</p>
       <div className="mt-5 flex items-center gap-4">
         <Button
           type="button"
           disabled={disabled}
           onClick={onApprove}
-          aria-label={`${action} "${workflow.name}"`}
+          aria-label={t('{action} "{name}"', { action: t(action), name: workflow.name })}
           className="h-10 rounded-xl bg-quill-text px-5 font-semibold text-quill-bg hover:bg-quill-text/90"
         >
-          {saving ? "Saving…" : action}
+          {saving ? t("Saving…") : t(action)}
         </Button>
         <Link href="/settings#agent-activity" className="text-sm underline underline-offset-4">
-          See agent activity
+          {t("See agent activity")}
         </Link>
       </div>
 
       <dl className="mt-7 grid grid-cols-2 gap-6 border-y border-quill-border py-4 text-sm">
         <div>
-          <dt className="text-[13px] text-quill-muted">Schedule</dt>
+          <dt className="text-[13px] text-quill-muted">{t("Schedule")}</dt>
           <dd className="mt-1">
-            {scheduleText(workflow)} <span className="text-quill-muted">({workflow.timezone})</span>
+            {scheduleText(workflow, t)} <span className="text-quill-muted">({workflow.timezone})</span>
           </dd>
         </div>
         <div>
-          <dt className="text-[13px] text-quill-muted">Next run</dt>
-          <dd className="mt-1">{nextRunText(workflow, kind)}</dd>
+          <dt className="text-[13px] text-quill-muted">{t("Next run")}</dt>
+          <dd className="mt-1">{kind === "policy" ? t("On hold until you approve") : nextRun}</dd>
         </div>
       </dl>
 
-      <h3 className="mb-2 mt-7 text-[13px] text-quill-muted">Prompt</h3>
+      <h3 className="mb-2 mt-7 text-[13px] text-quill-muted">{t("Prompt")}</h3>
       <p className="whitespace-pre-wrap break-words rounded-xl bg-quill-surface-2 px-4 py-3 text-sm leading-relaxed">
         {workflow.prompt}
       </p>
 
       {runs && runs.length > 0 && (
         <>
-          <h3 className="mb-1 mt-7 text-[13px] text-quill-muted">Run history</h3>
+          <h3 className="mb-1 mt-7 text-[13px] text-quill-muted">{t("Run history")}</h3>
           <table className="w-full table-fixed text-sm">
             <thead>
               <tr className="border-b border-quill-border text-left text-[13px] text-quill-muted">
-                <th scope="col" className="w-44 py-2.5 pr-4 font-normal">When</th>
-                <th scope="col" className="w-24 py-2.5 pr-4 font-normal">Status</th>
-                <th scope="col" className="py-2.5 font-normal">Result</th>
+                <th scope="col" className="w-44 py-2.5 pr-4 font-normal">{t("When")}</th>
+                <th scope="col" className="w-24 py-2.5 pr-4 font-normal">{t("Status")}</th>
+                <th scope="col" className="py-2.5 font-normal">{t("Result")}</th>
               </tr>
             </thead>
             <tbody>
               {runs.map((run) => (
                 <tr key={run.id} className="border-b border-quill-border align-top">
-                  <td className="py-3 pr-4">{formatDateTime(run.startedAt)}</td>
-                  <td className={`py-3 pr-4 ${RUN_STATUS[run.status].className}`}>{RUN_STATUS[run.status].label}</td>
+                  <td className="py-3 pr-4">{formatDateTime(run.startedAt, locale)}</td>
+                  <td className={`py-3 pr-4 ${RUN_STATUS[run.status].className}`}>{t(RUN_STATUS[run.status].label)}</td>
                   <td className="py-3">
-                    <ClampedText text={(run.status === "success" ? run.summary : (run.errorMessage ?? run.summary)) ?? "—"} />
+                    <ClampedText text={runText((run.status === "success" ? run.summary : (run.errorMessage ?? run.summary)) ?? "—")} />
                   </td>
                 </tr>
               ))}

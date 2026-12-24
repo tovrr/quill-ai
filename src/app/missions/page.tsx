@@ -7,8 +7,10 @@ import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
+import { useDateLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { Message, Translate } from "@/lib/i18n/translate";
 import type { AgentMissionSource } from "@/lib/missions/source-policy";
 
 type MissionSource = "quill" | AgentMissionSource;
@@ -41,26 +43,28 @@ const SOURCE_COLORS: Record<MissionSource, string> = {
   custom:    "bg-quill-surface-2 text-quill-muted border-quill-border",
 };
 
-const SOURCE_FILTERS: Array<{ value: MissionSourceFilter; label: string }> = [
+const SOURCE_FILTERS: Array<{ value: MissionSourceFilter; label: Message }> = [
   { value: "quill-agents", label: "Nirlo Agents (all specialists and customs)" },
   { value: "openclaw", label: "OpenClaw Agent" },
   { value: "hermes", label: "Hermes Agent" },
 ];
 
-function relativeTime(dateStr: string | null): string {
+function relativeTime(dateStr: string | null, t: Translate, locale: string | undefined): string {
   if (!dateStr) return "—";
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t("just now");
+  if (mins < 60) return t("{n}m ago", { n: mins });
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t("{n}h ago", { n: hours });
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (days < 30) return t("{n}d ago", { n: days });
+  return new Date(dateStr).toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
 export default function MissionsPage() {
+  const t = useT();
+  const locale = useDateLocale();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [missions, setMissions] = useState<MissionEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,9 +125,9 @@ export default function MissionsPage() {
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <InboxStackIcon className="hidden h-5 w-5 shrink-0 text-quill-muted sm:block" aria-hidden="true" />
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold leading-tight">Mission Inbox</h1>
+              <h1 className="truncate text-sm font-semibold leading-tight">{t("Mission Inbox")}</h1>
               <p className="hidden truncate text-xs text-quill-muted sm:block">
-                Agent missions only — Nirlo, Hermes, OpenClaw, and connected agents
+                {t("Agent missions only — Nirlo, Hermes, OpenClaw, and connected agents")}
               </p>
             </div>
           </div>
@@ -131,8 +135,8 @@ export default function MissionsPage() {
           <Link href="/agent">
             <Button type="button" size="sm" className="shrink-0 gap-1.5 rounded-lg text-xs">
               <PlusIcon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New mission</span>
-              <span className="sm:hidden">New</span>
+              <span className="hidden sm:inline">{t("New mission")}</span>
+              <span className="sm:hidden">{t("New")}</span>
             </Button>
           </Link>
 
@@ -144,7 +148,7 @@ export default function MissionsPage() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search missions…"
+            placeholder={t("Search missions…")}
             className="h-8 min-w-0 shrink-0 border-quill-border bg-quill-bg text-sm pointer-coarse:h-11 sm:flex-1 sm:shrink"
           />
           <select
@@ -154,7 +158,7 @@ export default function MissionsPage() {
           >
             {SOURCE_FILTERS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.label)}
               </option>
             ))}
           </select>
@@ -177,21 +181,21 @@ export default function MissionsPage() {
               <InboxStackIcon className="h-10 w-10 text-quill-muted" aria-hidden="true" />
               {missions.length === 0 ? (
                 <>
-                  <p className="text-sm font-medium">No missions yet</p>
+                  <p className="text-sm font-medium">{t("No missions yet")}</p>
                   <p className="max-w-xs text-xs text-quill-muted">
-                    Every Nirlo chat and connected agent mission lands here automatically.
+                    {t("Every Nirlo chat and connected agent mission lands here automatically.")}
                   </p>
                   <Link href="/agent">
                     <Button size="sm" className="mt-1 gap-1.5 rounded-lg text-xs">
                       <PlusIcon className="h-3.5 w-3.5" />
-                      Start your first mission
+                      {t("Start your first mission")}
                     </Button>
                   </Link>
                 </>
               ) : (
                 <>
-                  <p className="text-sm font-medium">No results</p>
-                  <p className="text-xs text-quill-muted">Try a different search or filter.</p>
+                  <p className="text-sm font-medium">{t("No results")}</p>
+                  <p className="text-xs text-quill-muted">{t("Try a different search or filter.")}</p>
                 </>
               )}
             </div>
@@ -216,7 +220,7 @@ export default function MissionsPage() {
                       <span
                         className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${SOURCE_COLORS[mission.source]}`}
                       >
-                        {SOURCE_LABELS[mission.source]}
+                        {mission.source === "custom" ? t("Custom") : SOURCE_LABELS[mission.source]}
                       </span>
 
                       {/* Title + summary */}
@@ -229,7 +233,7 @@ export default function MissionsPage() {
 
                       {/* Time */}
                       <span className="shrink-0 text-[11px] text-quill-muted">
-                        {relativeTime(mission.updatedAt ?? mission.createdAt)}
+                        {relativeTime(mission.updatedAt ?? mission.createdAt, t, locale)}
                       </span>
                     </a>
                   </li>
@@ -244,8 +248,8 @@ export default function MissionsPage() {
           <div className="border-t border-quill-border px-4 py-2">
             <p className="text-[11px] text-quill-muted">
               {filtered.length === missions.length
-                ? `${missions.length} mission${missions.length !== 1 ? "s" : ""}`
-                : `${filtered.length} of ${missions.length} missions`}
+                ? t(missions.length === 1 ? "{n} mission" : "{n} missions", { n: missions.length })
+                : t("{shown} of {total} missions", { shown: filtered.length, total: missions.length })}
             </p>
           </div>
         )}

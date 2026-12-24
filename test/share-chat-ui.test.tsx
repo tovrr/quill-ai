@@ -2,13 +2,16 @@ import { Children, isValidElement, type ReactElement, type ReactNode } from "rea
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getSharedChat: vi.fn(), copyText: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getSharedChat: vi.fn(), copyText: vi.fn(), locale: undefined as string | undefined }));
 
 // The real window is drawn in a portal, which static rendering leaves out.
 vi.mock("@/components/ui/dialog", () => {
   const Pass = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return { Dialog: Pass, DialogContent: Pass, DialogDescription: Pass, DialogHeader: Pass, DialogTitle: Pass };
 });
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => (mocks.locale ? { value: mocks.locale } : undefined) }),
+}));
 vi.mock("@/lib/clipboard", () => ({ copyText: mocks.copyText }));
 vi.mock("@/lib/data/chat-shares", () => ({ getSharedChat: mocks.getSharedChat }));
 vi.mock("next/navigation", () => ({
@@ -18,7 +21,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {} }),
 }));
 
-import SharePage, { dynamic, metadata } from "@/app/share/[token]/page";
+import SharePage, { dynamic, generateMetadata } from "@/app/share/[token]/page";
 import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import { ShareChatDialog, ShareChatPanel } from "@/components/agent/ShareChat";
 import { INITIAL_SHARE_STATE, createShareController, type ShareState } from "@/lib/chat/share-controller";
@@ -294,6 +297,18 @@ describe("/share/[token]", () => {
     expect(performance.now() - start).toBeLessThan(1500);
   });
 
+  it("is in French for a visitor who chose French", async () => {
+    mocks.locale = "fr";
+    try {
+      const html = await render([{ role: "user", kind: "text", text: "[File not shared]" }]);
+      expect(html).toContain("Conversation partagée");
+      expect(html).toContain("1 message");
+      expect((await generateMetadata()).title).toBe("Conversation partagée — Nirlo");
+    } finally {
+      mocks.locale = undefined;
+    }
+  });
+
   it("answers not found for an unknown link and when the database fails", async () => {
     mocks.getSharedChat.mockResolvedValue(null);
     await expect(open()).rejects.toThrow("NOT_FOUND");
@@ -302,8 +317,8 @@ describe("/share/[token]", () => {
     await expect(open()).rejects.toThrow("NOT_FOUND");
   });
 
-  it("is read on every visit and stays out of search engines", () => {
+  it("is read on every visit and stays out of search engines", async () => {
     expect(dynamic).toBe("force-dynamic");
-    expect(metadata).toMatchObject({ robots: { index: false, follow: false }, referrer: "no-referrer" });
+    expect(await generateMetadata()).toMatchObject({ robots: { index: false, follow: false }, referrer: "no-referrer" });
   });
 });
