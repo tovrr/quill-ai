@@ -22,6 +22,7 @@ import { SettingsIndex } from "@/components/settings/SettingsIndex";
 import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { SettingsNav, SettingsSection } from "@/components/settings/SettingsSection";
 import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
+import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { SignOutButton } from "@/components/settings/SignOutButton";
@@ -43,6 +44,7 @@ import { getWebSearchQuotaUsage } from "@/lib/chat/web-search-quota";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { listAgentActions } from "@/lib/data/agent-actions";
 import type { ActionLogRow } from "@/lib/agent/action-log";
+import { externalActionDetail } from "@/lib/agent/external-actions";
 import { getTranslator } from "@/lib/i18n/server";
 import { dateLocale, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
 
@@ -65,7 +67,7 @@ function loadSettingsSection<T>(section: string, task: () => Promise<T>, fallbac
 }
 
 /** Actions shown on this page; the CSV export holds more. */
-const AGENT_ACTIONS_SHOWN = 20;
+const AGENT_ACTIONS_SHOWN = 50;
 
 const ACTION_STATUS_LABELS: Record<ActionLogRow["status"], Message> = {
   requested: "Requested",
@@ -79,6 +81,7 @@ const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], Message> = {
   chat: "Chat",
   autopilot: "Autopilot",
   audit: "Account",
+  "claude-code": "Claude Code",
 };
 
 function formatDateTime(value: Date, locale: Locale): string {
@@ -219,7 +222,6 @@ export default async function SettingsPage() {
   const slackStatus: IntegrationStatus = configuredSkillIds.has("slack") ? "configured" : "not-configured";
   const linearStatus: IntegrationStatus = configuredSkillIds.has("linear") ? "configured" : "not-configured";
   const mcpStatus: IntegrationStatus = mcpServers.length > 0 ? "configured" : "not-configured";
-  const apiKeyStatus: IntegrationStatus = apiKeys.length > 0 ? "configured" : "not-configured";
   // The same limits access-gates.ts enforces: every message of the day counts, whatever its mode.
   const modeLimits = {
     fast: getDailyLimitForMode("fast"),
@@ -428,7 +430,7 @@ export default async function SettingsPage() {
           {/* Agent Activity Section */}
           <SettingsSection id="agent-activity" title={t("Agent activity")}>
             <p className="text-sm text-quill-muted mb-6">
-              {t("What your agents did for you: tool calls in chats and Autopilot, approvals and account changes. Read only.")}
+              {t("What your agents did for you: tool calls in chats and Autopilot, actions of Claude Code, approvals and account changes. Read only.")}
             </p>
 
             <div className="bg-quill-surface rounded-2xl border border-quill-border p-6">
@@ -443,6 +445,9 @@ export default async function SettingsPage() {
                       <li key={row.id} className="flex items-start justify-between gap-3 py-3">
                         <div className="min-w-0">
                           <p className="break-words font-mono text-[13px]">{row.action}</p>
+                          {externalActionDetail(row) && (
+                            <p className="mt-0.5 break-all font-mono text-xs text-quill-muted">{externalActionDetail(row)}</p>
+                          )}
                           <p className="mt-0.5 text-xs text-quill-muted">
                             {sourceText(row.source)} · {formatDateTime(row.createdAt, locale)}
                           </p>
@@ -482,7 +487,12 @@ export default async function SettingsPage() {
                           <tr key={row.id} className="border-b border-quill-border last:border-0">
                             <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(row.createdAt, locale)}</td>
                             <td className="py-2 pr-4">{sourceText(row.source)}</td>
-                            <td className="py-2 pr-4 font-mono text-xs">{row.action}</td>
+                            <td className="py-2 pr-4 font-mono text-xs">
+                              {row.action}
+                              {externalActionDetail(row) && (
+                                <span className="mt-0.5 block break-all text-quill-muted">{externalActionDetail(row)}</span>
+                              )}
+                            </td>
                             <td
                               className={`py-2 pr-4 ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : ""}`}
                             >
@@ -617,15 +627,13 @@ export default async function SettingsPage() {
               <div>
                 <h3 className="text-lg font-semibold mb-3">{t("Secrets and Keys")}</h3>
                 <div className="space-y-3">
-                  <IntegrationRow
-                    t={t}
-                    name={t("Mission API Keys")}
-                    description={t(apiKeys.length === 1 ? "{n} key available for agent ingest" : "{n} keys available for agent ingest", {
-                      n: apiKeys.length,
-                    })}
-                    status={apiKeyStatus}
-                    href="/missions"
-                    cta={t("Open Missions")}
+                  <AgentKeys
+                    keys={apiKeys.map(({ id, label, createdAt, lastUsedAt }) => ({
+                      id,
+                      label,
+                      created: formatDate(createdAt, locale),
+                      lastUsed: lastUsedAt ? formatDateTime(lastUsedAt, locale) : null,
+                    }))}
                   />
                   <IntegrationRow
                     t={t}

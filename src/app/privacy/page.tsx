@@ -58,6 +58,7 @@ export default function PrivacyPage() {
             "Google and GitHub: if you connect them, Nirlo reads the files, documents, calendar events or repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
             "MCP servers: if you add one, Nirlo sends it the data needed for the tools you use. Its own terms apply.",
+            "Claude Code: if you connect it, the Nirlo plugin on your computer sends us the name of each tool it uses, whether it worked, how long it took, an identifier of the session, the first line of each command, the path of each changed file and the address of each web page. It does not send the content of your files or your conversation. We delete these actions after 90 days.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
             "Vercel: hosts the application. Standard infrastructure logging applies.",
