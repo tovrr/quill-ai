@@ -8,6 +8,7 @@ import HomePage, { metadata as homeMetadata } from "@/app/page";
 import PricingPage, { metadata as pricingMetadata } from "@/app/pricing/page";
 import sitemap from "@/app/sitemap";
 import { PLACEHOLDERS, STARTER_PROMPTS, suggestionToAccept } from "@/components/HeroInput";
+import { ACTIVITY_ROWS } from "@/components/home/ActivityPreview";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { checkoutText } from "@/components/pricing/CheckoutButton";
 import { KILLERS } from "@/lib/ai/killers";
@@ -29,7 +30,7 @@ const PAGES = [
 ];
 const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
 /** The same word in both languages. */
-const SAME = new Set(Object.entries({ ...SITE_FR, ...HERO_FR }).flatMap(([en, fr]) => (en === fr ? [en] : [])));
+const SAME = new Set(Object.entries({ ...FR, ...SITE_FR, ...HERO_FR }).flatMap(([en, fr]) => (en === fr ? [en] : [])));
 
 /** Every text and every spoken or hovered attribute of a page, one by one. */
 function shown(html: string): string[] {
@@ -55,7 +56,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = ["Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "© 2026 Nirlo", ...KILLERS.map(({ name }) => name)];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "© 2026 Nirlo", ...KILLERS.map(({ name }) => name)];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 
