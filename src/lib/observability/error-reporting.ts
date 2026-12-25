@@ -23,7 +23,7 @@
  * running function instance has its own count, so the real total can be higher.
  */
 
-import { maskQuotedCommand } from "@/lib/agent/command-secrets";
+import { maskQuotedCommand, maskQuotedText } from "@/lib/agent/command-secrets";
 
 export type ServerErrorSource = "request" | "api";
 
@@ -62,12 +62,19 @@ const ALERT_TIMEOUT_MS = 3_000;
 // Every quantifier is bounded and the message is cut to MAX_SCAN_LENGTH before these run, so a
 // huge message (a user can make one, e.g. a long file URL in "Failed to download <url>") cannot
 // stall the event loop.
-const REDACTIONS: Array<[RegExp, string]> = [
+
+/** What hides the rest of a message. In a command, maskQuotedText stops at the end of the quotes. */
+const PROSE_REDACTIONS: Array<[RegExp, string]> = [
   // Drizzle query errors end with "params: <values>", which can be a user's text or ids
   [/\bparams:[\s\S]*$/i, "params: [redacted]"],
   // AI SDK validation and JSON parse errors quote the model's or the body's text after
   // "Value:" or "Text:"
   [/\b(Value|Text):[\s\S]*$/, "$1: [redacted]"],
+  // Cookie headers
+  [/\b((?:set-)?cookie)\s{0,8}:[^\n]{0,2048}/gi, "$1: [redacted]"],
+];
+
+const REDACTIONS: Array<[RegExp, string]> = [
   // JSON-quoted secrets, the usual shape of an upstream error body (snake_case and camelCase)
   [
     /("(?:pass|pwd|jwt|password|passwd|secret|token|access_?token|refresh_?token|id_?token|api_?key|x-api-key|client_?secret|authorization|cookie)"\s{0,8}:\s{0,8})"(?:[^"\\]|\\.){0,2048}"/gi,
@@ -78,8 +85,7 @@ const REDACTIONS: Array<[RegExp, string]> = [
     /(\\"[\w-]{0,40}(?:pass|pwd|jwt|password|passwd|secret|token|api_?key|authorization|cookie)\\"\s{0,8}:\s{0,8})\\"(?:[^"\\]|\\[^"]){0,2048}(?:\\"|$)/gi,
     '$1\\"[redacted]\\"',
   ],
-  // Cookie and API key headers
-  [/\b((?:set-)?cookie)\s{0,8}:[^\n]{0,2048}/gi, "$1: [redacted]"],
+  // API key headers
   [/\b(x-api-key|api-key)\s{0,8}:\s{0,8}\S{1,512}/gi, "$1: [redacted]"],
   // connection strings with credentials, up to the last "@" of the authority
   // (redis://:pw@host, postgres://user:p@ss@host)
@@ -123,10 +129,16 @@ export function redactErrorMessage(message: string): string {
   return out.length > MAX_MESSAGE_LENGTH ? `${out.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : out;
 }
 
-/** The same, not cut to the length of a message. */
-export function redactText(text: string): string {
+/** The same for a command, not cut to the length of a message: its owner reads all of it. */
+export function redactCommand(command: string): string {
+  return redactText(command, maskQuotedText);
+}
+
+const hideProse = (text: string) => PROSE_REDACTIONS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
+
+function redactText(text: string, hideRest = hideProse): string {
   let out = text.slice(0, MAX_SCAN_LENGTH).replace(/[\u0000-\u001f\u007f]+/g, " ");
-  out = maskQuotedCommand(out);
+  out = hideRest(maskQuotedCommand(out));
   for (const [pattern, replacement] of REDACTIONS) out = out.replace(pattern, replacement);
   return out.trim();
 }

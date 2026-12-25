@@ -18,6 +18,16 @@ export const REQUEST_WAIT_MS = 5 * 60 * 1000;
 /** Requests per user and per day; the ones after are refused without asking. */
 export const REQUESTS_PER_DAY = 200;
 
+/** Why Nirlo refused an action by itself, written in the activity log. */
+export const NO_ANSWER = "No answer in time";
+export const LIMIT_REACHED = "Daily limit of approvals reached";
+
+/** The reason to show next to a refused action, when there is one. */
+export function refusalReason(row: { source: string; status: string; error: string | null }) {
+  if (row.source !== "claude-code" || row.status !== "denied") return null;
+  return ([NO_ANSWER, LIMIT_REACHED] as const).find((reason) => reason === row.error) ?? null;
+}
+
 /** The stored rules, with `ask` for what its owner did not choose or for a value not known here. */
 export function agentRules(stored: unknown): AgentRules {
   const rules = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;

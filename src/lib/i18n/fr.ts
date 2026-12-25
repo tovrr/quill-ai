@@ -225,6 +225,8 @@ export const FR = {
   "Requested": "Demandé",
   "Approved": "Approuvé",
   "Denied": "Refusé",
+  "No answer in time": "Pas de réponse à temps",
+  "Daily limit of approvals reached": "Limite d’approbations du jour atteinte",
   "Done": "Terminé",
   "Failed": "Échoué",
   "Download CSV": "Télécharger en CSV",

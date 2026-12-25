@@ -40,7 +40,7 @@ import { GET as poll } from "@/app/api/agent/check/[id]/route";
 import { POST as answer } from "@/app/api/me/agent-requests/[id]/route";
 import { PATCH as change } from "@/app/api/me/agents/[id]/route";
 import { AgentCard, AgentList, AgentRequestCard } from "@/components/approvals/AgentApprovals";
-import { agentRules, decide } from "@/lib/agent/control";
+import { agentRules, decide, refusalReason } from "@/lib/agent/control";
 
 const json = (body: unknown) => new Request("https://nirlo.app/x", { method: "POST", body: JSON.stringify(body) });
 const params = { params: Promise.resolve({ id: "r1" }) };
@@ -99,6 +99,23 @@ describe("POST /api/agent/check", () => {
     }
   });
 
+  it("keeps the command that follows a quoted text", async () => {
+    const end = " && git push --force origin main";
+    for (const [start, shown] of [
+      ['git commit -m "Text: fix"', 'git commit -m "Text: [redacted]"'],
+      ["git commit -m 'Value: 3'", "git commit -m 'Value: [redacted]'"],
+      ['echo "params: a; b"', 'echo "params: [redacted]"'],
+      ['curl -H "Cookie: a=b; c=d" https://a.example', 'curl -H "Cookie: [redacted]" https://a.example'],
+      [`bash -c "curl -H 'Cookie: a=b' x; rm y"`, `bash -c "curl -H 'Cookie: [redacted]' x; rm y"`],
+      ['ssh h "curl -H \\"Cookie: a=b\\" x; rm y"', 'ssh h "curl -H \\"Cookie: [redacted]\\" x; rm y"'],
+      ["echo Text: a b", "echo Text: [redacted]"],
+      ["git commit -m \"Text: it's\"", 'git commit -m "Text: [redacted]"'],
+    ]) {
+      await check(json({ ...push, lines: [start + end] }));
+      expect(mocks.create.mock.lastCall?.[0].lines[0]).toBe(shown + end);
+    }
+  });
+
   it("accepts the largest check the plugin sends", async () => {
     const lines = Array.from({ length: 10 }, () => '"'.repeat(500));
     expect((await check(json({ ...push, lines }))).status).toBe(200);
@@ -112,6 +129,12 @@ describe("POST /api/agent/check", () => {
     expect(await (await check(json(push))).json()).toEqual({ decision: "limit" });
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.recordAction.mock.calls.map(([entry]) => entry.status)).toEqual(["denied", "denied"]);
+    // The log tells the daily limit from the choice of the owner.
+    expect(mocks.recordAction.mock.calls.map(([entry]) => entry.error)).toEqual([null, "Daily limit of approvals reached"]);
+    const row = { source: "claude-code", status: "denied", error: "Daily limit of approvals reached" };
+    expect(refusalReason(row)).toBe("Daily limit of approvals reached");
+    expect(refusalReason({ ...row, error: null })).toBeNull();
+    expect(refusalReason({ ...row, source: "chat" })).toBeNull();
   });
 
   it("refuses an unknown key, and a risk without its command", async () => {

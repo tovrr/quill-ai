@@ -45,6 +45,7 @@ import { getWebSearchQuotaUsage } from "@/lib/chat/web-search-quota";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { listAgentActions } from "@/lib/data/agent-actions";
 import type { ActionLogRow } from "@/lib/agent/action-log";
+import { refusalReason } from "@/lib/agent/control";
 import { externalActionDetail } from "@/lib/agent/external-actions";
 import { getTranslator } from "@/lib/i18n/server";
 import { dateLocale, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
@@ -238,6 +239,10 @@ export default async function SettingsPage() {
   const statusText = isSubscriptionStatus(activeStatus) ? t(activeStatus) : activeStatus;
   const sourceText = (source: ActionLogRow["source"]) => (ACTION_SOURCE_LABELS[source] ? t(ACTION_SOURCE_LABELS[source]) : source);
   const actionStatusText = (status: ActionLogRow["status"]) => (ACTION_STATUS_LABELS[status] ? t(ACTION_STATUS_LABELS[status]) : status);
+  const refusalText = (row: ActionLogRow) => {
+    const reason = refusalReason(row);
+    return reason && t(reason);
+  };
 
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text md:flex md:h-dvh md:overflow-hidden">
@@ -452,6 +457,7 @@ export default async function SettingsPage() {
                           )}
                           <p className="mt-0.5 text-xs text-quill-muted">
                             {sourceText(row.source)} · {formatDateTime(row.createdAt, locale)}
+                            {refusalText(row) && ` · ${refusalText(row)}`}
                           </p>
                         </div>
                         <span
@@ -499,6 +505,7 @@ export default async function SettingsPage() {
                               className={`py-2 pr-4 ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : ""}`}
                             >
                               {actionStatusText(row.status)}
+                              {refusalText(row) && <span className="mt-0.5 block text-xs text-quill-muted">{refusalText(row)}</span>}
                             </td>
                             <td className="py-2 text-right whitespace-nowrap">
                               {row.durationMs == null ? "—" : `${(row.durationMs / 1000).toFixed(1)} s`}

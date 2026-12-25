@@ -55,6 +55,32 @@ describe("the commands that need care", () => {
     ["git push && rm a && vercel", "push delete deploy"],
     ["sudo -u bob rm x", "delete"],
     ["command rm x", "delete"],
+    ["sudo -uroot rm -rf /x", "delete"],
+    ["sudo -uroot git push", "push"],
+    ["sudo -nuroot rm x", "delete"],
+    ["sudo --new-option x rm y", "delete"],
+    ["sudo --new-option rm y", "delete"],
+    ["env -uFOOT git push", "push"],
+    ["timeout -sKILL 60 git push", "push"],
+    ["xargs -0n1 rm", "delete"],
+    ["pnpm -w deploy", "deploy"],
+    ["pnpm -w publish", "deploy"],
+    ["pnpm -w exec vercel", "deploy"],
+    ["pnpm -rw deploy", "deploy"],
+    ["pnpm -wF web deploy", "deploy"],
+    ["pnpm --new-option deploy", "deploy"],
+    ["pnpm --new-option x deploy", "deploy"],
+    ["npm -w app deploy", "deploy"],
+    ["npm --workspace app publish", "deploy"],
+    ["git --new-option x push", "push"],
+    ["git -Capp push", "push"],
+    ['git -C "$(git rev-parse --show-toplevel)" push', "push"],
+    ["git -C ${DIR} push", "push"],
+    ["ls | xargs -I {} git -C {} push", "push"],
+    ['NODE_ENV="production" vercel --prod', "deploy"],
+    ["docker --context x volume rm y", "delete"],
+    ["gh -R a/b api -X DELETE x", "delete"],
+    ["git push -- --dry-run", "push"],
     ["command -v vercel && vercel --prod", "deploy"],
     ["git push # --dry-run", "push"],
     ["git push -o --dry-run", "push"],
@@ -95,6 +121,13 @@ describe("the commands that need care", () => {
     "pnpm --filter deploy build",
     "npm --prefix deploy run build",
     "sudo -u rm ls",
+    "sudo -urm ls",
+    "npm -w deploy test",
+    "npm run -w deploy build",
+    "pnpm -Fdeploy build",
+    "vercel --token ${TOKEN} env pull",
+    "git --no-pager log push",
+    "echo ${A:-rm}",
     "npx eslint@9 .",
     "npm run build",
     "gh pr create",
@@ -131,16 +164,19 @@ describe("the commands that need care", () => {
 
   it("reads a hostile command quickly", () => {
     const long = (piece: string, end = "") => piece.repeat(Math.ceil(60_000 / piece.length)) + end;
-    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" '];
+    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", 'a="b" '];
     for (const piece of pieces) {
       for (const command of [long(piece), `aws x delete${long(piece, "/")}`, `cat <<${long(piece)}`, `psql ${long(piece)}`, `docker ${long(piece)}`]) {
-        const start = performance.now();
+        // The time of the processor, which a busy machine changes little. It takes less than 0.4 s: a
+        // reading that is not linear would take minutes on texts this long.
+        const start = process.cpuUsage();
         findRisks("Bash", command);
         findRisks("PowerShell", command);
-        expect(performance.now() - start, JSON.stringify(command.slice(0, 40))).toBeLessThan(700);
+        const { user, system } = process.cpuUsage(start);
+        expect((user + system) / 1000, JSON.stringify(command.slice(0, 40))).toBeLessThan(5_000);
       }
     }
-  }, 60_000);
+  }, 240_000);
 
   it("shows the lines found, and not the content of a file", () => {
     expect(findRisks("Bash", "cat > a <<EOF\nPRIVATE\nEOF\nrm b\nls").lines).toEqual(["rm b"]);

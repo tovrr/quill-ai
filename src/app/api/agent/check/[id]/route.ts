@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { recordAction } from "@/lib/agent/action-log";
 import { findAgentKey } from "@/lib/agent/api-key";
+import { NO_ANSWER } from "@/lib/agent/control";
 import { expireAgentRequest, readAgentRequest } from "@/lib/data/agent-control";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       risk: row.risks.join(", "),
       status: "denied",
       argsMasked: { lines: row.lines },
-      error: "No answer in time",
+      error: NO_ANSWER,
     });
   }
   return NextResponse.json({ status: "expired" });

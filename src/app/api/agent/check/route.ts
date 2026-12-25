@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { maskWholeCommand, recordAction } from "@/lib/agent/action-log";
 import { findAgentKey } from "@/lib/agent/api-key";
-import { decide, REQUESTS_PER_DAY, type AgentDecision } from "@/lib/agent/control";
+import { decide, LIMIT_REACHED, REQUESTS_PER_DAY, type AgentDecision } from "@/lib/agent/control";
 import { canControlAgents } from "@/lib/agent/control-access";
 import { agentCheckSchema, EXTERNAL_ACTIONS_PER_DAY, MAX_CHECK_LENGTH } from "@/lib/agent/external-actions";
 import { createAgentRequest, getAgentControl } from "@/lib/data/agent-control";
@@ -76,6 +76,7 @@ export async function POST(request: Request) {
         risk: check.risks.join(", ") || null,
         status: "denied",
         argsMasked: lines.length > 0 ? { lines } : null,
+        error: decision === "limit" ? LIMIT_REACHED : null,
       });
     }
   }
