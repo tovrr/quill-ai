@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { FR } from "@/lib/i18n/fr";
 import { inEnglish, translate, type Translate } from "@/lib/i18n/translate";
 
@@ -95,5 +96,18 @@ describe("sendEmail", () => {
     expect(isEmailConfigured()).toBe(false);
     await expect(sendEmail({ to: "a@b.co", subject: "s", text: "t", html: "h" })).rejects.toThrow("email_not_configured");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteVerificationsOfUser", () => {
+  it("only touches the rows whose value is the user id", async () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://user:pw@db.example.com/app");
+    const { db } = await import("@/db");
+    const { deleteVerificationsOfUser } = await import("@/lib/data/db-helpers");
+    const where = vi.fn();
+    vi.spyOn(db, "delete").mockReturnValue({ where } as never);
+    await deleteVerificationsOfUser("u1");
+    const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0][0]);
+    expect([sql, params]).toEqual(['"verification"."value" = $1', ["u1"]]);
   });
 });

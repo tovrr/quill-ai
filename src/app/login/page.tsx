@@ -173,15 +173,8 @@ function LoginContent() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-quill-muted">{t("Password")}</label>
-                {tab === "signin" && (
-                  <Link href="/forgot-password" className="-my-3 py-3 text-xs text-quill-muted transition-colors hover:text-quill-text">
-                    {t("Forgot your password?")}
-                  </Link>
-                )}
-              </div>
+            <div className="relative flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-quill-muted">{t("Password")}</label>
               <Input
                 type="password"
                 value={password}
@@ -191,6 +184,12 @@ function LoginContent() {
                 minLength={8}
                 className="w-full rounded-xl border-quill-border bg-quill-surface px-4 py-2.5 text-sm text-quill-text placeholder-quill-muted"
               />
+              {/* After the field, so that Tab goes from the email address to the password. */}
+              {tab === "signin" && (
+                <Link href="/forgot-password" className="absolute -top-3 right-0 py-3 text-xs text-quill-muted transition-colors hover:text-quill-text">
+                  {t("Forgot your password?")}
+                </Link>
+              )}
             </div>
 
             {/* Google OAuth Button */}

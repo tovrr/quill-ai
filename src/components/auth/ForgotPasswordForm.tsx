@@ -22,9 +22,10 @@ export function ForgotPasswordForm() {
     setError("");
     const { error: refused } = await authClient
       .requestPasswordReset({ email: email.trim() })
-      .catch(() => ({ error: { message: FAILED } }));
+      .catch(() => ({ error: { message: FAILED, code: undefined } }));
     if (refused) {
-      setError(refused.message ?? FAILED);
+      // The browser accepts some addresses that the server refuses ("a@b").
+      setError(refused.code === "VALIDATION_ERROR" ? "Invalid email" : (refused.message ?? FAILED));
       setState("idle");
       return;
     }

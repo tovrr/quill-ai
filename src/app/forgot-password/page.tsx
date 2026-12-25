@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { ForgotPasswordForm } from "@/components/auth/ForgotPasswordForm";
-import { isEmailConfigured } from "@/lib/email/send";
+import { auth } from "@/lib/auth/server";
 import { getTranslator } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -13,7 +13,7 @@ export default async function ForgotPasswordPage() {
   const { t } = await getTranslator();
   return (
     <AuthCard title={t("Reset your password")} back={t("Back to sign in")}>
-      {isEmailConfigured() ? (
+      {auth.options.emailAndPassword.sendResetPassword ? (
         <ForgotPasswordForm />
       ) : (
         <p className="text-sm text-quill-text">
