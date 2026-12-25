@@ -7,9 +7,9 @@ import {
   BEE_HEIGHT,
   BEE_STILL_FRAME,
   BEE_WIDTH,
-  VISIT_FRAMES,
   VISIT_FRAME_MS,
   VISIT_WIDTH,
+  beeDoor,
   beeLayers,
   beeSeason,
   visitLayers,
@@ -17,7 +17,7 @@ import {
   type BeeMood,
   type BeeVisit,
 } from "@/lib/mascot/bee-art";
-import { NAP_AFTER_MS, startBeeFrames, visitAfterAnswer } from "@/lib/mascot/animation";
+import { startBeeFrames, startVisits } from "@/lib/mascot/animation";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const TYPING_MS = 1_500;
@@ -70,7 +70,9 @@ export function NirloBee({ mood, draft, enabled, home, clear }: NirloBeeProps) {
 /** Over the end of the conversation, and takes no room there: only shown while nothing is to be read under it. */
 function ChatBee({ mood, draft, clear }: Pick<NirloBeeProps, "mood" | "draft" | "clear">) {
   const reducedMotion = useReducedMotion();
-  const approving = mood === "approval" || mood === "approved";
+  const [lastDoor, setLastDoor] = useState<"approval" | "approved">("approval");
+  const door = beeDoor(lastDoor, mood);
+  if (door !== lastDoor) setLastDoor(door);
   const visit = useVisit(mood, clear && draft === "" && !reducedMotion);
 
   return (
@@ -81,8 +83,7 @@ function ChatBee({ mood, draft, clear }: Pick<NirloBeeProps, "mood" | "draft" | 
             mood === "approval" && clear ? "visible translate-y-0" : "invisible translate-y-full"
           }`}
         >
-          {/* It leaves with the green door: the picture changes only once it is out of sight. */}
-          <LiveBee mood={approving ? mood : "approved"} draft="" awake={mood === "approval" && clear} />
+          <LiveBee mood={door} draft="" awake={mood === "approval" && clear} />
         </div>
       </div>
       {visit && <VisitingBee key={visit} visit={visit} />}
@@ -93,47 +94,18 @@ function ChatBee({ mood, draft, clear }: Pick<NirloBeeProps, "mood" | "draft" | 
 /** The scene being played, or null. `free` is false while the bee would be in the way: that also ends a scene. */
 function useVisit(mood: BeeMood, free: boolean): BeeVisit | null {
   const [visit, setVisit] = useState<BeeVisit | null>(null);
-  const history = useRef({ lastAt: 0, answerFrom: 0, visits: 0 });
-  const quiet = free && (mood === "done" || mood === "idle");
+  const visits = useRef<ReturnType<typeof startVisits> | null>(null);
 
   useEffect(() => {
-    history.current.lastAt = Date.now();
+    visits.current = startVisits(setVisit);
+    return () => visits.current?.stop();
   }, []);
 
   useEffect(() => {
-    if (mood === "working") history.current.answerFrom = Date.now();
-  }, [mood]);
+    visits.current?.update(mood, free);
+  }, [mood, free]);
 
-  useEffect(() => {
-    if (mood !== "done" || !quiet) return;
-    // A moment later, so that the answer is seen first.
-    const timer = setTimeout(() => {
-      const { lastAt, answerFrom, visits } = history.current;
-      const now = Date.now();
-      const next = visitAfterAnswer({ sinceLastMs: now - lastAt, answerMs: now - answerFrom, visits });
-      if (!next || document.hidden) return;
-      history.current.lastAt = now;
-      if (next !== "team") history.current.visits++;
-      setVisit(next);
-    }, 700);
-    return () => clearTimeout(timer);
-  }, [mood, quiet]);
-
-  useEffect(() => {
-    if (!quiet) return;
-    const timer = setTimeout(() => {
-      if (!document.hidden) setVisit("nap");
-    }, NAP_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [quiet]);
-
-  useEffect(() => {
-    if (!visit) return;
-    const timer = setTimeout(() => setVisit(null), quiet ? VISIT_FRAMES[visit] * VISIT_FRAME_MS : 0);
-    return () => clearTimeout(timer);
-  }, [visit, quiet]);
-
-  return quiet ? visit : null;
+  return free ? visit : null;
 }
 
 function VisitingBee({ visit }: { visit: BeeVisit }) {

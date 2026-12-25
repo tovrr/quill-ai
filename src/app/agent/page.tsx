@@ -69,6 +69,7 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
+import { watchEnd } from "@/lib/mascot/animation";
 import { beeMood } from "@/lib/mascot/bee-art";
 import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
@@ -1154,7 +1155,12 @@ export default function AgentPage() {
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     shouldAutoScrollRef.current = distanceFromBottom < 80;
     setAwayFromLatest(distanceFromBottom > 240);
-    setAtEnd(distanceFromBottom < 8);
+  }, []);
+
+  useEffect(() => {
+    const list = messagesContainerRef.current;
+    const content = bottomRef.current?.parentElement;
+    return list && content ? watchEnd(list, content, setAtEnd) : undefined;
   }, []);
 
   const handleJumpToLatest = useCallback(() => {
@@ -1882,8 +1888,8 @@ export default function AgentPage() {
                     enabled: uiSettings.showMascot && !canvasMode,
                     // Before the page is ready it keeps the room for the bee, as an empty chat does.
                     home: isHome || !isMounted,
-                    // At the end of the conversation the right side is empty: the last answer has its buttons on the left.
-                    clear: atEnd && !pageError && !activeSearchOffer,
+                    // At the end of an answer the right side is empty: its buttons are on the left. A question is on the right.
+                    clear: atEnd && displayMessages.at(-1)?.role !== "user" && !pageError && !activeSearchOffer,
                   }}
                 />
 

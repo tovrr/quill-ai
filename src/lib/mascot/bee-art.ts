@@ -114,6 +114,11 @@ export function beeMood(input: {
   return input.ended ? "done" : "idle";
 }
 
+/** The door the bee is seen with: it turns green only on a yes, and a refused or abandoned request keeps the red one. */
+export function beeDoor(last: "approval" | "approved", mood: BeeMood): "approval" | "approved" {
+  return mood === "approval" || mood === "approved" ? mood : last;
+}
+
 /** An empty picture of this width, and what can be drawn in it. */
 function newScene(width: number, frame: number, season: BeeSeason) {
   const pixels = new Map<number, string>();
