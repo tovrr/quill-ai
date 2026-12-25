@@ -4,7 +4,6 @@
  * Decouples code execution from deployment context. Supports:
  * - Local Docker (development)
  * - Remote cloud sandbox (E2B, Modal, fly.io)
- * - Multi-agent orchestration (Quill, Hermes, OpenClaw, etc.)
  *
  * Usage:
  *   const result = await executeCode({ code, language, timeoutMs });
@@ -39,10 +38,10 @@ function clampTimeout(timeoutMs: number | undefined): number {
   return Math.min(requested, MAX_EXECUTION_TIMEOUT_MS);
 }
 
-// ─── Remote Execution (E2B / Modal / Custom / OpenClaw) ─────────────────────
+// ─── Remote Execution (E2B / Modal / Custom) ─────────────────────
 
 type RemoteExecutionConfig = {
-  provider: "e2b" | "modal" | "custom" | "openclaw";
+  provider: "e2b" | "modal" | "custom";
   apiKey?: string;
   baseUrl?: string;
   sandboxId?: string;
@@ -58,10 +57,6 @@ function isRemoteExecutionReady(config: RemoteExecutionConfig): boolean {
   }
 
   if (config.provider === "custom") {
-    return Boolean(config.baseUrl);
-  }
-
-  if (config.provider === "openclaw") {
     return Boolean(config.baseUrl);
   }
 
@@ -92,24 +87,6 @@ function getRemoteExecutionConfig(): RemoteExecutionConfig | null {
       provider: "custom",
       baseUrl: process.env.EXECUTION_SERVICE_URL,
       apiKey: process.env.EXECUTION_SERVICE_API_KEY,
-    };
-  }
-
-  // OpenClaw as an execution runtime (ROADMAP.md Track C.2). Ships as a safe,
-  // inert skeleton -- there is no verified OpenClaw HTTP endpoint that accepts
-  // { code, language, timeoutMs } and returns ExecuteCodeResult-shaped JSON
-  // (confirmed with the user 2026-08-14: "aynen guvenli iskelet" -- same safe
-  // skeleton treatment as the Hermes provider in model-selection.ts). This
-  // branch assumes the same generic POST {baseUrl}/execute contract already
-  // used by the "custom" provider above, rather than inventing an
-  // OpenClaw-specific API shape that hasn't been verified against a real
-  // instance -- do not add OpenClaw-specific request/response fields here
-  // without confirming them against an actual running OpenClaw gateway first.
-  if (provider === "openclaw") {
-    return {
-      provider: "openclaw",
-      baseUrl: process.env.OPENCLAW_GATEWAY_URL,
-      apiKey: process.env.OPENCLAW_API_KEY,
     };
   }
 
@@ -283,62 +260,6 @@ async function executeRemote(request: ExecuteCodeRequest & { timeoutMs: number }
     }
   }
 
-  // OpenClaw execution integration -- see the safe-skeleton note in
-  // getRemoteExecutionConfig() above. Uses the same generic POST
-  // {baseUrl}/execute contract as the "custom" provider, since there is no
-  // verified OpenClaw-specific execution API to target yet.
-  if (config.provider === "openclaw") {
-    if (!config.baseUrl) {
-      return {
-        ok: false,
-        stdout: "",
-        stderr: "",
-        exitCode: 1,
-        durationMs: 0,
-        error: "OpenClaw execution requires OPENCLAW_GATEWAY_URL.",
-      };
-    }
-
-    try {
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-
-      if (config.apiKey) {
-        headers["Authorization"] = `Bearer ${config.apiKey}`;
-      }
-
-      const response = await fetch(`${config.baseUrl}/execute`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(request.timeoutMs + REMOTE_MARGIN_MS),
-      });
-
-      if (!response.ok) {
-        return {
-          ok: false,
-          stdout: "",
-          stderr: await response.text(),
-          exitCode: 1,
-          durationMs: 0,
-          error: `OpenClaw execution error: ${response.status}`,
-        };
-      }
-
-      return (await response.json()) as ExecuteCodeResult;
-    } catch (err) {
-      return {
-        ok: false,
-        stdout: "",
-        stderr: err instanceof Error ? err.message : String(err),
-        exitCode: 1,
-        durationMs: 0,
-        error: "OpenClaw execution request failed",
-      };
-    }
-  }
-
   return {
     ok: false,
     stdout: "",
@@ -369,7 +290,6 @@ export const SUPPORTED_LANGUAGES = ["python"] as string[];
  * This allows:
  * - Local dev: npm run dev (uses Docker)
  * - Vercel staging: EXECUTION_SERVICE_PROVIDER=e2b (uses E2B)
- * - Multi-agent: Hermes/OpenClaw/Quill all POST to same endpoint
  */
 export async function executeCode(input: ExecuteCodeRequest): Promise<ExecuteCodeResult> {
   const request = { ...input, timeoutMs: clampTimeout(input.timeoutMs) };
@@ -416,7 +336,7 @@ export function isExecutionAvailable(): boolean {
 /**
  * Get the current execution backend (for debugging/telemetry).
  */
-export function getExecutionBackend(): "local" | "e2b" | "modal" | "custom" | "openclaw" | "disabled" {
+export function getExecutionBackend(): "local" | "e2b" | "modal" | "custom" | "disabled" {
   const remoteConfig = getRemoteExecutionConfig();
   if (remoteConfig && isRemoteExecutionReady(remoteConfig)) {
     return remoteConfig.provider;
