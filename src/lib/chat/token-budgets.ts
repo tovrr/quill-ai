@@ -58,7 +58,7 @@ export async function checkTokenBudget(
   userId: string,
   tier: UserTier,
   estimatedTokens: number
-): Promise<{ allowed: boolean; reason?: string; dailyUsed?: number; monthlyUsed?: number }> {
+): Promise<{ allowed: boolean; reason?: string; dailyUsed?: number; monthlyUsed?: number; unverified?: true }> {
   const budget = TOKEN_BUDGETS[tier] ?? TOKEN_BUDGETS.free;
   const now = new Date();
 
@@ -97,6 +97,7 @@ export async function checkTokenBudget(
       allowed: true,
       dailyUsed: 0,
       monthlyUsed: 0,
+      unverified: true,
     };
   }
 }

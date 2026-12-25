@@ -4,7 +4,8 @@
  *
  * Finds active workflows whose nextRunAt is in the past and runs each one as its
  * owner (see src/lib/autopilot/run-workflow.ts), at most
- * MAX_WORKFLOWS_PER_INVOCATION per invocation, oldest first. Vercel invokes cron
+ * MAX_WORKFLOWS_PER_INVOCATION per invocation, one per account before any account gets a second
+ * (see src/lib/autopilot/due-workflows.ts). Vercel invokes cron
  * jobs with GET, so GET is the handler that matters; POST stays for manual runs.
  *
  * An active workflow runs only under the tool policy its owner approved; otherwise the
@@ -20,7 +21,8 @@
  * claim succeeds for one only. A workflow its owner is running by hand is left due, for the
  * next pass (see src/lib/autopilot/run-slot.ts). When the counter behind that slot cannot answer,
  * the workflow still runs, on the claim alone, and an error is logged: a broken counter must not
- * stop every scheduled run.
+ * stop every scheduled run. When the budget of its owner cannot be checked, the model is not
+ * called, the claim is undone and an error is logged: the workflow waits for the next pass.
  *
  * A stored nextRunAt that is not on the workflow's schedule (saved before computeNextRunAt
  * followed it) is corrected first: when the real date is still to come, the workflow is
@@ -40,15 +42,14 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
-import { autopilotWorkflows } from "@/db/schema";
-import { and, asc, eq, lte, isNotNull } from "drizzle-orm";
 import {
   claimDueAutopilotWorkflow,
   createAutopilotRun,
+  unclaimAutopilotWorkflow,
   updateAutopilotWorkflowByUserId,
 } from "@/lib/data/db-helpers";
 import { computeNextRunAt, isScheduleDate, normalizeCronExpression } from "@/lib/extensions/autopilot";
+import { dueWorkflowsQuery } from "@/lib/autopilot/due-workflows";
 import { releaseRunSlot, takeRunSlot } from "@/lib/autopilot/run-slot";
 import { MAX_WORKFLOWS_PER_INVOCATION, runWorkflow } from "@/lib/autopilot/run-workflow";
 import {
@@ -106,22 +107,11 @@ async function handleCron(req: NextRequest) {
 async function runDueWorkflows() {
   const now = new Date();
 
-  // Active workflows due for execution, oldest first. The slice also bounds the
-  // batch when the query layer ignores the limit.
-  const dueWorkflows = (
-    await db
-      .select()
-      .from(autopilotWorkflows)
-      .where(
-        and(
-          eq(autopilotWorkflows.status, "active"),
-          isNotNull(autopilotWorkflows.nextRunAt),
-          lte(autopilotWorkflows.nextRunAt, now)
-        )
-      )
-      .orderBy(asc(autopilotWorkflows.nextRunAt))
-      .limit(MAX_WORKFLOWS_PER_INVOCATION)
-  ).slice(0, MAX_WORKFLOWS_PER_INVOCATION);
+  // The slice also bounds the batch when the query layer ignores the limit.
+  const dueWorkflows = (await dueWorkflowsQuery(now, MAX_WORKFLOWS_PER_INVOCATION)).slice(
+    0,
+    MAX_WORKFLOWS_PER_INVOCATION,
+  );
 
   if (dueWorkflows.length === 0) {
     return NextResponse.json({ ran: 0, skipped: 0, message: "No workflows due." });
@@ -183,7 +173,20 @@ async function runDueWorkflows() {
       }
 
       // 2. Run.
-      const { status, summary, mode, reasonCode, toolCalls } = await runWorkflow(workflow);
+      const { status, summary, mode, reasonCode, toolCalls, deferred } = await runWorkflow(workflow);
+
+      // No model was called: the workflow gets its date back and waits for the next pass. An
+      // error, not a warning: while it lasts, no scheduled run happens.
+      if (deferred) {
+        console.error(JSON.stringify({ event: "autopilot.cron.budget_unavailable", workflowId: workflow.id }));
+        results.push({ id: workflow.id, status: "skipped" });
+        try {
+          if (nextRunAt) await unclaimAutopilotWorkflow(workflow.id, workflow.userId, nextRunAt, scheduledAt);
+        } catch (err) {
+          logBookkeepingFailure("autopilot.cron.unclaim_failed", workflow.id, err);
+        }
+        continue;
+      }
 
       // 3. Record. The two writes are independent: one failing must not stop the other.
       const [runWrite, workflowWrite] = await Promise.allSettled([
