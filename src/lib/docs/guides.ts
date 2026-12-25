@@ -231,6 +231,7 @@ export const GUIDES: readonly Guide[] = [
         text: [
           "Before it sends code (git push), deletes files or data, or puts something online, Claude Code waits for you. Open Approvals in Nirlo, on your computer or your phone, then choose Approve or Deny.",
           "Without an answer within 5 minutes, the action is denied. Nirlo sends no notification yet, so keep Approvals open.",
+          "When Nirlo cannot show you the whole command, Claude Code can still ask you on your computer after you approve.",
         ],
       },
       {
@@ -266,6 +267,7 @@ export const GUIDES: readonly Guide[] = [
           "MCP tools and the files Claude Code changes itself are logged but do not wait for you. Stop applies to them too.",
           "Stop does not cut a command that already runs, or a file Claude Code only reads.",
           "Up to 1,000 actions a day are logged.",
+          "You can approve up to 200 actions a day. After that, the actions that need your approval are refused until the next day.",
           "If Nirlo does not answer, Claude Code goes on with its own permissions, and the action is not logged.",
         ],
       },

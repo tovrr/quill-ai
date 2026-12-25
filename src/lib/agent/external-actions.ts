@@ -9,6 +9,8 @@ export const EXTERNAL_ACTIONS_PER_DAY = 1000;
 
 /** A report is a few short texts: anything larger is not one. */
 export const MAX_REPORT_LENGTH = 8_000;
+/** Ten lines of 500 characters, each of them escaped in JSON. */
+export const MAX_CHECK_LENGTH = 40_000;
 
 const detail = z.string().min(1).max(500).optional();
 

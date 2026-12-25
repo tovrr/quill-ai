@@ -16,7 +16,7 @@
 
 import type { ModelMessage, ToolSet } from "ai";
 import { maskCommand } from "@/lib/agent/command-secrets";
-import { redactErrorMessage } from "@/lib/observability/error-reporting";
+import { redactErrorMessage, redactText } from "@/lib/observability/error-reporting";
 
 export type ActionSource = "chat" | "autopilot" | "audit" | "claude-code";
 export type ActionStatus = "requested" | "approved" | "denied" | "executed" | "failed";
@@ -182,6 +182,11 @@ export function maskArgs(value: unknown, depth = 0): unknown {
     return out;
   }
   return null;
+}
+
+/** A command with its secrets masked, whole: its owner reads it before they approve it. */
+export function maskWholeCommand(command: string): string {
+  return redactText(maskCommand(command, isSecretKey));
 }
 
 /** A stored error: its masked message, or its name when it has none. */

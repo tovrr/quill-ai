@@ -119,11 +119,16 @@ export const MAX_SCAN_LENGTH = 2000;
 
 /** Removes e-mails, secrets, credentials and query strings, and caps the length. */
 export function redactErrorMessage(message: string): string {
-  let out = message.slice(0, MAX_SCAN_LENGTH).replace(/[\u0000-\u001f\u007f]+/g, " ");
+  const out = redactText(message);
+  return out.length > MAX_MESSAGE_LENGTH ? `${out.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : out;
+}
+
+/** The same, not cut to the length of a message. */
+export function redactText(text: string): string {
+  let out = text.slice(0, MAX_SCAN_LENGTH).replace(/[\u0000-\u001f\u007f]+/g, " ");
   out = maskQuotedCommand(out);
   for (const [pattern, replacement] of REDACTIONS) out = out.replace(pattern, replacement);
-  out = out.trim();
-  return out.length > MAX_MESSAGE_LENGTH ? `${out.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : out;
+  return out.trim();
 }
 
 /** Keeps the path only: no query string, no fragment, no origin. */

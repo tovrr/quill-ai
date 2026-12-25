@@ -81,7 +81,7 @@ describe("POST /api/agent/check", () => {
 
   it("makes a request for the owner of the key, with its secrets masked", async () => {
     const response = await check(json({ ...push, userId: "u2", lines: ["TOKEN=abc123secret git push", "docker login -u ana -p Hunter ghcr.io && git push"] }));
-    expect(await response.json()).toEqual({ decision: "ask", id: "r1" });
+    expect(await response.json()).toEqual({ decision: "ask", id: "r1", unchanged: false });
     const saved = mocks.create.mock.calls[0][0];
     expect(saved).toMatchObject({ keyId: "k1", userId: "u1", risks: ["push"] });
     expect(saved.lines[0]).toContain("git push");
@@ -89,12 +89,27 @@ describe("POST /api/agent/check", () => {
     expect(saved.lines[1]).toBe("docker login -u ana -p [redacted] ghcr.io && git push");
   });
 
+  it("shows a long line to its end, also when masking makes it longer", async () => {
+    const end = " && git push --force origin main";
+    for (const start of ["x".repeat(245 - end.length), "x".repeat(500 - end.length), `${"A_TOKEN=b ".repeat(46)}make`]) {
+      expect(start.length + end.length).toBeLessThanOrEqual(500);
+      const response = await check(json({ ...push, lines: [start + end] }));
+      expect(mocks.create.mock.lastCall?.[0].lines[0].endsWith(end)).toBe(true);
+      expect(((await response.json()) as { unchanged: boolean }).unchanged).toBe(!start.includes("TOKEN"));
+    }
+  });
+
+  it("accepts the largest check the plugin sends", async () => {
+    const lines = Array.from({ length: 10 }, () => '"'.repeat(500));
+    expect((await check(json({ ...push, lines }))).status).toBe(200);
+  });
+
   it("refuses, and logs it, when the agent is stopped or asks too often", async () => {
     mocks.control.mockResolvedValue({ rules: {}, stoppedAt: new Date() });
     expect(await (await check(json({ agent: "claude-code", tool: "Edit" }))).json()).toEqual({ decision: "stopped" });
     mocks.control.mockResolvedValue(undefined);
     mocks.limit.mockResolvedValueOnce({ allowed: false });
-    expect(await (await check(json(push))).json()).toEqual({ decision: "refused" });
+    expect(await (await check(json(push))).json()).toEqual({ decision: "limit" });
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.recordAction.mock.calls.map(([entry]) => entry.status)).toEqual(["denied", "denied"]);
   });

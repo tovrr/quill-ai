@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { maskArgs, recordAction } from "@/lib/agent/action-log";
+import { maskWholeCommand, recordAction } from "@/lib/agent/action-log";
 import { findAgentKey } from "@/lib/agent/api-key";
-import { decide, REQUESTS_PER_DAY } from "@/lib/agent/control";
+import { decide, REQUESTS_PER_DAY, type AgentDecision } from "@/lib/agent/control";
 import { canControlAgents } from "@/lib/agent/control-access";
-import { agentCheckSchema, EXTERNAL_ACTIONS_PER_DAY, MAX_REPORT_LENGTH } from "@/lib/agent/external-actions";
+import { agentCheckSchema, EXTERNAL_ACTIONS_PER_DAY, MAX_CHECK_LENGTH } from "@/lib/agent/external-actions";
 import { createAgentRequest, getAgentControl } from "@/lib/data/agent-control";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 
@@ -13,7 +13,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * What an agent outside Nirlo may do with its next action: `pass` (its own permission rules
- * apply), `ask` (with the id of the request its owner answers), `refused` or `stopped`.
+ * apply), `ask` (with the id of the request its owner answers), `refused` (by a rule), `limit` (too
+ * many requests today) or `stopped`.
  * Auth: an agent key. An error here lets the agent go on with its own rules.
  */
 export async function POST(request: Request) {
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   if (!key) return NextResponse.json({ error: "Invalid agent key" }, { status: 401 });
 
   const text = await request.text();
-  if (text.length > MAX_REPORT_LENGTH) return NextResponse.json({ error: "Check too large" }, { status: 413 });
+  if (text.length > MAX_CHECK_LENGTH) return NextResponse.json({ error: "Check too large" }, { status: 413 });
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -31,10 +32,10 @@ export async function POST(request: Request) {
   const parsed = agentCheckSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid check" }, { status: 422 });
   const check = parsed.data;
-  // The same filter as the activity log.
-  const lines = check.lines.map((command) => String((maskArgs({ command }) as { command: unknown }).command));
+  // The same filter as the activity log, but never cut: what is approved must be on the screen.
+  const lines = check.lines.map(maskWholeCommand);
 
-  let decision = decide(await getAgentControl(key.id), check.risks);
+  let decision: AgentDecision | "limit" = decide(await getAgentControl(key.id), check.risks);
   // The rules are part of Pro: on Free, the agent never waits for Nirlo and keeps its own permission
   // rules. A stop made while on Pro holds until its owner resumes the agent, which Free allows.
   if (decision === "ask" || decision === "refused") {
@@ -55,9 +56,12 @@ export async function POST(request: Request) {
         risks: check.risks,
         lines,
       });
-      return NextResponse.json({ decision, id });
+      // Whether the owner sees the lines as the agent sent them. If not, an approval does not replace
+      // the agent's own question.
+      const unchanged = lines.every((line, at) => line === check.lines[at]);
+      return NextResponse.json({ decision, id, unchanged });
     }
-    decision = "refused";
+    decision = "limit";
   }
 
   if (decision !== "pass") {
