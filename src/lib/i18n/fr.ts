@@ -713,7 +713,7 @@ export const FR = {
   "Actions of Claude Code and Autopilot workflows that need your approval appear here.": "Les actions de Claude Code et les workflows Autopilot qui ont besoin de votre accord apparaissent ici.",
   "An agent is waiting for you · {n}": "Un agent vous attend · {n}",
   "Send code (git push)": "Envoyer du code (git push)",
-  "Delete files": "Supprimer des fichiers",
+  "Delete files or data": "Supprimer des fichiers ou des données",
   "Put online": "Mettre en ligne",
   "Denied automatically at {time} if you do not answer.": "Sans réponse, refusé automatiquement à {time}.",
   "Approved. The agent goes on.": "Approuvé. L’agent continue.",

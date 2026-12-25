@@ -228,7 +228,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "5. Approve or deny an action",
         text: [
-          "Before it sends code (git push), deletes files or puts something online, Claude Code waits for you. Open Approvals in Nirlo, on your computer or your phone, then choose Approve or Deny.",
+          "Before it sends code (git push), deletes files or data, or puts something online, Claude Code waits for you. Open Approvals in Nirlo, on your computer or your phone, then choose Approve or Deny.",
           "Without an answer within 5 minutes, the action is denied. Nirlo sends no notification yet, so keep Approvals open.",
         ],
       },
@@ -244,7 +244,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "The name of the tool, whether it worked, how long it took and an identifier of the session.",
           "Before each action, the name of the tool and an identifier of the session, to check that the agent is not stopped.",
-          "When a command sends code, deletes files or puts something online: the lines that do it, up to 10.",
+          "When a command sends code, deletes files or data, or puts something online: the lines that do it, up to 10.",
           "For a command: its first line, up to 500 characters. Nirlo keeps 200 of them and masks the secrets it recognises, not all of them.",
           "For a changed file: its path in the project. For a web page: its address, without what follows the question mark.",
         ],

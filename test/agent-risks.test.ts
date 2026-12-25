@@ -29,6 +29,29 @@ describe("the commands that need care", () => {
     ["npm publish", "deploy"],
     ["gh pr merge 3 --squash", "deploy"],
     ["docker build . && docker push x/y", "deploy"],
+    ["git reset --hard HEAD~1", "delete"],
+    ["git checkout -- .", "delete"],
+    ["git branch -D old", "delete"],
+    ["gh repo delete a/b --yes", "delete"],
+    ["gh api -X DELETE repos/a/b", "delete"],
+    ["netlify sites:delete", "delete"],
+    ["aws s3 rm s3://b --recursive", "delete"],
+    ["aws --region eu-west-1 cloudformation delete-stack --stack-name x", "delete"],
+    ["terraform destroy", "delete"],
+    ["kubectl delete ns x", "delete"],
+    ["docker volume rm x", "delete"],
+    ["docker compose -f a.yml down -v", "delete"],
+    ["npx prisma migrate reset", "delete"],
+    ["npx prisma db push --accept-data-loss", "delete"],
+    ["python3 manage.py flush", "delete"],
+    ["bundle exec rails db:drop", "delete"],
+    ["dd if=/dev/zero of=/dev/sda", "delete"],
+    ["rsync -a --delete a b", "delete"],
+    ['psql "$URL" -c "DROP TABLE users; SELECT 1"', "delete"],
+    ["psql <<EOF\nselect 1;\nDELETE FROM users;\nEOF", "delete"],
+    ["redis-cli FLUSHALL", "delete"],
+    ["pulumi up", "deploy"],
+    ["supabase db push", "deploy"],
     ["git push && rm a && vercel", "push delete deploy"],
   ])("%s", (command, expected) => expect(risks(command)).toBe(expected));
 
@@ -40,6 +63,18 @@ describe("the commands that need care", () => {
     "npm run build",
     "gh pr create",
     "terraform plan",
+    "npm rm lodash",
+    "git reset HEAD a.ts",
+    "git restore --staged .",
+    "git checkout main",
+    "docker compose down",
+    "gh api repos/a/b",
+    "aws s3 ls",
+    "npx prisma migrate dev",
+    "npx prisma format",
+    'psql -c "select * from users"',
+    'grep -r "DROP TABLE" src',
+    "dd if=a of=/dev/null",
     `git commit -m "$(cat <<'EOF'\nfix: x\n\nrm -rf old; git push\nEOF\n)"`,
     "cat > a.sh <<EOF\nrm -rf /\nEOF\nls",
   ])("leaves %s alone", (command) => expect(risks(command)).toBe(""));
@@ -51,6 +86,7 @@ describe("the commands that need care", () => {
 
   it("shows the lines found, and not the content of a file", () => {
     expect(findRisks("Bash", "cat > a <<EOF\nPRIVATE\nEOF\nrm b\nls").lines).toEqual(["rm b"]);
+    expect(findRisks("Bash", "psql <<EOF\nselect 1;\nDROP TABLE a;\nEOF").lines).toEqual(["DROP TABLE a;"]);
   });
 
   it("shows the part of a long line that matters, within what the server accepts", () => {

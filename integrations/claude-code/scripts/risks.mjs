@@ -1,6 +1,8 @@
 // Finds, on the user's computer, the commands that need care: sending code, deleting files and
 // putting something online. The whole command is read here; Nirlo only receives the lines found.
 // It is a help for people of good faith, not a barrier: a script can hide a command.
+// The commands that destroy data were chosen from the rules of shellfirm (Apache License 2.0,
+// https://github.com/kaplanelad/shellfirm); they are rewritten here for whole words.
 
 const MAX_LINES = 10;
 const MAX_LINE = 240;
@@ -8,7 +10,24 @@ const MAX_LINE = 240;
 /** Run before the real command: `sudo rm`, `npx vercel`. */
 const PREFIXES = new Set(["sudo", "env", "command", "time", "nohup", "timeout", "nice", "exec", "xargs", "npx", "bunx", "pnpx", "then", "do", "else", "if", "while", "!"]);
 const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
-const DELETES = new Set(["rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "ri", "remove-item"]);
+const DELETES = new Set(["rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "ri", "remove-item", "truncate", "wipefs", "dropdb"]);
+
+/** Tools that manage something online or in a database: `aws s3 rb`, `gh repo delete`, `heroku apps:destroy`. */
+const MANAGERS = new Set([
+  "aws", "az", "gcloud", "gsutil", "bq", "doctl", "gh", "glab", "vercel", "vc", "netlify", "ntl", "fly", "flyctl", "heroku", "railway",
+  "wrangler", "firebase", "supabase", "neon", "neonctl", "pscale", "turso", "kubectl", "helm", "terraform", "tofu", "terragrunt", "pulumi",
+  "cdk", "serverless", "sls", "sam", "npm", "pnpm", "yarn", "prisma", "sequelize", "sequelize-cli", "typeorm", "drizzle-kit", "rails",
+  "rake", "artisan", "manage.py", "django-admin", "flyway", "mysqladmin", "dbmate", "sqlx", "diesel",
+]);
+/** One of their words that destroys, alone or in a longer name: `delete`, `sites:delete`, `delete-stack`. */
+const DESTROYS = /^(?:[\w.]+[-:])*(?:delete|destroy|remove|rm|rb|terminate|drop|purge|wipe|uninstall|unpublish|dropall)(?:[-:][\w-]+)*$/i;
+/** The same for tools where `reset`, `flush` or `fresh` empties a database. */
+const EMPTIES = /^(?:db:|migrate:)?(?:reset|flush|fresh|clean)$/i;
+const DATABASE_TOOLS = new Set(["supabase", "prisma", "rails", "rake", "artisan", "manage.py", "django-admin", "flyway", "sqlx", "diesel"]);
+
+/** Database clients, whose quoted text is read for the orders that erase data. */
+const DATABASE_CLIENTS = new Set(["psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "cockroach", "clickhouse", "clickhouse-client", "cqlsh", "mongo", "mongosh", "redis-cli"]);
+const ERASES_DATA = /\bdrop\s+(?:database|table|schema|owned|keyspace|column|view|role|user)\b|\btruncate\s+\S|\bdelete\s+from\b|\bflush(?:all|db)\b|\.drop(?:Database)?\(|\.(?:deleteMany|remove)\(/i;
 
 /** Tools that put something online, with the words that do it. */
 const DEPLOYS = {
@@ -23,10 +42,17 @@ const DEPLOYS = {
   sls: ["deploy"],
   gcloud: ["deploy"],
   docker: ["push"],
-  kubectl: ["apply", "delete", "rollout"],
+  kubectl: ["apply", "rollout"],
   helm: ["install", "upgrade"],
-  terraform: ["apply", "destroy"],
-  tofu: ["apply", "destroy"],
+  terraform: ["apply"],
+  tofu: ["apply"],
+  pulumi: ["up"],
+  cdk: ["deploy"],
+  sam: ["deploy"],
+  aws: ["deploy", "update-function-code", "update-service"],
+  heroku: ["container:release"],
+  supabase: ["push", "deploy"],
+  eas: ["submit", "update"],
   cargo: ["publish"],
   gem: ["push"],
   twine: ["upload"],
@@ -35,16 +61,48 @@ const DEPLOYS = {
 const VERCEL_SAFE = new Set(["env", "logs", "log", "inspect", "ls", "list", "login", "logout", "whoami", "link", "pull", "dev", "build", "help", "teams", "switch", "projects", "project", "init", "git"]);
 
 const isFlag = (word) => word.startsWith("-");
+const toolName = (word) => word.split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd)$/, "");
+
+function gitDeletes(verb, rest) {
+  if (["clean", "rm", "filter-branch", "filter-repo"].includes(verb)) return true;
+  if (verb === "reset") return rest.includes("--hard");
+  if (verb === "branch") return rest.some((word) => /^-[a-z]*D|^--delete$|^-d$/.test(word));
+  if (verb === "stash") return ["clear", "drop"].includes(rest[0]);
+  if (verb === "update-ref") return rest.includes("-d");
+  // `git checkout .` and `git restore .` throw away every change not saved yet.
+  return ["checkout", "restore"].includes(verb) && rest.some((word) => [".", "./", "*", ":/"].includes(word)) && !rest.includes("--staged");
+}
+
+function dockerDeletes(words, plain) {
+  const order = plain.join(" ");
+  return /^(system|volume) prune\b|^volume (rm|remove)\b/.test(order) || (/^(compose )?(.* )?down\b/.test(order) && words.some((word) => /^(-v|--volumes)$/.test(word)));
+}
+
+/** Whether a tool that manages things online, or a database, is asked to destroy one. */
+function managerDeletes(name, words, plain) {
+  if (!MANAGERS.has(name)) return false;
+  if (name === "gh" && plain[0] === "api") return /(?:^| )(?:-X|--method)[ =]?DELETE\b/i.test(words.join(" "));
+  // `npm rm lodash` changes the project's packages, and can be undone.
+  if (["npm", "pnpm", "yarn"].includes(name)) return plain.includes("unpublish");
+  if (/^(--force-reset|--accept-data-loss)$/m.test(words.join("\n")) || (name === "drizzle-kit" && words.includes("--force"))) return true;
+  const orders = plain.slice(0, 5);
+  return orders.some((word) => DESTROYS.test(word)) || (DATABASE_TOOLS.has(name) && orders.some((word) => EMPTIES.test(word)));
+}
 
 function risksOfWords(all) {
   const words = [...all];
   while (words.length > 0 && (PREFIXES.has(words[0].toLowerCase()) || /^([A-Za-z_]\w*=|\d+[smhd]?$)/.test(words[0]) || isFlag(words[0]))) words.shift();
   if (words.length === 0) return [];
-  const name = words[0].split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd)$/, "");
+  // `python manage.py flush`, `php artisan db:wipe`: the script is the tool.
+  if (/^(python[\d.]*|php|ruby|bundle)$/.test(toolName(words[0])) && MANAGERS.has(toolName(words[words[1] === "exec" ? 2 : 1] ?? ""))) words.splice(0, words[1] === "exec" ? 2 : 1);
+  const name = toolName(words[0]);
   const rest = words.slice(1);
   const plain = rest.filter((word) => !isFlag(word));
 
-  if (DELETES.has(name)) return ["delete"];
+  if (DELETES.has(name) || name.startsWith("mkfs")) return ["delete"];
+  if (name === "dd") return rest.some((word) => /^of=\/dev\/(?!null\b)/.test(word)) ? ["delete"] : [];
+  if (name === "rsync") return rest.some((word) => word.startsWith("--delete")) ? ["delete"] : [];
+  if (name === "crontab") return rest.includes("-r") ? ["delete"] : [];
   if (name === "find") {
     const run = rest.findIndex((word) => /^-(exec|execdir|ok)$/.test(word));
     return rest.includes("-delete") || (run >= 0 && risksOfWords(rest.slice(run + 1)).includes("delete")) ? ["delete"] : [];
@@ -54,8 +112,12 @@ function risksOfWords(all) {
     let at = 0;
     while (at < rest.length && isFlag(rest[at])) at += /^(-C|-c|--git-dir|--work-tree)$/.test(rest[at]) ? 2 : 1;
     if (rest[at] === "push") return ["push"];
-    return ["clean", "rm"].includes(rest[at]) ? ["delete"] : [];
+    return gitDeletes(rest[at], rest.slice(at + 1)) ? ["delete"] : [];
   }
+  if (name === "docker-compose" || name === "docker") {
+    if (dockerDeletes(rest, plain)) return ["delete"];
+  }
+  if (managerDeletes(name, rest, plain)) return ["delete"];
   if (name === "gh") {
     return /^(pr merge|release create|workflow run)$/.test(plain.slice(0, 2).join(" ")) ? ["deploy"] : [];
   }
@@ -118,9 +180,20 @@ export function findRisks(tool, command) {
   const source = command.replace(/\r\n/g, "\n");
   const risks = new Set();
   const lines = new Set();
+  const clean = commandsOnly(source, tool === "PowerShell");
   // Same length as the source, so a position found in one is the same place in the other.
-  for (const part of commandsOnly(source, tool === "PowerShell").matchAll(/[^;&|(){}\n`]+/g)) {
-    const found = risksOfWords(part[0].trim().split(/\s+/).filter(Boolean));
+  for (const part of clean.matchAll(/[^;&|(){}\n`]+/g)) {
+    const words = part[0].trim().split(/\s+/).filter(Boolean);
+    if (words.some((word) => DATABASE_CLIENTS.has(toolName(word)))) {
+      // The orders are in quotes, or in the lines after `<<`.
+      const text = part[0].includes("<<") ? source.slice(part.index) : source.slice(part.index, part.index + part[0].length);
+      const order = ERASES_DATA.exec(text);
+      if (order) {
+        risks.add("delete");
+        lines.add(lineAround(source, part.index + order.index));
+      }
+    }
+    const found = risksOfWords(words);
     if (found.length === 0) continue;
     for (const risk of found) risks.add(risk);
     lines.add(lineAround(source, part.index + part[0].search(/\S/)));

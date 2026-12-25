@@ -23,7 +23,7 @@ const REFRESH_MS = 4_000;
 
 const RISK_TEXT: Record<AgentRisk, Message> = {
   push: "Send code (git push)",
-  delete: "Delete files",
+  delete: "Delete files or data",
   deploy: "Put online",
 };
 const LEVEL_TEXT: Record<RuleLevel, Message> = {
