@@ -31,6 +31,10 @@ describe("/privacy", () => {
     expect(html).toContain("Tavily may use search queries to improve its service");
   });
 
+  it("names the service that sends the emails", () => {
+    expect(html).toContain("Resend: sends the emails about your account");
+  });
+
   it("points to the real download", () => {
     expect(html).toContain("(Settings → Privacy → Download your data)");
   });

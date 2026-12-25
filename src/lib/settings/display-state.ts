@@ -30,7 +30,15 @@ export function hasPaidSubscriptionEnded(plan: string | null | undefined, status
   return (plan === "pro" || plan === "team") && status === "canceled";
 }
 
-/** Same rule as /api/github/status: without the GitHub App configured, nothing is connected. */
-export function isGithubShownConnected(hasConnectionRow: boolean, githubAppConfigured: boolean): boolean {
-  return hasConnectionRow && githubAppConfigured;
+/**
+ * The one rule for Settings and /api/github/status: the GitHub App is configured
+ * and the saved token still works. Once it has expired, "Connect GitHub" shows
+ * again, and renews the connection.
+ */
+export function isGithubShownConnected(
+  connection: { accessTokenExpiresAt: Date | null } | null | undefined,
+  githubAppConfigured: boolean,
+): boolean {
+  const expiresAt = connection?.accessTokenExpiresAt;
+  return githubAppConfigured && Boolean(expiresAt && expiresAt.getTime() > Date.now());
 }
