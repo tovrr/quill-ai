@@ -9,8 +9,7 @@ export const dynamic = "force-dynamic";
 // GET /api/github/auth -- redirect user to the GitHub App installation page.
 //
 // Safe skeleton (Track C.3, ROADMAP.md): returns 503 until a real GitHub
-// App is registered and GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY /
-// GITHUB_APP_SLUG are all set. See src/lib/integrations/github-app.ts.
+// App is registered and its five GITHUB_APP_* variables are all set. See src/lib/integrations/github-app.ts.
 export async function GET(req: Request) {
   const context = createApiRequestContext(req, "/api/github/auth");
   try {
@@ -30,7 +29,7 @@ export async function GET(req: Request) {
         NextResponse.json(
           {
             error:
-              "GitHub integration is not configured yet. Set GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, and GITHUB_APP_SLUG.",
+              "GitHub integration is not configured yet. Set GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, GITHUB_APP_SLUG, GITHUB_APP_CLIENT_ID, and GITHUB_APP_CLIENT_SECRET.",
           },
           { status: 503 }
         ),

@@ -3,24 +3,32 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { logAuditEvent } from "@/lib/data/audit-log";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
-import { isGithubAppConfigured, fetchInstallationAccessToken, fetchInstallationInfo } from "@/lib/integrations/github-app";
+import {
+  exchangeUserCode,
+  fetchInstallationAccessToken,
+  fetchInstallationInfo,
+  fetchUserWritableRepoIds,
+  isGithubAppConfigured,
+  isInstallationId,
+} from "@/lib/integrations/github-app";
 import { upsertGithubConnection } from "@/lib/data/db-helpers";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/github/callback -- GitHub redirects here after the user installs
 // (or is redirected back from) the GitHub App, with `installation_id`,
-// `setup_action`, and our `state` param.
+// `setup_action`, the OAuth `code` of that user, and our `state` param.
 //
 // Safe skeleton (Track C.3, ROADMAP.md): with no GitHub App configured this
 // always 302s to an error page before touching the network. Once a real App
-// is registered, this exchanges the installation ID for an access token
-// (see fetchInstallationAccessToken in github-app.ts) and stores it
-// encrypted via upsertGithubConnection.
+// is registered, this reads which repos of the installation the user can write
+// to, asks for an installation token limited to those repos (see
+// github-app.ts) and stores it encrypted via upsertGithubConnection.
 export async function GET(req: NextRequest) {
   const context = createApiRequestContext(req, "/api/github/callback");
   const url = new URL(req.url);
   const installationId = url.searchParams.get("installation_id");
+  const code = url.searchParams.get("code");
   const setupAction = url.searchParams.get("setup_action");
   const state = url.searchParams.get("state");
 
@@ -52,13 +60,20 @@ export async function GET(req: NextRequest) {
     return withRequestHeaders(NextResponse.redirect(new URL("/workspace?github=pending", req.url)), context.requestId);
   }
 
-  if (!installationId) {
+  if (!code || !installationId || !isInstallationId(installationId)) {
     logApiCompletion(context, { status: 302, error: "github_invalid" });
     return withRequestHeaders(NextResponse.redirect(new URL("/workspace?error=github_invalid", req.url)), context.requestId);
   }
 
   try {
-    const tokenResult = await fetchInstallationAccessToken(installationId);
+    const userToken = await exchangeUserCode(code);
+    const userRepos = userToken.ok ? await fetchUserWritableRepoIds(userToken.token, installationId) : userToken;
+    if (!userRepos.ok || userRepos.repoIds.length === 0) {
+      logApiCompletion(context, { status: 302, error: userRepos.ok ? "github_no_repos" : userRepos.error });
+      return withRequestHeaders(NextResponse.redirect(new URL("/workspace?error=github_token_failed", req.url)), context.requestId);
+    }
+
+    const tokenResult = await fetchInstallationAccessToken(installationId, userRepos.repoIds);
     if (!tokenResult.ok) {
       logApiCompletion(context, { status: 302, error: tokenResult.error });
       return withRequestHeaders(NextResponse.redirect(new URL("/workspace?error=github_token_failed", req.url)), context.requestId);
@@ -67,9 +82,8 @@ export async function GET(req: NextRequest) {
     // GitHub's installation access-token response doesn't include account
     // login/type directly, so we fetch it separately via
     // GET /app/installations/{id} (App-JWT authenticated, not the
-    // installation token). Verified against a real installation 2026-08-14
-    // (id=153732547, account=tovrr/User) -- see fetchInstallationInfo in
-    // github-app.ts. Falls back to "unknown"/"User" if this secondary call
+    // installation token) -- see fetchInstallationInfo in github-app.ts.
+    // Falls back to "unknown"/"User" if this secondary call
     // fails so the connection still gets saved (the access token itself is
     // what matters for repo operations; display metadata is best-effort).
     const infoResult = await fetchInstallationInfo(installationId);
