@@ -152,6 +152,26 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+type StepUsage = { inputTokens?: number; outputTokens?: number };
+
+/**
+ * What a call that gave no answer is counted at: the real usage of the steps it finished, plus,
+ * when the timeout cut it, the expected usage of the step in progress. That step sends again the
+ * context of the one before it. Null when there is nothing to count.
+ */
+function unansweredCallUsage(steps: StepUsage[], prompt: string, timedOut: boolean) {
+  if (!timedOut && steps.length === 0) return null;
+  const last = steps.at(-1);
+  const inputs = steps.map((step) => step.inputTokens ?? 0);
+  const outputs = steps.map((step) => step.outputTokens ?? 0);
+  if (timedOut) {
+    inputs.push(Math.max(estimateInputTokens(prompt), (last?.inputTokens ?? 0) + (last?.outputTokens ?? 0)));
+    outputs.push(EXPECTED_OUTPUT_TOKENS.fast);
+  }
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  return { inputTokens: sum(inputs), outputTokens: sum(outputs), ...(timedOut ? { estimated: true } : {}) };
+}
+
 function estimateInputTokens(prompt: string): number {
   return Math.ceil(prompt.length / 4);
 }
@@ -180,8 +200,8 @@ export async function runWorkflow(
   const toolCalls: RecordedToolCall[] = [];
   const unattended = route === "/api/autopilot/cron";
   let reservation: BudgetReservation | null = null;
-  /** Saves what a call cut by the timeout is expected to have cost. Set while a call is running. */
-  const cutCall: { record: (() => Promise<void>) | null } = { record: null };
+  /** Saves the cost of a call that gave no answer; false when it cost nothing. Set while a call is running. */
+  const openCall: { record: ((timedOut: boolean) => Promise<boolean>) | null } = { record: null };
 
   try {
     // An active workflow acts for its owner, so it runs only under the tool policy the
@@ -203,8 +223,11 @@ export async function runWorkflow(
     const abortSignal = AbortSignal.timeout(WORKFLOW_MODEL_TIMEOUT_MS);
     const callModel = async () => {
       const guard = createLoopGuard({ label: "autopilot" });
-      cutCall.record = () =>
-        recordModelUsage({
+      const finishedSteps: StepUsage[] = [];
+      openCall.record = async (timedOut) => {
+        const usage = unansweredCallUsage(finishedSteps, workflow.prompt, timedOut);
+        if (!usage) return false;
+        await recordModelUsage({
           userId,
           route,
           feature: "chat",
@@ -212,13 +235,11 @@ export async function runWorkflow(
           budgetTier: tier,
           provider: resolved.provider,
           model: resolved.modelId,
-          usage: {
-            inputTokens: estimateInputTokens(workflow.prompt),
-            outputTokens: EXPECTED_OUTPUT_TOKENS.fast,
-            estimated: true,
-          },
+          usage,
           reservation,
         });
+        return true;
+      };
       const result = await generateText({
         model: resolved.model,
         system:
@@ -228,11 +249,18 @@ export async function runWorkflow(
           `Current date and time (UTC): ${new Date().toISOString()}.`,
         prompt: workflow.prompt,
         ...(tools
-          ? { tools, stopWhen: [stepCountIs(AUTOPILOT_MAX_STEPS), guard.stopWhen], onStepFinish: guard.onStepFinish }
+          ? {
+              tools,
+              stopWhen: [stepCountIs(AUTOPILOT_MAX_STEPS), guard.stopWhen],
+              onStepFinish: (step) => {
+                finishedSteps.push(step.usage);
+                guard.onStepFinish(step);
+              },
+            }
           : {}),
         abortSignal,
       });
-      cutCall.record = null;
+      openCall.record = null;
       const stopReason = guard.stopReason();
       const cut = stopReason
         ? null
@@ -351,11 +379,9 @@ export async function runWorkflow(
       ...(toolCalls.length ? { toolCalls } : {}),
     };
   } catch (err) {
-    // A call cut by the timeout may still be billed by the provider, and gives no usage: its
-    // expected cost is saved instead. Any other failure costs nothing.
+    // The provider may bill a call that gave no answer: its finished steps, and the one the timeout cut.
     const timedOut = isTimeoutOrAbort(err);
-    if (timedOut && cutCall.record) await cutCall.record();
-    else await releaseBudget(reservation);
+    if (!(await openCall.record?.(timedOut))) await releaseBudget(reservation);
     return failed(
       timedOut ? `The model did not answer within ${WORKFLOW_MODEL_TIMEOUT_MS / 1000} s.` : errorText(err),
       mode,

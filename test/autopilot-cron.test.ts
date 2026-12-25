@@ -964,6 +964,48 @@ describe("autopilot cron: tool policy hash", () => {
   });
 });
 
+describe("autopilot cron: a run with tools that gives no answer", () => {
+  const FINISHED = [
+    { inputTokens: 1_000, outputTokens: 100 },
+    { inputTokens: 5_000, outputTokens: 200 },
+  ];
+
+  /** Runs two steps with a tool, then fails with `error` during the third. */
+  async function runCutAfterTwoSteps(error: Error) {
+    installFakeTool();
+    mocks.dueRows = [workflow(1, { mode: "active", policyHash: await currentAutopilotPolicyHash() })];
+    mocks.generateText.mockImplementation(async (options: { onStepFinish: (step: unknown) => void }) => {
+      FINISHED.forEach((usage, index) =>
+        options.onStepFinish({
+          text: "",
+          toolCalls: [{ toolName: "fake_read", input: { q: `query ${index}` } }],
+          content: [{ type: "tool-result" }],
+          usage,
+        }),
+      );
+      throw error;
+    });
+    await GET(cronRequest("GET", `Bearer ${SECRET}`));
+  }
+
+  it("counts the real usage of its finished steps, plus the step the timeout cut, once", async () => {
+    await runCutAfterTwoSteps(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+    // The third step sends the context of the second again: 5,000 + 200 tokens.
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage).toEqual({
+      inputTokens: 1_000 + 5_000 + 5_200,
+      outputTokens: 100 + 200 + 2_000,
+      estimated: true,
+    });
+  });
+
+  it("counts only its finished steps when the next one fails for another reason", async () => {
+    await runCutAfterTwoSteps(new Error("429 Too Many Requests"));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage).toEqual({ inputTokens: 6_000, outputTokens: 300 });
+  });
+});
+
 describe("autopilot cron: observe mode", () => {
   // Stands in for the SDK: it offers the model's tool call to the tool's own execute.
   function modelCallsFakeRead() {
