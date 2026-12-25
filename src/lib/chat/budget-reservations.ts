@@ -22,7 +22,7 @@ import { estimateTextCostUsd } from "@/lib/observability/model-prices";
  * the reservation once the real cost is saved; releaseBudget does it for a call that failed.
  *
  * A reservation is a row of rate_limit_counter: `count` is the amount in millionths of a dollar.
- * One that is never released (the server stopped) ends by itself at `resetAt`, and the daily
+ * One that is never released (the server stopped) ends by itself at `resetAt`, and the hourly
  * purge deletes the row.
  */
 
@@ -34,6 +34,8 @@ export type BudgetReservationResult = {
   reason?: string;
   /** Null when refused, and when the database could not be used. */
   reservation: BudgetReservation | null;
+  /** True when allowed only because the database could not be used: nothing was checked. */
+  unverified?: true;
 };
 
 /** Longer than any call: chat and CLI stop at 60 s (maxDuration), an Autopilot workflow at 50 s. */
@@ -132,7 +134,7 @@ export async function reserveDollarBudget(
       : { allowed: false, reason: budgetRefusalMessage(plan), reservation: null };
   } catch (error) {
     logReservationError("cost_budget.reserve_failed", error);
-    return { allowed: true, reservation: null };
+    return { allowed: true, reservation: null, unverified: true };
   }
 }
 
@@ -150,7 +152,7 @@ export async function reserveCliDollarBudget(estimatedCostUsd: number): Promise<
       : { allowed: false, reason: budgetRefusalMessage("pro"), reservation: null };
   } catch (error) {
     logReservationError("cost_budget.reserve_failed", error);
-    return { allowed: true, reservation: null };
+    return { allowed: true, reservation: null, unverified: true };
   }
 }
 

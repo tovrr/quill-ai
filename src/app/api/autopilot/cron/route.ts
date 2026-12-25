@@ -1,10 +1,11 @@
 /**
- * GET  /api/autopilot/cron  (Vercel Cron, daily: see vercel.json)
+ * GET  /api/autopilot/cron  (Vercel Cron, every hour: see vercel.json)
  * POST /api/autopilot/cron  (manual run)
  *
  * Finds active workflows whose nextRunAt is in the past and runs each one as its
  * owner (see src/lib/autopilot/run-workflow.ts), at most
- * MAX_WORKFLOWS_PER_INVOCATION per invocation, oldest first. Vercel invokes cron
+ * MAX_WORKFLOWS_PER_INVOCATION per invocation, one per account before any account gets a second
+ * (see src/lib/autopilot/due-workflows.ts). Vercel invokes cron
  * jobs with GET, so GET is the handler that matters; POST stays for manual runs.
  *
  * An active workflow runs only under the tool policy its owner approved; otherwise the
@@ -16,6 +17,12 @@
  * first so a database that keeps refusing the write cannot get the workflow picked
  * (and billed) again on every tick: when the claim fails the model is not called. The
  * cost is at-most-once delivery: a run lost after the claim waits for its next slot.
+ * Two passes at the same moment (Vercel can send one twice) never run a workflow twice: the
+ * claim succeeds for one only. A workflow its owner is running by hand is left due, for the
+ * next pass (see src/lib/autopilot/run-slot.ts). When the counter behind that slot cannot answer,
+ * the workflow still runs, on the claim alone, and an error is logged: a broken counter must not
+ * stop every scheduled run. When the budget of its owner cannot be checked, the model is not
+ * called, the claim is undone and an error is logged: the workflow waits for the next pass.
  *
  * A stored nextRunAt that is not on the workflow's schedule (saved before computeNextRunAt
  * followed it) is corrected first: when the real date is still to come, the workflow is
@@ -25,7 +32,7 @@
  * the due-workflows query fails: the route answers 503 and names the migration file
  * instead of a bare 500 (see src/lib/autopilot/schema-guard.ts).
  *
- * Before the workflows, the same daily run deletes the agent actions older than
+ * Before the workflows, the same pass deletes the agent actions older than
  * AGENT_ACTIONS_RETENTION_DAYS (90 days, src/lib/data/agent-actions.ts). The purge is best
  * effort: when it fails, the workflows still run. It also deletes the rate limit counters whose
  * window ended more than a day ago (src/lib/observability/rate-limit-postgres.ts).
@@ -35,14 +42,15 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
-import { autopilotWorkflows } from "@/db/schema";
-import { and, asc, eq, lte, isNotNull } from "drizzle-orm";
 import {
+  claimDueAutopilotWorkflow,
   createAutopilotRun,
+  unclaimAutopilotWorkflow,
   updateAutopilotWorkflowByUserId,
 } from "@/lib/data/db-helpers";
 import { computeNextRunAt, isScheduleDate, normalizeCronExpression } from "@/lib/extensions/autopilot";
+import { dueWorkflowsQuery } from "@/lib/autopilot/due-workflows";
+import { releaseRunSlot, takeRunSlot } from "@/lib/autopilot/run-slot";
 import { MAX_WORKFLOWS_PER_INVOCATION, runWorkflow } from "@/lib/autopilot/run-workflow";
 import {
   describeErrorForLog,
@@ -99,22 +107,11 @@ async function handleCron(req: NextRequest) {
 async function runDueWorkflows() {
   const now = new Date();
 
-  // Active workflows due for execution, oldest first. The slice also bounds the
-  // batch when the query layer ignores the limit.
-  const dueWorkflows = (
-    await db
-      .select()
-      .from(autopilotWorkflows)
-      .where(
-        and(
-          eq(autopilotWorkflows.status, "active"),
-          isNotNull(autopilotWorkflows.nextRunAt),
-          lte(autopilotWorkflows.nextRunAt, now)
-        )
-      )
-      .orderBy(asc(autopilotWorkflows.nextRunAt))
-      .limit(MAX_WORKFLOWS_PER_INVOCATION)
-  ).slice(0, MAX_WORKFLOWS_PER_INVOCATION);
+  // The slice also bounds the batch when the query layer ignores the limit.
+  const dueWorkflows = (await dueWorkflowsQuery(now, MAX_WORKFLOWS_PER_INVOCATION)).slice(
+    0,
+    MAX_WORKFLOWS_PER_INVOCATION,
+  );
 
   if (dueWorkflows.length === 0) {
     return NextResponse.json({ ran: 0, skipped: 0, message: "No workflows due." });
@@ -123,6 +120,7 @@ async function runDueWorkflows() {
   const results: { id: string; status: string }[] = [];
 
   for (const workflow of dueWorkflows) {
+    let slotTaken = false;
     try {
       const { cronExpression, timezone } = workflow;
 
@@ -135,10 +133,26 @@ async function runDueWorkflows() {
       const upcoming = known && !due ? scheduledAt : null;
       const nextRunAt = valid ? (upcoming ?? computeNextRunAt(cronExpression, timezone, now)) : null;
 
+      if (due) {
+        const slot = await takeRunSlot(workflow.id);
+        slotTaken = slot.allowed;
+        if (slot.unavailable) {
+          console.error(JSON.stringify({ event: "autopilot.cron.run_slot_unavailable", workflowId: workflow.id }));
+        } else if (!slotTaken) {
+          console.warn(JSON.stringify({ event: "autopilot.cron.already_running", workflowId: workflow.id }));
+          results.push({ id: workflow.id, status: "skipped" });
+          continue;
+        }
+      }
+
       // 1. Claim. If nextRunAt cannot move, running the model would only bill it again
       // on the next tick, so the workflow is skipped and the others carry on.
       try {
-        await updateAutopilotWorkflowByUserId(workflow.id, workflow.userId, { nextRunAt });
+        const claimed = await claimDueAutopilotWorkflow(workflow.id, workflow.userId, now, nextRunAt);
+        if (!claimed) {
+          results.push({ id: workflow.id, status: "skipped" });
+          continue;
+        }
       } catch (err) {
         logBookkeepingFailure("autopilot.cron.claim_failed", workflow.id, err);
         results.push({ id: workflow.id, status: "skipped" });
@@ -159,7 +173,20 @@ async function runDueWorkflows() {
       }
 
       // 2. Run.
-      const { status, summary, mode, reasonCode, toolCalls } = await runWorkflow(workflow);
+      const { status, summary, mode, reasonCode, toolCalls, deferred } = await runWorkflow(workflow);
+
+      // No model was called: the workflow gets its date back and waits for the next pass. An
+      // error, not a warning: while it lasts, no scheduled run happens.
+      if (deferred) {
+        console.error(JSON.stringify({ event: "autopilot.cron.budget_unavailable", workflowId: workflow.id }));
+        results.push({ id: workflow.id, status: "skipped" });
+        try {
+          if (nextRunAt) await unclaimAutopilotWorkflow(workflow.id, workflow.userId, nextRunAt, scheduledAt);
+        } catch (err) {
+          logBookkeepingFailure("autopilot.cron.unclaim_failed", workflow.id, err);
+        }
+        continue;
+      }
 
       // 3. Record. The two writes are independent: one failing must not stop the other.
       const [runWrite, workflowWrite] = await Promise.allSettled([
@@ -194,6 +221,8 @@ async function runDueWorkflows() {
       // message so it can be found (see describeUnexpectedErrorForLog).
       logBookkeepingFailure("autopilot.cron.workflow_failed", workflow.id, err, describeUnexpectedErrorForLog);
       results.push({ id: workflow.id, status: "failed" });
+    } finally {
+      if (slotTaken) await releaseRunSlot(workflow.id);
     }
   }
 

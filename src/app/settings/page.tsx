@@ -31,11 +31,13 @@ import { SignOutButton } from "@/components/settings/SignOutButton";
 import { UsageMeter } from "@/components/settings/UsageMeter";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
+import { subscriptionRenews } from "@/lib/stripe/subscription-renewal";
 import { PLANS } from "@/lib/stripe/types";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
 import {
   canManageBilling as canOpenBillingPortal,
   hasCancelableSubscription,
+  hasNothingToPay,
   hasPaidSubscriptionEnded,
   isGithubShownConnected,
   showsBillingDetails,
@@ -159,12 +161,19 @@ export default async function SettingsPage() {
   const { locale, t } = await getTranslator();
   const userId = sessionData.user.id;
 
-  const loadAccess = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" }).then(
-    (resolved) => resolved.canUsePaidModes,
+  const loadEntitlement = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" });
+  const loadAccess = loadEntitlement.then((resolved) => resolved.canUsePaidModes);
+
+  const loadPlanRow = loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined);
+  // Asked in Stripe for an active paid plan only. No answer from Stripe is not a failed section.
+  const loadRenewal = loadPlanRow.then(({ value: row }) =>
+    row?.stripeSubscriptionId && row.status === "active" && hasCancelableSubscription(row)
+      ? subscriptionRenews(row.stripeSubscriptionId)
+      : false,
   );
 
   const sections = await Promise.all([
-    loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
+    loadPlanRow,
     loadSettingsSection("google", () => getGoogleConnectionByUserId(userId), undefined),
     // Only whether the connection still works: the page never needs the decrypted token.
     loadSettingsSection(
@@ -192,9 +201,16 @@ export default async function SettingsPage() {
         isWebSearchConfigured() ? getWebSearchQuotaUsage({ userId, hasPaidAccess: await loadAccess }) : null,
       null,
     ),
+    // Given by the settings of the server (PAID_USER_IDS, PAID_USER_EMAILS): no trial, no payment.
+    // "env" without paid modes means that the plan could not be read, not that access was given.
+    loadSettingsSection(
+      "given-access",
+      () => loadEntitlement.then((resolved) => resolved.source === "env" && resolved.canUsePaidModes),
+      false,
+    ),
   ]);
   const [
-    { value: entitlement },
+    { value: entitlement, failed: planRowFailed },
     { value: googleConnection },
     { value: githubConnection },
     { value: mcpServers },
@@ -204,10 +220,15 @@ export default async function SettingsPage() {
     { value: canUsePaidModes },
     { value: messagesToday },
     { value: webSearches },
+    { value: isAccessGiven },
   ] = sections;
   const someSectionFailed = anySectionFailed(sections);
 
-  const activePlan = entitlement?.plan ?? "free";
+  const isRenewing = await loadRenewal;
+
+  // Without its row, an account may still have a subscription: Pro is shown, "nothing to pay" is not.
+  const hasGivenPro = isAccessGiven && (planRowFailed || hasNothingToPay(entitlement));
+  const activePlan = hasGivenPro ? "pro" : (entitlement?.plan ?? "free");
   const activeStatus = entitlement?.status ?? "active";
   const isTrial = activePlan === "trial";
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
@@ -269,19 +290,21 @@ export default async function SettingsPage() {
                     <div>
                       <p className="font-semibold">{t("{plan} plan", { plan: planLabel(activePlan, t) })}</p>
                       <p className="mt-0.5 text-sm text-quill-muted">
-                        {paidSubscriptionEnded
-                          ? t("Subscription ended. Your account is on the Free plan.")
-                          : isTrial
-                            ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
-                            : isFreePlan
-                              ? t("Higher limits with Pro.")
-                              : t("${price}/month", {
-                                  price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
-                                })}
+                        {hasGivenPro
+                          ? !planRowFailed && t("Pro access given by Nirlo, nothing to pay.")
+                          : paidSubscriptionEnded
+                            ? t("Subscription ended. Your account is on the Free plan.")
+                            : isTrial
+                              ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
+                              : isFreePlan
+                                ? t("Higher limits with Pro.")
+                                : t("${price}/month", {
+                                    price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                  })}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {!isFreePlan && (
+                      {!isFreePlan && !hasGivenPro && (
                         <span
                           className={`px-2 py-1 text-xs rounded-full ${
                             activeStatus === "active"
@@ -317,11 +340,11 @@ export default async function SettingsPage() {
                     </p>
                   )}
 
-                  {showsBillingDetails(entitlement) && (
+                  {!hasGivenPro && showsBillingDetails(entitlement) && (
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">
                       {!paidSubscriptionEnded && (
                         <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">{t("Next billing date")}</span>
+                          <span className="text-sm text-quill-muted">{t(isRenewing ? "Next billing date" : "Current period ends")}</span>
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}

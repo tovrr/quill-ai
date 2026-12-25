@@ -41,7 +41,7 @@ export async function listAgentActions(userId: string, limit: number): Promise<A
   }
 }
 
-/** Days an agent action is kept. Older rows are deleted by the daily cron (purgeOldAgentActions). */
+/** Days an agent action is kept. Older rows are deleted by the hourly cron (purgeOldAgentActions). */
 export const AGENT_ACTIONS_RETENTION_DAYS = 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -54,7 +54,7 @@ export function agentActionsCutoff(now: Date, retentionDays = AGENT_ACTIONS_RETE
 /**
  * Deletes the agent actions older than the retention period, for every user. Returns the
  * number of rows deleted, or null when the delete failed (for example before the table is
- * created). Never throws: the daily cron carries on with its other work.
+ * created). Never throws: the cron carries on with its other work.
  */
 export async function purgeOldAgentActions(now: Date = new Date()): Promise<number | null> {
   try {

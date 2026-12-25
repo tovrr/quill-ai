@@ -75,8 +75,8 @@ describe("reserving the monthly budget", () => {
 
   it("lets the request through when the database cannot be used, like the token budget", async () => {
     mocks.batch.mockRejectedValue(new Error("db down"));
-    expect(await reserveDollarBudget("u1", "free", 0.01)).toEqual({ allowed: true, reservation: null });
-    expect(await reserveCliDollarBudget(0.01)).toEqual({ allowed: true, reservation: null });
+    expect(await reserveDollarBudget("u1", "free", 0.01)).toEqual({ allowed: true, reservation: null, unverified: true });
+    expect(await reserveCliDollarBudget(0.01)).toEqual({ allowed: true, reservation: null, unverified: true });
   });
 
   it("reads the plan of a paid user only", async () => {

@@ -171,6 +171,8 @@ export const FR = {
   "Subscription ended. Your account is on the Free plan.": "Abonnement terminé. Votre compte est sur l’offre Free.",
   "${price}/month": "{price}\u00a0$/mois",
   "Next billing date": "Prochaine facturation",
+  "Current period ends": "Fin de la période en cours",
+  "Pro access given by Nirlo, nothing to pay.": "Accès Pro offert par Nirlo, rien à payer.",
   "Payment method": "Moyen de paiement",
   "Managed in Stripe portal": "Géré dans le portail Stripe",
   "Billing email": "E-mail de facturation",

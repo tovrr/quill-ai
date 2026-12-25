@@ -29,10 +29,15 @@ const mocks = vi.hoisted(() => ({
   saveMessage: vi.fn(),
   createAutopilotRun: vi.fn(),
   updateAutopilotWorkflowByUserId: vi.fn(),
+  unclaimAutopilotWorkflow: vi.fn(),
+  releaseBudget: vi.fn(),
   recordModelUsage: vi.fn(),
   purgeOldAgentActions: vi.fn(),
   purgeOldAgentRequests: vi.fn(),
   purgeExpiredRateLimitCounters: vi.fn(),
+  checkRateLimit: vi.fn(),
+  claimedAt: vi.fn(),
+  releaseRateLimit: vi.fn(),
 }));
 
 // asc()/desc() return a marker the db mock below can sort by. Everything else in
@@ -57,8 +62,9 @@ vi.mock("@/db", () => {
     },
     from: () => chain,
     where: () => chain,
+    // The shared-turns expression comes first (see autopilot-due-workflows.test.ts); only the dates are sorted here.
     orderBy: (...specs: OrderSpec[]) => {
-      order = specs;
+      order = specs.filter((spec) => spec.dir);
       return chain;
     },
     limit: (n: number) => {
@@ -89,7 +95,8 @@ vi.mock("@/lib/chat/model-selection", () => ({ resolveModelForMode: mocks.resolv
 vi.mock("@/lib/chat/token-budgets", () => ({ checkTokenBudget: mocks.checkTokenBudget }));
 vi.mock("@/lib/chat/budget-reservations", () => ({
   reserveDollarBudget: mocks.reserveDollarBudget,
-  releaseBudget: vi.fn(),
+  releaseBudget: mocks.releaseBudget,
+  EXPECTED_OUTPUT_TOKENS: { fast: 2_000 },
   estimateCallCostUsd: () => 0.001,
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
@@ -99,7 +106,17 @@ vi.mock("@/lib/data/agent-control", () => ({ purgeOldAgentRequests: mocks.purgeO
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
 }));
+vi.mock("@/lib/observability/rate-limit", () => ({
+  checkRateLimit: mocks.checkRateLimit,
+  releaseRateLimit: mocks.releaseRateLimit,
+}));
 vi.mock("@/lib/data/db-helpers", () => ({
+  // The claim is the first update of a workflow; null means that another pass took it.
+  claimDueAutopilotWorkflow: (id: string, userId: string, now: Date, nextRunAt: Date | null) => {
+    mocks.claimedAt(now);
+    return mocks.updateAutopilotWorkflowByUserId(id, userId, { nextRunAt });
+  },
+  unclaimAutopilotWorkflow: mocks.unclaimAutopilotWorkflow,
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
   createAutopilotRun: mocks.createAutopilotRun,
@@ -162,6 +179,8 @@ beforeEach(() => {
   mocks.saveMessage.mockResolvedValue({ id: "msg-1" });
   mocks.createAutopilotRun.mockResolvedValue({ id: "run-1" });
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf" });
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true });
+  mocks.releaseRateLimit.mockResolvedValue(undefined);
   mocks.recordModelUsage.mockResolvedValue(undefined);
   mocks.purgeOldAgentActions.mockResolvedValue(0);
   mocks.purgeOldAgentRequests.mockResolvedValue(0);
@@ -641,6 +660,26 @@ describe("autopilot cron: model timeout", () => {
     expect(await summaryAfter(wrapped)).toBe(TIMEOUT_SUMMARY);
   });
 
+  it("counts a call cut by the timeout at its expected cost", async () => {
+    const reservation = { key: "budget:user:owner-1:x" };
+    mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation });
+    await summaryAfter(timeoutError());
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "owner-1",
+        usage: { inputTokens: Math.ceil(workflow(1).prompt.length / 4), outputTokens: 2_000, estimated: true },
+        reservation,
+      }),
+    );
+  });
+
+  it("does not count a call that failed for another reason", async () => {
+    await summaryAfter(new Error("429 Too Many Requests"));
+    expect(mocks.recordModelUsage).not.toHaveBeenCalled();
+    expect(mocks.releaseBudget).toHaveBeenCalled();
+  });
+
   it("keeps the raw message for a wrapped error that is not an abort", async () => {
     const wrapped = aiSdkError("AI_APICallError", "Quota exceeded", { cause: new Error("429 Too Many Requests") });
     expect(await summaryAfter(wrapped)).toBe("Quota exceeded");
@@ -650,6 +689,105 @@ describe("autopilot cron: model timeout", () => {
     const loop = new Error("loop") as Error & { cause?: unknown };
     loop.cause = loop;
     expect(await summaryAfter(loop)).toBe("loop");
+  });
+});
+
+describe("autopilot cron: never two runs at once", () => {
+  const run = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
+
+  it("does not run a workflow that another pass claimed first", async () => {
+    mocks.dueRows = [workflow(1), workflow(2)];
+    mocks.updateAutopilotWorkflowByUserId.mockResolvedValueOnce(null);
+    expect(await (await run()).json()).toMatchObject({ ran: 1, skipped: 1, results: [{ id: "wf-1", status: "skipped" }, { id: "wf-2" }] });
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a workflow due, unclaimed, while its owner is running it by hand", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false });
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ key: "autopilot:running:workflow:wf-1", max: 1 }));
+    expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    // The slot belongs to the run in progress.
+    expect(mocks.releaseRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("still runs every workflow when the slot counter cannot answer, and logs an error for each", async () => {
+    mocks.dueRows = [workflow(1), workflow(2)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await (await run()).json()).toMatchObject({ ran: 2, skipped: 0 });
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    const logged = error.mock.calls.flat().join("\n");
+    for (const id of ["wf-1", "wf-2"]) expect(logged).toContain(`{"event":"autopilot.cron.run_slot_unavailable","workflowId":"${id}"}`);
+    expect(warn.mock.calls.flat().join("\n")).not.toContain("already_running");
+    // No slot was taken, so none is given back: it could be the one of a run by hand.
+    expect(mocks.releaseRateLimit).not.toHaveBeenCalled();
+    error.mockRestore();
+    warn.mockRestore();
+  });
+
+  it("does not run a workflow claimed by another pass, even when the slot counter cannot answer", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true });
+    mocks.updateAutopilotWorkflowByUserId.mockResolvedValueOnce(null);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("gives the slot back after a run, and when the claim fails", async () => {
+    mocks.dueRows = [workflow(1)];
+    await run();
+    expect(mocks.releaseRateLimit).toHaveBeenCalledWith("autopilot:running:workflow:wf-1");
+    mocks.updateAutopilotWorkflowByUserId.mockRejectedValue(new Error("db read-only"));
+    await run();
+    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("autopilot cron: a budget that cannot be checked", () => {
+  const run = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
+  const errors = () => vi.mocked(console.error).mock.calls.flat().join("\n");
+
+  it.each([
+    ["dollar", () => mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation: null, unverified: true })],
+    ["token", () => mocks.checkTokenBudget.mockResolvedValue({ allowed: true, unverified: true })],
+  ])("calls no model, gives the date back and logs an error (%s budget)", async (_name, breakBudget) => {
+    breakBudget();
+    mocks.dueRows = [workflow(1)];
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.createAutopilotRun).not.toHaveBeenCalled();
+    const claimed = mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2].nextRunAt;
+    expect(mocks.unclaimAutopilotWorkflow).toHaveBeenCalledWith("wf-1", "owner-1", claimed, workflow(1).nextRunAt);
+    expect(errors()).toContain('{"event":"autopilot.cron.budget_unavailable","workflowId":"wf-1"}');
+    expect(mocks.releaseBudget).toHaveBeenCalled();
+    expect(mocks.releaseRateLimit).toHaveBeenCalled();
+  });
+
+  it("carries on with the next workflow when the date cannot be given back", async () => {
+    mocks.reserveDollarBudget.mockResolvedValueOnce({ allowed: true, reservation: null, unverified: true });
+    mocks.unclaimAutopilotWorkflow.mockRejectedValueOnce(new Error("db down"));
+    mocks.dueRows = [workflow(1), workflow(2)];
+    expect(await (await run()).json()).toMatchObject({ ran: 1, skipped: 1 });
+    expect(errors()).toContain("autopilot.cron.unclaim_failed");
+  });
+
+  it("does not try a second time when the budget cannot be checked again", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.generateText.mockResolvedValue({ text: "", finishReason: "error", steps: [], totalUsage: {} });
+    mocks.reserveDollarBudget
+      .mockResolvedValueOnce({ allowed: true, reservation: null })
+      .mockResolvedValueOnce({ allowed: true, reservation: null, unverified: true });
+    expect(await (await run()).json()).toMatchObject({ ran: 1, results: [{ status: "failed" }] });
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.unclaimAutopilotWorkflow).not.toHaveBeenCalled();
   });
 });
 
@@ -823,6 +961,48 @@ describe("autopilot cron: tool policy hash", () => {
       ],
     });
     expect(mocks.generateText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("autopilot cron: a run with tools that gives no answer", () => {
+  const FINISHED = [
+    { inputTokens: 1_000, outputTokens: 100 },
+    { inputTokens: 5_000, outputTokens: 200 },
+  ];
+
+  /** Runs two steps with a tool, then fails with `error` during the third. */
+  async function runCutAfterTwoSteps(error: Error) {
+    installFakeTool();
+    mocks.dueRows = [workflow(1, { mode: "active", policyHash: await currentAutopilotPolicyHash() })];
+    mocks.generateText.mockImplementation(async (options: { onStepFinish: (step: unknown) => void }) => {
+      FINISHED.forEach((usage, index) =>
+        options.onStepFinish({
+          text: "",
+          toolCalls: [{ toolName: "fake_read", input: { q: `query ${index}` } }],
+          content: [{ type: "tool-result" }],
+          usage,
+        }),
+      );
+      throw error;
+    });
+    await GET(cronRequest("GET", `Bearer ${SECRET}`));
+  }
+
+  it("counts the real usage of its finished steps, plus the step the timeout cut, once", async () => {
+    await runCutAfterTwoSteps(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+    // The third step sends the context of the second again: 5,000 + 200 tokens.
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage).toEqual({
+      inputTokens: 1_000 + 5_000 + 5_200,
+      outputTokens: 100 + 200 + 2_000,
+      estimated: true,
+    });
+  });
+
+  it("counts only its finished steps when the next one fails for another reason", async () => {
+    await runCutAfterTwoSteps(new Error("429 Too Many Requests"));
+    expect(mocks.recordModelUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage).toEqual({ inputTokens: 6_000, outputTokens: 300 });
   });
 });
 
@@ -1056,7 +1236,7 @@ describe("autopilot cron: a database behind the code", () => {
 });
 
 describe("autopilot cron: a workflow runs only on its schedule", () => {
-  // The daily check, in the night of Thursday 24 December 2026.
+  // A check in the night of Thursday 24 December 2026.
   const NOW = new Date("2026-12-24T00:20:00Z");
   const runCron = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
 
@@ -1098,6 +1278,20 @@ describe("autopilot cron: a workflow runs only on its schedule", () => {
     expect(mocks.updateAutopilotWorkflowByUserId.mock.calls).toEqual([
       ["wf-1", "owner-1", { nextRunAt: new Date(expected) }],
     ]);
+  });
+
+  it.each([
+    ["every hour", "0 * * * *", "2026-12-24T01:00:00.000Z"],
+    ["every day", "0 9 * * *", "2026-12-24T09:00:00.000Z"],
+  ])("a workflow set for %s and three days late runs once, not once per missed time", async (_name, cronExpression, next) => {
+    mocks.dueRows = [workflow(1, { cronExpression, nextRunAt: new Date("2026-12-21T09:00:00Z") })];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 1 });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    // The next date is after this pass, so the late ones are dropped. The claim uses the pass's own time.
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2]).toEqual({ nextRunAt: new Date(next) });
+    expect(mocks.claimedAt.mock.calls).toEqual([[NOW]]);
   });
 
   it("an old one-hour date still runs when a scheduled time has passed since", async () => {
