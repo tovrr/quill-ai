@@ -6,6 +6,8 @@ export interface GuideBlock {
   text?: string[];
   /** A numbered list, for things done in order. */
   steps?: string[];
+  /** Lines to copy, shown after the text and before the steps. */
+  code?: string;
   /** A bulleted list. */
   points?: string[];
 }
@@ -153,6 +155,7 @@ export const GUIDES: readonly Guide[] = [
           "Tool calls in your chats: web search, code runs and knowledge base searches.",
           "Your answers when a tool asks for approval.",
           "Account changes, such as connecting GitHub or adding an MCP server.",
+          "Actions of Claude Code on your computer, if you connect it.",
         ],
       },
       {
@@ -177,6 +180,84 @@ export const GUIDES: readonly Guide[] = [
       },
     ],
     link: { href: "/settings#agent-activity", label: "Open Agent activity" },
+  },
+  {
+    slug: "connect-claude-code",
+    title: "Connect Claude Code to Nirlo",
+    desc: "See what Claude Code does on your computer in your Nirlo activity log.",
+    category: "Control",
+    blocks: [
+      {
+        heading: "Before you start",
+        points: [
+          "You need a Nirlo account, and Claude Code on your computer.",
+          "You also need Node.js 18 or later. Run node --version in a terminal to check.",
+        ],
+      },
+      {
+        heading: "1. Create a key",
+        text: [
+          "In Nirlo, open Settings, then Connections. Under Agent keys, name your key, choose Create a key and copy it. It is shown only once.",
+        ],
+      },
+      {
+        heading: "2. Install the Nirlo plugin",
+        text: ["Paste this sentence in Claude Code:"],
+        code: "Read https://nirlo.app/docs/connect-claude-code and install the Nirlo plugin for me.",
+      },
+      {
+        heading: "Or run the two commands yourself",
+        text: ["In a terminal:"],
+        code: "claude plugin marketplace add https://nirlo.app/claude-code/marketplace.json\nclaude plugin install nirlo@nirlo",
+      },
+      {
+        heading: "3. Enter your key",
+        text: ["Never paste the key in a conversation. Enter it yourself, in the plugin's settings:"],
+        steps: [
+          "In a terminal, start Claude Code and type /plugin.",
+          "Open the Installed tab and choose nirlo, then Configure options.",
+          "Paste your key and save. Then start a new Claude Code session.",
+        ],
+      },
+      {
+        heading: "4. Check that it works",
+        text: [
+          "Ask Claude Code to run a command, such as git status. In Nirlo, open Settings, then Agent activity: the command is there, marked Claude Code.",
+        ],
+      },
+      {
+        heading: "What is sent to Nirlo",
+        points: [
+          "The name of the tool, whether it worked, how long it took and an identifier of the session.",
+          "For a command: its first line, up to 500 characters. Nirlo keeps 200 of them and masks the secrets it recognises, not all of them.",
+          "For a changed file: its path in the project. For a web page: its address, without what follows the question mark.",
+        ],
+      },
+      {
+        heading: "What stays on your computer",
+        points: [
+          "The content of your files and the output of commands.",
+          "Your conversation with Claude Code.",
+          "The files Claude Code only reads, the words it searches for and the data it gives to MCP tools.",
+        ],
+      },
+      {
+        heading: "Limits",
+        points: [
+          "Nirlo shows the actions once they are done. It cannot approve or stop them yet.",
+          "Up to 1,000 actions a day are logged.",
+          "If Nirlo does not answer, Claude Code goes on and the action is not logged.",
+        ],
+      },
+      {
+        heading: "Disconnect",
+        text: [
+          "Revoke the key in Nirlo: it stops working right away. To remove the plugin too, run this in a terminal:",
+        ],
+        code: "claude plugin uninstall nirlo@nirlo",
+      },
+    ],
+    link: { href: "/settings#connections", label: "Create a key" },
   },
   {
     slug: "plans-and-limits",

@@ -6,6 +6,8 @@
  *   tool runs, then updated to "executed" or "failed" with its duration.
  * - An answer to a tool approval is written as "approved" or "denied".
  * - An audit event (src/lib/data/audit-log.ts) is written as "executed".
+ * - An action of Claude Code, reported by its Nirlo plugin once it is finished
+ *   (src/lib/agent/external-actions.ts), is written as "executed" or "failed".
  *
  * Every write is best effort: a failed write never stops a tool, and it is reported on the
  * console by its error name only. Arguments and errors are masked before they are stored, and
@@ -13,9 +15,10 @@
  */
 
 import type { ModelMessage, ToolSet } from "ai";
+import { maskCommand } from "@/lib/agent/command-secrets";
 import { redactErrorMessage } from "@/lib/observability/error-reporting";
 
-export type ActionSource = "chat" | "autopilot" | "audit";
+export type ActionSource = "chat" | "autopilot" | "audit" | "claude-code";
 export type ActionStatus = "requested" | "approved" | "denied" | "executed" | "failed";
 
 export type NewActionRow = {
@@ -172,7 +175,8 @@ export function maskArgs(value: unknown, depth = 0): unknown {
     const out: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>);
     for (const [key, item] of entries.slice(0, MAX_ITEMS)) {
-      out[key] = isSecretKey(key) ? "[redacted]" : maskArgs(item, depth + 1);
+      const text = key === "command" && typeof item === "string" ? maskCommand(item, isSecretKey) : item;
+      out[key] = isSecretKey(key) ? "[redacted]" : maskArgs(text, depth + 1);
     }
     if (entries.length > MAX_ITEMS) out["[truncated]"] = `[+${entries.length - MAX_ITEMS} more]`;
     return out;

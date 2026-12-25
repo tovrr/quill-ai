@@ -77,6 +77,7 @@ const TRANSLATED = [
   "components/layout/DesktopSidebar.tsx",
   "components/layout/MobileTabBar.tsx",
   "components/layout/Sidebar.tsx",
+  "components/settings/AgentKeys.tsx",
   "components/settings/DailyLimits.tsx",
   "components/settings/DeleteAccount.tsx",
   "components/settings/DownloadData.tsx",

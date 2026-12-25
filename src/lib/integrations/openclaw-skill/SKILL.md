@@ -13,8 +13,8 @@ This skill also connects OpenClaw to the Quill MCP server so it can *read* your 
 
 ### 1. Generate a Quill API Key
 
-1. Open your Quill dashboard → **Settings → API Keys**
-2. Click **Generate new key** → copy the key (shown once)
+1. Open your Quill dashboard → **Settings → Connections → Agent keys**
+2. Name the key, click **Create a key** → copy the key (shown once)
 3. Set environment variables:
    ```bash
    # ~/.bashrc, ~/.zshrc, or .env in your OpenClaw workspace
@@ -158,7 +158,7 @@ When connected via MCP, OpenClaw can call:
 
 | Issue | Fix |
 |-------|-----|
-| `QUILL_API_KEY` not set | Set env var or check Settings → API Keys |
+| `QUILL_API_KEY` not set | Set env var or check Settings → Connections → Agent keys |
 | 401 Unauthorized | Regenerate key — shown once only |
 | MCP tool not found | Confirm Quill MCP server URL is correct and gateway is running |
 | Sessions not appearing | Confirm `source` is one of: `openclaw hermes agent custom` |
