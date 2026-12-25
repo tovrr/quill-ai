@@ -48,6 +48,14 @@ export function waitsForApproval(message: { parts: unknown[] }): boolean {
   return message.parts.some((part) => (part as { state?: unknown }).state === "approval-requested");
 }
 
+/** True once the person said yes, and until the tool gives its result. */
+export function wasJustApproved(messages: { parts: unknown[] }[]): boolean {
+  return (messages.at(-1)?.parts ?? []).some((part) => {
+    const { state, approval } = part as { state?: unknown; approval?: { approved?: unknown } };
+    return state === "approval-responded" && approval?.approved === true;
+  });
+}
+
 /** Only the last message counts: a request followed by a new question was abandoned. */
 export function hasPendingApproval(messages: { parts: unknown[] }[]): boolean {
   const last = messages.at(-1);

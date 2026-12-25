@@ -11,7 +11,7 @@ The current guardrails enforce a no-regression policy while migration is in prog
   - Disallowed: `lucide-react`, `@radix-ui/react-icons`
 - Inline SVG in `src`:
   - Disallowed by default
-  - Allowlist: `SVG_ALLOWLIST` in `scripts/ui-standards.mjs` (the Nirlo logo, the Google logo, the share image)
+  - Allowlist: `SVG_ALLOWLIST` in `scripts/ui-standards.mjs` (the Nirlo logo, the Google logo, the share image, the Nirlo bee)
 - Raw primitives in `src`:
   - `button`, `input`, `select`, `textarea`, `details`, `summary`
   - Internal primitives are allowlisted in `scripts/ui-standards.mjs` under `RAW_PRIMITIVE_ALLOWLIST`
