@@ -19,11 +19,8 @@ const INNER_WORD = String.raw`(?:"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$)|\\.|[^\s"
 const SECRET_ENDING =
   /(?:(?<!com|by|tres)pass|passwords?|passwd|passphrase|passcode|passin|passout|pwd|secrets?|credentials?|authorization|cookies?|jwt|api-?key|(?:^|[_-])(?:pw|pat)|auth|token)$/i;
 
-/** Words before "key" that make it an ordinary name: cache_key, sort_key. */
-export const ORDINARY_KEYS = [
-  "sort", "group", "partition", "primary", "foreign", "cache", "idempotency", "dedupe", "row", "map",
-];
-const SECRET_KEY = new RegExp(String.raw`(?<!(?:^|[_-])(?:${ORDINARY_KEYS.join("|")}))[_-]key$`, "i");
+// "…-key" and "…_key", but for the ordinary ones: cache_key, --sort-key.
+const SECRET_KEY = /(?<!(?:^|[_-])(?:cache|sort|partition|primary|foreign|idempotency))[_-]key$/i;
 
 // ─── Reading quotes ──────────────────────────────────────────────────────────────────────
 
@@ -102,7 +99,7 @@ function hideAfter(
 // ─── Programs ────────────────────────────────────────────────────────────────────────────
 
 // Options between two words of a command: gh --repo a/b secret --env prod set
-const OPTIONS = String.raw`(?:\s+-\S+(?:\s+[^\s-]\S*)?)*`;
+const OPTIONS = String.raw`(?:\s+-\S+(?:\s+(?:"[^"]*"|'[^']*'|[^\s"'-]\S*))?)*`;
 
 type Rule = { program: string; option: string };
 
@@ -155,8 +152,11 @@ const ASSIGNED = /(?<![\w-])(?!pass=\d{1,4}(?:[,\s]|$))([A-Za-z_][\w.-]{0,80})(?
 const OPTION = /(\s--?)([A-Za-z][\w-]{0,60})(?:\s+|=)(?!-)/g;
 // aws configure set aws_secret_access_key <value>, npm config set //host/:_authToken <value>, setx NAME <value>
 const SET = /\b(?:set|setx)\s+(?:-\w+\s+)*(\S+)\s+/g;
-// In a message, not "set api_key failed".
-const CONFIG_SET = /\b(?:config(?:ure)?\s+set|setx|set(?=\s+-\w))\s+(?:-\w+\s+)*(\S+)\s+/g;
+// In a message, not "set api_key failed": a bare "set" needs a path (//host/:_authToken) or an option.
+const CONFIG_SET = new RegExp(
+  String.raw`\b(?:(?:config(?:ure)?|npm|pnpm|yarn)${OPTIONS}\s+set|setx|set(?=\s+(?:-\w|\S*[:/])))\s+(?:-\w+\s+)*(\S+)\s+`,
+  "g",
+);
 // What reads a secret from its input: docker login --password-stdin, sudo -S, gh secret set…
 const READS_SECRET = String.raw`(?:-stdin\b|\bsudo\s+(?:-\w+\s+)*-\w*S|passwd\b|--with-token\b|passphrase-fd\b|\benv\s+add\b|\bsecrets?\b)`;
 const READER = new RegExp(READS_SECRET);
@@ -248,7 +248,7 @@ function maskUserOption(text: string): string {
 const SQL_PASSWORD =
   /\b(?:password(?:\s+for\s+\S+\s*=)?(?:\s+|\s*\(\s*)|identified\s+(?:with\s+\S+\s+)?(?:by|as)\s+(?:(?:password|values)\s+)?)[EN]?(?='\\''|\\?["']|\$\w*\$)/gi;
 const SQL_BARE_PASSWORD =
-  /(?<=\b(?:(?:create|alter)\s+(?:user|role)|grant)\s[^;]{0,200})\bidentified\s+by\s+(?=[^\s"'\\$[])/gi;
+  /(?<=\b(?:(?:create|alter)\s+(?:user|role)|grant|connect\s+to|set\s+role)\s[^;]{0,200})\bidentified\s+by\s+(?=[^\s"'\\$[])/gi;
 
 /** Hides a quoted SQL password, whichever way its quote is written inside the shell's own quotes. */
 function maskSqlPassword(text: string): string {

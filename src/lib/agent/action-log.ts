@@ -15,7 +15,7 @@
  */
 
 import type { ModelMessage, ToolSet } from "ai";
-import { maskCommand, ORDINARY_KEYS } from "@/lib/agent/command-secrets";
+import { maskCommand } from "@/lib/agent/command-secrets";
 import { redactErrorMessage } from "@/lib/observability/error-reporting";
 
 export type ActionSource = "chat" | "autopilot" | "audit" | "claude-code";
@@ -120,7 +120,16 @@ const NOT_SECRET_BEFORE_LAST = new Set([
   "completion",
   "reasoning",
   "cached",
-  ...ORDINARY_KEYS,
+  "sort",
+  "group",
+  "partition",
+  "primary",
+  "foreign",
+  "cache",
+  "idempotency",
+  "dedupe",
+  "row",
+  "map",
 ]);
 
 function keyWords(key: string): string[] {
