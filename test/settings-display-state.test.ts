@@ -45,9 +45,15 @@ describe("canManageBilling", () => {
 
 describe("isGithubShownConnected", () => {
   it("says Connected only with a connection and the GitHub App configured", () => {
-    expect(isGithubShownConnected(true, true)).toBe(true);
-    expect(isGithubShownConnected(true, false)).toBe(false);
-    expect(isGithubShownConnected(false, true)).toBe(false);
+    const connection = { accessTokenExpiresAt: new Date(Date.now() + 60_000) };
+    expect(isGithubShownConnected(connection, true)).toBe(true);
+    expect(isGithubShownConnected(connection, false)).toBe(false);
+    expect(isGithubShownConnected(undefined, true)).toBe(false);
+  });
+
+  it("does not say Connected once the token has expired, or without a date", () => {
+    expect(isGithubShownConnected({ accessTokenExpiresAt: new Date(Date.now() - 1) }, true)).toBe(false);
+    expect(isGithubShownConnected({ accessTokenExpiresAt: null }, true)).toBe(false);
   });
 });
 

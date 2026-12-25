@@ -13,7 +13,7 @@ import {
   isGithubAppConfigured,
   isInstallationId,
 } from "@/lib/integrations/github-app";
-import { getGithubConnectionByUserId, upsertGithubConnection } from "@/lib/data/db-helpers";
+import { getGithubConnectionInfoByUserId, upsertGithubConnection } from "@/lib/data/db-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -131,7 +131,9 @@ type InstallationTarget = { ok: true; installationId: string; repoIds: number[] 
 /**
  * The installation to connect, with the repos this user can write to in it:
  * the one GitHub named, or else the first with such repos, starting with the
- * one already saved for this user, then the most recent.
+ * one already saved for this user, then the most recent. Only a clear refusal
+ * from GitHub moves on to the next: after a passing error, the user could end
+ * up on another account without knowing it.
  */
 async function findInstallation(userToken: string, named: string | null, userId: string): Promise<InstallationTarget> {
   if (named) {
@@ -144,16 +146,20 @@ async function findInstallation(userToken: string, named: string | null, userId:
   const installations = await fetchUserInstallationIds(userToken);
   if (!installations.ok) return installations;
 
-  const saved = (await getGithubConnectionByUserId(userId))?.installationId;
+  const saved = (await getGithubConnectionInfoByUserId(userId))?.installationId;
   const ids = installations.installationIds;
   const ordered = saved && ids.includes(saved) ? [saved, ...ids.filter((id) => id !== saved)] : ids;
 
-  // One installation can refuse (suspended, for example) while the next one answers.
   let refusal: InstallationTarget | null = null;
   for (const installationId of ordered.slice(0, MAX_INSTALLATIONS_TRIED)) {
     const repos = await fetchUserWritableRepoIds(userToken, installationId);
-    if (!repos.ok) refusal = repos;
-    else if (repos.repoIds.length > 0) return { ok: true, installationId, repoIds: repos.repoIds };
+    if (repos.ok) {
+      if (repos.repoIds.length > 0) return { ok: true, installationId, repoIds: repos.repoIds };
+    } else if (repos.noAccess) {
+      refusal = repos;
+    } else {
+      return repos;
+    }
   }
   return refusal ?? { ok: false, error: "github_not_installed" };
 }

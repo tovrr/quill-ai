@@ -162,7 +162,16 @@ const USER_REPOS_PAGE_SIZE = 100;
 /** Read-only repos do not count towards the 500, so a very large organization needs its own stop. */
 const USER_REPOS_MAX_PAGES = 10;
 
-export type GithubUserReposResult = { ok: true; repoIds: number[] } | { ok: false; error: string };
+/** GitHub also answers 403 to a rate limit, which passes. Its headers do not always say so, its message does. */
+async function isRateLimited(res: Response): Promise<boolean> {
+  if (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")) return true;
+  return /rate limit/i.test(await res.text());
+}
+
+export type GithubUserReposResult =
+  | { ok: true; repoIds: number[] }
+  /** `noAccess`: GitHub said no (403 or 404), as opposed to an error that may pass. */
+  | { ok: false; error: string; noAccess: boolean };
 
 /**
  * The repos of an installation that this person can write to (at most
@@ -174,7 +183,7 @@ export async function fetchUserWritableRepoIds(
   installationId: string,
 ): Promise<GithubUserReposResult> {
   if (!isInstallationId(installationId)) {
-    return { ok: false, error: "github_installation_id_invalid" };
+    return { ok: false, error: "github_installation_id_invalid", noAccess: false };
   }
 
   try {
@@ -185,7 +194,11 @@ export async function fetchUserWritableRepoIds(
         userToken,
       );
       if (!res.ok) {
-        return { ok: false, error: `github_user_repos_failed_${res.status}` };
+        return {
+          ok: false,
+          error: `github_user_repos_failed_${res.status}`,
+          noAccess: res.status === 404 || (res.status === 403 && !(await isRateLimited(res))),
+        };
       }
 
       const { repositories } = (await res.json()) as {
@@ -198,7 +211,7 @@ export async function fetchUserWritableRepoIds(
     }
     return { ok: true, repoIds: repoIds.slice(0, MAX_TOKEN_REPOS) };
   } catch {
-    return { ok: false, error: "github_user_repos_error" };
+    return { ok: false, error: "github_user_repos_error", noAccess: false };
   }
 }
 

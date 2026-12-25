@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   session: { user: { id: "user_1" } } as { user: { id: string } } | null,
-  saved: null as { installationId: string } | null,
+  saved: undefined as { installationId: string; accessTokenExpiresAt?: Date } | undefined,
   upsert: vi.fn(async (_input: Record<string, unknown>) => ({})),
   audit: vi.fn(),
 }));
@@ -25,10 +25,11 @@ vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => moc
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/audit-log", () => ({ logAuditEvent: mocks.audit }));
 vi.mock("@/lib/data/db-helpers", () => ({
-  getGithubConnectionByUserId: async () => mocks.saved,
+  getGithubConnectionInfoByUserId: async () => mocks.saved,
   upsertGithubConnection: mocks.upsert,
 }));
 
+import { GET as readStatus } from "@/app/api/github/status/route";
 import { GET as startConnection } from "@/app/api/github/auth/route";
 import { GET as finishInstall } from "@/app/api/github/callback/route";
 import { fetchInstallationAccessToken, fetchUserWritableRepoIds } from "@/lib/integrations/github-app";
@@ -39,7 +40,8 @@ type Repo = { id: number; permissions?: { push?: boolean } };
 const github = {
   repos: {} as Record<string, Repo[]>,
   mintStatus: 201,
-  suspended: "",
+  /** The call that fails, and how. */
+  failure: null as { on: string; how: () => Response } | null,
   calls: [] as { url: string; authorization: string | null; body: Record<string, unknown> | null }[],
 };
 
@@ -51,6 +53,7 @@ async function fakeFetch(input: string, init?: RequestInit): Promise<Response> {
   const body = init?.body ? JSON.parse(String(init.body)) : null;
   github.calls.push({ url: input, authorization, body });
 
+  if (github.failure && url.pathname === github.failure.on) return github.failure.how();
   if (url.href === "https://github.com/login/oauth/access_token") {
     return Response.json(body.code === "good-code" ? { access_token: "user-token" } : { error: "bad_verification_code" });
   }
@@ -61,7 +64,7 @@ async function fakeFetch(input: string, init?: RequestInit): Promise<Response> {
   const userRepos = url.pathname.match(/^\/user\/installations\/(\d+)\/repositories$/);
   if (userRepos) {
     const repos = github.repos[userRepos[1]];
-    if (authorization !== "Bearer user-token" || !repos || github.suspended === userRepos[1]) return Response.json({}, { status: 404 });
+    if (authorization !== "Bearer user-token" || !repos) return Response.json({}, { status: 404 });
     const page = Number(url.searchParams.get("page"));
     const size = Number(url.searchParams.get("per_page"));
     return Response.json({ repositories: repos.slice((page - 1) * size, page * size) });
@@ -87,12 +90,12 @@ async function finish(params: Record<string, string>, cookie = "state-1") {
 
 beforeEach(() => {
   mocks.session = { user: { id: "user_1" } };
-  mocks.saved = null;
+  mocks.saved = undefined;
   mocks.upsert.mockClear();
   mocks.audit.mockClear();
   github.repos = { "100": [writable(7), writable(8)] };
   github.mintStatus = 201;
-  github.suspended = "";
+  github.failure = null;
   github.calls = [];
   vi.stubGlobal("fetch", fakeFetch);
 });
@@ -160,6 +163,13 @@ describe("GitHub App callback", () => {
   });
 });
 
+const errorsThatPass: [string, () => Response][] = [
+  ["a server error", () => Response.json({}, { status: 502 })],
+  ["a rate limit", () => Response.json({}, { status: 403, headers: { "x-ratelimit-remaining": "0" } })],
+  ["a secondary rate limit", () => Response.json({ message: "You have exceeded a secondary rate limit" }, { status: 403 })],
+  ["a timeout", () => { throw new DOMException("timed out", "TimeoutError"); }],
+];
+
 describe("connecting when the App is already installed", () => {
   const reconnect = () => finish({ code: "good-code", setup_action: "" });
 
@@ -203,9 +213,46 @@ describe("connecting when the App is already installed", () => {
     expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ installationId: "100" });
   });
 
-  it("goes past an installation that refuses, and reports it when it is the only one", async () => {
+  it.each(errorsThatPass)("does not switch away from the saved installation after %s", async (_name, how) => {
     github.repos["300"] = [writable(30)];
-    github.suspended = "300";
+    mocks.saved = { installationId: "100" };
+    github.failure = { on: "/user/installations/100/repositories", how };
+    expect(await reconnect()).toBe("?error=github_token_failed");
+    expect(minted()).toHaveLength(0);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each(["/login/oauth/access_token", "/user/installations", "/app/installations/100/access_tokens"])(
+    "changes nothing when %s fails",
+    async (on) => {
+      for (const [, how] of errorsThatPass) {
+        github.failure = { on, how };
+        expect(await reconnect()).toBe("?error=github_token_failed");
+      }
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    },
+  );
+
+  it("changes nothing when the user declines on GitHub", async () => {
+    expect(await finish({ error: "access_denied", setup_action: "" })).toBe("?error=github_invalid");
+    expect(github.calls).toHaveLength(0);
+  });
+
+  it("offers to connect again once the saved token has expired", async () => {
+    const connected = async () => (await (await readStatus()).json()).connected;
+    mocks.saved = { installationId: "100", accessTokenExpiresAt: new Date(Date.now() + 60_000) };
+    expect(await connected()).toBe(true);
+    mocks.saved = { installationId: "100", accessTokenExpiresAt: new Date(Date.now() - 1) };
+    expect(await connected()).toBe(false);
+  });
+
+  it.each([403, 404])("goes past an installation GitHub refuses with %s, and reports it when it is the only one", async (status) => {
+    github.repos["300"] = [writable(30)];
+    mocks.saved = { installationId: "300" };
+    github.failure = {
+      on: "/user/installations/300/repositories",
+      how: () => Response.json({ message: "This installation has been suspended" }, { status }),
+    };
     expect(await reconnect()).toBe("?connected=github");
     expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ installationId: "100" });
     delete github.repos["100"];
