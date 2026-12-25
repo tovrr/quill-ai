@@ -17,6 +17,7 @@ import {
   userEntitlements,
   userSkills,
   users,
+  verifications,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 import { eq, desc, and, gte, count, inArray, like, notLike, sql } from "drizzle-orm";
@@ -376,6 +377,14 @@ export async function getRecentModelUsage(limit = 200) {
 /** Deletes the account. Its rows go with it, or lose their link to it (foreign keys in the schema). */
 export async function deleteUserById(userId: string) {
   await db.delete(users).where(eq(users.id, userId));
+}
+
+/**
+ * The email requests of this user. Better Auth keeps the user id as their value; the other rows of
+ * the table (Google sign-in, one-time tokens of the Android app) hold something else.
+ */
+export async function deleteVerificationsOfUser(userId: string): Promise<void> {
+  await db.delete(verifications).where(eq(verifications.value, userId));
 }
 
 export async function getUserEntitlementByUserId(userId: string) {

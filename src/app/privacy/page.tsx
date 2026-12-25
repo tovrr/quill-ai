@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 24, 2026"
+      lastUpdated="December 25, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -61,6 +61,7 @@ export default function PrivacyPage() {
             "Claude Code: if you connect it, the Nirlo plugin on your computer sends us the name of each tool it uses, whether it worked, how long it took, an identifier of the session, the first line of each command, the path of each changed file and the address of each web page. It does not send the content of your files or your conversation. We delete these actions after 90 days.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
+            "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email.",
             "Vercel: hosts the application. Standard infrastructure logging applies.",
           ],
         },

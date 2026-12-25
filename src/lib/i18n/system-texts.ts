@@ -123,6 +123,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Password too short",
   "Password too long",
   "Too many requests. Please try again later.",
+  "The two passwords are different.",
 ];
 
 const EXACT: ReadonlySet<string> = new Set(SYSTEM_TEXTS);
