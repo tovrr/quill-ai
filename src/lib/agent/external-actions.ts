@@ -34,6 +34,7 @@ export const agentCheckSchema = z
     sessionId: externalActionSchema.shape.sessionId,
     risks: z.array(z.enum(AGENT_RISKS)).max(AGENT_RISKS.length).default([]),
     lines: z.array(z.string().min(1).max(500)).max(10).default([]),
+    folder: detail,
   })
   // Nobody can approve what is not shown.
   .refine((check) => check.risks.length === 0 || check.lines.length > 0);

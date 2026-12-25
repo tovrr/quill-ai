@@ -300,7 +300,9 @@ function hideNamed(command: string, names: RegExp, isSecret: (name: string) => b
   return out + command.slice(read);
 }
 
-const QUOTED_TEXT = /\b(?:Value:|Text:|[Pp]arams:|(?:[Ss]et-)?[Cc]ookie\s{0,8}:|(?:SET-)?COOKIE\s{0,8}:)/g;
+const QUOTED_TEXT = /\b(?:params:|value:|text:|(?:set-)?cookie\s{0,8}:)/gi;
+
+const MORE_VALUES = /^\s*[;&|]{1,2}\s*[\w.-]+=[^\s;&|]*/;
 
 /** Where a quote opened inside another one ends: bash -c "curl -H 'Cookie: a' x". -1 for none. */
 function innerQuoteEnd(text: string, from: number, at: number, limit: number): number {
@@ -311,8 +313,10 @@ function innerQuoteEnd(text: string, from: number, at: number, limit: number): n
     else if (/[\s=(\\]/.test(text[i - 1] ?? "")) opened = text[i];
   }
   if (!opened) return -1;
+  // The quotes left after it go in pairs, or it is not the one that closes: 'Cookie: 'a' b'.
+  let left = text.slice(at, limit).split(opened).length - 1;
   for (let i = at; i < limit; i++) {
-    if (text[i] === opened && /[\s;|&)\\"']/.test(text[i + 1] ?? " ")) return text[i - 1] === "\\" ? i - 1 : i;
+    if (text[i] === opened && --left % 2 === 0 && /[\s;|&)\\"']/.test(text[i + 1] ?? " ")) return text[i - 1] === "\\" ? i - 1 : i;
   }
   return -1;
 }
@@ -323,13 +327,18 @@ function innerQuoteEnd(text: string, from: number, at: number, limit: number): n
  */
 export function maskQuotedText(command: string): string {
   const open = openQuotes(command);
+  // A quote never closed: nobody can tell where the text ends.
+  const unclosed = open[command.length] !== "";
   let out = "";
   let read = 0;
   for (const match of command.matchAll(QUOTED_TEXT)) {
-    if (match.index < read) continue;
+    // As in error messages: "text:" is an ordinary word, "Text:" comes before what a model wrote.
+    if (match.index < read || /^(?:value|text):/.test(match[0])) continue;
     const start = match.index + match[0].length;
     const quote = open[start];
     let end = wordEnd(command, start, "", /[|;&]/);
+    // Without quotes, `Cookie: a=b; c=d` reads as two commands: what looks like one more value is hidden too.
+    if (!quote) for (let more = MORE_VALUES.exec(command.slice(end)); more; more = MORE_VALUES.exec(command.slice(end))) end += more[0].length;
     if (quote) {
       const found = findQuote(command, quote, start);
       const limit = found < 0 ? command.length : found;
@@ -340,6 +349,7 @@ export function maskQuotedText(command: string): string {
       const goesOn = found >= 0 && !/[\s;|&)\]}]/.test(command[found + 1] ?? " ");
       end = inner >= 0 ? inner : goesOn ? wordEnd(command, found + 1, "", SHELL_BREAKS) : limit;
     }
+    if (unclosed) end = command.length;
     while (end > start && command[end - 1] === " ") end--;
     if (end <= start) continue;
     out += `${command.slice(read, start)} ${HIDDEN}`;

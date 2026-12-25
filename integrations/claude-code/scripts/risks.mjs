@@ -284,6 +284,9 @@ const RUNS_HEREDOC = new RegExp(`${SHELL}\\b|\\bssh\\s`, "i");
 /** Stands for the quotes of one word, and is taken out once the words are split. */
 const QUOTE = "\u0001";
 
+/** Where the output goes, or the input comes from: `git push>/dev/null`, `2> log rm x`. */
+const REDIRECTION = /(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g;
+
 const blank = (text, filler = " ") => text.replace(/[^\n]/g, filler);
 
 /**
@@ -366,7 +369,7 @@ export function findRisks(tool, command) {
   // with what `$(…)` runs, then with `$(…)` as one word of the command around it.
   for (const clean of new Set([commandsOnly(source, powershell, false), commandsOnly(source, powershell, true)])) {
     for (const part of clean.matchAll(/[^;&|(){}\n`]+/g)) {
-      const words = part[0].split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean);
+      const words = part[0].replace(REDIRECTION, " ").split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean);
       if (words.some((word) => DATABASE_CLIENTS.has(toolName(word)))) {
         // The orders are in quotes, or in the lines after `<<`.
         const text = part[0].includes("<<") ? source.slice(part.index) : source.slice(part.index, part.index + part[0].length);

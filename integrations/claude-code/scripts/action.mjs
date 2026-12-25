@@ -1,6 +1,7 @@
 // What Nirlo receives about a Claude Code action. This runs on the user's computer: only what
 // `describeAction` returns is sent. File contents, command output, searches and the arguments of
 // MCP tools never leave it.
+import os from "node:os";
 import path from "node:path";
 
 const MAX_DETAIL = 500;
@@ -19,6 +20,18 @@ function shortPath(file, project) {
   const relative = isText(project) ? path.relative(project, file) : "";
   const outside = !relative || relative.startsWith("..") || path.isAbsolute(relative);
   return (outside ? path.basename(file) : relative).slice(0, MAX_DETAIL);
+}
+
+/**
+ * The folder a command runs in, with `~` for the home folder, whose path names the user. `whole`
+ * is false when it is cut, or when a hidden character could show another folder.
+ */
+export function shortFolder(folder, home = os.homedir()) {
+  if (!isText(folder)) return { whole: true };
+  const inside = isText(home) && (folder === home || folder.startsWith(home.replace(/[\\/]?$/, (end) => end || path.sep)));
+  const shown = inside ? `~${folder.slice(home.replace(/[\\/]$/, "").length)}` : folder;
+  const short = shown.length > MAX_DETAIL ? `…${shown.slice(1 - MAX_DETAIL)}` : shown;
+  return { folder: short, whole: short === shown && !/\p{C}/u.test(short) };
 }
 
 /** The address without its credentials, query and fragment. */

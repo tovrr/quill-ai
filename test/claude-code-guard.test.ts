@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { shortFolder } from "../integrations/claude-code/scripts/action.mjs";
 
 const script = path.resolve(__dirname, "../integrations/claude-code/scripts/guard.mjs");
 
@@ -33,11 +34,11 @@ beforeEach(() => {
 });
 
 /** Runs the script as Claude Code does, before the command `git push`. */
-function run(env: Record<string, string> = {}, input: object = { command: "git push" }) {
+function run(env: Record<string, string> = {}, input: object = { command: "git push" }, cwd = "/w") {
   const child = spawn(process.execPath, [script], {
     env: { PATH: process.env.PATH, CLAUDE_PLUGIN_OPTION_API_KEY: "qak_test", CLAUDE_PLUGIN_OPTION_SERVER_URL: address, ...env } as unknown as NodeJS.ProcessEnv,
   });
-  child.stdin.end(JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", cwd: "/w", tool_name: "Bash", tool_input: input }));
+  child.stdin.end(JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", cwd, tool_name: "Bash", tool_input: input }));
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
   return new Promise<{ code: number | null; out: { continue?: boolean; hookSpecificOutput: { permissionDecision: string; permissionDecisionReason?: string } } | null }>((done) =>
@@ -49,7 +50,26 @@ describe("the check before an action of Claude Code", () => {
   it("says nothing when Nirlo has nothing to say, so Claude Code keeps its own rules", async () => {
     checkAnswer = { body: { decision: "pass" } };
     expect(await run()).toEqual({ code: 0, out: null });
-    expect(checked).toEqual([{ key: "Bearer qak_test", agent: "claude-code", tool: "Bash", sessionId: "s1", risks: ["push"], lines: ["git push"] }]);
+    expect(checked).toEqual([{ key: "Bearer qak_test", agent: "claude-code", tool: "Bash", sessionId: "s1", risks: ["push"], lines: ["git push"], folder: "/w" }]);
+  });
+
+  it("tells the folder without the name of the user", async () => {
+    checkAnswer = { body: { decision: "pass" } };
+    await run({ HOME: "/home/ana" }, undefined, "/home/ana/shop/src");
+    await run({}, { command: "ls" });
+    expect(checked.map((check) => (check as { folder?: string }).folder)).toEqual(["~/shop/src", undefined]);
+    expect(shortFolder("/home/ana", "/home/ana")).toEqual({ folder: "~", whole: true });
+    expect(shortFolder("/home/anabel/x", "/home/ana")).toEqual({ folder: "/home/anabel/x", whole: true });
+    expect(shortFolder("C:\\Users\\ana\\shop", "C:\\Users\\ana").folder).toMatch(/^(~|C:\\Users\\ana)\\shop$/);
+    expect(shortFolder(undefined)).toEqual({ whole: true });
+  });
+
+  it("does not approve a command whose folder is not shown whole", async () => {
+    checkAnswer = { body: { decision: "ask", id: "r1", unchanged: true } };
+    requestStatus = "approved";
+    for (const folder of [`/${"x".repeat(600)}/end`, "/a\u202Eb"]) expect((await run({}, undefined, folder)).out).toBeNull();
+    expect((checked[0] as { folder: string }).folder).toMatch(/^…x+\/end$/);
+    expect((checked[0] as { folder: string }).folder).toHaveLength(500);
   });
 
   it("refuses the action of a stopped agent and ends its turn", async () => {

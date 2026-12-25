@@ -22,6 +22,8 @@ const MIXED = [
 // "Hunter" stands for the secret in every command: a made-up value, short on purpose, so that only
 // its place in the command gives it away.
 const SECRETS = [
+  "curl -H Cookie: a=b; c=Hunter x",
+  "cat > a <<EOF\nCookie: a=b; c=Hunter\nEOF",
   `ssh h "curl -H \\"Authorization: token Hunter\\" x"`,
   `curl -H "Cookie: a=Hunter; b=Hunter" x`,
   `curl -H 'Cookie: a='"Hunter" x`,

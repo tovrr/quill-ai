@@ -247,7 +247,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "The name of the tool, whether it worked, how long it took and an identifier of the session.",
           "Before each action, the name of the tool and an identifier of the session, to check that the agent is not stopped.",
-          "When a command sends code, deletes files or data, or puts something online: the lines that do it, up to 10.",
+          "When a command sends code, deletes files or data, or puts something online: the lines that do it, up to 10, and the folder it runs in, with ~ for your home folder.",
           "For a command: its first line, up to 500 characters. Nirlo keeps 200 of them and masks the secrets it recognises, not all of them.",
           "For a changed file: its path in the project. For a web page: its address, without what follows the question mark.",
         ],
@@ -274,7 +274,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Disconnect",
         text: [
-          "Revoke the key in Nirlo: it stops working right away. To remove the plugin too, run this in a terminal:",
+          "Revoke the key in Nirlo: it stops working right away. Claude Code then goes on with its own permissions, even if you stopped it in Nirlo. To remove the plugin too, run this in a terminal:",
         ],
         code: "claude plugin uninstall nirlo@nirlo",
       },

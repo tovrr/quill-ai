@@ -52,7 +52,7 @@ export function AgentKeys({ keys }: { keys: AgentKey[] }) {
   };
 
   const revoke = async (key: AgentKey) => {
-    if (!window.confirm(t("Revoke the key \"{name}\"? The agents that use it will be disconnected from Nirlo.", { name: key.label }))) return;
+    if (!window.confirm(t("Revoke the key \"{name}\"? The agents that use it will be disconnected from Nirlo: they go on with their own permissions, even if you stopped them here.", { name: key.label }))) return;
     setBusy(true);
     setProblem(null);
     const response = await fetch(`/api/user/api-key?id=${encodeURIComponent(key.id)}`, { method: "DELETE" }).catch(() => null);

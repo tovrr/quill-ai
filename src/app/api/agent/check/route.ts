@@ -34,6 +34,7 @@ export async function POST(request: Request) {
   const check = parsed.data;
   // The same filter as the activity log, but never cut: what is approved must be on the screen.
   const lines = check.lines.map(maskWholeCommand);
+  const folder = check.folder && maskWholeCommand(check.folder);
 
   let decision: AgentDecision | "limit" = decide(await getAgentControl(key.id), check.risks);
   // The rules are part of Pro: on Free, the agent never waits for Nirlo and keeps its own permission
@@ -55,10 +56,11 @@ export async function POST(request: Request) {
         tool: check.tool,
         risks: check.risks,
         lines,
+        folder: folder ?? null,
       });
-      // Whether the owner sees the lines as the agent sent them. If not, an approval does not replace
+      // Whether the owner sees the lines and the folder as the agent sent them. If not, an approval does not replace
       // the agent's own question.
-      const unchanged = lines.every((line, at) => line === check.lines[at]);
+      const unchanged = folder === check.folder && lines.every((line, at) => line === check.lines[at]);
       return NextResponse.json({ decision, id, unchanged });
     }
     decision = "limit";

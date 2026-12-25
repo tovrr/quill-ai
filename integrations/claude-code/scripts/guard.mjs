@@ -5,7 +5,7 @@
 // Code goes on with its own permission rules. Only a click on Approve in Nirlo allows an action, and
 // only when Nirlo showed all of it: otherwise Claude Code still asks as it always does.
 import { setTimeout as sleep } from "node:timers/promises";
-import { callNirlo, describeAction, nirloKey, readEvent } from "./action.mjs";
+import { callNirlo, describeAction, nirloKey, readEvent, shortFolder } from "./action.mjs";
 import { findRisks } from "./risks.mjs";
 
 /** The server closes a request after 5 minutes. This is a little longer, and shorter than the hook's own limit. */
@@ -46,17 +46,18 @@ async function main() {
   const action = describeAction(event, process.env.CLAUDE_PROJECT_DIR);
   if (!action) return;
   const { risks, lines, whole } = findRisks(event.tool_name, event.tool_input?.command);
+  const place = shortFolder(event.cwd);
   const { decision, id, unchanged } = await callNirlo("/api/agent/check", key, {
     agent: action.agent,
     tool: action.tool,
     sessionId: action.sessionId,
-    ...(risks.length > 0 && { risks, lines }),
+    ...(risks.length > 0 && { risks, lines, folder: place.folder }),
   });
   if (decision === "stopped") stop();
   else if (decision === "refused") answer("deny", FORBIDDEN);
   else if (decision === "limit") answer("deny", LIMIT);
   // `unchanged`: Nirlo masked nothing in the lines it shows. The sandbox option is not in them.
-  else if (decision === "ask") await waitForAnswer(id, key, whole && unchanged === true && !event.tool_input.dangerouslyDisableSandbox);
+  else if (decision === "ask") await waitForAnswer(id, key, whole && place.whole && unchanged === true && !event.tool_input.dangerouslyDisableSandbox);
 }
 
 // Exit code 1 is a warning: when Nirlo does not answer, Claude Code goes on with its own rules.
