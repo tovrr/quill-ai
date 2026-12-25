@@ -13,19 +13,22 @@ const quiet = { waitsForApproval: false, approved: false, working: false, ended:
 
 describe("beeLayers", () => {
   it("draws every mood inside the picture, in known colours", () => {
+    // One assertion at the end: one per pixel run takes seconds.
+    const wrong: string[] = [];
     for (const mood of MOODS) {
       for (const season of SEASONS) {
         for (let frame = 0; frame < 120; frame++) {
           for (const { color, d } of beeLayers(mood, frame, season)) {
-            expect(color).toMatch(/^#[0-9a-f]{6}$/);
-            for (const [, x, y, width] of d.matchAll(/M(\d+) (\d+)h(\d+)/g)) {
-              expect(Number(x) + Number(width)).toBeLessThanOrEqual(BEE_WIDTH);
-              expect(Number(y)).toBeLessThan(BEE_HEIGHT);
+            const where = `${mood}, ${season}, frame ${frame}, ${color}`;
+            if (!/^#[0-9a-f]{6}$/.test(color)) wrong.push(where);
+            for (const [run, x, y, width] of d.matchAll(/M(\d+) (\d+)h(\d+)/g)) {
+              if (Number(x) + Number(width) > BEE_WIDTH || Number(y) >= BEE_HEIGHT) wrong.push(`${where}, ${run}`);
             }
           }
         }
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it("closes the door in red while an approval waits, and opens it in green once given", () => {
