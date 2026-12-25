@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { createAutopilotRun, getAutopilotWorkflowById, updateAutopilotWorkflowByUserId } from "@/lib/data/db-helpers";
 import { describeErrorForLog, isMissingAutopilotColumn } from "@/lib/autopilot/errors";
-import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE } from "@/lib/autopilot/run-now";
+import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, RUN_UNAVAILABLE_MESSAGE } from "@/lib/autopilot/run-now";
 import { releaseRunSlot, takeRunSlot } from "@/lib/autopilot/run-slot";
 import { runWorkflow, type WorkflowRow } from "@/lib/autopilot/run-workflow";
 import { guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
@@ -45,6 +45,10 @@ async function runNow(_: Request, { params }: Params) {
 
   // One run of a workflow at a time, shared with the cron (see run-slot.ts).
   const slot = await takeRunSlot(workflowId);
+  if (slot.unavailable) {
+    console.error(JSON.stringify({ event: "autopilot.run_now.run_slot_unavailable", workflowId }));
+    return NextResponse.json({ error: RUN_UNAVAILABLE_MESSAGE }, { status: 503, headers: { "retry-after": "60" } });
+  }
   if (!slot.allowed) {
     return NextResponse.json(
       { error: RUN_IN_PROGRESS_MESSAGE },

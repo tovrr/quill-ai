@@ -8,14 +8,19 @@ import {
   normalizeWorkflowName,
   normalizeWorkflowPrompt,
 } from "@/lib/extensions/autopilot";
+import { activeWorkflowRefusal } from "@/lib/autopilot/active-limit";
 import { currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
 import { guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 
 export const dynamic = "force-dynamic";
 
-async function getSessionUserId() {
+async function getSessionUser() {
   const sessionData = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
-  return sessionData?.user?.id ?? null;
+  return sessionData?.user?.id ? sessionData.user : null;
+}
+
+async function getSessionUserId() {
+  return (await getSessionUser())?.id ?? null;
 }
 
 // A missing Autopilot column answers 503 with the migration to run (see schema-guard.ts).
@@ -38,8 +43,8 @@ async function listWorkflows() {
 }
 
 async function createWorkflow(request: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) {
+  const user = await getSessionUser();
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -71,10 +76,13 @@ async function createWorkflow(request: Request) {
     );
   }
 
+  const refusal = await activeWorkflowRefusal(user);
+  if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
+
   // A new workflow starts in observe mode (a dry run) under the tool policy in force now;
   // its owner switches it to active (PATCH mode) once the recorded runs look right.
   const workflow = await createAutopilotWorkflow({
-    userId,
+    userId: user.id,
     name,
     prompt,
     cronExpression,

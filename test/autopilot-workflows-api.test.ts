@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   getAutopilotWorkflowsByUserId: vi.fn(),
   updateAutopilotWorkflowByUserId: vi.fn(),
   deleteAutopilotWorkflowByUserId: vi.fn(),
+  countActiveAutopilotWorkflows: vi.fn(),
+  resolveUserEntitlements: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
@@ -17,7 +19,9 @@ vi.mock("@/lib/data/db-helpers", () => ({
   getAutopilotWorkflowsByUserId: mocks.getAutopilotWorkflowsByUserId,
   updateAutopilotWorkflowByUserId: mocks.updateAutopilotWorkflowByUserId,
   deleteAutopilotWorkflowByUserId: mocks.deleteAutopilotWorkflowByUserId,
+  countActiveAutopilotWorkflows: mocks.countActiveAutopilotWorkflows,
 }));
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 // The tool policy loads the registry; its tool modules are never called here.
 vi.mock("@/lib/execution/service", () => ({ executeCode: vi.fn() }));
 vi.mock("@/lib/rag/embed", () => ({ embedText: vi.fn() }));
@@ -27,6 +31,8 @@ import { GET, POST } from "@/app/api/autopilot/workflows/route";
 import { DELETE, PATCH } from "@/app/api/autopilot/workflows/[workflowId]/route";
 import { NO_TOOLS_POLICY_HASH, currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
 import { AUTOPILOT_MIGRATION_FILE } from "@/lib/autopilot/schema-guard";
+import { FR } from "@/lib/i18n/fr";
+import { systemText } from "@/lib/i18n/system-texts";
 import { missingColumnError, postgresError } from "./helpers/db-errors";
 
 const OWNER = "owner-1";
@@ -55,6 +61,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.getSession.mockResolvedValue({ user: { id: OWNER } });
+  mocks.countActiveAutopilotWorkflows.mockResolvedValue(0);
+  mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false });
   mocks.createAutopilotWorkflow.mockImplementation(async (input: Record<string, unknown>) => ({ id: "wf-new", ...input }));
   mocks.getAutopilotWorkflowById.mockResolvedValue(existing());
   mocks.updateAutopilotWorkflowByUserId.mockImplementation(async (_id: string, _owner: string, updates: object) => ({
@@ -78,6 +86,53 @@ describe("POST /api/autopilot/workflows", () => {
     await POST(json("POST", { name: "Digest", prompt: "Summarize", cronExpression: "0 8 * * *", mode: "active" }));
 
     expect(mocks.createAutopilotWorkflow).toHaveBeenCalledWith(expect.objectContaining({ mode: "observe" }));
+  });
+});
+
+describe("the limit on active workflows", () => {
+  const create = () => POST(json("POST", { name: "Digest", prompt: "Summarize", cronExpression: "0 8 * * *" }));
+  const refusal = (n: number) => `You can have up to ${n} active workflows. Pause or delete one to start another.`;
+
+  it.each([
+    ["Free", false, 3],
+    ["Pro", true, 10],
+  ])("%s: the last place can be used, the next one is refused", async (_plan, canUsePaidModes, limit) => {
+    mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes });
+    mocks.countActiveAutopilotWorkflows.mockResolvedValue(limit - 1);
+    expect((await create()).status).toBe(201);
+
+    mocks.createAutopilotWorkflow.mockClear();
+    mocks.countActiveAutopilotWorkflows.mockResolvedValue(limit);
+    const res = await create();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: refusal(limit) });
+    expect(mocks.createAutopilotWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("refuses to resume a paused workflow over the limit", async () => {
+    mocks.getAutopilotWorkflowById.mockResolvedValue(existing({ status: "paused" }));
+    mocks.countActiveAutopilotWorkflows.mockResolvedValue(3);
+
+    const res = await patch({ status: "active" });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: refusal(3) });
+    expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+  });
+
+  it("an account over the limit after a move to Free can still edit, turn on, pause and delete", async () => {
+    mocks.countActiveAutopilotWorkflows.mockResolvedValue(10);
+    mocks.deleteAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf-1" });
+
+    for (const body of [{ name: "New name" }, { mode: "active" }, { status: "active" }, { status: "paused" }]) {
+      expect((await patch(body)).status).toBe(200);
+    }
+    const res = await DELETE(json("DELETE", {}), { params: Promise.resolve({ workflowId: "wf-1" }) });
+    expect(res.status).toBe(200);
+  });
+
+  it("the refusal is shown in French", () => {
+    expect(systemText(FR, refusal(3))).toContain("jusqu’à 3 workflows actifs");
   });
 });
 

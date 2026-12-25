@@ -460,6 +460,13 @@ export async function getAutopilotWorkflowsByUserId(userId: string) {
   });
 }
 
+export async function countActiveAutopilotWorkflows(userId: string): Promise<number> {
+  return db.$count(
+    autopilotWorkflows,
+    and(eq(autopilotWorkflows.userId, userId), eq(autopilotWorkflows.status, "active")),
+  );
+}
+
 export async function getAutopilotWorkflowById(workflowId: string) {
   return db.query.autopilotWorkflows.findFirst({
     where: eq(autopilotWorkflows.id, workflowId),

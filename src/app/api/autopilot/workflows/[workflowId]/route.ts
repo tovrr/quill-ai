@@ -13,6 +13,7 @@ import {
   normalizeWorkflowName,
   normalizeWorkflowPrompt,
 } from "@/lib/extensions/autopilot";
+import { activeWorkflowRefusal } from "@/lib/autopilot/active-limit";
 import { currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
 import { guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 
@@ -22,9 +23,13 @@ interface Params {
   params: Promise<{ workflowId: string }>;
 }
 
-async function getSessionUserId() {
+async function getSessionUser() {
   const sessionData = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
-  return sessionData?.user?.id ?? null;
+  return sessionData?.user?.id ? sessionData.user : null;
+}
+
+async function getSessionUserId() {
+  return (await getSessionUser())?.id ?? null;
 }
 
 // A missing Autopilot column answers 503 with the migration to run (see schema-guard.ts).
@@ -37,10 +42,11 @@ export async function DELETE(request: Request, context: Params) {
 }
 
 async function updateWorkflow(request: Request, { params }: Params) {
-  const userId = await getSessionUserId();
-  if (!userId) {
+  const user = await getSessionUser();
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const userId = user.id;
 
   const { workflowId } = await params;
   const existing = await getAutopilotWorkflowById(workflowId);
@@ -120,6 +126,11 @@ async function updateWorkflow(request: Request, { params }: Params) {
 
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "No updates supplied" }, { status: 400 });
+  }
+
+  if (resumed) {
+    const refusal = await activeWorkflowRefusal(user);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
   }
 
   const workflow = await updateAutopilotWorkflowByUserId(workflowId, userId, updates);
