@@ -30,8 +30,12 @@ describe("home: what the visitor sees of the product", () => {
 
   it("does not promise what the log leaves out, and offers the control of Claude Code with Pro only", () => {
     expect(html).not.toMatch(/every tool call|nothing runs unseen|content of your files|search_knowledge_base/i);
-    expect(html).toContain("With Pro, approve its risky actions or stop it.");
-    expect(html.match(/risky actions/g)).toHaveLength(1);
+    expect(html).toContain("With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.");
+    expect(html).not.toMatch(/risky actions/);
+  });
+
+  it("marks every sample screen as an example", () => {
+    expect(html.match(/>Example</g)).toHaveLength(3);
   });
 
   it("shows only actions the Claude Code plugin really reports", () => {

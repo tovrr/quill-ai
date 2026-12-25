@@ -24,6 +24,14 @@ export const ACTIVITY_ROWS: {
   { at: "2027-01-04T09:30:00Z", where: "Chat", action: "web_search", seconds: 1.8 },
 ];
 
+export function ExampleBadge({ locale }: { locale: Locale }) {
+  return (
+    <span className="rounded-full border border-quill-border px-2.5 py-0.5 text-xs text-quill-muted">
+      {siteTranslator(locale)("Example")}
+    </span>
+  );
+}
+
 /** The Agent activity screen of /settings, with example rows. Keep it in step with src/app/settings/page.tsx. */
 export function ActivityPreview({ locale }: { locale: Locale }) {
   const t = siteTranslator(locale);
@@ -43,7 +51,7 @@ export function ActivityPreview({ locale }: { locale: Locale }) {
       <div className="rounded-2xl border border-quill-border bg-quill-surface p-4 text-left sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <p className="font-semibold">{app("Agent activity")}</p>
-          <span className="rounded-full border border-quill-border px-2.5 py-0.5 text-xs text-quill-muted">{t("Example")}</span>
+          <ExampleBadge locale={locale} />
         </div>
 
         <ul className="mt-2 divide-y divide-quill-border sm:hidden">
