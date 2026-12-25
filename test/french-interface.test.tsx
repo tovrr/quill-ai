@@ -59,6 +59,7 @@ const TRANSLATED = [
   "components/agent/ChatHome.tsx",
   "components/agent/GithubPublishDialog.tsx",
   "components/agent/IncompleteAnswerNotice.tsx",
+  "components/agent/NirloBee.tsx",
   "components/agent/RealMessageBubble.tsx",
   "components/agent/ShareChat.tsx",
   "components/agent/SharedMessageBody.tsx",

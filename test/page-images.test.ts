@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   userId: "user-1" as string | null,
   listChatImages: vi.fn(),
-  getChatImages: vi.fn(),
+  getChatFiles: vi.fn(),
   getChatById: vi.fn(),
   publish: vi.fn(),
   sandbox: vi.fn(),
@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/data/db-helpers", () => ({
   listChatImages: mocks.listChatImages,
-  getChatImages: mocks.getChatImages,
+  getChatFiles: mocks.getChatFiles,
   getChatById: mocks.getChatById,
   getGithubConnectionByUserId: async () => ({ accessToken: "test" }),
   getGithubRepoSelectionsByUserId: async () => [{ repoId: "r1", repoFullName: "a/b", defaultBranch: "main" }],
@@ -34,6 +34,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 import { MAX_EMBEDDED_CHARS, findPageImageIds, pageImageDataUrl } from "@/lib/builder/page-images";
 import { embedPageImages } from "@/lib/builder/page-images-client";
 import { extractPageImages, withPageImagesPrompt } from "@/lib/builder/page-images-server";
+import { prepareAttachments } from "@/lib/chat/attachments";
 import { extractModelMessages } from "@/lib/chat/request-utils";
 import { POST as zipPOST } from "@/app/api/export/zip/route";
 import { POST as publishPOST } from "@/app/api/github/publish/route";
@@ -54,7 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.userId = "user-1";
   for (const level of ["info", "log", "warn"] as const) vi.spyOn(console, level).mockImplementation(() => {});
-  mocks.getChatImages.mockImplementation(async ({ ids }: { ids: string[] }) =>
+  mocks.getChatFiles.mockImplementation(async ({ ids }: { ids: string[] }) =>
     [
       { id: GENERATED, mediaType: "image/png", dataBase64: BYTES.toString("base64") },
       { id: ATTACHED, mediaType: "image/jpeg", dataBase64: BYTES.toString("base64") },
@@ -152,9 +153,11 @@ describe("what the model is told", () => {
 
   it("names an attachment of a reopened conversation instead of sending an address it cannot open", async () => {
     const file = { type: "file", mediaType: "image/png", filename: "logo.png", url: `/api/files/${ATTACHED}` };
-    const messages = await extractModelMessages({ messages: [{ role: "user", parts: [file, { type: "text", text: "use it" }] }] });
+    const { body } = await prepareAttachments({ messages: [{ role: "user", parts: [file, { type: "text", text: "use it" }] }] }, null);
+    const messages = await extractModelMessages(body);
     expect(messages[0].content).toEqual([
       { type: "text", text: `[Attached earlier: logo.png (image/png), /api/files/${ATTACHED}]` },
+      { type: "text", text: "[The content of logo.png is not available to you. If the user asks about it, say so and ask them to attach it again.]" },
       { type: "text", text: "use it" },
     ]);
   });
@@ -175,7 +178,7 @@ describe("exports", () => {
     );
     expect(await zip.file("images/nirlo-unavailable.png")?.async("base64")).toBe(UNAVAILABLE.split(",")[1]);
     expect(await zip.file("images/nirlo-00000001.png")?.async("nodebuffer")).toEqual(BYTES);
-    expect(mocks.getChatImages).toHaveBeenCalledWith({ userId: "user-1", chatId: "chat-1", ids: [GENERATED, ATTACHED, GONE] });
+    expect(mocks.getChatFiles).toHaveBeenCalledWith({ userId: "user-1", chatId: "chat-1", ids: [GENERATED, ATTACHED, GONE] });
   });
 
   it("puts them in public/ for an app", async () => {
@@ -188,11 +191,11 @@ describe("exports", () => {
     mocks.userId = null;
     const zip = await unzip({ artifactType: "page", files: { "index.html": code }, chatId: "chat-1" });
     expect(await zip.file("index.html")?.async("string")).toBe('<img src="images/nirlo-unavailable.png">'.repeat(3));
-    expect(mocks.getChatImages).not.toHaveBeenCalled();
+    expect(mocks.getChatFiles).not.toHaveBeenCalled();
   });
 
   it("says that the images were deleted when the conversation is gone", async () => {
-    mocks.getChatImages.mockResolvedValue([]);
+    mocks.getChatFiles.mockResolvedValue([]);
     mocks.getChatById.mockResolvedValue(undefined);
     const zip = await unzip({ artifactType: "page", files: { "index.html": code }, chatId: "chat-1" });
     expect(await zip.file("index.html")?.async("string")).toBe('<img src="images/nirlo-deleted.png">'.repeat(3));

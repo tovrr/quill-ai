@@ -1,3 +1,4 @@
+import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
 import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 
 /**
@@ -7,6 +8,10 @@ import { translate, type Message, type Messages } from "@/lib/i18n/translate";
  * happens to be a word of the interface must not change.
  */
 const SYSTEM_TEXTS: readonly Message[] = [
+  ATTACHMENT_TEXT.unsupported,
+  ATTACHMENT_TEXT.unreadable,
+  ATTACHMENT_TEXT.tooLarge,
+  ATTACHMENT_TEXT.textOnlyModel,
   "This answer is incomplete: it reached the maximum length. Select Continue to get the rest, or Try again to start over.",
   "This answer is incomplete: the AI provider's safety filter stopped it. Rephrase your request, or select Try again.",
   "This answer is incomplete: a technical problem interrupted it. Select Try again.",

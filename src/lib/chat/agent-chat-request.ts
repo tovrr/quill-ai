@@ -1,4 +1,5 @@
 import { withoutInlineImages } from "@/lib/chat/generated-images";
+import { withRecentFilesOnly } from "@/lib/chat/attachment-types";
 import type { Mode } from "@/components/agent/TaskInput";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import type { UserInstructionProfile } from "@/lib/extensions/customization";
@@ -37,7 +38,7 @@ export function buildAgentChatRequestBody(
   const body = (request.body ?? {}) as Record<string, unknown>;
   return {
     ...body,
-    messages: request.messages.map(withoutUnsavedImages),
+    messages: withRecentFilesOnly(request.messages.map(withoutUnsavedImages)),
     chatId: request.id,
     mode: state.mode,
     builderTarget: state.builderTarget,
