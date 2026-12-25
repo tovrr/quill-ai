@@ -1,4 +1,5 @@
 import { APICallError, type ModelMessage } from "ai";
+import type { Metadata } from "sharp";
 import type { ChatRequestBody, ChatRequestMessage, ChatRequestPart } from "@/lib/chat-request";
 import {
   ATTACHMENT_TEXT,
@@ -72,12 +73,61 @@ function plainText(bytes: Buffer): string {
 }
 
 /** What reading the files of one request may use, all files together. */
-type ReadBudget = { files: number; pixels: number; unpack: UnpackBudget };
+type ReadBudget = { files: number; convertedBytes: number; unpack: UnpackBudget };
 export const MAX_FILES_READ = 20;
-/** Room for one A4 page scanned at 600 dpi. */
-export const MAX_CONVERTED_PIXELS = 40_000_000;
+/** Room for one A4 page scanned at 600 dpi in colour. */
+export const MAX_CONVERTED_BYTES = 160_000_000;
 
-const loadSharp = async () => (await import("sharp")).default;
+async function loadSharp() {
+  const { default: sharp } = await import("sharp");
+  // No picture is opened twice here.
+  sharp.cache(false);
+  return sharp;
+}
+
+const PICTURE_STARTS: readonly (readonly [RegExp, string])[] = [
+  [/^\x89PNG\r\n/, "image/png"],
+  [/^\xff\xd8\xff/, "image/jpeg"],
+  [/^RIFF[^]{4}WEBP/, "image/webp"],
+  [/^GIF8[79]a/, "image/gif"],
+  [/^(II[*+]\0|MM\0[*+])/, "image/tiff"],
+];
+
+/** The type of a picture by its first bytes, whatever its name says. Null for anything else. */
+function pictureType(bytes: Buffer): string | null {
+  const start = bytes.toString("latin1", 0, 256);
+  if (start.slice(4, 8) !== "ftyp") return PICTURE_STARTS.find(([pattern]) => pattern.test(start))?.[1] ?? null;
+  // The main brand, a version number, then the other brands. A video has none of those below.
+  const box = start.slice(8, bytes.readUInt32BE(0));
+  const brands: string[] = (box.slice(0, 4) + box.slice(8)).match(/[^]{4}/g) ?? [];
+  if (brands.some((brand) => /^avi[fs]$/.test(brand))) return "image/avif";
+  if (brands.some((brand) => /^he(ic|ix|im|is|vc|vx)$/.test(brand))) return "image/heic";
+  return brands.includes("mif1") ? "image/heif" : null;
+}
+
+const SAMPLE_BYTES: Record<string, number> = { uchar: 1, char: 1, ushort: 2, short: 2, uint: 4, int: 4, float: 4 };
+
+/** The size of the picture once opened, by format. */
+function convertedBytes({ format, width, height, channels, depth }: Metadata): number {
+  const samples = format === "heif" ? 11 : format === "gif" ? 4 : channels;
+  return width * height * samples * (SAMPLE_BYTES[depth] ?? 16);
+}
+
+const CONVERSION_SECONDS = 10;
+
+/** Pictures are converted in turn. */
+let lastConversion: Promise<unknown> = Promise.resolve();
+function convertToPng(bytes: Buffer): Promise<Buffer> {
+  const conversion = lastConversion.then(async () =>
+    (await loadSharp())(bytes)
+      .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
+      .timeout({ seconds: CONVERSION_SECONDS })
+      .png()
+      .toBuffer(),
+  );
+  lastConversion = conversion.catch(() => {});
+  return conversion;
+}
 
 /** The parts for the model, or null when the file cannot be opened. */
 async function readFile(
@@ -85,7 +135,7 @@ async function readFile(
   mediaType: string,
   bytes: Buffer,
   budget: ReadBudget,
-): Promise<ChatRequestPart[] | "tooManyFiles" | "imageTooLarge" | null> {
+): Promise<ChatRequestPart[] | "tooManyFiles" | "imageTooLarge" | "imagesTooLarge" | null> {
   const kind = attachmentKind({ filename: name, mediaType });
   if (!kind || bytes.length === 0) return null;
   if (budget.files <= 0) return "tooManyFiles";
@@ -95,20 +145,20 @@ async function readFile(
     { type: "file", mediaType: fileType, filename: name, url: `data:${fileType};base64,${data.toString("base64")}` },
   ];
   try {
-    if (kind === "image") {
+    if (kind === "image" || kind === "convertible-image") {
+      const picture = pictureType(bytes);
+      if (!picture) return null;
       // The image library here does not open every HEIC photo that the model reads.
-      if (type !== "image/heic" && type !== "image/heif") await (await loadSharp())(bytes).metadata();
-      return file(type, bytes);
+      if (picture === "image/heic" || picture === "image/heif") return file(picture, bytes);
+      const metadata = await (await loadSharp())(bytes).metadata();
+      if (attachmentKind({ mediaType: picture }) === "image") return file(picture, bytes);
+      const size = convertedBytes(metadata);
+      if (size > MAX_CONVERTED_BYTES) return "imageTooLarge";
+      if (size > budget.convertedBytes) return "imagesTooLarge";
+      budget.convertedBytes -= size;
+      return file("image/png", await convertToPng(bytes));
     }
     if (kind === "pdf") return bytes.subarray(0, 1024).includes("%PDF-") ? file(type, bytes) : null;
-    if (kind === "convertible-image") {
-      const picture = (await loadSharp())(bytes);
-      const { width, height } = await picture.metadata();
-      if (width * height > budget.pixels) return "imageTooLarge";
-      budget.pixels -= width * height;
-      picture.resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true });
-      return file("image/png", await picture.png().toBuffer());
-    }
     const whole = kind === "text" ? plainText(bytes).trim() : "";
     const { text: content, cut } =
       kind === "docx"
@@ -236,7 +286,7 @@ export async function prepareAttachments(
   const sentLater = new Set<string>();
   let refusedLater = "";
   let answeredLater = false;
-  const budget: ReadBudget = { files: MAX_FILES_READ, pixels: MAX_CONVERTED_PIXELS, unpack: newUnpackBudget() };
+  const budget: ReadBudget = { files: MAX_FILES_READ, convertedBytes: MAX_CONVERTED_BYTES, unpack: newUnpackBudget() };
 
   const prepared: ChatRequestMessage[] = [];
   // Newest first: the message to answer has the first claim on the budget.

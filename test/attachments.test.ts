@@ -11,7 +11,7 @@ import {
 } from "@/lib/chat/attachment-types";
 import { APICallError } from "ai";
 import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { fileRefusalText, MAX_ATTACHMENT_TEXT_CHARS, MAX_CONVERTED_PIXELS, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
+import { fileRefusalText, MAX_ATTACHMENT_TEXT_CHARS, MAX_CONVERTED_BYTES, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
 import { isSendBlocked } from "@/components/agent/TaskInput";
 import { docxText, xlsxText } from "@/lib/chat/office-text";
 
@@ -171,6 +171,88 @@ describe("prepareAttachments", () => {
     expect(partsOf(prepared)[0]).toMatchObject({ mediaType: "image/png" });
   });
 
+  const square = (side: number) => sharp({ create: { width: side, height: side, channels: 3, background: "red" } });
+  const brands = (...names: string[]) => {
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(12 + 4 * names.length);
+    return Buffer.concat([size, Buffer.from(`ftyp${names[0]}\0\0\0\0${names.slice(1).join("")}`), Buffer.alloc(40)]);
+  };
+
+  it.each(["a.png", "a.jpg", "a.webp", "a.heic", "a.gif", "a.avif", "a.tiff"])("reads a picture by its content, not by its name: %s", async (name) => {
+    const sent = async (bytes: Buffer) => partsOf(await prepareAttachments(ask(part(name, "", bytes)), null))[0];
+    const [png, jpeg, webp] = await Promise.all([square(2).png().toBuffer(), square(2).jpeg().toBuffer(), square(2).webp().toBuffer()]);
+    expect(await sent(png)).toEqual(part(name, "image/png", png));
+    expect(await sent(jpeg)).toEqual(part(name, "image/jpeg", jpeg));
+    expect(await sent(webp)).toEqual(part(name, "image/webp", webp));
+    expect((await sent(brands("heic", "mif1"))).mediaType).toBe("image/heic");
+    expect((await sent(brands("mif1", "heic"))).mediaType).toBe("image/heic");
+    expect((await sent(brands("mif1"))).mediaType).toBe("image/heif");
+
+    for (const bytes of await Promise.all([square(2).gif().toBuffer(), square(16).avif({ effort: 0 }).toBuffer(), square(2).tiff().toBuffer()])) {
+      const converted = await sent(bytes);
+      expect(converted.mediaType).toBe("image/png");
+      expect(converted.url).toMatch(/^data:image\/png;base64,iVBOR/);
+    }
+
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');
+    for (const bytes of [svg, brands("isom", "mp42"), brands("qt  ")]) {
+      expect((await prepareAttachments(ask(part(name, "", bytes)), null)).refusal).toContain(`could not open ${name}`);
+    }
+  });
+
+  it.each(["a.gif", "a.png"])("has a size limit for each format, whatever the name: %s", async (name) => {
+    const refusal = async (bytes: Buffer) => (await prepareAttachments(ask(part(name, "", bytes)), null)).refusal ?? "";
+    // Only the size written in the header is changed: too large is refused before it is opened.
+    const avif = (small: Buffer, side: number) => {
+      const bytes = Buffer.from(small);
+      const size = bytes.indexOf("ispe") + 8;
+      bytes.writeUInt32BE(side, size);
+      bytes.writeUInt32BE(side, size + 4);
+      return bytes;
+    };
+    const plain = await square(16).avif({ effort: 0 }).toBuffer();
+    expect(await refusal(avif(plain, 3_800))).not.toContain("too large");
+    expect(await refusal(avif(plain, 4_000))).toBe(
+      `The image ${name} is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.`,
+    );
+    const deep = await square(16).avif({ effort: 0, bitdepth: 10 }).toBuffer();
+    expect(await refusal(avif(deep, 2_600))).not.toContain("too large");
+    expect(await refusal(avif(deep, 2_800))).toContain("too large to be converted");
+
+    const gif = (width: number) => {
+      const bytes = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+      // The canvas, then the frame.
+      for (const at of [6, 32]) {
+        bytes.writeUInt16LE(width, at);
+        bytes.writeUInt16LE(6_400, at + 2);
+      }
+      return bytes;
+    };
+    expect(await refusal(gif(6_400))).toContain("too large to be converted");
+    expect(await refusal(gif(6_200))).not.toContain("too large");
+  });
+
+  it("converts pictures one at a time, and goes on after one that fails", async () => {
+    let running = 0;
+    let most = 0;
+    let calls = 0;
+    const toBuffer = vi.spyOn(sharp.prototype, "toBuffer").mockImplementation(async () => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      if (++calls === 1) throw new Error("timeout");
+      return Buffer.from("png");
+    });
+    try {
+      const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+      const answers = await Promise.all(Array.from({ length: 4 }, () => prepareAttachments(ask(part("a.gif", "", gif)), null)));
+      expect(answers.map((answer) => answer.refusal === null).sort()).toEqual([false, true, true, true]);
+      expect([most, calls]).toEqual([1, 4]);
+    } finally {
+      toBuffer.mockRestore();
+    }
+  });
+
   it("turns Word, Excel and text files into text, and says when one is cut", async () => {
     const prepared = await prepareAttachments(
       ask(
@@ -255,17 +337,12 @@ describe("prepareAttachments", () => {
   });
 
   it("reads a limited number of files and image size per request, newest first", async () => {
-    const tiff = await sharp({ create: { width: 5_000, height: 5_000, channels: 3, background: "red" } })
-      .tiff({ compression: "deflate" })
-      .toBuffer();
-    const image = part("a.tiff", "image/tiff", tiff);
+    const image = part("a.tiff", "image/tiff", await square(5_000).tiff({ compression: "deflate" }).toBuffer());
     const message = (...files: object[]) => ask(...files).messages[0];
-    const older = await prepareAttachments({ messages: [message(image), message(image)] }, null);
-    expect(older).toMatchObject({ refusal: null, newFiles: ["a.tiff"], olderFiles: [] });
-    expect((await prepareAttachments(ask(image, image), null)).refusal).toBe(
-      "The image a.tiff is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.",
-    );
-    expect(MAX_CONVERTED_PIXELS).toBeGreaterThan(4_960 * 7_016);
+    const older = await prepareAttachments({ messages: [message(image), message(image), message(image)] }, null);
+    expect(older).toMatchObject({ refusal: null, newFiles: ["a.tiff"], olderFiles: ["a.tiff"] });
+    expect((await prepareAttachments(ask(image, image, image), null)).refusal).toContain("are too large together");
+    expect(MAX_CONVERTED_BYTES).toBeGreaterThan(4_960 * 7_016 * 3);
 
     const notes = Array.from({ length: MAX_FILES_READ + 1 }, () => part("a.txt", "", Buffer.from("a")));
     expect((await prepareAttachments(ask(...notes), null)).refusal).toContain("reads 20 files at most");
