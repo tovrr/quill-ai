@@ -22,30 +22,6 @@ export function parseChatRequestBody(rawBody: unknown):
   return { success: true, data: parsed.data };
 }
 
-export function requestHasImageInput(body: ChatRequestBody): boolean {
-  if (!body.messages) return false;
-
-  for (const message of body.messages) {
-    if (Array.isArray(message.parts)) {
-      for (const part of message.parts) {
-        if (part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")) {
-          return true;
-        }
-      }
-    }
-
-    if (Array.isArray(message.content)) {
-      for (const block of message.content) {
-        if (typeof block.type === "string" && block.type.startsWith("image")) {
-          return true;
-        }
-      }
-    }
-  }
-
-  return false;
-}
-
 export function extractTextMessages(body: ChatRequestBody): Array<{ role: string; content: string }> {
   if (body.messages && body.messages.length > 0) {
     return body.messages
@@ -93,92 +69,7 @@ export function extractTextMessages(body: ChatRequestBody): Array<{ role: string
   return [];
 }
 
-function decodeDataUrlText(url: string): string | null {
-  const match = url.match(/^data:([^;,]*)(;base64)?,(.*)$/i);
-  if (!match) return null;
-
-  const [, , isBase64, payload] = match;
-  try {
-    const decoded = isBase64
-      ? Buffer.from(payload, "base64").toString("utf8")
-      : decodeURIComponent(payload);
-    return decoded;
-  } catch {
-    return null;
-  }
-}
-
-function isTextLikeMediaType(mediaType: string): boolean {
-  const normalized = mediaType.toLowerCase();
-  return (
-    normalized.startsWith("text/") ||
-    normalized === "application/json" ||
-    normalized === "application/xml" ||
-    normalized === "application/javascript" ||
-    normalized === "application/x-javascript" ||
-    normalized === "application/csv" ||
-    normalized === "text/csv"
-  );
-}
-
-function sanitizePartsForModel(parts: ChatRequestPart[]): unknown[] {
-  const output: unknown[] = [];
-
-  for (const part of parts) {
-    if (!part || typeof part !== "object") {
-      output.push(part);
-      continue;
-    }
-
-    const candidate = part as ChatRequestPart & {
-      type?: unknown;
-      url?: unknown;
-      mediaType?: unknown;
-      filename?: unknown;
-    };
-
-    if (
-      candidate.type === "file" &&
-      typeof candidate.url === "string" &&
-      candidate.url.startsWith("data:")
-    ) {
-      const mediaType = typeof candidate.mediaType === "string" ? candidate.mediaType : "application/octet-stream";
-      const filename = typeof candidate.filename === "string" && candidate.filename.trim().length > 0
-        ? candidate.filename.trim()
-        : "attachment";
-
-      if (isTextLikeMediaType(mediaType)) {
-        const decoded = decodeDataUrlText(candidate.url);
-        if (decoded && decoded.trim().length > 0) {
-          const excerpt = decoded.slice(0, 12_000);
-          output.push({
-            type: "text",
-            text: [`[Attached file: ${filename} (${mediaType})]`, excerpt].join("\n\n"),
-          });
-          continue;
-        }
-      }
-
-      output.push({
-        type: "text",
-        text: `[Attached file: ${filename} (${mediaType}) was provided, but direct inline file URLs are not supported for this provider.]`,
-      });
-      continue;
-    }
-
-    // A saved attachment of a reopened conversation: the address works in the user's browser only.
-    if (candidate.type === "file" && typeof candidate.url === "string" && candidate.url.startsWith("/api/files/")) {
-      const name = typeof candidate.filename === "string" && candidate.filename.trim() ? candidate.filename.trim() : "attachment";
-      output.push({ type: "text", text: `[Attached earlier: ${name} (${candidate.mediaType ?? "file"}), ${candidate.url}]` });
-      continue;
-    }
-
-    output.push(part);
-  }
-
-  return output;
-}
-
+/** The files must be ready for the model: see prepareAttachments (attachments.ts). */
 export async function extractModelMessages(request: ChatRequestBody): Promise<ModelMessage[]> {
   const body = request.messages ? { ...request, messages: withoutNotices(request.messages) } : request;
   if (body.messages && body.messages.length > 0) {
@@ -187,7 +78,7 @@ export async function extractModelMessages(request: ChatRequestBody): Promise<Mo
         const role = typeof message.role === "string" ? message.role : "user";
 
         if (Array.isArray(message.parts) && message.parts.length > 0) {
-          return { role, parts: sanitizePartsForModel(message.parts) };
+          return { role, parts: message.parts };
         }
 
         if (typeof message.content === "string" && message.content.trim()) {
@@ -213,7 +104,7 @@ export async function extractModelMessages(request: ChatRequestBody): Promise<Mo
 
         return null;
       })
-      .filter((m): m is { role: string; parts: unknown[] } => m !== null);
+      .filter((m) => m !== null);
 
     if (normalized.length > 0) {
       try {
@@ -283,8 +174,8 @@ export function getLastUserParts(body: ChatRequestBody): ChatRequestPart[] | und
 }
 
 /**
- * True when the last user message itself carries a file or an image. Unlike
- * requestHasImageInput, an image in an older message does not count.
+ * True when the last user message itself carries a file or an image: one in an
+ * older message does not count.
  */
 export function lastUserMessageHasAttachment(body: ChatRequestBody): boolean {
   if (!body.messages) return false;

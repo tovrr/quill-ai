@@ -6,6 +6,15 @@
  * 2026-08-14 ("ok onayliyorum") that this should ship as infrastructure
  * ahead of the user actually registering a GitHub App.
  *
+ * The App needs "Request user authorization (OAuth) during installation" on,
+ * with /api/github/callback as its callback URL: the callback then receives a
+ * `code`, and fetchUserWritableRepoIds() lists the repos that person can write
+ * to. The installation token covers those repos and no others.
+ *
+ * Connecting starts with the user's authorization, not with the installation
+ * page: GitHub does not send people back from that page when the App is already
+ * installed. The callback opens it only for a person with nothing to connect.
+ *
  * GitHub App auth is a two-step flow, distinct from a plain OAuth App:
  *   1. Sign a short-lived JWT with the App's private key (RS256, node:crypto
  *      -- no new dependency, matches the existing secret-box.ts style of
@@ -24,18 +33,28 @@ import { createPrivateKey, createSign } from "node:crypto";
 const GITHUB_APP_ID = process.env.GITHUB_APP_ID ?? "";
 const GITHUB_APP_PRIVATE_KEY = process.env.GITHUB_APP_PRIVATE_KEY ?? "";
 const GITHUB_APP_SLUG = process.env.GITHUB_APP_SLUG ?? "";
+const GITHUB_APP_CLIENT_ID = process.env.GITHUB_APP_CLIENT_ID ?? "";
+const GITHUB_APP_CLIENT_SECRET = process.env.GITHUB_APP_CLIENT_SECRET ?? "";
 
 /**
  * Whether a real GitHub App is configured. Every route/helper in this
- * feature must gate on this before doing anything -- with any of the three
+ * feature must gate on this before doing anything -- with any of the five
  * env vars unset (today's default), GitHub publish/pull features must be
  * fully inert, matching the Hermes/Apex skeleton pattern.
  */
 export function isGithubAppConfigured(): boolean {
-  return Boolean(GITHUB_APP_ID && GITHUB_APP_PRIVATE_KEY && GITHUB_APP_SLUG);
+  return Boolean(
+    GITHUB_APP_ID && GITHUB_APP_PRIVATE_KEY && GITHUB_APP_SLUG && GITHUB_APP_CLIENT_ID && GITHUB_APP_CLIENT_SECRET,
+  );
 }
 
-/** Public GitHub App installation URL, e.g. for a "Connect GitHub" button. */
+/** Where "Connect GitHub" starts. GitHub returns to the App's callback URL with a `code`. */
+export function getGithubAppAuthorizeUrl(state: string): string {
+  const params = new URLSearchParams({ client_id: GITHUB_APP_CLIENT_ID, state });
+  return `https://github.com/login/oauth/authorize?${params.toString()}`;
+}
+
+/** Public GitHub App installation URL, for a person with no installation to connect. */
 export function getGithubAppInstallUrl(state: string): string {
   const params = new URLSearchParams({ state });
   return `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new?${params.toString()}`;
@@ -65,18 +84,158 @@ function signAppJwt(): string {
   return `${signingInput}.${signature}`;
 }
 
+/** Installation IDs are positive integers. Anything else never reaches a GitHub URL. */
+export function isInstallationId(value: string): boolean {
+  return /^[1-9]\d{0,19}$/.test(value);
+}
+
+const USER_REQUEST_TIMEOUT_MS = 10_000;
+
+export type GithubUserTokenResult = { ok: true; token: string } | { ok: false; error: string };
+
+/**
+ * Exchange the `code` of the callback for a user access token. It only serves
+ * to read what this person can access, and is never stored.
+ */
+export async function exchangeUserCode(code: string): Promise<GithubUserTokenResult> {
+  if (!isGithubAppConfigured()) {
+    return { ok: false, error: "github_app_not_configured" };
+  }
+
+  try {
+    const res = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_id: GITHUB_APP_CLIENT_ID,
+        client_secret: GITHUB_APP_CLIENT_SECRET,
+        code,
+      }),
+      signal: AbortSignal.timeout(USER_REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      return { ok: false, error: `github_user_token_failed_${res.status}` };
+    }
+
+    // GitHub answers a bad code with a 200 and an `error` field.
+    const data = (await res.json()) as { access_token?: unknown };
+    if (typeof data.access_token !== "string" || !data.access_token) {
+      return { ok: false, error: "github_user_token_refused" };
+    }
+    return { ok: true, token: data.access_token };
+  } catch {
+    return { ok: false, error: "github_user_token_error" };
+  }
+}
+
+function userApiGet(path: string, userToken: string): Promise<Response> {
+  return fetch(`https://api.github.com${path}`, {
+    headers: {
+      Authorization: `Bearer ${userToken}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    signal: AbortSignal.timeout(USER_REQUEST_TIMEOUT_MS),
+  });
+}
+
+export type GithubUserInstallationsResult = { ok: true; installationIds: string[] } | { ok: false; error: string };
+
+/** The App's installations this person can access, the most recent first (100 at most). */
+export async function fetchUserInstallationIds(userToken: string): Promise<GithubUserInstallationsResult> {
+  try {
+    const res = await userApiGet("/user/installations?per_page=100", userToken);
+    if (!res.ok) {
+      return { ok: false, error: `github_user_installations_failed_${res.status}` };
+    }
+    const { installations } = (await res.json()) as { installations: Array<{ id: number }> };
+    return { ok: true, installationIds: installations.map((i) => i.id).sort((a, b) => b - a).map(String) };
+  } catch {
+    return { ok: false, error: "github_user_installations_error" };
+  }
+}
+
+/** GitHub's limit on the repositories named in one installation token. */
+const MAX_TOKEN_REPOS = 500;
+const USER_REPOS_PAGE_SIZE = 100;
+/** Read-only repos do not count towards the 500, so a very large organization needs its own stop. */
+const USER_REPOS_MAX_PAGES = 10;
+
+/** GitHub also answers 403 to a rate limit, which passes. Its headers do not always say so, its message does. */
+async function isRateLimited(res: Response): Promise<boolean> {
+  if (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")) return true;
+  return /rate limit/i.test(await res.text());
+}
+
+export type GithubUserReposResult =
+  | { ok: true; repoIds: number[] }
+  /** `noAccess`: GitHub said no (403 or 404), as opposed to an error that may pass. */
+  | { ok: false; error: string; noAccess: boolean };
+
+/**
+ * The repos of an installation that this person can write to (at most
+ * 500, among the first 1,000 that GitHub lists), via GET /user/installations/{id}/repositories. GitHub answers 403 or 404
+ * when the person has no access to the installation.
+ */
+export async function fetchUserWritableRepoIds(
+  userToken: string,
+  installationId: string,
+): Promise<GithubUserReposResult> {
+  if (!isInstallationId(installationId)) {
+    return { ok: false, error: "github_installation_id_invalid", noAccess: false };
+  }
+
+  try {
+    const repoIds: number[] = [];
+    for (let page = 1; page <= USER_REPOS_MAX_PAGES && repoIds.length < MAX_TOKEN_REPOS; page++) {
+      const res = await userApiGet(
+        `/user/installations/${installationId}/repositories?per_page=${USER_REPOS_PAGE_SIZE}&page=${page}`,
+        userToken,
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: `github_user_repos_failed_${res.status}`,
+          noAccess: res.status === 404 || (res.status === 403 && !(await isRateLimited(res))),
+        };
+      }
+
+      const { repositories } = (await res.json()) as {
+        repositories: Array<{ id: number; permissions?: { push?: boolean } }>;
+      };
+      for (const repo of repositories) {
+        if (repo.permissions?.push === true) repoIds.push(repo.id);
+      }
+      if (repositories.length < USER_REPOS_PAGE_SIZE) break;
+    }
+    return { ok: true, repoIds: repoIds.slice(0, MAX_TOKEN_REPOS) };
+  } catch {
+    return { ok: false, error: "github_user_repos_error", noAccess: false };
+  }
+}
+
 export type GithubInstallationTokenResult =
   | { ok: true; token: string; expiresAt: Date }
   | { ok: false; error: string };
 
 /**
  * Exchange the App JWT for a per-installation access token. This is the
- * token actually used for repo API calls (read/write, scoped to whatever
- * repos the user granted the App access to during installation).
+ * token actually used for repo API calls (read/write). It covers `repoIds`
+ * only: without that list GitHub would cover the whole installation, so an
+ * empty one is refused here.
  */
-export async function fetchInstallationAccessToken(installationId: string): Promise<GithubInstallationTokenResult> {
+export async function fetchInstallationAccessToken(
+  installationId: string,
+  repoIds: number[],
+): Promise<GithubInstallationTokenResult> {
   if (!isGithubAppConfigured()) {
     return { ok: false, error: "github_app_not_configured" };
+  }
+  if (!isInstallationId(installationId)) {
+    return { ok: false, error: "github_installation_id_invalid" };
+  }
+  if (repoIds.length === 0) {
+    return { ok: false, error: "github_no_repos" };
   }
 
   let jwt: string;
@@ -93,7 +252,9 @@ export async function fetchInstallationAccessToken(installationId: string): Prom
         Authorization: `Bearer ${jwt}`,
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
       },
+      body: JSON.stringify({ repository_ids: repoIds }),
     });
 
     if (!res.ok) {
@@ -114,14 +275,14 @@ export type GithubInstallationInfoResult =
 /**
  * Fetch installation metadata (account login/type) via GET
  * /app/installations/{id}, authenticated with the App JWT (not an
- * installation token -- this is an App-level endpoint). Verified against a
- * real installation 2026-08-14 (id=153732547, account=tovrr/User) while
- * testing this feature end-to-end from the VPS -- this is the same
- * follow-up call flagged as a TODO in the callback route when PR 1 shipped.
+ * installation token -- this is an App-level endpoint).
  */
 export async function fetchInstallationInfo(installationId: string): Promise<GithubInstallationInfoResult> {
   if (!isGithubAppConfigured()) {
     return { ok: false, error: "github_app_not_configured" };
+  }
+  if (!isInstallationId(installationId)) {
+    return { ok: false, error: "github_installation_id_invalid" };
   }
 
   let jwt: string;

@@ -13,6 +13,7 @@ const SVG_ALLOWLIST = new Set([
   "src/components/ui/QuillLogo.tsx",
   "src/components/ui/GoogleLogo.tsx",
   "src/lib/social-image.tsx",
+  "src/components/agent/NirloBee.tsx",
 ]);
 
 const RAW_PRIMITIVE_ALLOWLIST = new Set([
