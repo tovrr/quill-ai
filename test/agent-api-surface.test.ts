@@ -12,23 +12,20 @@ it("the agent API holds the MCP route and the activity log route only", () => {
   expect(readdirSync(join(process.cwd(), "src/app/api/agent"))).toEqual(["actions", "mcp"]);
 });
 
-const guide = (name: string) =>
-  readFileSync(join(process.cwd(), "src/lib/integrations", name, "SKILL.md"), "utf8");
+const guide = (path: string) => readFileSync(join(process.cwd(), "src/lib/integrations", path), "utf8");
 
 it.each([
-  ["hermes-skill", ["/api/agent/mcp"]],
-  ["openclaw-skill", ["/api/agent/mcp", "/api/missions/ingest"]],
+  ["hermes-skill/README.md", ["/api/agent/mcp"]],
+  ["openclaw-skill/SKILL.md", ["/api/agent/mcp", "/api/missions/ingest"]],
 ])("the %s guide names only routes that exist", (name, expected) => {
   const routes = [...guide(name).matchAll(/\/api\/[a-z/-]+/g)].map(([route]) => route);
   expect(new Set(routes)).toEqual(new Set(expected));
 });
 
 it("the Hermes guide gives a setup that Hermes reads", () => {
-  const text = guide("hermes-skill");
-  // Hermes installs a skill by the name and description of its front matter.
-  expect(text).toMatch(/^---\nname: nirlo-inbox\ndescription: \S.*\n/);
-  // It takes a map of servers and ignores a list without an error.
-  expect(text).toContain(
+  const setup = guide("hermes-skill/README.md");
+  // Hermes takes a map of servers and ignores a list without an error.
+  expect(setup).toContain(
     [
       "mcp_servers:",
       "  nirlo:",
@@ -38,7 +35,15 @@ it("the Hermes guide gives a setup that Hermes reads", () => {
     ].join("\n"),
   );
   // Commands that Hermes does not have, and the former product name.
-  expect(text).not.toMatch(/hermes skill |hermes reload|acp_registry|Quill/);
+  expect(setup).not.toMatch(/hermes skill |hermes reload|acp_registry|Quill/);
+});
+
+it("the Hermes skill can be installed", () => {
+  const skill = guide("hermes-skill/SKILL.md");
+  // Hermes takes the name and the description from the front matter.
+  expect(skill).toMatch(/^---\nname: nirlo-inbox\ndescription: \S.*\n/);
+  // Its security scan refuses a skill that names its key file. The setup stays in README.md.
+  expect(skill).not.toMatch(/\.hermes|API_KEY|Quill/);
 });
 
 it("openclaw is not a code execution provider", async () => {
