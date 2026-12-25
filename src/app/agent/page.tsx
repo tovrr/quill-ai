@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CanvasLayout } from "@/components/agent/CanvasLayout";
+import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
@@ -67,7 +68,8 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
-import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { beeMood } from "@/lib/mascot/bee-art";
+import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, questionSent } from "@/lib/chat/answer-turn";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
@@ -297,6 +299,8 @@ export default function AgentPage() {
   const [killer, setKiller] = useState<Killer | null>(null);
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
+  /** The last answer arrived: not stopped, empty or lost on the way. */
+  const [answerArrived, setAnswerArrived] = useState(false);
   const [selectedMode, setSelectedMode] = useState<Mode>("auto");
   // Always use 'auto' builder target for no/low-code users
   const builderTarget: BuilderTarget = "auto";
@@ -1032,6 +1036,7 @@ export default function AgentPage() {
           answerTurnRef.current,
           last && { role: last.role, hasContent: hasRenderableAssistantContent(last) },
         );
+        setAnswerArrived(outcome === "keep" && !answerTurnRef.current.stopped);
         answerTurnRef.current = answerEnded(answerTurnRef.current);
 
         if (outcome === "say-not-received") {
@@ -1530,7 +1535,8 @@ export default function AgentPage() {
       </div>
 
       {/* ── Main content ─────────────────────────────────────────────── */}
-      <div className="flex flex-col flex-1 min-w-0">
+      <div className="relative flex flex-col flex-1 min-w-0">
+        {isHome && uiSettings.showMascot && !canvasMode && <PixelSnow />}
         {/* Header */}
         <header
           className={`relative flex items-center gap-2 border-b border-quill-border bg-quill-bg shrink-0 ${uiSettings.focusMode ? "px-2 py-2 md:px-3" : "px-3 py-2 md:gap-3 md:px-4 md:py-3"}`}
@@ -1852,6 +1858,16 @@ export default function AgentPage() {
                   requestedDraft={requestedDraft}
                   initialAttachedFile={initialHomepageFile}
                   sendOnEnter={uiSettings.sendOnEnter}
+                  mascot={{
+                    mood: beeMood({
+                      waitsForApproval: !isLoading && hasPendingApproval(messages),
+                      approved: wasJustApproved(messages),
+                      working: isLoading || isGeneratingImage,
+                      ended: agentStatus === "done" && answerArrived,
+                    }),
+                    // The Canvas needs the height.
+                    enabled: uiSettings.showMascot && !canvasMode,
+                  }}
                 />
 
                 {/* All quick actions, templates, and chips removed per user request. Only the main task input remains visible. */}

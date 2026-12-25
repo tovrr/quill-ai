@@ -105,6 +105,10 @@ export const FR = {
   "System": "Système",
   "Light": "Clair",
   "Dark": "Sombre",
+  "Nirlo bee": "Abeille Nirlo",
+  "Shows the bee above the message box, and a little snow in winter":
+    "Affiche l’abeille au-dessus de la zone de message, et un peu de neige en hiver",
+  "Pet the Nirlo bee": "Caresser l’abeille de Nirlo",
   "Compact messages": "Messages compacts",
   "Reduce padding between messages for a denser view": "Réduit l’espace entre les messages",
   "Conversation layout": "Présentation du chat",

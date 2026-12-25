@@ -180,6 +180,10 @@ export function AppearancePanel({ settings, update }: PanelProps) {
     <div>
       <ThemeRow />
 
+      <Row label={t("Nirlo bee")} hint={t("Shows the bee above the message box, and a little snow in winter")}>
+        <Toggle on={settings.showMascot} onChange={(v) => update("showMascot", v)} label={t("Nirlo bee")} />
+      </Row>
+
       <Row label={t("Compact messages")} hint={t("Reduce padding between messages for a denser view")}>
         <Toggle on={settings.compactMessages} onChange={(v) => update("compactMessages", v)} />
       </Row>

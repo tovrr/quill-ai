@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -15,6 +15,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { StopIcon } from "@heroicons/react/20/solid";
+import { NirloBee } from "@/components/agent/NirloBee";
 import { fillDraft } from "@/lib/chat/home-draft";
 import { formatSearchesLeft, WEB_SEARCH_OFFER_TEXT, type WebSearchQuota } from "@/lib/chat/web-search-offer";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,8 @@ interface TaskInputProps {
   requestedDraft?: { text: string } | null;
   initialAttachedFile?: File | null;
   sendOnEnter?: boolean;
+  /** What the bee on the box does; left out, there is no bee. */
+  mascot?: { mood: ComponentProps<typeof NirloBee>["mood"]; enabled: boolean };
 }
 
 export const MODES: { id: Mode; label: Message; desc: Message }[] = [
@@ -97,6 +100,7 @@ export function TaskInput({
   requestedDraft,
   initialAttachedFile,
   sendOnEnter = true,
+  mascot,
 }: TaskInputProps) {
   const t = useT();
   const router = useRouter();
@@ -232,7 +236,7 @@ export function TaskInput({
           ? t(WEB_SEARCH_OFFER_TEXT.noneLeft)
           : searchesLeftLabel;
 
-  return (
+  const box = (
     <div
       className={`rounded-2xl border border-quill-border-2 bg-quill-surface transition-colors focus-within:border-quill-muted ${
         showWorkingGlow ? "composer-working-glow" : ""
@@ -435,6 +439,13 @@ export function TaskInput({
         )}
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {mascot && <NirloBee mood={mascot.mood} enabled={mascot.enabled} draft={value} />}
+      {box}
+    </>
   );
 }
 
