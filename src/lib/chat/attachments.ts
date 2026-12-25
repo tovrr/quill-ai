@@ -172,7 +172,7 @@ export function fileRefusalText(error: unknown, unreadFiles: readonly string[]):
   ) {
     return null;
   }
-  const tooLong = /token count|number of tokens|page limit/i.test(error.message);
+  const tooLong = /(token|page).*(exceed|maximum|limit)|(exceed|maximum|limit).*(token|page)/i.test(error.message);
   const reason = tooLong ? ATTACHMENT_TEXT.tooLong : ATTACHMENT_TEXT.unreadable;
   return reason.replace("{file}", () => unreadFiles.join(", "));
 }

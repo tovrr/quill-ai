@@ -247,6 +247,7 @@ describe("prepareAttachments", () => {
   it("names the files only for an error that is about them", () => {
     expect(fileRefusalText(googleError("The document has no pages."), ["a.pdf"])).toContain("could not open a.pdf");
     expect(fileRefusalText(googleError("The document exceeds the supported page limit of 1000."), ["a.pdf"])).toContain("a.pdf: it is too long");
+    expect(fileRefusalText(googleError("The maximum number of pages is 1000."), ["a.pdf"])).toContain("a.pdf: it is too long");
     expect(fileRefusalText(googleError("The document has no pages."), [])).toBeNull();
     expect(fileRefusalText(googleError("API key not valid"), ["a.pdf"])).toBeNull();
     expect(fileRefusalText(googleError("Overloaded", 503), ["a.pdf"])).toBeNull();
