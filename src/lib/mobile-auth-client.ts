@@ -1,5 +1,6 @@
 "use client";
 
+import { githubErrorPath, type SocialProvider } from "@/lib/auth/social-sign-in";
 import {
   MOBILE_AUTH_EXCHANGE_PATH,
   MOBILE_AUTH_LAUNCH_HANDLED_KEY,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/mobile-auth";
 
 /**
- * App side of the Android Google sign-in (flow in src/lib/mobile-auth.ts). Everything here is a
+ * App side of the Android sign-in with Google or GitHub (flow in src/lib/mobile-auth.ts). Everything here is a
  * no-op in a browser: it only acts when the page runs inside the Quill Android app, whose
  * native QuillBrowser plugin (mobile/android, MainActivity) is present.
  */
@@ -40,8 +41,8 @@ function bridge(): CapacitorBridge | null {
   return capacitor;
 }
 
-/** True inside the Android app that can run Google sign-in in the system browser. */
-export function canUseNativeGoogleSignIn(): boolean {
+/** True inside the Android app that can run a sign-in in the system browser. */
+export function canUseNativeSignIn(): boolean {
   return Boolean(bridge()?.Plugins?.QuillBrowser);
 }
 
@@ -63,8 +64,8 @@ async function challengeFor(verifier: string): Promise<string> {
   return base64Url(new Uint8Array(digest));
 }
 
-/** Starts Google sign-in in the system browser; the app comes back through the deep link. */
-export async function startNativeGoogleSignIn(returnPath: string): Promise<void> {
+/** Starts the sign-in of the provider in the system browser; the app comes back through the deep link. */
+export async function startNativeSignIn(provider: SocialProvider, returnPath: string): Promise<void> {
   const browser = bridge()?.Plugins?.QuillBrowser;
   if (!browser) throw new Error("Native browser is not available");
   const state = randomValue();
@@ -72,16 +73,16 @@ export async function startNativeGoogleSignIn(returnPath: string): Promise<void>
   const challenge = await challengeFor(verifier);
   localStorage.setItem(
     MOBILE_AUTH_PENDING_KEY,
-    JSON.stringify({ state, verifier, returnPath: sanitizeReturnPath(returnPath), createdAt: Date.now() }),
+    JSON.stringify({ provider, state, verifier, returnPath: sanitizeReturnPath(returnPath), createdAt: Date.now() }),
   );
-  const query = new URLSearchParams({ state, challenge });
+  const query = new URLSearchParams({ provider, state, challenge });
   await browser.open({ url: `${window.location.origin}${MOBILE_AUTH_START_PATH}?${query.toString()}` });
 }
 
 export type NativeSignInOutcome =
   | { kind: "ignored" }
   | { kind: "signed-in"; returnPath: string }
-  | { kind: "failed"; reason: Exclude<MobileAuthCallback, { ok: true }>["reason"] | "exchange-failed" };
+  | { kind: "failed"; provider: SocialProvider; returnPath: string; reason: Exclude<MobileAuthCallback, { ok: true }>["reason"] | "exchange-failed" };
 
 /**
  * Links that are not answers to the sign-in this app is waiting for: another link, an old or
@@ -90,23 +91,38 @@ export type NativeSignInOutcome =
  */
 const IGNORED_REASONS = new Set(["not-our-link", "no-pending-sign-in", "state-mismatch"]);
 
+/**
+ * Opens the page that follows a sign-in, always with a full load. After a success, every part of the
+ * page reads the new session cookie. After a refusal, /login is often still open, and it reads the
+ * error from its address when it loads, also when the same refusal comes twice.
+ */
+export function openAfterNativeSignIn(
+  outcome: Exclude<NativeSignInOutcome, { kind: "ignored" }>,
+  location: Pick<Location, "assign">,
+): void {
+  if (outcome.kind === "signed-in") location.assign(outcome.returnPath);
+  else if (outcome.provider === "github") location.assign(githubErrorPath(outcome.returnPath, outcome.reason));
+  else location.assign("/login?error=google_app");
+}
+
 /** Handles one deep link: checks it against the pending sign-in, then trades the code. */
-export async function completeNativeGoogleSignIn(url: string): Promise<NativeSignInOutcome> {
+export async function completeNativeSignIn(url: string): Promise<NativeSignInOutcome> {
   const pending = readPendingMobileSignIn(localStorage.getItem(MOBILE_AUTH_PENDING_KEY), Date.now());
   const result = parseMobileAuthCallback(url, pending?.state, window.location.origin);
   if (!result.ok && IGNORED_REASONS.has(result.reason)) return { kind: "ignored" };
   // From here the link answers our pending sign-in: it is used up whatever happens next.
   localStorage.removeItem(MOBILE_AUTH_PENDING_KEY);
-  if (!result.ok) return { kind: "failed", reason: result.reason };
   if (!pending) return { kind: "ignored" };
+  const failed = { kind: "failed", provider: pending.provider, returnPath: pending.returnPath } as const;
+  if (!result.ok) return { ...failed, reason: result.reason };
 
   const response = await fetch(MOBILE_AUTH_EXCHANGE_PATH, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code: result.code, verifier: pending.verifier }),
-  });
-  if (!response.ok) return { kind: "failed", reason: "exchange-failed" };
+  }).catch(() => null);
+  if (!response?.ok) return { ...failed, reason: "exchange-failed" };
   return { kind: "signed-in", returnPath: pending.returnPath };
 }
 
@@ -132,18 +148,20 @@ function warnBridge(step: string): (error: unknown) => void {
 }
 
 /** Listens for the deep link (app running) and checks the launch link (app started by it). */
-export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) => void): () => void {
+export function listenForNativeSignIn(
+  onOutcome: (outcome: Exclude<NativeSignInOutcome, { kind: "ignored" }>) => void,
+): () => void {
   const app = bridge()?.Plugins?.App;
   if (!app || !bridge()?.Plugins?.QuillBrowser) return () => {};
   let handle: PluginListenerHandle | undefined;
   let stopped = false;
   const handleUrl = (url: string) => {
-    void completeNativeGoogleSignIn(url)
+    void completeNativeSignIn(url)
       .then((outcome) => {
         if (!stopped && outcome.kind !== "ignored") onOutcome(outcome);
       })
       .catch(() => {
-        if (!stopped) onOutcome({ kind: "failed", reason: "exchange-failed" });
+        if (!stopped) onOutcome({ kind: "failed", provider: "google", returnPath: "/agent", reason: "exchange-failed" });
       });
   };
   // The native bridge does not always hand back a Promise (on a real phone addListener returns

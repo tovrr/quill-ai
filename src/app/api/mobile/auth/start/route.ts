@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/server";
+import { isGithubSignInEnabled } from "@/lib/auth/github-sign-in";
+import { PROVIDER_NAMES } from "@/lib/auth/social-sign-in";
 import {
   MOBILE_AUTH_FINISH_PATH,
   MOBILE_AUTH_MAX_AGE_SECONDS,
@@ -10,23 +12,27 @@ import {
 } from "@/lib/mobile-auth";
 
 /**
- * Step 2 of the Android Google sign-in (see src/lib/mobile-auth.ts). Opened by the app in the
- * system browser: keeps the app's state and PKCE challenge in a short-lived cookie and starts Google sign-in in
- * the browser, so the whole OAuth flow (and better-auth's own state cookie) stays in one place.
+ * Step 2 of the Android sign-in with Google or GitHub (see src/lib/mobile-auth.ts). Opened by the app in the
+ * system browser: keeps the app's state and PKCE challenge in a short-lived cookie and starts the sign-in
+ * in the browser, so the whole OAuth flow (and better-auth's own state cookie) stays in one place.
  */
 export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get("state");
   const challenge = req.nextUrl.searchParams.get("challenge");
-  if (!isValidMobileAuthState(state) || !isValidPkceValue(challenge)) {
+  // An app page loaded before GitHub sign-in existed sends no provider.
+  const provider = req.nextUrl.searchParams.get("provider") ?? "google";
+  const known = provider === "google" || (provider === "github" && isGithubSignInEnabled());
+  if (!isValidMobileAuthState(state) || !isValidPkceValue(challenge) || !known) {
     return plainText("This sign-in link is not valid. Go back to the Nirlo app and try again.", 400);
   }
 
+  const unavailable = `${PROVIDER_NAMES[provider]} sign-in is not available right now. Go back to the Nirlo app and try again.`;
   let response: Response;
   let url: string | undefined;
   try {
     response = (await auth.api.signInSocial({
       body: {
-        provider: "google",
+        provider,
         callbackURL: MOBILE_AUTH_FINISH_PATH,
         errorCallbackURL: MOBILE_AUTH_FINISH_PATH,
         disableRedirect: true,
@@ -38,10 +44,10 @@ export async function GET(req: NextRequest) {
     url = typeof data.url === "string" ? data.url : undefined;
   } catch (error) {
     console.error("[mobile-auth] start failed:", error instanceof Error ? error.name : "unknown");
-    return plainText("Google sign-in is not available right now. Go back to the Nirlo app and try again.", 502);
+    return plainText(unavailable, 502);
   }
   if (!response.ok || !url || !url.startsWith("https://")) {
-    return plainText("Google sign-in is not available right now. Go back to the Nirlo app and try again.", 502);
+    return plainText(unavailable, 502);
   }
 
   const out = NextResponse.redirect(url, 302);

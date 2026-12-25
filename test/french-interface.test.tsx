@@ -70,8 +70,9 @@ const TRANSLATED = [
   "components/approvals/ApprovalDetail.tsx",
   "components/auth/AuthCard.tsx",
   "components/auth/ForgotPasswordForm.tsx",
-  "components/auth/GoogleSignInButton.tsx",
+  "components/auth/LoginForm.tsx",
   "components/auth/ResetPasswordForm.tsx",
+  "components/auth/SocialSignInButton.tsx",
   "components/autopilot/ApprovalCard.tsx",
   "components/autopilot/WorkflowExamples.tsx",
   "components/layout/AccountMenu.tsx",
@@ -545,6 +546,12 @@ describe("the other pages in French", () => {
   it("translates the sign-in page and the errors of a wrong password or a known e-mail", () => {
     const html = inFrench(<LoginPage />);
     for (const text of ["Bienvenue sur Nirlo", "Continuer avec Google", "Continuer avec l’e-mail", ">Mot de passe<"]) expect(html).toContain(text);
+    expect(html).not.toContain("GitHub");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_ID", "id");
+    expect(inFrench(<LoginPage />)).not.toContain("GitHub");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_SECRET", "secret");
+    expect(inFrench(<LoginPage />)).toContain("Continuer avec GitHub");
+    vi.unstubAllEnvs();
     const codes = [
       BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
       BASE_ERROR_CODES.INVALID_EMAIL,

@@ -1,6 +1,6 @@
 /**
  * Google "G" logo — inline SVG, brand colors.
- * Used by GoogleSignInButton; the file lives in `src/components/ui/` so the
+ * Used by SocialSignInButton; the file lives in `src/components/ui/` so the
  * `<svg>` raw-element allowlist in `scripts/ui-standards.mjs` can permit it.
  */
 export function GoogleLogo({ className = "h-4 w-4" }: { className?: string }) {
