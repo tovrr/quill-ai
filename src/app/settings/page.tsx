@@ -223,7 +223,6 @@ export default async function SettingsPage() {
 
   const googleStatus: IntegrationStatus =
     googleConnection && !googleReconnectReason(googleConnection.scopes) ? "configured" : "not-configured";
-  const mcpStatus: IntegrationStatus = mcpServers.length > 0 ? "configured" : "not-configured";
   // The same limits access-gates.ts enforces: every message of the day counts, whatever its mode.
   const modeLimits = {
     fast: getDailyLimitForMode("fast"),
@@ -232,7 +231,6 @@ export default async function SettingsPage() {
   };
   const messageLimit = canUsePaidModes ? modeLimits.advanced : modeLimits.fast;
   const isFreePlan = activePlan === "free" && !canUsePaidModes;
-  const mcpConnectedCount = mcpServers.filter((server) => server.status === "connected").length;
 
   // A value the map does not know, for example an older row, is shown as it is.
   const statusText = isSubscriptionStatus(activeStatus) ? t(activeStatus) : activeStatus;
@@ -591,12 +589,10 @@ export default async function SettingsPage() {
                   <IntegrationRow
                     t={t}
                     name={t("MCP Servers")}
-                    description={t("{connected} connected of {total} configured", {
-                      connected: mcpConnectedCount,
-                      total: mcpServers.length,
-                    })}
-                    status={mcpStatus}
-                    href="/mcp"
+                    description={t("Using the tools of MCP servers in the chat is not available yet")}
+                    status="coming-soon"
+                    // Only to remove servers saved before.
+                    href={mcpServers.length > 0 ? "/mcp" : undefined}
                   />
                 </div>
 

@@ -75,7 +75,7 @@ const NAV_LINKS = MOBILE_TABS.filter((tab) => tab.href !== "/settings");
 const MORE_LINKS: CommandLink[] = [
   { id: "missions", label: "Mission Inbox", href: "/missions", icon: InboxStackIcon },
   { id: "artifacts", label: "Artifact History", href: "/artifacts", icon: ArchiveBoxIcon },
-  { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon },
+  { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon, comingSoon: true },
   { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon, comingSoon: true },
   { id: "docs", label: "Docs", href: "/docs", icon: BookOpenIcon },
   { id: "pricing", label: "Pricing", href: "/pricing", icon: RectangleGroupIcon },

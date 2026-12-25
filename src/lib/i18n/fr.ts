@@ -214,6 +214,15 @@ export const FR = {
   "Skills are coming soon": "Les skills arrivent bientôt",
   "You will write a rule once, then choose which agents follow it.": "Vous écrirez une règle une fois, puis vous choisirez quels agents la suivent.",
 
+  // MCP
+  "The MCP catalog is coming soon": "Le catalogue MCP arrive bientôt",
+  "You will connect MCP servers here to give Nirlo new tools.": "Vous connecterez ici des serveurs MCP pour donner de nouveaux outils à Nirlo.",
+  "Your saved servers": "Vos serveurs enregistrés",
+  "Nirlo does not use them yet. Removing a server also deletes its saved access.": "Nirlo ne les utilise pas encore. Retirer un serveur supprime aussi son accès enregistré.",
+  "Remove": "Retirer",
+  "Remove this MCP server?": "Retirer ce serveur MCP\u00a0?",
+  "The server could not be removed. Try again.": "Le serveur n’a pas pu être retiré. Réessayez.",
+
   // Settings: agent activity
   "Agent activity": "Activité des agents",
   "What your agents did for you: tool calls in chats and Autopilot, actions of Claude Code, approvals and account changes. Read only.": "Ce que vos agents ont fait pour vous\u00a0: outils utilisés dans les chats et Autopilot, actions de Claude Code, approbations et changements du compte. Lecture seule.",
@@ -255,7 +264,7 @@ export const FR = {
   "Working with GitHub issues in the chat is not available yet": "Le travail sur les tickets GitHub dans le chat n’est pas encore disponible",
   "Working with Linear issues in the chat is not available yet": "Le travail sur les tickets Linear dans le chat n’est pas encore disponible",
   "MCP Servers": "Serveurs MCP",
-  "{connected} connected of {total} configured": "Connectés\u00a0: {connected} sur {total} configurés",
+  "Using the tools of MCP servers in the chat is not available yet": "Les outils des serveurs MCP ne sont pas encore utilisables dans le chat",
   "GitHub App (Publish & Pull)": "Application GitHub (publier et importer)",
   "Push generated code to a branch and open a PR, or pull an existing repo into Canvas.": "Envoyez le code créé sur une branche et ouvrez une PR, ou importez un dépôt dans Canvas.",
   "Secrets and Keys": "Secrets et clés",
