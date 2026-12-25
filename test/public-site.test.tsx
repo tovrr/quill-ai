@@ -1,30 +1,60 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import DocsPage from "@/app/docs/page";
 import GuidePage, { dynamicParams, generateMetadata, generateStaticParams } from "@/app/docs/[slug]/page";
 import manifest from "@/app/manifest";
 import sitemap from "@/app/sitemap";
-import { ControlPreview } from "@/components/home/ControlPreview";
+import { heroText, PLACEHOLDERS, STARTER_PROMPTS } from "@/components/HeroInput";
+import { ACTIVITY_ROWS } from "@/components/home/ActivityPreview";
+import { HomeView } from "@/components/site/HomeView";
+import { detectResearchIntent } from "@/lib/chat/research-intent";
 import { GUIDES } from "@/lib/docs/guides";
+import { describeAction } from "../integrations/claude-code/scripts/action.mjs";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), notFound: () => { throw new Error("not found"); } }));
+vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi.fn(), resolvedTheme: "light" }) }));
 
 const root = join(__dirname, "..");
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 
-describe("home: the screens of what the user controls", () => {
-  const html = renderToStaticMarkup(<ControlPreview />);
+describe("home: what the visitor sees of the product", () => {
+  const html = renderToStaticMarkup(<HomeView locale="en" />);
 
-  it("shows the three validated texts", () => {
-    for (const title of ["Nothing runs unseen.", "Every tool call is logged.", "Usage has a limit."]) {
-      expect(html).toContain(title);
+  it("shows the agents' log before the chat, and links to Claude Code and the prices", () => {
+    expect(html.indexOf("Agent activity")).toBeLessThan(html.indexOf('id="chat"'));
+    expect(html).toContain('href="/docs/connect-claude-code"');
+    expect(html.indexOf('href="/pricing"')).toBeLessThan(html.indexOf("<main"));
+  });
+
+  it("promises neither what the log leaves out nor a control of Claude Code that is not online", () => {
+    expect(html).not.toMatch(/every tool call|nothing runs unseen|content of your files|search_knowledge_base/i);
+    expect(html).not.toMatch(/(approve|stop)[^.<]*Claude Code/i);
+  });
+
+  it("shows only actions the Claude Code plugin really reports", () => {
+    for (const { action, detail, seconds, failed } of ACTIVITY_ROWS.filter((row) => row.where === "Claude Code")) {
+      const input = action === "Bash" ? { command: detail } : { file_path: `/work/${detail}` };
+      const event = {
+        tool_name: action,
+        tool_input: input,
+        cwd: "/work",
+        duration_ms: seconds * 1000,
+        hook_event_name: failed ? "PostToolUseFailure" : "PostToolUse",
+      };
+      const sent = describeAction(event);
+      expect(sent?.command ?? sent?.file).toBe(detail);
+      expect(sent?.status).toBe(failed ? "failed" : "executed");
     }
   });
 
-  it("points only to images that exist, one per theme", () => {
-    const files = [...html.matchAll(/src="(\/home\/[^"]+)"/g)].map((match) => match[1]);
-    expect(files).toHaveLength(6);
-    for (const file of files) expect(existsSync(join(root, "public", file)), file).toBe(true);
+  it("offers a visitor without an account no example that needs a web search", () => {
+    for (const locale of ["en", "fr"] as const) {
+      for (const example of [...PLACEHOLDERS, ...STARTER_PROMPTS.map(({ prompt }) => prompt)]) {
+        expect(detectResearchIntent(heroText(locale, example)), example).toBe(false);
+      }
+    }
   });
 });
 

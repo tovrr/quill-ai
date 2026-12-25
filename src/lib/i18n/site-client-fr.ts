@@ -4,13 +4,13 @@
  */
 export const HERO_FR = {
   "Describe a task": "Décrivez une tâche",
-  "Research": "Rechercher",
   "Build a page": "Créer une page",
   "Write": "Écrire",
   "Analyze": "Analyser",
+  "Plan": "Planifier",
   "Accept": "Accepter",
   "Press Tab to accept suggestion, Enter to send. ": "Tab pour accepter la suggestion, Entrée pour envoyer. ",
-  "No sign-in required": "Sans inscription",
+  "No account needed. Web search needs a free account.": "Sans compte. La recherche web demande un compte gratuit.",
   "Describe your task": "Décrivez votre tâche",
   "Attach a file": "Joindre un fichier",
   "Accept suggestion": "Accepter la suggestion",
@@ -24,8 +24,6 @@ export const HERO_FR = {
     "Le fichier n’a pas pu être préparé. Ouvrez le chat et joignez-le là-bas.",
 
   // Examples typed in the box
-  "Research top AI startups from Q1 2026 and write a report...":
-    "Recherche les meilleures start-up IA du 1er trimestre 2026 et rédige un rapport…",
   "Build a Next.js landing page with Tailwind and animations...":
     "Crée une page d’accueil Next.js avec Tailwind et des animations…",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...":
@@ -38,14 +36,14 @@ export const HERO_FR = {
     "Explique l’informatique quantique simplement, avec des exemples…",
 
   // Starters
-  "Research the top 5 AI coding assistants in 2026 and compare them in a table.":
-    "Recherche les 5 meilleurs assistants de code IA en 2026 et compare-les dans un tableau.",
   "Build a landing page for a coffee subscription startup with Tailwind.":
     "Crée une page d’accueil avec Tailwind pour une start-up d’abonnement au café.",
   "Write 3 short cold email variants for a B2B SaaS targeting CTOs.":
     "Écris 3 versions courtes d’un e-mail de prospection pour un SaaS B2B, destiné à des directeurs techniques.",
   "Analyze the pros and cons of moving our app from REST to GraphQL.":
     "Analyse les avantages et les inconvénients de passer notre application de REST à GraphQL.",
+  "Plan the first week of a new client project, with one goal for each day.":
+    "Planifie la première semaine d’un nouveau projet client, avec un objectif par jour.",
 } as const;
 
 export const CHECKOUT_FR = {

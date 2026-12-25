@@ -5,20 +5,19 @@ import { siteAlternates } from "@/lib/seo/site";
 export const metadata: Metadata = {
   title: "Nirlo — Secure Control Center for AI Agents",
   description:
-    "Research with cited sources, write, and build pages and apps you can preview, all in one chat. Nirlo picks the right model for each message.",
+    "See what your AI agents do: connect Claude Code, approve scheduled tasks and keep one activity log.",
   keywords: [
     "AI agent",
     "AI agent control center",
-    "autonomous AI",
-    "AI research tool",
-    "AI coding assistant",
+    "AI agent activity log",
+    "Claude Code",
     "Nirlo",
     "AI task automation",
   ],
   openGraph: {
-    title: "Nirlo — Research, write and build in one chat",
+    title: "Nirlo — See what your AI agents do",
     description:
-      "Research with cited sources, write, and build pages and apps you can preview, all in one chat.",
+      "See what your AI agents do: connect Claude Code, approve scheduled tasks and keep one activity log.",
     type: "website",
     url: "https://nirlo.app",
     images: [
@@ -33,7 +32,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Nirlo — Secure Control Center for AI Agents",
-    description: "Research with sources, write, and build apps you can preview.",
+    description: "See what your AI agents do: connect Claude Code, approve scheduled tasks and keep one activity log.",
     images: ["/twitter-image"],
   },
   alternates: siteAlternates("en", "/"),

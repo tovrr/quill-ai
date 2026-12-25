@@ -2,15 +2,15 @@ import Link from "next/link";
 import { NirloBackdrop, NirloWordmark } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
+import { ActivityPreview } from "@/components/home/ActivityPreview";
 import { ControlPreview } from "@/components/home/ControlPreview";
 import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
 
-// Minimal home: nav + centered input, then three real screens of what the user controls.
-// Marketing content (features, specialist agents, how-it-works, examples, big CTA)
-// lives at /about. See ROADMAP.md Track B.1.
+// What Nirlo sells is the control of agents, so their activity log comes first and the chat last.
+// The other features are at /about.
 export function HomeView({ locale }: { locale: Locale }) {
   const t = siteTranslator(locale);
   return (
@@ -25,6 +25,12 @@ export function HomeView({ locale }: { locale: Locale }) {
 
           <div className="flex items-center gap-2">
             <Link
+              href={sitePath(locale, "/pricing")}
+              className="max-[359px]:hidden flex items-center h-9 px-3 rounded-xl text-sm text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
+            >
+              {t("Pricing")}
+            </Link>
+            <Link
               href={sitePath(locale, "/about")}
               className="max-sm:hidden flex items-center h-9 px-3 rounded-xl text-sm text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
             >
@@ -38,7 +44,7 @@ export function HomeView({ locale }: { locale: Locale }) {
               {t("Sign in")}
             </Link>
             <Link
-              href="/login"
+              href="/login?tab=signup"
               className="flex items-center h-9 px-4 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all active:scale-95"
             >
               {t("Try Free")}
@@ -47,18 +53,56 @@ export function HomeView({ locale }: { locale: Locale }) {
         </div>
       </nav>
 
-      {/* Centered input */}
       <main className="flex flex-1 flex-col">
-        <div className="flex flex-1 flex-col items-center justify-center px-4 pt-10 pb-28 sm:px-6 sm:pb-52 relative overflow-hidden">
+        <section className="flex flex-col items-center px-4 pb-16 pt-12 text-center sm:px-6 sm:pb-24 sm:pt-20">
+          <h1 className="max-w-3xl text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
+            {t("See what your AI agents do.")}
+          </h1>
+          <p className="mt-4 max-w-2xl text-balance text-base leading-relaxed text-quill-muted sm:mt-6 sm:text-lg">
+            {t("Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. Schedule recurring tasks that wait for your approval.")}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3 sm:mt-8">
+            <Link
+              href="/docs/connect-claude-code"
+              className="flex h-11 items-center rounded-xl bg-quill-accent px-5 text-sm font-medium text-white transition-all hover:bg-quill-accent-2 active:scale-95"
+            >
+              {t("Connect Claude Code")}
+            </Link>
+            <a
+              href="#chat"
+              className="flex h-11 items-center rounded-xl border border-quill-border-2 px-5 text-sm font-medium transition-all hover:bg-quill-border"
+            >
+              {t("Try the chat, no account needed")}
+            </a>
+          </div>
+          <p className="mt-4 max-w-xl text-balance text-xs leading-relaxed text-quill-muted">
+            {t("What Claude Code sends to Nirlo: the tools it uses, the first line of commands, file names and web addresses.")}
+          </p>
+          <div className="mt-10 w-full max-w-4xl sm:mt-14">
+            <ActivityPreview locale={locale} />
+          </div>
+        </section>
+
+        <ControlPreview locale={locale} />
+
+        <section
+          id="chat"
+          aria-labelledby="chat-title"
+          className="relative flex flex-col items-center overflow-hidden border-t border-quill-border px-4 pb-28 pt-16 sm:px-6 sm:pb-52 sm:pt-24"
+        >
           <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
             <NirloBackdrop />
           </div>
-
-          <h1 className="relative max-w-3xl text-center text-balance font-[family-name:var(--font-sora)] text-[2rem] font-semibold tracking-[-0.03em] leading-[1.1] sm:text-[3.5rem]">
-            {t("Your secure control center for AI agents")}
-          </h1>
-
-          <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 px-4 sm:mt-8 sm:px-0">
+          <h2
+            id="chat-title"
+            className="relative text-center text-balance font-[family-name:var(--font-sora)] text-2xl font-semibold tracking-[-0.03em] sm:text-4xl"
+          >
+            {t("Or start with a chat.")}
+          </h2>
+          <p className="relative mt-3 max-w-xl text-center text-sm leading-relaxed text-quill-muted sm:text-base">
+            {t("Write, build a page or think a question through. Nirlo picks the model.")}
+          </p>
+          <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 sm:mt-8">
             <HeroInput locale={locale} />
             {locale === "fr" && <p className="text-xs text-quill-muted">L’application est encore en anglais.</p>}
             <p className="text-center text-xs text-quill-muted">
@@ -72,9 +116,7 @@ export function HomeView({ locale }: { locale: Locale }) {
               </Link>
             </p>
           </div>
-        </div>
-
-        <ControlPreview locale={locale} />
+        </section>
       </main>
 
       {/* Minimal footer */}

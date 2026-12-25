@@ -31,7 +31,7 @@ function LoginContent() {
   // Only same-origin paths (no protocol-relative, external, control-character or /login URLs).
   const callbackUrl = sanitizeReturnPath(searchParams.get("callbackUrl") ?? "/agent");
 
-  const [tab, setTab] = useState<Tab>("signin");
+  const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
