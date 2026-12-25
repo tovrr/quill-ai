@@ -11,7 +11,7 @@ import {
 } from "@/lib/chat/attachment-types";
 import { APICallError } from "ai";
 import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { fileRefusalText, MAX_ATTACHMENT_TEXT_CHARS, MAX_CONVERTED_PIXELS, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
+import { fileRefusalText, MAX_ATTACHMENT_TEXT_CHARS, MAX_CONVERTED_BYTES, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
 import { isSendBlocked } from "@/components/agent/TaskInput";
 import { docxText, xlsxText } from "@/lib/chat/office-text";
 
@@ -171,6 +171,15 @@ describe("prepareAttachments", () => {
     expect(partsOf(prepared)[0]).toMatchObject({ mediaType: "image/png" });
   });
 
+  it("reads an image by its content, not by its name", async () => {
+    const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
+    expect(partsOf(await prepareAttachments(ask(part("a.gif", "image/gif", png)), null))[0]).toEqual(part("a.gif", "image/png", png));
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');
+    for (const name of ["a.png", "a.gif"]) {
+      expect((await prepareAttachments(ask(part(name, "", svg)), null)).refusal).toContain(`could not open ${name}`);
+    }
+  });
+
   it("turns Word, Excel and text files into text, and says when one is cut", async () => {
     const prepared = await prepareAttachments(
       ask(
@@ -255,17 +264,27 @@ describe("prepareAttachments", () => {
   });
 
   it("reads a limited number of files and image size per request, newest first", async () => {
-    const tiff = await sharp({ create: { width: 5_000, height: 5_000, channels: 3, background: "red" } })
-      .tiff({ compression: "deflate" })
-      .toBuffer();
-    const image = part("a.tiff", "image/tiff", tiff);
+    const picture = (side: number) => sharp({ create: { width: side, height: side, channels: 3, background: "red" } });
+    const image = part("a.tiff", "image/tiff", await picture(5_000).tiff({ compression: "deflate" }).toBuffer());
     const message = (...files: object[]) => ask(...files).messages[0];
-    const older = await prepareAttachments({ messages: [message(image), message(image)] }, null);
-    expect(older).toMatchObject({ refusal: null, newFiles: ["a.tiff"], olderFiles: [] });
-    expect((await prepareAttachments(ask(image, image), null)).refusal).toBe(
-      "The image a.tiff is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.",
+    const older = await prepareAttachments({ messages: [message(image), message(image), message(image)] }, null);
+    expect(older).toMatchObject({ refusal: null, newFiles: ["a.tiff"], olderFiles: ["a.tiff"] });
+    expect((await prepareAttachments(ask(image, image, image), null)).refusal).toContain("are too large together");
+    expect(MAX_CONVERTED_BYTES).toBeGreaterThan(4_960 * 7_016 * 3);
+
+    // Only the size written in the header is changed: too large is refused before it is opened.
+    const small = await picture(16).avif({ effort: 0 }).toBuffer();
+    const avif = (side: number) => {
+      const bytes = Buffer.from(small);
+      const size = bytes.indexOf("ispe") + 8;
+      bytes.writeUInt32BE(side, size);
+      bytes.writeUInt32BE(side, size + 4);
+      return part("a.avif", "image/avif", bytes);
+    };
+    expect((await prepareAttachments(ask(avif(3_800)), null)).refusal).not.toContain("too large");
+    expect((await prepareAttachments(ask(avif(4_000)), null)).refusal).toBe(
+      "The image a.avif is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.",
     );
-    expect(MAX_CONVERTED_PIXELS).toBeGreaterThan(4_960 * 7_016);
 
     const notes = Array.from({ length: MAX_FILES_READ + 1 }, () => part("a.txt", "", Buffer.from("a")));
     expect((await prepareAttachments(ask(...notes), null)).refusal).toContain("reads 20 files at most");

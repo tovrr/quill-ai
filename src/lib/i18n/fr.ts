@@ -332,6 +332,8 @@ export const FR = {
     "Nirlo lit {n} fichiers au maximum par message. Retirez-en quelques-uns, puis réessayez.",
   "The image {file} is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.":
     "L’image {file} est trop grande pour être convertie. Enregistrez-la en PNG ou en JPEG, ou réduisez-la, puis joignez-la à nouveau.",
+  "The GIF, AVIF and TIFF images in this message are too large together. Send them in separate messages, or save them as PNG or JPEG.":
+    "Les images GIF, AVIF et TIFF de ce message sont trop grandes ensemble. Envoyez-les dans des messages séparés, ou enregistrez-les en PNG ou en JPEG.",
   "Nirlo could not read {file}: it is too long for this AI model. Attach a shorter file.":
     "Nirlo n’a pas pu lire {file}\u00a0: il est trop long pour ce modèle d’IA. Joignez un fichier plus court.",
   "The AI model used here cannot read PDFs or images. Paste the text into your message instead.":

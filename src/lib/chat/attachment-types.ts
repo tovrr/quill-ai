@@ -23,6 +23,7 @@ export const ATTACHMENT_TEXT = {
   tooLarge: "Your files are too large: {n} MB at most per message. Attach a smaller file.",
   tooManyFiles: "Nirlo reads {n} files at most per message. Remove some of them, then try again.",
   imageTooLarge: "The image {file} is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.",
+  imagesTooLarge: "The GIF, AVIF and TIFF images in this message are too large together. Send them in separate messages, or save them as PNG or JPEG.",
   tooLong: "Nirlo could not read {file}: it is too long for this AI model. Attach a shorter file.",
   textOnlyModel: "The AI model used here cannot read PDFs or images. Paste the text into your message instead.",
 } as const;

@@ -13,6 +13,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   ATTACHMENT_TEXT.tooLarge,
   ATTACHMENT_TEXT.tooManyFiles,
   ATTACHMENT_TEXT.imageTooLarge,
+  ATTACHMENT_TEXT.imagesTooLarge,
   ATTACHMENT_TEXT.tooLong,
   ATTACHMENT_TEXT.textOnlyModel,
   "This answer is incomplete: it reached the maximum length. Select Continue to get the rest, or Try again to start over.",
