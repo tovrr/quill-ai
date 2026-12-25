@@ -1,5 +1,6 @@
 {
   "buildCommand": "node scripts/check-deploy-env.mjs && npm run build",
+  "regions": ["fra1"],
   "crons": [
     {
       "path": "/api/autopilot/cron",
