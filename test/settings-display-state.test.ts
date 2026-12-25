@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageBilling, hasCancelableSubscription, hasPaidSubscriptionEnded, isGithubShownConnected } from "@/lib/settings/display-state";
+import { canManageBilling, hasCancelableSubscription, hasPaidSubscriptionEnded, isGithubShownConnected, showsBillingDetails } from "@/lib/settings/display-state";
 
 const paid = {
   plan: "pro",
@@ -40,6 +40,16 @@ describe("canManageBilling", () => {
     expect(canManageBilling(paid)).toBe(true);
     expect(canManageBilling({ plan: "free" })).toBe(false);
     expect(canManageBilling(null)).toBe(false);
+  });
+});
+
+describe("showsBillingDetails", () => {
+  it("is for a plan paid in Stripe, never for a trial or a Free account", () => {
+    expect(showsBillingDetails(paid)).toBe(true);
+    expect(showsBillingDetails({ ...paid, stripeCustomerId: null })).toBe(false);
+    expect(showsBillingDetails({ ...paid, plan: "trial" })).toBe(false);
+    expect(showsBillingDetails({ ...paid, plan: "free" })).toBe(false);
+    expect(showsBillingDetails(null)).toBe(false);
   });
 });
 

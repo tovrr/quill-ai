@@ -167,6 +167,7 @@ export const FR = {
   "View plans": "Voir les offres",
   "Higher limits with Pro.": "Des limites plus élevées avec Pro.",
   "Free trial of Pro, ends {date}": "Essai gratuit de Pro, jusqu’au {date}",
+  "No card, no charge: when the trial ends, your account moves to the Free plan.": "Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.",
   "Subscription ended. Your account is on the Free plan.": "Abonnement terminé. Votre compte est sur l’offre Free.",
   "${price}/month": "{price}\u00a0$/mois",
   "Next billing date": "Prochaine facturation",

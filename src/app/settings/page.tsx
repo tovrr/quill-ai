@@ -37,6 +37,7 @@ import {
   hasCancelableSubscription,
   hasPaidSubscriptionEnded,
   isGithubShownConnected,
+  showsBillingDetails,
 } from "@/lib/settings/display-state";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
@@ -216,7 +217,7 @@ export default async function SettingsPage() {
 
   const activePlan = entitlement?.plan ?? "free";
   const activeStatus = entitlement?.status ?? "active";
-  const billingDate = entitlement?.paidEndsAt ?? entitlement?.trialEndsAt ?? null;
+  const isTrial = activePlan === "trial";
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
@@ -278,7 +279,7 @@ export default async function SettingsPage() {
                       <p className="mt-0.5 text-sm text-quill-muted">
                         {paidSubscriptionEnded
                           ? t("Subscription ended. Your account is on the Free plan.")
-                          : activePlan === "trial"
+                          : isTrial
                             ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
                             : isFreePlan
                               ? t("Higher limits with Pro.")
@@ -306,7 +307,7 @@ export default async function SettingsPage() {
                           <Link href="/api/stripe/portal">{t("Manage")}</Link>
                         </Button>
                       ) : (
-                        isFreePlan && (
+                        (isFreePlan || isTrial) && (
                           <Button
                             asChild
                             className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
@@ -318,12 +319,18 @@ export default async function SettingsPage() {
                     </div>
                   </div>
 
-                  {!isFreePlan && (
+                  {isTrial && (
+                    <p className="mt-4 border-t border-quill-border pt-4 text-sm text-quill-muted">
+                      {t("No card, no charge: when the trial ends, your account moves to the Free plan.")}
+                    </p>
+                  )}
+
+                  {showsBillingDetails(entitlement) && (
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">
                       {!paidSubscriptionEnded && (
                         <div className="flex justify-between">
                           <span className="text-sm text-quill-muted">{t("Next billing date")}</span>
-                          <span className="text-sm">{formatDate(billingDate, locale)}</span>
+                          <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
                       <div className="flex justify-between">
