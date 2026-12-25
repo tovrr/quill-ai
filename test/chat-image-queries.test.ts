@@ -14,7 +14,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) => ({
   },
 }));
 
-import { getChatImages, listChatImages } from "@/lib/data/db-helpers";
+import { getChatFiles, listChatImages } from "@/lib/data/db-helpers";
 
 /** The query with each $n replaced by its value, from the keyword on. */
 function sentFrom(keyword: string): string {
@@ -39,7 +39,7 @@ it("lists the latest images of one conversation, without their bytes", async () 
 
 it("reads images only for the owner, and only from the conversation asked for", async () => {
   mocks.rows = [["f1", "image/png", "AAAA"]];
-  expect(await getChatImages({ userId: "user-1", chatId: "chat-1", ids: ["f1", "f2"] })).toEqual([
+  expect(await getChatFiles({ userId: "user-1", chatId: "chat-1", ids: ["f1", "f2"] })).toEqual([
     { id: "f1", mediaType: "image/png", dataBase64: "AAAA" },
   ]);
   expect(sentFrom("inner join")).toBe(

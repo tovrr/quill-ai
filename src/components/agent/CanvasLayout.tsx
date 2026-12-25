@@ -108,7 +108,7 @@ export function CanvasLayout({
         {composer}
       </div>
       {home && (
-        <div data-slot="home" className="col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto md:row-start-3">
+        <div data-slot="home" className="relative col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto md:row-start-3">
           {home}
         </div>
       )}

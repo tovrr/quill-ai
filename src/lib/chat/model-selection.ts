@@ -156,7 +156,8 @@ export async function resolveModelForMode(mode: ChatMode, preferVision: boolean)
       };
     }
 
-    if (canUseOpenRouterPath(preferVision)) {
+    // Last resort, files or not: the chat route refuses what this model cannot read.
+    if (canUseOpenRouterPath(false)) {
       const freeModel = await resolveFastOpenRouterModelId();
       return {
         model: openrouter(freeModel),

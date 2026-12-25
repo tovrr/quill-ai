@@ -7,7 +7,7 @@ import {
   replacePageImages,
   type PageImage,
 } from "@/lib/builder/page-images";
-import { getChatById, getChatImages, listChatImages } from "@/lib/data/db-helpers";
+import { getChatById, getChatFiles, listChatImages } from "@/lib/data/db-helpers";
 import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 
 const MAX_NAME_CHARS = 120;
@@ -41,7 +41,7 @@ async function loadImages(files: Files, { userId, chatId }: Owner) {
   let missing: "deleted" | "unavailable" = "unavailable";
   if (ids.length === 0 || !userId || typeof chatId !== "string") return { images, missing };
 
-  const rows = await getChatImages({ userId, chatId, ids });
+  const rows = await getChatFiles({ userId, chatId, ids });
   for (const row of rows) {
     if (PAGE_IMAGE_TYPES[row.mediaType]) images.set(row.id, { mediaType: row.mediaType, base64: row.dataBase64 });
   }

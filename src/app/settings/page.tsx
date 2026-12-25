@@ -172,11 +172,14 @@ export default async function SettingsPage() {
   const sections = await Promise.all([
     loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
     loadSettingsSection("google", () => getGoogleConnectionByUserId(userId), undefined),
-    // Only whether a connection exists: the page never needs the decrypted token.
+    // Only whether the connection still works: the page never needs the decrypted token.
     loadSettingsSection(
       "github",
       () =>
-        db.query.githubConnections.findFirst({ columns: { id: true }, where: eq(githubConnections.userId, userId) }),
+        db.query.githubConnections.findFirst({
+          columns: { accessTokenExpiresAt: true },
+          where: eq(githubConnections.userId, userId),
+        }),
       undefined,
     ),
     loadSettingsSection("mcp", () => getMcpServersByUserId(userId), []),
@@ -216,7 +219,7 @@ export default async function SettingsPage() {
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
-  const githubConnected = isGithubShownConnected(Boolean(githubConnection), isGithubAppConfigured());
+  const githubConnected = isGithubShownConnected(githubConnection, isGithubAppConfigured());
 
   const googleStatus: IntegrationStatus =
     googleConnection && !googleReconnectReason(googleConnection.scopes) ? "configured" : "not-configured";

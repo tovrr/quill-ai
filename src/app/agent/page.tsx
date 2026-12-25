@@ -13,6 +13,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { regeneratePayload } from "@/lib/chat/attachment-types";
 import { chatTitleToSave, UNNAMED_CHAT_TITLE } from "@/lib/chat/chat-title";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
@@ -20,7 +21,7 @@ import { IMAGE_FAILED_TEXT } from "@/lib/chat/generated-images";
 import { requestGeneratedImage } from "@/lib/chat/image-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
-import type { ChatOnFinishCallback, UIMessage } from "ai";
+import type { ChatOnFinishCallback, FileUIPart, UIMessage } from "ai";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -37,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CanvasLayout } from "@/components/agent/CanvasLayout";
+import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
@@ -67,9 +69,10 @@ import {
   type PendingSearchOffer,
   type WebSearchQuota,
 } from "@/lib/chat/web-search-offer";
-import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { beeMood } from "@/lib/mascot/bee-art";
+import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
-import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, questionSent } from "@/lib/chat/answer-turn";
+import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent } from "@/lib/chat/answer-turn";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
@@ -297,6 +300,13 @@ export default function AgentPage() {
   const [killer, setKiller] = useState<Killer | null>(null);
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
+  /** A whole answer or an image just arrived: the bee dances for a moment. Never for a saved one. */
+  const [answerArrived, setAnswerArrived] = useState(false);
+  useEffect(() => {
+    if (!answerArrived) return;
+    const timer = setTimeout(() => setAnswerArrived(false), 3000);
+    return () => clearTimeout(timer);
+  }, [answerArrived]);
   const [selectedMode, setSelectedMode] = useState<Mode>("auto");
   // Always use 'auto' builder target for no/low-code users
   const builderTarget: BuilderTarget = "auto";
@@ -611,6 +621,7 @@ export default function AgentPage() {
     // (network, server time limit): what was received must not look like a whole answer. An
     // error the server sent itself came with its own text.
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
+      setAnswerArrived(isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message));
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
@@ -689,8 +700,9 @@ export default function AgentPage() {
   }, [visibleMessages]);
 
   const sendMessageTracked = useCallback(
-    (payload: { text: string; files?: FileList }, options?: { webSearch?: boolean }) => {
+    (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean }) => {
       setPageError(null);
+      setAnswerArrived(false);
       answerTurnRef.current = questionSent(Date.now());
       streamTelemetryRef.current = {
         startedAt: performance.now(),
@@ -1355,6 +1367,7 @@ export default function AgentPage() {
     async (prompt: string) => {
       trackUiEvent("composer_generate_image", { promptLength: prompt.length });
       setPageError(null);
+      setAnswerArrived(false);
       setIsGeneratingImage(true);
       setActiveTaskTitle(prompt.trim().slice(0, 80) || t("Generate image"));
       setStatusStepCount(1);
@@ -1383,6 +1396,7 @@ export default function AgentPage() {
           },
         ]);
         if (data.warning) setPageError(data.warning);
+        setAnswerArrived(true);
         setAgentStatus("done");
         setTimeout(() => setAgentStatus("idle"), 3000);
       } catch (err) {
@@ -1475,9 +1489,11 @@ export default function AgentPage() {
     // Same path as a new message: a research question asks again before searching, and
     // the search choice of the previous answer is never reused. The history is cut only
     // when the card is answered, so typing something else keeps the last answer.
-    if (offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
+    // Like a new message, one with files is sent without the card, and with its files.
+    const payload = regeneratePayload(messages, target);
+    if (!payload.files && offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
     setMessages(target.keep);
-    sendMessageTracked({ text: target.text });
+    sendMessageTracked(payload);
   }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
   const handleContinue = useCallback(() => {
@@ -1530,7 +1546,8 @@ export default function AgentPage() {
       </div>
 
       {/* ── Main content ─────────────────────────────────────────────── */}
-      <div className="flex flex-col flex-1 min-w-0">
+      <div className="relative flex flex-col flex-1 min-w-0">
+        {isHome && uiSettings.showMascot && !canvasMode && <PixelSnow />}
         {/* Header */}
         <header
           className={`relative flex items-center gap-2 border-b border-quill-border bg-quill-bg shrink-0 ${uiSettings.focusMode ? "px-2 py-2 md:px-3" : "px-3 py-2 md:gap-3 md:px-4 md:py-3"}`}
@@ -1681,7 +1698,7 @@ export default function AgentPage() {
         <CanvasLayout
           messagesRef={messagesContainerRef}
           onMessagesScroll={handleMessagesScroll}
-          messagesClassName="px-3 md:px-6 py-3 md:py-4"
+          messagesClassName={`px-3 md:px-6 py-3 md:py-4 ${isHome ? "relative" : ""}`}
           messages={
             <>
               {isHome && <ChatHomeTitle agent={activeKiller} />}
@@ -1852,6 +1869,16 @@ export default function AgentPage() {
                   requestedDraft={requestedDraft}
                   initialAttachedFile={initialHomepageFile}
                   sendOnEnter={uiSettings.sendOnEnter}
+                  mascot={{
+                    mood: beeMood({
+                      waitsForApproval: !isLoading && hasPendingApproval(messages),
+                      approved: wasJustApproved(messages),
+                      working: isLoading || isGeneratingImage,
+                      ended: answerArrived,
+                    }),
+                    // The Canvas needs the height.
+                    enabled: uiSettings.showMascot && !canvasMode,
+                  }}
                 />
 
                 {/* All quick actions, templates, and chips removed per user request. Only the main task input remains visible. */}

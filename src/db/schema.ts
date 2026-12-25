@@ -451,8 +451,8 @@ export const googleWorkspaceSnapshots = pgTable(
 // they auto-expire.
 //
 // NOTE: this table has no live GitHub App behind it yet. installationId
-// stays unpopulated until a real GitHub App is registered and its App
-// ID / private key are set in GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY.
+// stays unpopulated until a real GitHub App is registered and its five
+// GITHUB_APP_* variables are set (see src/lib/integrations/github-app.ts).
 export const githubConnections = pgTable(
   "github_connection",
   {

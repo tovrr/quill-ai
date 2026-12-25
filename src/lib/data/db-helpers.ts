@@ -279,8 +279,8 @@ export async function listChatImages(chatId: string, mediaTypes: string[], limit
     .limit(limit);
 }
 
-/** Images of one conversation of the user, with their bytes. */
-export async function getChatImages(input: { userId: string; chatId: string; ids: string[] }) {
+/** Images and attached files of one conversation of the user, with their bytes. */
+export async function getChatFiles(input: { userId: string; chatId: string; ids: string[] }) {
   return db
     .select({ id: messageFiles.id, mediaType: messageFiles.mediaType, dataBase64: messageFiles.dataBase64 })
     .from(messageFiles)
@@ -796,6 +796,20 @@ export async function getGithubConnectionByUserId(userId: string) {
     ...row,
     accessToken: row.accessTokenEnc ? decryptSecret(row.accessTokenEnc) : null,
   };
+}
+
+/** The saved connection without its token, for code that never calls GitHub with it. */
+export async function getGithubConnectionInfoByUserId(userId: string) {
+  return db.query.githubConnections.findFirst({
+    columns: {
+      installationId: true,
+      accountLogin: true,
+      accountType: true,
+      accessTokenExpiresAt: true,
+      createdAt: true,
+    },
+    where: eq(githubConnections.userId, userId),
+  });
 }
 
 export async function upsertGithubConnection(input: {

@@ -18,6 +18,8 @@ export interface AppSettings {
   contextualActions: boolean;
   focusMode: boolean;
   statusSurface: StatusSurfaceMode;
+  /** The bee on the message box, and the snow at the end of the year. */
+  showMascot: boolean;
 }
 
 export const SETTINGS_KEY = "quill-settings";
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   contextualActions: true,
   focusMode: false,
   statusSurface: "thread",
+  showMascot: true,
 };
 
 export function loadAppSettings(): AppSettings {
