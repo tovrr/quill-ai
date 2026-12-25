@@ -648,6 +648,19 @@ describe("app side (mobile-auth-client)", () => {
     });
   });
 
+  it("loads the next page in full, so that an open /login shows a refusal, even the same one twice", async () => {
+    const { openAfterNativeSignIn } = await import("@/lib/mobile-auth-client");
+    const assign = vi.fn();
+    const returnPath = "/agent?chat=1";
+    const refused = { kind: "failed", provider: "github", returnPath, reason: "account_not_linked" } as const;
+    openAfterNativeSignIn(refused, { assign });
+    openAfterNativeSignIn(refused, { assign });
+    openAfterNativeSignIn({ ...refused, provider: "google", reason: "sign-in-failed" }, { assign });
+    openAfterNativeSignIn({ kind: "signed-in", returnPath }, { assign });
+    const github = "/login?provider=github&callbackUrl=%2Fagent%3Fchat%3D1&error=account_not_linked";
+    expect(assign.mock.calls.flat()).toEqual([github, github, "/login?error=google_app", returnPath]);
+  });
+
   it("handles the launch link once, so a reload after sign-in does not replay it", async () => {
     keepPending();
     fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));

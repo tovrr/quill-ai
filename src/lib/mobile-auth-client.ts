@@ -1,6 +1,6 @@
 "use client";
 
-import type { SocialProvider } from "@/lib/auth/social-sign-in";
+import { githubErrorPath, type SocialProvider } from "@/lib/auth/social-sign-in";
 import {
   MOBILE_AUTH_EXCHANGE_PATH,
   MOBILE_AUTH_LAUNCH_HANDLED_KEY,
@@ -91,6 +91,20 @@ export type NativeSignInOutcome =
  */
 const IGNORED_REASONS = new Set(["not-our-link", "no-pending-sign-in", "state-mismatch"]);
 
+/**
+ * Opens the page that follows a sign-in, always with a full load. After a success, every part of the
+ * page reads the new session cookie. After a refusal, /login is often still open, and it reads the
+ * error from its address when it loads, also when the same refusal comes twice.
+ */
+export function openAfterNativeSignIn(
+  outcome: Exclude<NativeSignInOutcome, { kind: "ignored" }>,
+  location: Pick<Location, "assign">,
+): void {
+  if (outcome.kind === "signed-in") location.assign(outcome.returnPath);
+  else if (outcome.provider === "github") location.assign(githubErrorPath(outcome.returnPath, outcome.reason));
+  else location.assign("/login?error=google_app");
+}
+
 /** Handles one deep link: checks it against the pending sign-in, then trades the code. */
 export async function completeNativeSignIn(url: string): Promise<NativeSignInOutcome> {
   const pending = readPendingMobileSignIn(localStorage.getItem(MOBILE_AUTH_PENDING_KEY), Date.now());
@@ -134,7 +148,9 @@ function warnBridge(step: string): (error: unknown) => void {
 }
 
 /** Listens for the deep link (app running) and checks the launch link (app started by it). */
-export function listenForNativeSignIn(onOutcome: (outcome: NativeSignInOutcome) => void): () => void {
+export function listenForNativeSignIn(
+  onOutcome: (outcome: Exclude<NativeSignInOutcome, { kind: "ignored" }>) => void,
+): () => void {
   const app = bridge()?.Plugins?.App;
   if (!app || !bridge()?.Plugins?.QuillBrowser) return () => {};
   let handle: PluginListenerHandle | undefined;
