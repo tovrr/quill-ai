@@ -4,6 +4,7 @@ import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { beforeAccountDeletion } from "@/lib/account/deletion";
+import { githubSignInSettings } from "@/lib/auth/github-sign-in";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { resolveAuthSecret } from "@/lib/auth/secret";
 import { deleteVerificationsOfUser } from "@/lib/data/db-helpers";
@@ -72,6 +73,7 @@ function resolveTrustedOrigins(baseURL: string | undefined): string[] | undefine
 
 const baseURL = resolveBaseUrl();
 const trustedOrigins = resolveTrustedOrigins(baseURL);
+const github = githubSignInSettings();
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -106,13 +108,16 @@ export const auth = betterAuth({
     // Settings > Account > Delete account. The rows of the user go with it: the foreign keys of
     // the live database must match src/db/schema.ts. Better Auth asks for a session less than a day old.
     deleteUser: { enabled: true, beforeDelete: beforeAccountDeletion },
+    ...github.user,
   },
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
     },
+    ...github.providers,
   },
+  databaseHooks: github.databaseHooks,
   secret,
   baseURL,
   trustedOrigins,

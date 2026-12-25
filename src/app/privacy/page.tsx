@@ -17,6 +17,7 @@ export default function PrivacyPage() {
           title: "Information We Collect",
           content: [
             "Account information: email address and display name provided at registration.",
+            "If you sign in with GitHub, Nirlo reads your GitHub name, profile picture and email addresses. It keeps the name, the picture and one address, and no access to your GitHub account.",
             "Conversation data: messages, prompts, and AI responses within your sessions.",
             "Files you attach to a saved conversation are stored with it and are deleted when you delete that conversation.",
             "Usage data: the models you use, token counts, estimated cost, the actions your agents take, and error logs. We use it to apply plan limits, control costs and fix problems.",

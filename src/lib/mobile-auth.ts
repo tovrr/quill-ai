@@ -1,14 +1,14 @@
 /**
- * Google sign-in from the Android app (step 2 of the mobile plan in ROADMAP.md).
+ * Google and GitHub sign-in from the Android app (step 2 of the mobile plan in ROADMAP.md).
  *
  * Google refuses sign-in inside a WebView, so the app runs the whole OAuth flow in the system
  * browser and gets the session back through a deep link:
  *
  * 1. The app makes a random `state` and a random `verifier`, keeps both, and opens
- *    `/api/mobile/auth/start?state=…&challenge=SHA-256(verifier)` in Chrome (QuillBrowser plugin).
- * 2. `start` keeps state and challenge in a short-lived cookie (in Chrome) and starts Google
- *    sign-in there.
- * 3. Google returns to better-auth's callback, which signs the user in *in Chrome*, then to
+ *    `/api/mobile/auth/start?state=…&challenge=SHA-256(verifier)&provider=…` in Chrome (QuillBrowser plugin).
+ * 2. `start` keeps state and challenge in a short-lived cookie (in Chrome) and starts the
+ *    sign-in of the provider there.
+ * 3. The provider returns to better-auth's callback, which signs the user in *in Chrome*, then to
  *    `/api/mobile/auth/finish`.
  * 4. `finish` makes a one-time token for that session (better-auth `one-time-token` plugin,
  *    2 minutes, stored hashed), seals it with the challenge into a `code` only this server can
@@ -29,6 +29,8 @@
  * This file holds the pure parts, shared by the routes, the app code and the tests.
  */
 
+import type { SocialProvider } from "@/lib/auth/social-sign-in";
+
 export const MOBILE_AUTH_SCHEME = "app.nirlo";
 export const MOBILE_AUTH_HOST = "auth";
 export const MOBILE_AUTH_PATH = "/callback";
@@ -38,7 +40,13 @@ export const ANDROID_PACKAGE_NAME = "app.nirlo";
 /** Path of the Android App Link on our own domain (verified through assetlinks.json). */
 export const MOBILE_APP_LINK_PATH = "/app/auth/callback";
 /** Error values the server may send back to the app; anything else is not passed on. */
-export const MOBILE_AUTH_ERRORS = ["google", "no_session"] as const;
+export const MOBILE_AUTH_ERRORS = ["google", "no_session", "account_not_linked", "email_not_verified"] as const;
+
+/** What `finish` tells the app when the provider or better-auth refused: "google" covers all the rest. */
+export function mobileAuthError(error: string | null): (typeof MOBILE_AUTH_ERRORS)[number] {
+  if (error === "email_not_found") return "email_not_verified";
+  return error === "account_not_linked" || error === "email_not_verified" ? error : "google";
+}
 
 export const MOBILE_AUTH_STATE_COOKIE = "quill_mobile_auth_state";
 /** How long a started sign-in stays valid, in Chrome (cookie) and in the app (kept state). */
@@ -125,7 +133,7 @@ export function readMobileAuthResult(search: URLSearchParams): MobileAuthResult 
 
 export type MobileAuthCallback =
   | { ok: true; code: string }
-  | { ok: false; reason: "not-our-link" | "no-pending-sign-in" | "state-mismatch" | "sign-in-failed" | "bad-code" };
+  | { ok: false; reason: "not-our-link" | "no-pending-sign-in" | "state-mismatch" | "sign-in-failed" | "account_not_linked" | "email_not_verified" | "bad-code" };
 
 function isOurCustomSchemeLink(parsed: URL): boolean {
   return (
@@ -182,6 +190,7 @@ export function parseMobileAuthCallback(
   if (state.length !== 1 || state[0] !== expectedState) return { ok: false, reason: "state-mismatch" };
 
   const error = parsed.searchParams.get("error");
+  if (error === "account_not_linked" || error === "email_not_verified") return { ok: false, reason: error };
   if (error !== null) return { ok: false, reason: "sign-in-failed" };
 
   const codes = parsed.searchParams.getAll("code");
@@ -193,7 +202,13 @@ export function isValidMobileAuthCode(value: unknown): value is string {
   return typeof value === "string" && CODE_PATTERN.test(value);
 }
 
-export type PendingMobileSignIn = { state: string; verifier: string; returnPath: string; createdAt: number };
+export type PendingMobileSignIn = {
+  provider: SocialProvider;
+  state: string;
+  verifier: string;
+  returnPath: string;
+  createdAt: number;
+};
 
 export function readPendingMobileSignIn(raw: string | null, now: number): PendingMobileSignIn | null {
   if (!raw) return null;
@@ -209,6 +224,7 @@ export function readPendingMobileSignIn(raw: string | null, now: number): Pendin
     const age = now - value.createdAt;
     if (age < 0 || age > MOBILE_AUTH_MAX_AGE_SECONDS * 1000) return null;
     return {
+      provider: value.provider === "github" ? "github" : "google",
       state: value.state,
       verifier: value.verifier,
       returnPath: sanitizeReturnPath(value.returnPath),
