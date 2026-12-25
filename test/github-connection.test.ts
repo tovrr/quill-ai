@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   session: { user: { id: "user_1" } } as { user: { id: string } } | null,
+  saved: null as { installationId: string } | null,
   upsert: vi.fn(async (_input: Record<string, unknown>) => ({})),
   audit: vi.fn(),
 }));
@@ -23,10 +24,14 @@ vi.hoisted(async () => {
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => mocks.session } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/audit-log", () => ({ logAuditEvent: mocks.audit }));
-vi.mock("@/lib/data/db-helpers", () => ({ upsertGithubConnection: mocks.upsert }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  getGithubConnectionByUserId: async () => mocks.saved,
+  upsertGithubConnection: mocks.upsert,
+}));
 
+import { GET as startConnection } from "@/app/api/github/auth/route";
 import { GET as finishInstall } from "@/app/api/github/callback/route";
-import { fetchInstallationAccessToken } from "@/lib/integrations/github-app";
+import { fetchInstallationAccessToken, fetchUserWritableRepoIds } from "@/lib/integrations/github-app";
 
 type Repo = { id: number; permissions?: { push?: boolean } };
 
@@ -34,6 +39,7 @@ type Repo = { id: number; permissions?: { push?: boolean } };
 const github = {
   repos: {} as Record<string, Repo[]>,
   mintStatus: 201,
+  suspended: "",
   calls: [] as { url: string; authorization: string | null; body: Record<string, unknown> | null }[],
 };
 
@@ -48,10 +54,14 @@ async function fakeFetch(input: string, init?: RequestInit): Promise<Response> {
   if (url.href === "https://github.com/login/oauth/access_token") {
     return Response.json(body.code === "good-code" ? { access_token: "user-token" } : { error: "bad_verification_code" });
   }
+  if (url.pathname === "/user/installations") {
+    if (authorization !== "Bearer user-token") return Response.json({}, { status: 401 });
+    return Response.json({ installations: Object.keys(github.repos).map((id) => ({ id: Number(id) })) });
+  }
   const userRepos = url.pathname.match(/^\/user\/installations\/(\d+)\/repositories$/);
   if (userRepos) {
     const repos = github.repos[userRepos[1]];
-    if (authorization !== "Bearer user-token" || !repos) return Response.json({}, { status: 404 });
+    if (authorization !== "Bearer user-token" || !repos || github.suspended === userRepos[1]) return Response.json({}, { status: 404 });
     const page = Number(url.searchParams.get("page"));
     const size = Number(url.searchParams.get("per_page"));
     return Response.json({ repositories: repos.slice((page - 1) * size, page * size) });
@@ -71,15 +81,18 @@ async function finish(params: Record<string, string>, cookie = "state-1") {
   const url = new URL("https://nirlo.test/api/github/callback");
   url.search = new URLSearchParams({ state: "state-1", setup_action: "install", ...params }).toString();
   const res = await finishInstall(new NextRequest(url, { headers: { cookie: `quill_github_oauth_state=${cookie}` } }));
-  return new URL(res.headers.get("location")!).search;
+  const location = new URL(res.headers.get("location")!);
+  return location.origin === "https://nirlo.test" ? location.search : location.href;
 }
 
 beforeEach(() => {
   mocks.session = { user: { id: "user_1" } };
+  mocks.saved = null;
   mocks.upsert.mockClear();
   mocks.audit.mockClear();
   github.repos = { "100": [writable(7), writable(8)] };
   github.mintStatus = 201;
+  github.suspended = "";
   github.calls = [];
   vi.stubGlobal("fetch", fakeFetch);
 });
@@ -117,7 +130,7 @@ describe("GitHub App callback", () => {
     ["an installation the user cannot access", { code: "good-code", installation_id: "200" }, "github_token_failed"],
     ["a code GitHub refuses", { code: "bad-code", installation_id: "100" }, "github_token_failed"],
     ["a missing code", { installation_id: "100" }, "github_invalid"],
-    ["a missing installation", { code: "good-code" }, "github_invalid"],
+    ["an empty installation id", { code: "good-code", installation_id: "" }, "github_invalid"],
     ["an installation id that is not a number", { code: "good-code", installation_id: "100/../200" }, "github_invalid"],
   ])("saves nothing for %s", async (_name, params, error) => {
     expect(await finish(params as Record<string, string>)).toBe(`?error=${error}`);
@@ -147,7 +160,79 @@ describe("GitHub App callback", () => {
   });
 });
 
+describe("connecting when the App is already installed", () => {
+  const reconnect = () => finish({ code: "good-code", setup_action: "" });
+
+  it("starts with the user's authorization and keeps its state in a cookie", async () => {
+    const res = await startConnection(new Request("https://nirlo.test/api/github/auth"));
+    const location = new URL(res.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(location.searchParams.get("client_id")).toBe("client");
+    expect(res.headers.get("set-cookie")).toContain(`quill_github_oauth_state=${location.searchParams.get("state")}`);
+    expect(location.href).not.toContain("not-a-real-value");
+  });
+
+  it("renews the connection, with the same limit on repos", async () => {
+    github.repos["100"].push({ id: 9, permissions: { push: false } });
+    expect(await reconnect()).toBe("?connected=github");
+    expect(minted()).toHaveLength(1);
+    expect(minted()[0].url).toContain("/installations/100/");
+    expect(minted()[0].body).toEqual({ repository_ids: [7, 8] });
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ userId: "user_1", installationId: "100" });
+  });
+
+  it("keeps the saved installation, or else takes the most recent", async () => {
+    github.repos["300"] = [writable(30)];
+    await reconnect();
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ installationId: "300" });
+    mocks.saved = { installationId: "100" };
+    await reconnect();
+    expect(mocks.upsert.mock.calls[1][0]).toMatchObject({ installationId: "100" });
+  });
+
+  it("does not use a saved installation the user cannot access any more", async () => {
+    mocks.saved = { installationId: "200" };
+    await reconnect();
+    expect(github.calls.some((call) => call.url.includes("/installations/200"))).toBe(false);
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ installationId: "100" });
+  });
+
+  it("skips an installation where the user can only read", async () => {
+    github.repos["300"] = [{ id: 30, permissions: { push: false } }];
+    await reconnect();
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ installationId: "100" });
+  });
+
+  it("goes past an installation that refuses, and reports it when it is the only one", async () => {
+    github.repos["300"] = [writable(30)];
+    github.suspended = "300";
+    expect(await reconnect()).toBe("?connected=github");
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ installationId: "100" });
+    delete github.repos["100"];
+    expect(await reconnect()).toBe("?error=github_token_failed");
+    expect(mocks.upsert).toHaveBeenCalledOnce();
+  });
+
+  it("opens the installation page when there is nothing to connect", async () => {
+    github.repos = {};
+    expect(await reconnect()).toBe("https://github.com/apps/app-under-test/installations/new?state=state-1");
+    expect(minted()).toHaveLength(0);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing for a code GitHub refuses", async () => {
+    expect(await finish({ code: "bad-code", setup_action: "" })).toBe("?error=github_token_failed");
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+});
+
 describe("GitHub App helpers", () => {
+  it("stops after 10 pages of repos the user can only read", async () => {
+    github.repos["100"] = Array.from({ length: 1500 }, (_, i) => ({ id: i + 1, permissions: { push: false } }));
+    expect(await fetchUserWritableRepoIds("user-token", "100")).toEqual({ ok: true, repoIds: [] });
+    expect(github.calls).toHaveLength(10);
+  });
+
   it("never asks for a token without a list of repos", async () => {
     expect(await fetchInstallationAccessToken("100", [])).toEqual({ ok: false, error: "github_no_repos" });
     expect(github.calls).toHaveLength(0);

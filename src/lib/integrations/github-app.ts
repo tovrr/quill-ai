@@ -12,6 +12,10 @@
  * `code`, and fetchUserWritableRepoIds() lists the repos that person can write
  * to. The installation token covers those repos and no others.
  *
+ * Connecting starts with the user's authorization, not with the installation
+ * page: GitHub does not send people back from that page when the App is already
+ * installed. The callback opens it only for a person with nothing to connect.
+ *
  * GitHub App auth is a two-step flow, distinct from a plain OAuth App:
  *   1. Sign a short-lived JWT with the App's private key (RS256, node:crypto
  *      -- no new dependency, matches the existing secret-box.ts style of
@@ -45,7 +49,13 @@ export function isGithubAppConfigured(): boolean {
   );
 }
 
-/** Public GitHub App installation URL, e.g. for a "Connect GitHub" button. */
+/** Where "Connect GitHub" starts. GitHub returns to the App's callback URL with a `code`. */
+export function getGithubAppAuthorizeUrl(state: string): string {
+  const params = new URLSearchParams({ client_id: GITHUB_APP_CLIENT_ID, state });
+  return `https://github.com/login/oauth/authorize?${params.toString()}`;
+}
+
+/** Public GitHub App installation URL, for a person with no installation to connect. */
 export function getGithubAppInstallUrl(state: string): string {
   const params = new URLSearchParams({ state });
   return `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new?${params.toString()}`;
@@ -80,6 +90,8 @@ export function isInstallationId(value: string): boolean {
   return /^[1-9]\d{0,19}$/.test(value);
 }
 
+const USER_REQUEST_TIMEOUT_MS = 10_000;
+
 export type GithubUserTokenResult = { ok: true; token: string } | { ok: false; error: string };
 
 /**
@@ -100,6 +112,7 @@ export async function exchangeUserCode(code: string): Promise<GithubUserTokenRes
         client_secret: GITHUB_APP_CLIENT_SECRET,
         code,
       }),
+      signal: AbortSignal.timeout(USER_REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
       return { ok: false, error: `github_user_token_failed_${res.status}` };
@@ -116,15 +129,44 @@ export async function exchangeUserCode(code: string): Promise<GithubUserTokenRes
   }
 }
 
+function userApiGet(path: string, userToken: string): Promise<Response> {
+  return fetch(`https://api.github.com${path}`, {
+    headers: {
+      Authorization: `Bearer ${userToken}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    signal: AbortSignal.timeout(USER_REQUEST_TIMEOUT_MS),
+  });
+}
+
+export type GithubUserInstallationsResult = { ok: true; installationIds: string[] } | { ok: false; error: string };
+
+/** The App's installations this person can access, the most recent first (100 at most). */
+export async function fetchUserInstallationIds(userToken: string): Promise<GithubUserInstallationsResult> {
+  try {
+    const res = await userApiGet("/user/installations?per_page=100", userToken);
+    if (!res.ok) {
+      return { ok: false, error: `github_user_installations_failed_${res.status}` };
+    }
+    const { installations } = (await res.json()) as { installations: Array<{ id: number }> };
+    return { ok: true, installationIds: installations.map((i) => i.id).sort((a, b) => b - a).map(String) };
+  } catch {
+    return { ok: false, error: "github_user_installations_error" };
+  }
+}
+
 /** GitHub's limit on the repositories named in one installation token. */
 const MAX_TOKEN_REPOS = 500;
 const USER_REPOS_PAGE_SIZE = 100;
+/** Read-only repos do not count towards the 500, so a very large organization needs its own stop. */
+const USER_REPOS_MAX_PAGES = 10;
 
 export type GithubUserReposResult = { ok: true; repoIds: number[] } | { ok: false; error: string };
 
 /**
- * The repos of an installation that this person can write to (at most 500),
- * via GET /user/installations/{id}/repositories. GitHub answers 403 or 404
+ * The repos of an installation that this person can write to (at most
+ * 500, among the first 1,000 that GitHub lists), via GET /user/installations/{id}/repositories. GitHub answers 403 or 404
  * when the person has no access to the installation.
  */
 export async function fetchUserWritableRepoIds(
@@ -137,16 +179,10 @@ export async function fetchUserWritableRepoIds(
 
   try {
     const repoIds: number[] = [];
-    for (let page = 1; repoIds.length < MAX_TOKEN_REPOS; page++) {
-      const res = await fetch(
-        `https://api.github.com/user/installations/${installationId}/repositories?per_page=${USER_REPOS_PAGE_SIZE}&page=${page}`,
-        {
-          headers: {
-            Authorization: `Bearer ${userToken}`,
-            Accept: "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-          },
-        },
+    for (let page = 1; page <= USER_REPOS_MAX_PAGES && repoIds.length < MAX_TOKEN_REPOS; page++) {
+      const res = await userApiGet(
+        `/user/installations/${installationId}/repositories?per_page=${USER_REPOS_PAGE_SIZE}&page=${page}`,
+        userToken,
       );
       if (!res.ok) {
         return { ok: false, error: `github_user_repos_failed_${res.status}` };

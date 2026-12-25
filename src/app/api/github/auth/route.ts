@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
-import { isGithubAppConfigured, getGithubAppInstallUrl } from "@/lib/integrations/github-app";
+import { isGithubAppConfigured, getGithubAppAuthorizeUrl } from "@/lib/integrations/github-app";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/github/auth -- redirect user to the GitHub App installation page.
+// GET /api/github/auth -- redirect user to GitHub to authorize the App.
 //
 // Safe skeleton (Track C.3, ROADMAP.md): returns 503 until a real GitHub
 // App is registered and its five GITHUB_APP_* variables are all set. See src/lib/integrations/github-app.ts.
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     }
 
     const state = crypto.randomUUID();
-    const response = NextResponse.redirect(getGithubAppInstallUrl(state));
+    const response = NextResponse.redirect(getGithubAppAuthorizeUrl(state));
     response.cookies.set("quill_github_oauth_state", state, {
       httpOnly: true,
       sameSite: "lax",
