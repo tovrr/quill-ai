@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   rows: [] as unknown[],
+  reads: 0,
   dbError: null as Error | null,
   query: { where: undefined as unknown, limit: undefined as unknown, ordered: false },
   afterTasks: [] as Array<() => unknown>,
@@ -31,7 +32,8 @@ vi.mock("@/db", () => ({
                 limit: async (limit: number) => {
                   mocks.query.limit = limit;
                   if (mocks.dbError) throw mocks.dbError;
-                  return mocks.rows;
+                  // The first read is for every source but Claude Code, the second for Claude Code.
+                  return mocks.reads++ % 2 === 0 ? mocks.rows : [];
                 },
               };
             },
@@ -45,7 +47,8 @@ vi.mock("@/db", () => ({
 import { GET } from "@/app/api/me/agent-actions/route";
 import { databaseActionLogStore } from "@/lib/agent/action-log";
 import { logAuditEvent } from "@/lib/data/audit-log";
-import { AGENT_ACTIONS_EXPORT_LIMIT, listAgentActions } from "@/lib/data/agent-actions";
+import type { ActionLogRow } from "@/lib/agent/action-log";
+import { AGENT_ACTIONS_EXPORT_LIMIT, listAgentActions, shareRows } from "@/lib/data/agent-actions";
 
 const ROW = {
   id: "r1",
@@ -71,6 +74,7 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   mocks.getSession.mockReset();
   mocks.rows = [];
+  mocks.reads = 0;
   mocks.dbError = null;
   mocks.query = { where: undefined, limit: undefined, ordered: false };
   mocks.afterTasks = [];
@@ -122,6 +126,24 @@ describe("listAgentActions", () => {
     mocks.dbError = new Error("failed params: user-1, private text");
     expect(await listAgentActions("user-1", 20)).toBeNull();
     expect(JSON.stringify(warn.mock.calls)).not.toContain("private text");
+  });
+});
+
+describe("the share of Claude Code in the log", () => {
+  const rows = (count: number, source: string, from: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...ROW, id: `${source}${i}`, source, createdAt: new Date(from - i * 1000) }) as ActionLogRow);
+  const count = (list: ActionLogRow[], source: string) => list.filter((row) => row.source === source).length;
+
+  it("leaves half of the rows to the other actions, however busy Claude Code is", () => {
+    const shown = shareRows(rows(50, "audit", 1e12), rows(50, "claude-code", 2e12), 50);
+    expect([shown.length, count(shown, "audit"), count(shown, "claude-code")]).toEqual([50, 25, 25]);
+    expect(shown.map((row) => row.createdAt.getTime())).toEqual(shown.map((row) => row.createdAt.getTime()).sort((a, b) => b - a));
+  });
+
+  it("gives the free rows to the longer list", () => {
+    expect(count(shareRows(rows(3, "audit", 1e12), rows(50, "claude-code", 2e12), 50), "claude-code")).toBe(47);
+    expect(count(shareRows(rows(50, "audit", 1e12), rows(3, "claude-code", 2e12), 50), "audit")).toBe(47);
+    expect(shareRows(rows(2, "audit", 1e12), [], 50)).toHaveLength(2);
   });
 });
 

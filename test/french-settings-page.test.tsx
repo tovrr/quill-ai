@@ -31,7 +31,10 @@ vi.mock("@/db", () => ({
   db: {
     query: {
       githubConnections: { findFirst: async () => undefined },
-      userApiKeys: { findMany: async () => [{ id: "k1" }, { id: "k2" }] },
+      userApiKeys: { findMany: async () => [
+        { id: "k1", label: "Portable", keyHash: "hash-not-shown", createdAt: new Date("2026-12-01T12:00:00Z"), lastUsedAt: null },
+        { id: "k2", label: "Bureau", keyHash: "hash-not-shown", createdAt: new Date("2026-12-02T12:00:00Z"), lastUsedAt: new Date("2026-12-03T12:00:00Z") },
+      ] },
     },
   },
 }));
@@ -51,6 +54,7 @@ vi.mock("@/lib/chat/cost-budgets", () => ({ getDollarBudgetStatus: async () => (
 vi.mock("@/lib/data/agent-actions", () => ({
   listAgentActions: async () => [
     { id: "a1", source: "chat", action: "web_search", status: "denied", durationMs: 20, createdAt: new Date("2026-12-01T12:00:00Z") },
+    { id: "a2", source: "claude-code", action: "Bash", status: "executed", durationMs: 900, argsMasked: { command: "git status" }, createdAt: new Date("2026-12-01T12:01:00Z") },
   ],
 }));
 
@@ -81,7 +85,8 @@ describe("/settings", () => {
     for (const text of ["Offre Pro", "paiement en retard", "15 janvier 2027", "5 mars 2026", "42\u00a0% utilisés", "Refusé"]) {
       expect(html).toContain(text);
     }
-    expect(html).toContain("Clés disponibles pour vos agents\u00a0: 2");
+    for (const text of ["Clés des agents", "Portable", "Jamais utilisée", "Dernière utilisation", "Claude Code", "git status"]) expect(html).toContain(text);
+    expect(html).not.toContain("hash-not-shown");
     expect(html).toContain("Connectés\u00a0: 1 sur 2 configurés");
     expect(html).not.toMatch(/\{\w+\}/);
     expect((await generateMetadata()).title).toBe("Réglages — Nirlo");
@@ -89,7 +94,7 @@ describe("/settings", () => {
 
   it("stays in English without the cookie", async () => {
     const html = await renderPage();
-    for (const text of ["Pro plan", "past_due", "January 15, 2027", "42% used", "Denied", "2 keys available for agent ingest"]) {
+    for (const text of ["Pro plan", "past_due", "January 15, 2027", "42% used", "Denied", "Agent keys", "Never used", "Claude Code", "git status"]) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("Réglages");

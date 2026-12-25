@@ -10,6 +10,7 @@ import { db } from "@/db";
 import { userApiKeys } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { createHash, randomBytes } from "crypto";
+import { MAX_AGENT_KEYS } from "@/lib/agent/key-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,14 @@ export async function POST(req: NextRequest) {
     }
   } catch {
     // no body — use default label
+  }
+
+  const existing = await db.query.userApiKeys.findMany({
+    where: eq(userApiKeys.userId, sessionData.user.id),
+    columns: { id: true },
+  });
+  if (existing.length >= MAX_AGENT_KEYS) {
+    return NextResponse.json({ error: "Too many keys" }, { status: 409 });
   }
 
   const rawKey = `qak_${randomBytes(32).toString("hex")}`;

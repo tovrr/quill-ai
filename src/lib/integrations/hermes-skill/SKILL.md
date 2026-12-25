@@ -13,8 +13,8 @@ This skill also lets Hermes read and search your Quill chat history via the Quil
 
 ### 1. Generate a Quill API Key
 
-1. Open your Quill dashboard → **Settings → API Keys**
-2. Click **Generate new key** → copy the key (shown once)
+1. Open your Quill dashboard → **Settings → Connections → Agent keys**
+2. Name the key, click **Create a key** → copy the key (shown once)
 3. Store it as an environment variable on the machine running Hermes:
    ```bash
    # add to ~/.bashrc, ~/.zshrc, or your Hermes .env file
@@ -145,7 +145,7 @@ When connected via MCP, Hermes can call:
 
 | Issue | Fix |
 |-------|-----|
-| `QUILL_API_KEY` not set | Set env var or check Settings → API Keys |
+| `QUILL_API_KEY` not set | Set env var or check Settings → Connections → Agent keys |
 | 401 Unauthorized | Regenerate key — keys are shown once only |
 | 503 from ingest | Check your Quill deployment is running |
 | Sessions not appearing | Confirm `source` is one of: `hermes openclaw agent custom` |

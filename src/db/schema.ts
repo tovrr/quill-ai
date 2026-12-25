@@ -547,7 +547,7 @@ export const agentActionLogs = pgTable(
     userId: text("userId")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    source: varchar("source", { enum: ["chat", "autopilot", "audit"] }).notNull(),
+    source: varchar("source", { enum: ["chat", "autopilot", "audit", "claude-code"] }).notNull(),
     // No foreign keys: a row must outlive its chat or workflow, and a chat that is not saved
     // still gets its tool calls logged.
     chatId: text("chatId"),
