@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
-import { getGithubConnectionByUserId, deleteGithubConnectionByUserId } from "@/lib/data/db-helpers";
+import { getGithubConnectionInfoByUserId, deleteGithubConnectionByUserId } from "@/lib/data/db-helpers";
 import { logAuditEvent } from "@/lib/data/audit-log";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
+import { isGithubShownConnected } from "@/lib/settings/display-state";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,8 @@ export async function GET() {
     return NextResponse.json({ connected: false, configured: false });
   }
 
-  const conn = await getGithubConnectionByUserId(session.user.id);
-  if (!conn) {
+  const conn = await getGithubConnectionInfoByUserId(session.user.id);
+  if (!conn || !isGithubShownConnected(conn, true)) {
     return NextResponse.json({ connected: false, configured: true });
   }
 

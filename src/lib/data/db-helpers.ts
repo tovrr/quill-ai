@@ -798,6 +798,20 @@ export async function getGithubConnectionByUserId(userId: string) {
   };
 }
 
+/** The saved connection without its token, for code that never calls GitHub with it. */
+export async function getGithubConnectionInfoByUserId(userId: string) {
+  return db.query.githubConnections.findFirst({
+    columns: {
+      installationId: true,
+      accountLogin: true,
+      accountType: true,
+      accessTokenExpiresAt: true,
+      createdAt: true,
+    },
+    where: eq(githubConnections.userId, userId),
+  });
+}
+
 export async function upsertGithubConnection(input: {
   userId: string;
   installationId: string;
