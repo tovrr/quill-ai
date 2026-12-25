@@ -8,8 +8,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("the agent API holds the MCP route only", () => {
-  expect(readdirSync(join(process.cwd(), "src/app/api/agent"))).toEqual(["mcp"]);
+it("the agent API holds the MCP route and the activity log route only", () => {
+  expect(readdirSync(join(process.cwd(), "src/app/api/agent"))).toEqual(["actions", "mcp"]);
 });
 
 it("the agent guides name only routes that exist", () => {

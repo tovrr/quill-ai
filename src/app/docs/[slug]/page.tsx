@@ -59,6 +59,11 @@ export default async function GuidePage({ params }: Params) {
                   {paragraph}
                 </p>
               ))}
+              {block.code && (
+                <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-quill-border bg-quill-surface p-4 font-mono text-sm">
+                  <code>{block.code}</code>
+                </pre>
+              )}
               {block.steps && (
                 <ol className="mt-2 list-decimal space-y-2 pl-5 marker:text-quill-muted">
                   {block.steps.map((step) => (

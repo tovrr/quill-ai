@@ -391,3 +391,52 @@ describe("secret keys (review round 2)", () => {
     expect(isSecretKey(key)).toBe(false);
   });
 });
+
+describe("a command, as it is stored", () => {
+  const stored = (command: string) => (maskArgs({ command }) as { command: string }).command;
+  // Made-up values: none of them opens anything.
+  const HEX = "0123456789abcdef".repeat(4);
+  const LONG = "Abc123".repeat(5);
+
+  it.each([
+    [`my-agent --auth qak_${HEX}`],
+    [`echo qak_${HEX} | pbcopy`],
+    [`export NIRLO=qak_${HEX}`],
+    [`echo prefix_${HEX}`],
+    [`curl -H "Authorization: Bearer ${LONG}" https://acme.com`],
+    [`tool login sk-${LONG}`],
+    [`git clone https://ghp_${LONG}@github.com/a/b`],
+    [`echo ghp_${LONG}`],
+    ["aws configure set aws_access_key_id AKIA0123456789ABCDEF"],
+    [`AWS_SECRET_ACCESS_KEY=${LONG} aws s3 ls`],
+    [`cli --token ${LONG}`],
+    [`cli --db-password '${LONG} x'`],
+    [`curl -u ana:${LONG} https://acme.com`],
+    [`curl -u "ana:${LONG} x" https://acme.com`],
+    [`curl -su ana:${LONG} https://acme.com`],
+    [`curl -u :${LONG} https://acme.com`],
+    [`curl -uana:${LONG} https://acme.com`],
+    [`curl --user=ana:${LONG} https://acme.com`],
+    [`curl --proxy-user ana:${LONG} https://acme.com`],
+    ["curl -u 1000:0123456789"],
+  ])("keeps no secret of: %s", (command) => {
+    expect(stored(command)).not.toMatch(/0123456789|Abc123/);
+  });
+
+  it.each([
+    "git log --author ana",
+    "git push -u origin main",
+    "git push -u origin main:main",
+    "docker run -u 1000:1000 alpine",
+    "docker run --user 1000:1000",
+    "date -u +%H:%M",
+    "ls -lu src",
+    "sudo -u postgres psql",
+    "cli --user-agent a:b",
+    "cli --max-tokens 100",
+    "npm run build",
+  ])(
+    "leaves as it is: %s",
+    (command) => expect(stored(command)).toBe(command),
+  );
+});
