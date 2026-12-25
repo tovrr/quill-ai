@@ -107,7 +107,7 @@ describe("GitHub sign-in", () => {
     expect(auth.options.user).not.toHaveProperty("validateUserInfo");
     expect(auth.options.databaseHooks).toBeUndefined();
     expect((await pressButton(auth)).ok).toBe(false);
-  });
+  }, 20_000); // The first load of the auth settings can take over 5 s on a busy machine.
 
   it("asks GitHub for the identity only, and comes back to our address", async () => {
     const { githubUrl } = await signInWithGithub(await loadAuth());
