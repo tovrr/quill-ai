@@ -300,7 +300,7 @@ export default function AgentPage() {
   const [killer, setKiller] = useState<Killer | null>(null);
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
-  /** A whole answer or an image just arrived: the bee dances for a moment. Never for a saved one. */
+  /** A whole answer or an image just arrived: the bee may show itself. Never for a saved one. */
   const [answerArrived, setAnswerArrived] = useState(false);
   useEffect(() => {
     if (!answerArrived) return;
@@ -365,6 +365,7 @@ export default function AgentPage() {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [atEnd, setAtEnd] = useState(true);
   const [canvasExpanded, setCanvasExpanded] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
@@ -1153,6 +1154,7 @@ export default function AgentPage() {
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     shouldAutoScrollRef.current = distanceFromBottom < 80;
     setAwayFromLatest(distanceFromBottom > 240);
+    setAtEnd(distanceFromBottom < 8);
   }, []);
 
   const handleJumpToLatest = useCallback(() => {
@@ -1878,6 +1880,10 @@ export default function AgentPage() {
                     }),
                     // The Canvas needs the height.
                     enabled: uiSettings.showMascot && !canvasMode,
+                    // Before the page is ready it keeps the room for the bee, as an empty chat does.
+                    home: isHome || !isMounted,
+                    // At the end of the conversation the right side is empty: the last answer has its buttons on the left.
+                    clear: atEnd && !pageError && !activeSearchOffer,
                   }}
                 />
 
