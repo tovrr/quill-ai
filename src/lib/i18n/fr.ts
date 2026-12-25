@@ -739,6 +739,7 @@ export const FR = {
   "Never allow": "Toujours refuser",
   "Nirlo recognises the usual commands, not all of them. Claude Code still applies its own permissions.": "Nirlo reconnaît les commandes courantes, pas toutes. Claude Code applique toujours ses propres autorisations.",
   "The change could not be saved. Please try again.": "Le changement n’a pas pu être enregistré. Veuillez réessayer.",
+  "Miella is guarding the door.": "Miella garde la porte.",
   "Approvals are not available right now. Please try again later.": "Les approbations ne sont pas disponibles pour le moment. Réessayez plus tard.",
   "The allowed tools changed": "Les outils permis ont changé",
   "The tools Autopilot may use changed. Nothing runs until you approve.": "Les outils permis à Autopilot ont changé. Rien ne se lance sans votre accord.",

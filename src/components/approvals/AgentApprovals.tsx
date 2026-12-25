@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CommandLineIcon } from "@heroicons/react/24/outline";
 import { useDateLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
+import { Miella } from "@/components/ui/Miella";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { answerRequest, changeAgent, loadAgents } from "@/lib/agent/agents-client";
@@ -90,7 +90,7 @@ export function AgentRequests({ requests, refresh, notify }: { requests: Waiting
   if (requests.length === 0) return null;
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="px-1 text-sm font-medium text-quill-muted">{t("An agent is waiting for you · {n}", { n: requests.length })}</h2>
+      <h2 className="px-1 text-sm font-medium text-quill-honey-text">{t("An agent is waiting for you · {n}", { n: requests.length })}</h2>
       {requests.map((request) => (
         <AgentRequestCard key={request.id} request={request} busy={busy} onAnswer={(approved) => void answer(request, approved)} />
       ))}
@@ -111,16 +111,16 @@ export function AgentRequestCard({
   const locale = useDateLocale();
   const until = new Date(request.expiresAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
   return (
-    <article className="rounded-2xl border border-quill-border bg-quill-surface p-4">
-      <p className="flex items-center gap-2 text-[13px] text-quill-muted">
-        <CommandLineIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+    <article className="rounded-2xl border border-quill-honey bg-quill-honey-soft p-4">
+      <p className="flex items-center gap-2 text-[13px]">
+        <Miella mood="waiting" />
         <span className="min-w-0 break-words">{t("Claude Code")} · {request.agentName}</span>
       </p>
       <h3 className="mt-2 text-[17px] font-semibold leading-snug">{request.risks.map((risk) => t(RISK_TEXT[risk])).join(" + ")}</h3>
       <pre className="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-quill-border bg-quill-bg p-3 font-mono text-[13px]">
         {request.lines.join("\n")}
       </pre>
-      <p className="mt-3 text-sm text-quill-muted">{t("Denied automatically at {time} if you do not answer.", { time: until })}</p>
+      <p className="mt-3 text-sm">{t("Denied automatically at {time} if you do not answer.", { time: until })}</p>
       <div className="mt-3 flex gap-2.5">
         <Button
           type="button"

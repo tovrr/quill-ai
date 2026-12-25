@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers as nextHeaders } from "next/headers";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { AgentBee } from "@/components/ui/Miella";
+import type { AgentBeeColor } from "@/lib/mascot/miella-art";
 import { Button } from "@/components/ui/button";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -88,6 +90,13 @@ const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], Message> = {
   autopilot: "Autopilot",
   audit: "Account",
   "claude-code": "Claude Code",
+};
+
+/** One small bee per agent. An account change is the person's own act: no bee. */
+const SOURCE_BEES: Partial<Record<ActionLogRow["source"], AgentBeeColor>> = {
+  chat: "blue",
+  autopilot: "violet",
+  "claude-code": "green",
 };
 
 function planLabel(plan: string, t: Translate): string {
@@ -252,6 +261,10 @@ export default async function SettingsPage() {
   // A value the map does not know, for example an older row, is shown as it is.
   const statusText = isSubscriptionStatus(activeStatus) ? t(activeStatus) : activeStatus;
   const sourceText = (source: ActionLogRow["source"]) => (ACTION_SOURCE_LABELS[source] ? t(ACTION_SOURCE_LABELS[source]) : source);
+  const sourceBee = (source: ActionLogRow["source"]) => {
+    const color = SOURCE_BEES[source];
+    return color ? <AgentBee color={color} /> : null;
+  };
   const actionStatusText = (status: ActionLogRow["status"]) => (ACTION_STATUS_LABELS[status] ? t(ACTION_STATUS_LABELS[status]) : status);
   const refusalText = (row: ActionLogRow) => {
     const reason = refusalReason(row);
@@ -310,7 +323,7 @@ export default async function SettingsPage() {
                             activeStatus === "active"
                               ? "bg-[var(--color-quill-green)]/15 text-quill-green"
                               : activeStatus === "past_due"
-                                ? "bg-quill-yellow/15 text-quill-yellow"
+                                ? "bg-quill-yellow/15 text-quill-text"
                                 : "bg-quill-surface-2 text-quill-muted"
                           }`}
                         >
@@ -477,9 +490,12 @@ export default async function SettingsPage() {
                           {externalActionDetail(row) && (
                             <p className="mt-0.5 break-all font-mono text-xs text-quill-muted">{externalActionDetail(row)}</p>
                           )}
-                          <p className="mt-0.5 text-xs text-quill-muted">
-                            {sourceText(row.source)} · <LocalDateTime iso={row.createdAt.toISOString()} />
-                            {refusalText(row) && ` · ${refusalText(row)}`}
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-quill-muted">
+                            {sourceBee(row.source)}
+                            <span className="min-w-0">
+                              {sourceText(row.source)} · <LocalDateTime iso={row.createdAt.toISOString()} />
+                              {refusalText(row) && ` · ${refusalText(row)}`}
+                            </span>
                           </p>
                         </div>
                         <span
@@ -516,7 +532,12 @@ export default async function SettingsPage() {
                         {agentActions.map((row) => (
                           <tr key={row.id} className="border-b border-quill-border last:border-0">
                             <td className="py-2 pr-4 whitespace-nowrap"><LocalDateTime iso={row.createdAt.toISOString()} /></td>
-                            <td className="py-2 pr-4">{sourceText(row.source)}</td>
+                            <td className="py-2 pr-4">
+                              <span className="flex items-center gap-2 whitespace-nowrap">
+                                {sourceBee(row.source)}
+                                {sourceText(row.source)}
+                              </span>
+                            </td>
                             <td className="py-2 pr-4 font-mono text-xs">
                               {row.action}
                               {externalActionDetail(row) && (

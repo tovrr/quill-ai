@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ClockIcon } from "@heroicons/react/24/outline";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
+import { Miella } from "@/components/ui/Miella";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 import type { Message } from "@/lib/i18n/translate";
@@ -34,18 +35,24 @@ export function ApprovalCard({
 }) {
   const t = useT();
   const { text, action } = APPROVAL_COPY[kind];
+  const blocked = kind === "policy";
+  const quiet = blocked ? "text-quill-text" : "text-quill-muted";
   return (
-    <article className="rounded-2xl border border-quill-border bg-quill-surface p-4">
-      <p className="flex items-center gap-2 text-[13px] text-quill-muted">
-        <ClockIcon className="h-4 w-4" aria-hidden="true" />
+    <article
+      className={`rounded-2xl border p-4 ${
+        blocked ? "border-quill-honey bg-quill-honey-soft" : "border-quill-border bg-quill-surface"
+      }`}
+    >
+      <p className={`flex items-center gap-2 text-[13px] ${quiet}`}>
+        {blocked ? <Miella mood="waiting" /> : <ClockIcon className="h-4 w-4" aria-hidden="true" />}
         Autopilot
       </p>
       <h3 className="mt-2 break-words text-[17px] font-semibold leading-snug">{workflow.name}</h3>
       <p className="mt-1 whitespace-pre-line break-words text-sm">{workflow.prompt}</p>
-      <p className="mt-1 text-sm text-quill-muted">
+      <p className={`mt-1 text-sm ${quiet}`}>
         {describeCron(workflow.cronExpression, t) ?? workflow.cronExpression} ({workflow.timezone})
       </p>
-      <p className="mt-3 text-sm text-quill-muted">{t(text)}</p>
+      <p className={`mt-3 text-sm ${quiet}`}>{t(text)}</p>
       <div className="mt-3 flex gap-2.5">
         <Button asChild variant="outline" className="h-12 flex-1 rounded-xl text-[15px] font-semibold">
           <Link href="/autopilot">{t("Review")}</Link>
