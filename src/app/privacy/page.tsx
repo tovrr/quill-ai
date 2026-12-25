@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 24, 2026"
+      lastUpdated="December 25, 2026"
       sections={[
         {
           title: "Information We Collect",
