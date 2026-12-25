@@ -15,6 +15,7 @@
  */
 
 import type { ModelMessage, ToolSet } from "ai";
+import { maskCommand } from "@/lib/agent/command-secrets";
 import { redactErrorMessage } from "@/lib/observability/error-reporting";
 
 export type ActionSource = "chat" | "autopilot" | "audit" | "claude-code";
@@ -174,7 +175,8 @@ export function maskArgs(value: unknown, depth = 0): unknown {
     const out: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>);
     for (const [key, item] of entries.slice(0, MAX_ITEMS)) {
-      out[key] = isSecretKey(key) ? "[redacted]" : maskArgs(item, depth + 1);
+      const text = key === "command" && typeof item === "string" ? maskCommand(item, isSecretKey) : item;
+      out[key] = isSecretKey(key) ? "[redacted]" : maskArgs(text, depth + 1);
     }
     if (entries.length > MAX_ITEMS) out["[truncated]"] = `[+${entries.length - MAX_ITEMS} more]`;
     return out;
