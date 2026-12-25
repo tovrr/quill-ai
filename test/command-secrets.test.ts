@@ -20,6 +20,9 @@ const SECRETS = [
   "sshpass -p 'Hunter",
   "docker login -u ana -p Hunter ghcr.io",
   "docker login ghcr.io -u ana --password Hunter",
+  "ssh host docker login -u ana -p Hunter",
+  'ssh host "docker login -u ana -p Hunter ghcr.io"',
+  "ssh -t -p 22 ana@host docker login -p Hunter",
   "helm registry login acme.com -u ana -p Hunter",
   "az login --service-principal -u app -p Hunter",
   "redis-cli -h cache -a Hunter ping",
@@ -61,6 +64,19 @@ const SECRETS = [
   "deploy -u ana:Hunter app",
   "deploy --user=ana:Hunter app",
   "deploy -u ana:/Hunter app",
+  "deploy -uana:Hunter app",
+  "deploy -u=ana:Hunter app",
+  "http -uana:x&Hunter acme.com",
+  "docker run -u ana:Hunter app",
+  "curl.exe -u ana:Hunter x",
+  'curl "a|b" -u ana:Hunter',
+  'curl "a;b" -sSu ana:Hunter',
+  "docker exec app deploy -u ana:Hunter",
+  "docker exec -it -e A=1 app deploy --user ana:Hunter",
+  "docker run --rm app -u ana:Hunter",
+  "docker compose exec app deploy -u ana:Hunter",
+  "kubectl exec pod -- deploy -u ana:Hunter",
+  "rsync -a /src /dst && deploy -u ana:/Hunter",
   "http -a ana:Hunter acme.com",
   "wget --http-password=Hunter https://acme.com",
   "unzip -P Hunter a.zip",
@@ -82,7 +98,18 @@ const SECRETS = [
   "gh secret set DEPLOY --body Hunter",
   "gh secret set DEPLOY --body=Hunter",
   "gh secret set DEPLOY --body 'Hunter x' --repo a/b",
+  "gh -R a/b secret set DEPLOY --body Hunter",
   "echo Hunter | gh secret set DEPLOY",
+  "echo Hunter | gh secret --repo a/b set DEPLOY",
+  "echo Hunter | firebase functions:secrets:set KEY",
+  "echo Hunter | npx wrangler secret bulk",
+  "echo Hunter | doppler secrets upload",
+  "echo Hunter | vault kv put secret/foo pw=-",
+  "echo Hunter | (cd x && gh secret set DEPLOY)",
+  "echo Hunter | bash -c 'cd x; gh secret set DEPLOY'",
+  "echo Hunter |& gh secret set DEPLOY",
+  "echo Hunter | grep secret | gh secret set DEPLOY",
+  "echo 'Hunter; x | y' | gh secret set DEPLOY",
   "echo Hunter 2>&1 | gh secret set DEPLOY",
   "echo Hunter | wrangler secret put DEPLOY",
   "echo Hunter | kubectl create secret generic db --from-file=pw=/dev/stdin",
@@ -121,6 +148,8 @@ const ORDINARY = [
   "date -u '+%H:%M'",
   "docker-compose run -u 1000:1000 app",
   "docker run -u www:www app",
+  "docker run -it --rm -p 8080:80 --name web -e A=1 -u www:www app",
+  "docker compose -f a.yml run --user www:www app",
   "kubectl exec -u 1000:1000 x",
   "chroot --user 1000:1000 /srv ls",
   "mvn -Dsource=http://localhost:8080 test",
@@ -128,6 +157,9 @@ const ORDINARY = [
   "rsync -u host:/src /dst",
   "ssh ana@login -p 22 ls",
   "ssh login -p 22 ls",
+  "ssh -i a.pem login -p 22 ls",
+  "echo hello | sudo grep secret a.txt",
+  "echo hello || gh secret list",
   "echo building && npm run deploy --prod | grep secret",
   "echo building; npm run deploy | grep secrets",
   "echo hello | grep secret",
@@ -157,7 +189,7 @@ describe("the secrets of a command", () => {
 
   it("stays fast on hostile input", () => {
     const start = performance.now();
-    for (const piece of ["mysql ", "login -", 'mysql "', "a=", "set a ", "echo |", "' \"", "\\", "$(", "curl ", "curl -u ", " --a", "authorization:", "-u"]) {
+    for (const piece of ["mysql ", "login -", 'mysql "', "a=", "set a ", "echo |", "' \"", "\\", "$(", "curl ", "curl -u ", "docker run -u a:b ", "ssh -p login -p ", "ssh -", "echo a | ", " --a", "authorization:", "-u"]) {
       stored(piece.repeat(MAX_COMMAND_LENGTH));
     }
     expect(performance.now() - start).toBeLessThan(1500);
@@ -173,13 +205,19 @@ describe("an error message that quotes a command", () => {
     "curl -u ana:Hunter https://acme.com",
     "curl -sSu 'ana:Hunter x' https://acme.com",
     "curl --user=ana:Hunter https://acme.com",
+    "curl.exe -u ana:Hunter x",
+    'curl "a|b" -u ana:Hunter',
+    "deploy -u ana:Hunter app",
+    "deploy -uana:Hunter app",
+    "deploy --user=ana:Hunter",
+    "docker exec app deploy -u ana:Hunter",
   ])("hides the secret of: %s", (command) => {
     expect(redactErrorMessage(`Command failed: ${command}`)).not.toContain("Hunter");
   });
 
   it("stays fast on hostile input", () => {
     const start = performance.now();
-    for (const piece of ["curl ", "curl -u ", "curl -"]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
+    for (const piece of ["curl ", "curl -u ", "curl -", "curl -u a:b ", "docker run -u a:b ", "docker run -e ", "docker -", " -u a:b", "rsync -u a:/ "]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
