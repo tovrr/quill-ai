@@ -28,9 +28,10 @@ describe("home: what the visitor sees of the product", () => {
     expect(html.indexOf('href="/pricing"')).toBeLessThan(html.indexOf("<main"));
   });
 
-  it("promises neither what the log leaves out nor a control of Claude Code that is not online", () => {
+  it("does not promise what the log leaves out, and offers the control of Claude Code with Pro only", () => {
     expect(html).not.toMatch(/every tool call|nothing runs unseen|content of your files|search_knowledge_base/i);
-    expect(html).not.toMatch(/(approve|stop)[^.<]*Claude Code/i);
+    expect(html).toContain("With Pro, approve its risky actions or stop it.");
+    expect(html.match(/risky actions/g)).toHaveLength(1);
   });
 
   it("shows only actions the Claude Code plugin really reports", () => {

@@ -10,7 +10,7 @@
 </picture>
 
 - **Approvals.** New Autopilot workflows start as a dry run. You approve them before they go live.
-- **Agent activity.** Every tool call is logged. See what ran, when, and whether it worked. Download it as CSV.
+- **Agent activity.** See what ran, when, and whether it worked. Download it as CSV.
 - **Usage limits.** Each plan has a monthly cap, and you can follow it in Settings.
 
 ## What you can do
