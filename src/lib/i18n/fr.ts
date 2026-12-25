@@ -328,6 +328,12 @@ export const FR = {
     "Nirlo n’a pas pu ouvrir {file}. Il est peut-être vide, abîmé ou protégé par un mot de passe. Vérifiez-le, puis joignez-le à nouveau.",
   "Your files are too large: {n} MB at most per message. Attach a smaller file.":
     "Vos fichiers sont trop gros\u00a0: {n} Mo au maximum par message. Joignez un fichier plus petit.",
+  "Nirlo reads {n} files at most per message. Remove some of them, then try again.":
+    "Nirlo lit {n} fichiers au maximum par message. Retirez-en quelques-uns, puis réessayez.",
+  "The image {file} is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.":
+    "L’image {file} est trop grande pour être convertie. Enregistrez-la en PNG ou en JPEG, ou réduisez-la, puis joignez-la à nouveau.",
+  "Nirlo could not read {file}: it is too long for this AI model. Attach a shorter file.":
+    "Nirlo n’a pas pu lire {file}\u00a0: il est trop long pour ce modèle d’IA. Joignez un fichier plus court.",
   "The AI model used here cannot read PDFs or images. Paste the text into your message instead.":
     "Le modèle d’IA utilisé ici ne peut pas lire les PDF ni les images. Collez plutôt le texte dans votre message.",
   "Search the web": "Chercher sur le web",

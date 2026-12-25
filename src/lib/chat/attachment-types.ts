@@ -21,6 +21,9 @@ export const ATTACHMENT_TEXT = {
     "Nirlo cannot read {file}. Attach a PDF, an image, a Word (.docx) or Excel (.xlsx) file, or a text file (TXT, Markdown, CSV, JSON).",
   unreadable: "Nirlo could not open {file}. It may be empty, damaged or password-protected. Check it, then attach it again.",
   tooLarge: "Your files are too large: {n} MB at most per message. Attach a smaller file.",
+  tooManyFiles: "Nirlo reads {n} files at most per message. Remove some of them, then try again.",
+  imageTooLarge: "The image {file} is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.",
+  tooLong: "Nirlo could not read {file}: it is too long for this AI model. Attach a shorter file.",
   textOnlyModel: "The AI model used here cannot read PDFs or images. Paste the text into your message instead.",
 } as const;
 

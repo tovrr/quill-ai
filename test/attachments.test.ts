@@ -9,8 +9,9 @@ import {
   regeneratePayload,
   withRecentFilesOnly,
 } from "@/lib/chat/attachment-types";
+import { APICallError } from "ai";
 import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { MAX_ATTACHMENT_TEXT_CHARS, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, refusedFilesText, type SavedFile } from "@/lib/chat/attachments";
+import { fileRefusalText, MAX_ATTACHMENT_TEXT_CHARS, MAX_CONVERTED_PIXELS, MAX_FILES_READ, MAX_SAVED_FILE_BYTES, MAX_SAVED_FILES, prepareAttachments, type SavedFile } from "@/lib/chat/attachments";
 import { isSendBlocked } from "@/components/agent/TaskInput";
 import { docxText, xlsxText } from "@/lib/chat/office-text";
 
@@ -205,9 +206,14 @@ describe("prepareAttachments", () => {
     expect(partsOf(prepared)[0].text).toContain(`The content of ${name} is not available`);
   });
 
+  const googleError = (message: string, statusCode = 400) =>
+    new APICallError({ message, statusCode, url: "https://google.test", requestBodyValues: {}, responseBody: '{"status":"INVALID_ARGUMENT"}' });
+  const refusedFilesText = (names: string[], message = "The document has no pages.") => fileRefusalText(googleError(message), names) ?? "";
+
   const failure = (value: string) => [{ role: "assistant", parts: [{ type: "text", text: value }] }];
   it.each([
     ["the model refused it", failure(refusedFilesText(["a.png", "doc.pdf"])), false],
+    ["the file is too long for the model", failure(refusedFilesText(["doc.pdf"], "The input token count (2000000) exceeds the maximum number of tokens allowed (1048576).")), false],
     ["the model refused another file", failure(refusedFilesText(["my doc.pdf"])), true],
     ["the chat failed for a moment", failure(CHAT_INCOMPLETE_TEXT.error), true],
     ["the page builder failed for a moment", failure(BUILDER_INCOMPLETE_TEXT.error), true],
@@ -225,18 +231,44 @@ describe("prepareAttachments", () => {
     expect(await prepareAttachments({ messages }, null)).toMatchObject({ refusal: null, newFiles: ["doc.pdf"], olderFiles: [] });
   });
 
+  it("keeps a file that the model answered about when a later one of the same name is refused", async () => {
+    const doc = ask(part("doc.pdf", "", PDF)).messages;
+    const next = { role: "user", parts: [{ type: "text", text: "And now?" }] };
+    const answered = [...doc, ...failure("Five points")];
+    const prepared = await prepareAttachments({ messages: [...answered, ...doc, ...failure(refusedFilesText(["doc.pdf"])), next] }, null);
+    expect([partsOf(prepared, 0)[0].type, partsOf(prepared, 2)[0].type]).toEqual(["file", "text"]);
+
+    // Only a file that no answer followed can still be refused.
+    expect(await prepareAttachments({ messages: [...answered, next] }, null)).toMatchObject({ olderFiles: ["doc.pdf"], unreadFiles: [] });
+    const failed = [...doc, ...failure(CHAT_INCOMPLETE_TEXT.error), ...ask(part("b.pdf", "", PDF)).messages];
+    expect((await prepareAttachments({ messages: failed }, null)).unreadFiles.sort()).toEqual(["b.pdf", "doc.pdf"]);
+  });
+
+  it("names the files only for an error that is about them", () => {
+    expect(fileRefusalText(googleError("The document has no pages."), ["a.pdf"])).toContain("could not open a.pdf");
+    expect(fileRefusalText(googleError("The document exceeds the supported page limit of 1000."), ["a.pdf"])).toContain("a.pdf: it is too long");
+    expect(fileRefusalText(googleError("The maximum number of pages is 1000."), ["a.pdf"])).toContain("a.pdf: it is too long");
+    expect(fileRefusalText(googleError("The document has no pages."), [])).toBeNull();
+    expect(fileRefusalText(googleError("API key not valid"), ["a.pdf"])).toBeNull();
+    expect(fileRefusalText(googleError("Overloaded", 503), ["a.pdf"])).toBeNull();
+    expect(fileRefusalText(new Error("network"), ["a.pdf"])).toBeNull();
+  });
+
   it("reads a limited number of files and image size per request, newest first", async () => {
-    const tiff = await sharp({ create: { width: 4_000, height: 4_000, channels: 3, background: "red" } })
+    const tiff = await sharp({ create: { width: 5_000, height: 5_000, channels: 3, background: "red" } })
       .tiff({ compression: "deflate" })
       .toBuffer();
     const image = part("a.tiff", "image/tiff", tiff);
     const message = (...files: object[]) => ask(...files).messages[0];
     const older = await prepareAttachments({ messages: [message(image), message(image)] }, null);
     expect(older).toMatchObject({ refusal: null, newFiles: ["a.tiff"], olderFiles: [] });
-    expect((await prepareAttachments(ask(image, image), null)).refusal).toBe("Your files are too large: 3 MB at most per message. Attach a smaller file.");
+    expect((await prepareAttachments(ask(image, image), null)).refusal).toBe(
+      "The image a.tiff is too large to be converted. Save it as PNG or JPEG, or make it smaller, then attach it again.",
+    );
+    expect(MAX_CONVERTED_PIXELS).toBeGreaterThan(4_960 * 7_016);
 
     const notes = Array.from({ length: MAX_FILES_READ + 1 }, () => part("a.txt", "", Buffer.from("a")));
-    expect((await prepareAttachments(ask(...notes), null)).refusal).toContain("too large");
+    expect((await prepareAttachments(ask(...notes), null)).refusal).toContain("reads 20 files at most");
     expect((await prepareAttachments(ask(...notes.slice(1)), null)).refusal).toBeNull();
   });
 
@@ -272,5 +304,12 @@ describe("prepareAttachments", () => {
       part("doc.pdf", "application/pdf", PDF),
     ]);
     expect((await prepareAttachments(body, null)).refusal).toContain("could not open doc.pdf");
+  });
+  it("sends once a saved file attached to two messages, without calling it unavailable", async () => {
+    const saved = { type: "file", filename: "doc.pdf", mediaType: "application/pdf", url: "/api/files/f1" };
+    const messages = [ask(saved).messages[0], ask(saved).messages[0]];
+    const prepared = await prepareAttachments({ messages }, async () => [{ id: "f1", mediaType: "application/pdf", dataBase64: PDF.toString("base64") }]);
+    expect(partsOf(prepared, 0)[0].text).toContain("the same file as elsewhere");
+    expect(partsOf(prepared, 1)[1].type).toBe("file");
   });
 });
