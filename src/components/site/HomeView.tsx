@@ -59,7 +59,7 @@ export function HomeView({ locale }: { locale: Locale }) {
             {t("See what your AI agents do.")}
           </h1>
           <p className="mt-4 max-w-2xl text-balance text-base leading-relaxed text-quill-muted sm:mt-6 sm:text-lg">
-            {t("Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. With Pro, approve its risky actions or stop it. Schedule recurring tasks that wait for your approval.")}
+            {t("Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action. Schedule recurring tasks that run for real only after you approve them.")}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3 sm:mt-8">
             <Link
@@ -75,8 +75,16 @@ export function HomeView({ locale }: { locale: Locale }) {
               {t("Try the chat, no account needed")}
             </a>
           </div>
+          {locale === "fr" && <p className="mt-4 text-xs text-quill-muted">Le guide de connexion est en anglais.</p>}
+          {/* On phones the bar has no room for this link. */}
+          <p className="mt-4 text-sm text-quill-muted sm:hidden">
+            {t("Already have an account?")}{" "}
+            <Link href="/login" className="inline-block py-2 text-quill-accent hover:text-quill-accent-2 transition-colors">
+              {t("Sign in")}
+            </Link>
+          </p>
           <p className="mt-4 max-w-xl text-balance text-xs leading-relaxed text-quill-muted">
-            {t("What Claude Code sends to Nirlo: the tools it uses, the first line of commands, the lines of risky commands, file paths and web addresses.")}
+            {t("What Claude Code sends to Nirlo: the tools it uses, whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands, file paths and web addresses.")}
           </p>
           <div className="mt-10 w-full max-w-4xl sm:mt-14">
             <ActivityPreview locale={locale} />
