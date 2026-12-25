@@ -17,9 +17,9 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const TYPING_MS = 1_500;
 const PET_MS = 1_800;
 
-/** On the right, above Send. Small on a phone, larger where there is height for it; gone in landscape on a phone. */
+/** On the right, above Send. Smaller on a phone, and gone there in landscape. */
 const SIZE_CLASS =
-  "ml-auto mr-4 flex h-[40.5px] w-24 md:h-[54px] md:w-32 md:[@media(min-height:800px)]:h-[81px] md:[@media(min-height:800px)]:w-48 [@media(max-height:500px)]:hidden";
+  "ml-auto mr-4 flex h-[40.5px] w-24 md:h-[54px] md:w-32 [@media(max-height:500px)]:hidden";
 
 function subscribeToReducedMotion(onChange: () => void) {
   const media = window.matchMedia(REDUCED_MOTION);
