@@ -4,7 +4,7 @@ import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
 const { cookie, google, entitlement } = vi.hoisted(() => ({
-  entitlement: { current: {} as Record<string, unknown> },
+  entitlement: { current: {} as Record<string, unknown>, source: "db" },
   cookie: { value: undefined as string | undefined },
   google: { connection: undefined as { scopes: string } | undefined },
 }));
@@ -45,7 +45,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   getMcpServersByUserId: async () => [{ status: "connected" }, { status: "error" }],
   getUserEntitlementByUserId: async () => entitlement.current,
 }));
-vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: true }) }));
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: true, source: entitlement.source }) }));
 vi.mock("@/lib/chat/cost-budgets", () => ({ getDollarBudgetStatus: async () => ({ percent: 42, exceeded: false }) }));
 vi.mock("@/lib/data/agent-actions", () => ({
   listAgentActions: async () => [
@@ -72,6 +72,7 @@ function row(html: string, name: string) {
 beforeEach(() => {
   cookie.value = undefined;
   google.connection = undefined;
+  entitlement.source = "db";
   entitlement.current = {
     plan: "pro",
     status: "past_due",
@@ -104,17 +105,40 @@ describe("/settings", () => {
   });
 
   it("shows no billing during a free trial, only what happens when it ends", async () => {
-    expect(await renderPage()).toContain("Next billing date");
+    expect(await renderPage()).toContain("Current period ends");
     entitlement.current = { plan: "trial", status: "active", trialEndsAt: new Date("2027-01-15T12:00:00Z") };
     const english = await renderPage();
     expect(english).toContain("Free trial of Pro, ends January 15, 2027");
     expect(english).toContain("No card, no charge: when the trial ends, your account moves to the Free plan.");
     expect(english).toContain("See plans");
-    for (const text of ["Next billing date", "Payment method", "Managed in Stripe portal", "Billing email"]) expect(english).not.toContain(text);
+    for (const text of ["Current period ends", "Payment method", "Managed in Stripe portal", "Billing email"]) expect(english).not.toContain(text);
     cookie.value = "fr";
     const french = await renderPage();
     expect(french).toContain("Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.");
-    expect(french).not.toContain("Prochaine facturation");
+    expect(french).not.toContain("Fin de la période en cours");
+  });
+
+  it("shows an access given by Nirlo as Pro with nothing to pay, whatever its row says", async () => {
+    entitlement.source = "env";
+    for (const row of [
+      { plan: "trial", status: "active", trialEndsAt: new Date("2026-12-01T12:00:00Z") },
+      { plan: "free", status: "expired" },
+      undefined,
+    ]) {
+      entitlement.current = row as typeof entitlement.current;
+      const html = await renderPage();
+      expect(html).toContain("Pro plan");
+      expect(html).toContain("Pro access given by Nirlo, nothing to pay.");
+      for (const text of ["Free trial of Pro", "No card, no charge", "See plans", "Current period ends", "/month"]) expect(html).not.toContain(text);
+    }
+  });
+
+  it("still shows the billing of a subscriber whose access is also given", async () => {
+    entitlement.source = "env";
+    entitlement.current = { ...entitlement.current, stripeSubscriptionId: "sub_test" };
+    const html = await renderPage();
+    expect(html).toContain("Current period ends");
+    expect(html).not.toContain("given by Nirlo");
   });
 
   it("marks what is not available yet as coming soon, with no button", async () => {

@@ -159,9 +159,8 @@ export default async function SettingsPage() {
   const { locale, t } = await getTranslator();
   const userId = sessionData.user.id;
 
-  const loadAccess = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" }).then(
-    (resolved) => resolved.canUsePaidModes,
-  );
+  const loadEntitlement = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" });
+  const loadAccess = loadEntitlement.then((resolved) => resolved.canUsePaidModes);
 
   const sections = await Promise.all([
     loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
@@ -192,6 +191,8 @@ export default async function SettingsPage() {
         isWebSearchConfigured() ? getWebSearchQuotaUsage({ userId, hasPaidAccess: await loadAccess }) : null,
       null,
     ),
+    // Given by the settings of the server (PAID_USER_IDS, PAID_USER_EMAILS): no trial, no payment.
+    loadSettingsSection("given-access", () => loadEntitlement.then((resolved) => resolved.source === "env"), false),
   ]);
   const [
     { value: entitlement },
@@ -204,10 +205,12 @@ export default async function SettingsPage() {
     { value: canUsePaidModes },
     { value: messagesToday },
     { value: webSearches },
+    { value: isAccessGiven },
   ] = sections;
   const someSectionFailed = anySectionFailed(sections);
 
-  const activePlan = entitlement?.plan ?? "free";
+  const hasGivenPro = isAccessGiven && !hasCancelableSubscription(entitlement);
+  const activePlan = hasGivenPro ? "pro" : (entitlement?.plan ?? "free");
   const activeStatus = entitlement?.status ?? "active";
   const isTrial = activePlan === "trial";
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
@@ -269,19 +272,21 @@ export default async function SettingsPage() {
                     <div>
                       <p className="font-semibold">{t("{plan} plan", { plan: planLabel(activePlan, t) })}</p>
                       <p className="mt-0.5 text-sm text-quill-muted">
-                        {paidSubscriptionEnded
-                          ? t("Subscription ended. Your account is on the Free plan.")
-                          : isTrial
-                            ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
-                            : isFreePlan
-                              ? t("Higher limits with Pro.")
-                              : t("${price}/month", {
-                                  price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
-                                })}
+                        {hasGivenPro
+                          ? t("Pro access given by Nirlo, nothing to pay.")
+                          : paidSubscriptionEnded
+                            ? t("Subscription ended. Your account is on the Free plan.")
+                            : isTrial
+                              ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
+                              : isFreePlan
+                                ? t("Higher limits with Pro.")
+                                : t("${price}/month", {
+                                    price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                  })}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {!isFreePlan && (
+                      {!isFreePlan && !hasGivenPro && (
                         <span
                           className={`px-2 py-1 text-xs rounded-full ${
                             activeStatus === "active"
@@ -321,7 +326,7 @@ export default async function SettingsPage() {
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">
                       {!paidSubscriptionEnded && (
                         <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">{t("Next billing date")}</span>
+                          <span className="text-sm text-quill-muted">{t("Current period ends")}</span>
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
