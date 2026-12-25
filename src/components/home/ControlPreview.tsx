@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ClockIcon } from "@heroicons/react/24/outline";
-import { appTranslator } from "@/components/home/ActivityPreview";
+import { appTranslator, ExampleBadge } from "@/components/home/ActivityPreview";
 import { siteTranslator } from "@/lib/i18n/site";
 import type { Locale } from "@/lib/i18n/translate";
 
@@ -21,10 +21,15 @@ function Meter({ label, value, percent, note }: { label: string; value: string; 
   );
 }
 
-function Point({ screen, title, text }: { screen: ReactNode; title: string; text: string }) {
+function Point({ screen, title, text, locale }: { screen: ReactNode; title: string; text: string; locale: Locale }) {
   return (
     <li className="flex flex-col gap-5">
-      <div className="flex flex-1 flex-col justify-center gap-3">{screen}</div>
+      <div className="flex flex-1 flex-col justify-center gap-3">
+        <div className="flex justify-end">
+          <ExampleBadge locale={locale} />
+        </div>
+        {screen}
+      </div>
       <div>
         <h3 className="text-base font-semibold">{title}</h3>
         <p className="mt-1.5 text-sm leading-relaxed text-quill-muted">{text}</p>
@@ -48,6 +53,7 @@ export function ControlPreview({ locale = "en" }: { locale?: Locale }) {
         </h2>
         <ul className="mx-auto mt-10 grid max-w-md gap-12 sm:mt-14 md:max-w-none md:grid-cols-2 md:gap-8">
           <Point
+            locale={locale}
             title={t("You approve first.")}
             text={t("New Autopilot workflows start as a dry run, until you turn them on.")}
             screen={
@@ -67,6 +73,7 @@ export function ControlPreview({ locale = "en" }: { locale?: Locale }) {
             }
           />
           <Point
+            locale={locale}
             title={t("Your Nirlo usage has a limit.")}
             text={t("Each plan has a monthly cap, and you can follow it in Settings.")}
             screen={
