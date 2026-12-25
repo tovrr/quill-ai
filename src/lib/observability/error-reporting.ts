@@ -23,6 +23,8 @@
  * running function instance has its own count, so the real total can be higher.
  */
 
+import { maskUserOption } from "@/lib/agent/command-secrets";
+
 export type ServerErrorSource = "request" | "api";
 
 export type ServerErrorInput = {
@@ -93,12 +95,11 @@ const REDACTIONS: Array<[RegExp, string]> = [
     /\b([A-Za-z0-9_]{0,40}?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret))(\s{0,8}[=:]\s{0,8})("[^"]{0,512}"|'[^']{0,512}'|[^\s&,;]{1,512})/gi,
     "$1$2[redacted]",
   ],
-  // the same names as command options (--token …, --db-password …), and curl's -u name:password
+  // the same names as command options (--token …, --db-password …)
   [
     /(\s--?[A-Za-z0-9-]{0,40}?(?:password|passwd|secret|token|api-?key|access-?key|auth))\s{1,8}("[^"]{0,512}"|'[^']{0,512}'|[^\s-]\S{0,511})/gi,
     "$1 [redacted]",
   ],
-  [/(\s(?:-u|--user)\s{0,8})(?!\d+:\d+\s)("[^":]{1,256}:[^"]{1,512}"|'[^':]{1,256}:[^']{1,512}'|[^\s:"']{1,256}:\S{1,512})/g, "$1[redacted]"],
   // query strings in URLs
   [/(https?:\/\/[^\s?#]{1,2048})\?[^\s#]{0,4096}/gi, "$1?[query]"],
   // long opaque tokens (JWTs, hex or base64 blobs)
@@ -114,6 +115,7 @@ export const MAX_SCAN_LENGTH = 2000;
 /** Removes e-mails, secrets, credentials and query strings, and caps the length. */
 export function redactErrorMessage(message: string): string {
   let out = message.slice(0, MAX_SCAN_LENGTH).replace(/[\u0000-\u001f\u007f]+/g, " ");
+  out = maskUserOption(out);
   for (const [pattern, replacement] of REDACTIONS) out = out.replace(pattern, replacement);
   out = out.trim();
   return out.length > MAX_MESSAGE_LENGTH ? `${out.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : out;
