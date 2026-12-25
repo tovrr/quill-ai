@@ -1,7 +1,8 @@
 /**
- * Takes the secrets out of a shell command, or of an error message that quotes one, before it is stored. It reads the names that announce a
- * secret (variables, options, headers) and the options that hold one in common programs. It is a
- * filter, not a shell: in doubt it hides too much rather than too little.
+ * Takes the secrets out of a shell command, or of an error message that quotes one, before it is
+ * stored. It reads the names that announce a secret (variables, options, headers) and the options
+ * that hold one in common programs. It is a filter, not a shell: in doubt it hides too much rather
+ * than too little. It runs on every stored text: keep at most one GAP in a pattern.
  */
 
 const HIDDEN = "[redacted]";
@@ -17,6 +18,12 @@ const INNER_WORD = String.raw`(?:"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$)|\\.|[^\s"
 /** A name that ends like a secret's, also when its words are glued: PGPASS, DB_PW, HTTP_AUTH, GH_PAT. */
 const SECRET_ENDING =
   /(?:(?<!com|by|tres)pass|passwords?|passwd|passphrase|passcode|passin|passout|pwd|secrets?|credentials?|authorization|cookies?|jwt|api-?key|(?:^|[_-])(?:pw|pat)|auth|token)$/i;
+
+/** Words before "key" that make it an ordinary name: cache_key, sort_key. */
+export const ORDINARY_KEYS = [
+  "sort", "group", "partition", "primary", "foreign", "cache", "idempotency", "dedupe", "row", "map",
+];
+const SECRET_KEY = new RegExp(String.raw`(?<!(?:^|[_-])(?:${ORDINARY_KEYS.join("|")}))[_-]key$`, "i");
 
 // ─── Reading quotes ──────────────────────────────────────────────────────────────────────
 
@@ -94,6 +101,9 @@ function hideAfter(
 
 // ─── Programs ────────────────────────────────────────────────────────────────────────────
 
+// Options between two words of a command: gh --repo a/b secret --env prod set
+const OPTIONS = String.raw`(?:\s+-\S+(?:\s+[^\s-]\S*)?)*`;
+
 type Rule = { program: string; option: string };
 
 /** Programs whose short option holds a secret. `option` ends where the value starts. */
@@ -114,7 +124,7 @@ const RULES: Rule[] = [
   { program: "lftp", option: String.raw`-u\s*` },
   { program: "openssl", option: String.raw`-[kK]\s+` },
   { program: "influx", option: String.raw`-t\s*` },
-  { program: String.raw`gh(?=\s)${GAP}\ssecret(?=\s)${GAP}\sset`, option: String.raw`(?:-b\s*|--body(?:\s+|=))` },
+  { program: String.raw`gh${OPTIONS}\s+secret${OPTIONS}\s+set`, option: String.raw`(?:-b\s*|--body(?:\s+|=))` },
   // The value has no option: rabbitmqctl add_user ana <password>, htpasswd -b file ana <password>
   { program: "rabbitmqctl", option: String.raw`(?:add_user|change_password)\s+\S+\s+` },
   { program: "htpasswd", option: String.raw`-\w*b\w*\s+\S+\s+\S+\s+` },
@@ -126,10 +136,10 @@ const PROGRAM_OPTIONS = RULES.map(
   ({ program, option }) => new RegExp(String.raw`((?<![\w.-])${program}(?:\.exe)?(?=\s)${GAP}\s${option})`, "g"),
 );
 
-// net user ana <password>, net use Z: \\\\host\\share <password>, cmdkey /pass:<password>
+// net user ana <password>, net use Z: \\host\share <password>, cmdkey /pass:<password>
 const WINDOWS = [
-  /(?<![\w.-])net1?(?:\.exe)?\s+user\s+(?!\/)(?:"[^"]*"|\S+)\s+(?![/*])/gi,
-  /(?<![\w.-])net1?(?:\.exe)?\s+use\s+(?:(?:\w:|\*)\s+)?\\\\\S+\s+(?![/*])/gi,
+  /(?<![\w.-])net1?(?:\.exe)?\s+user(?:\s+\/\S+)*\s+(?!\/)(?:"[^"]*"|\S+)(?:\s+\/\S+)*\s+(?![/*<>])/gi,
+  /(?<![\w.-])net1?(?:\.exe)?\s+use(?:\s+(?:\w:|\*|\/\S+))*\s+\\\\\S+(?:\s+\/\S+)*\s+(?![/*<>])/gi,
   /\s\/pass(?:word)?:/gi,
 ];
 
@@ -140,15 +150,17 @@ const NAMED = new RegExp(
 );
 const HEADER = /(?<![\w-])((?:proxy-)?authorization(?:\\?["'])?\s{0,3}[:=]\s{0,3}(?:(?:basic|bearer|digest|token|apikey)\s+)?)/gi;
 // The same in a message, whose prose also has colons ("duplicate key: users_pkey"). JSON is masked
-// by redactErrorMessage, which keeps its quotes.
-const ASSIGNED = /(?<![\w-])([A-Za-z_][\w.-]{0,80})(?:=|(?<=\$env:[\w.-]{1,81})\s{0,3}=\s{0,3}|(?<=["'][\w.-]{1,81}):\s{1,3})/g;
+// by redactErrorMessage, which keeps its quotes. "pass=12, fail=3" counts tests.
+const ASSIGNED = /(?<![\w-])(?!pass=\d{1,4}(?:[,\s]|$))([A-Za-z_][\w.-]{0,80})(?:=|(?<=\$env:[\w.-]{1,81})\s{0,3}=\s{0,3}|(?<=["'][\w.-]{1,81}):\s{1,3})/g;
 const OPTION = /(\s--?)([A-Za-z][\w-]{0,60})(?:\s+|=)(?!-)/g;
 // aws configure set aws_secret_access_key <value>, npm config set //host/:_authToken <value>, setx NAME <value>
 const SET = /\b(?:set|setx)\s+(?:-\w+\s+)*(\S+)\s+/g;
+// In a message, not "set api_key failed".
+const CONFIG_SET = /\b(?:config(?:ure)?\s+set|setx|set(?=\s+-\w))\s+(?:-\w+\s+)*(\S+)\s+/g;
 // What reads a secret from its input: docker login --password-stdin, sudo -S, gh secret set…
 const READS_SECRET = String.raw`(?:-stdin\b|\bsudo\s+(?:-\w+\s+)*-\w*S|passwd\b|--with-token\b|passphrase-fd\b|\benv\s+add\b|\bsecrets?\b)`;
 const READER = new RegExp(READS_SECRET);
-const SEARCHES = /^\s*(?:sudo\s+)?(?:[efz]?grep|git\s+grep|sed|g?awk|tee|rg|ag|ack|findstr|Select-String|sls)(?![\w.-])/i;
+const SEARCHES = /^\s*(?:sudo\s+)?(?:[efz]?grep|git\s+grep|sed|g?awk|rg|ag|ack|findstr|Select-String|sls)(?![\w.-])/i;
 // sudo -S <<< <secret>
 const HERE_STRING = new RegExp(String.raw`(${READS_SECRET}[^\n]*?<<<\s*)`, "g");
 
@@ -235,7 +247,8 @@ function maskUserOption(text: string): string {
 // ALTER USER ana PASSWORD 'x', CREATE USER ana IDENTIFIED BY 'x', PASSWORD('x'), SET PASSWORD FOR ana = 'x'
 const SQL_PASSWORD =
   /\b(?:password(?:\s+for\s+\S+\s*=)?(?:\s+|\s*\(\s*)|identified\s+(?:with\s+\S+\s+)?(?:by|as)\s+(?:(?:password|values)\s+)?)[EN]?(?='\\''|\\?["']|\$\w*\$)/gi;
-const SQL_BARE_PASSWORD = /\bidentified\s+by\s+(?=[^\s"'\\$[])/gi;
+const SQL_BARE_PASSWORD =
+  /(?<=\b(?:(?:create|alter)\s+(?:user|role)|grant)\s[^;]{0,200})\bidentified\s+by\s+(?=[^\s"'\\$[])/gi;
 
 /** Hides a quoted SQL password, whichever way its quote is written inside the shell's own quotes. */
 function maskSqlPassword(text: string): string {
@@ -294,7 +307,7 @@ function maskCommon(text: string): string {
     if (dash.trim() === "-" && name.length < 2) return false;
     // `sort --key=2` and `curl --key client.pem` are not secrets; a long opaque value is.
     if (/^keys?$/i.test(name)) return /^["']?[\w+/=-]{16,}["']?$/.test(value);
-    return SECRET_ENDING.test(name) || /-key$/i.test(name);
+    return SECRET_ENDING.test(name) || SECRET_KEY.test(name);
   });
 }
 
@@ -307,7 +320,7 @@ export function maskCommand(command: string, isSecretKey: (name: string) => bool
 
 /** The commands quoted in an error message. Its prose keeps words such as "set password failed". */
 export function maskQuotedCommand(message: string): string {
-  const isSecret = (name: string) => SECRET_ENDING.test(name) || /_key$/i.test(name);
-  const out = hideAfter(maskCommon(message), SET, ([, name]) => /[_:/]/.test(name) && isSecret(name));
+  const isSecret = (name: string) => SECRET_ENDING.test(name) || SECRET_KEY.test(name);
+  const out = hideAfter(maskCommon(message), CONFIG_SET, ([, name]) => isSecret(name));
   return hideNamed(out, ASSIGNED, isSecret);
 }

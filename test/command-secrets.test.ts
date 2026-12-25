@@ -5,6 +5,17 @@ import { MAX_SCAN_LENGTH, redactErrorMessage } from "@/lib/observability/error-r
 
 const stored = (command: string) => (maskArgs({ command }) as { command: string }).command;
 
+/** The words of one rule, each repeated: the slowest input for a pattern that chains several words. */
+const MIXED = [
+  ["gh ", " secret", " set"],
+  ["gh ", " --repo a", " secret", " -b"],
+  ["ssh ", "-o x ", "login ", "-p "],
+  ["net user ", "/add ", "a "],
+  ["docker ", "-v a ", "run ", "-e b ", "-u a:b "],
+  ["alter user ", "identified ", "by "],
+  ["password for ", "a ", "= "],
+].map((words) => words.map((word) => word.repeat(Math.ceil(MAX_SCAN_LENGTH / words.length / word.length))).join(""));
+
 // "Hunter" stands for the secret in every command: a made-up value, short on purpose, so that only
 // its place in the command gives it away.
 const SECRETS = [
@@ -26,6 +37,10 @@ const SECRETS = [
   `psql -c "ALTER USER ana PASSWORD 'Hunter`,
   "net user ana Hunter",
   "net user ana Hunter /add",
+  "net user /add ana Hunter",
+  "net use \\\\host\\share /user:ana Hunter",
+  "echo Hunter | tee /run/secrets/db_password",
+  "echo Hunter | sudo tee secrets.txt",
   'net.exe user "ana b" Hunter',
   "net use Z: \\\\host\\share Hunter /user:ana",
   "cmdkey /add:host /user:ana /pass:Hunter",
@@ -189,13 +204,14 @@ const ORDINARY = [
   "ssh login -p 22 ls",
   "ssh -i a.pem login -p 22 ls",
   "echo hello | sudo grep secret a.txt",
-  "echo hello | tee secrets.txt",
   "echo hello | git grep secret",
   "echo hello | sed s/secret/x/",
   "echo hello | awk /secret/",
   "cli -usage: foo",
   'bash -c "docker run -u 1000:1000" && npm test',
   "net user",
+  "net user ana > a.txt",
+  "deploy --cache-key v1",
   "net user ana",
   "net user ana /delete",
   "net user ana *",
@@ -236,10 +252,10 @@ describe("the secrets of a command", () => {
 
   it("stays fast on hostile input", () => {
     const start = performance.now();
-    for (const piece of ["mysql ", "login -", 'mysql "', "a=", "set a ", "echo |", "' \"", "\\", "$(", "curl ", "curl -u ", "docker run -u a:b ", "ssh -p login -p ", "ssh -", "echo a | ", " --a", "authorization:", "-u"]) {
+    for (const piece of ["mysql ", "login -", 'mysql "', "a=", "set a ", "echo |", "' \"", "\\", "$(", "curl ", "curl -u ", "docker run -u a:b ", "ssh -p login -p ", "ssh -", "echo a | ", " --a", "authorization:", "-u", ...MIXED]) {
       stored(piece.repeat(MAX_COMMAND_LENGTH));
     }
-    expect(performance.now() - start).toBeLessThan(1500);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
 
@@ -265,6 +281,10 @@ describe("an error message that quotes a command", () => {
   it.each([
     "duplicate key value violates unique constraint: users_pkey",
     "missing key: name",
+    "CACHE_KEY=v1 sort_key=name partition_key=eu foreign_key=users_id",
+    "Row identified by id 5 not found",
+    "tests: pass=12, fail=3",
+    "set api_key failed: timeout",
     "Failed to set password hash",
     "The password can't be empty: try again",
     "Can't read the token file 'a.txt'",
@@ -275,7 +295,7 @@ describe("an error message that quotes a command", () => {
 
   it("stays fast on hostile input", () => {
     const start = performance.now();
-    for (const piece of ["curl ", "curl -u ", "curl -", "curl -u a:b ", "docker run -u a:b ", "docker run -e ", "docker -", " -u a:b", "rsync -u a:/ ", "password '", "net user a ", "\"", "'", "$("]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
-    expect(performance.now() - start).toBeLessThan(1000);
+    for (const piece of ["curl ", "curl -u ", "curl -", "curl -u a:b ", "docker run -u a:b ", "docker run -e ", "docker -", " -u a:b", "rsync -u a:/ ", "password '", "net user a ", "\"", "'", "$(", ...MIXED]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
