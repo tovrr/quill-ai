@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.session } } }));
 vi.mock("@/lib/agent/api-key", () => ({ findAgentKey: mocks.findKey }));
-vi.mock("@/lib/agent/action-log", () => ({ recordAction: mocks.recordAction }));
+vi.mock("@/lib/agent/action-log", async (original) => ({
+  ...(await original<typeof import("@/lib/agent/action-log")>()),
+  recordAction: mocks.recordAction,
+}));
 vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: mocks.limit }));
 vi.mock("@/lib/data/agent-control", () => ({
   getAgentControl: mocks.control,
@@ -72,12 +75,13 @@ describe("POST /api/agent/check", () => {
   });
 
   it("makes a request for the owner of the key, with its secrets masked", async () => {
-    const response = await check(json({ ...push, userId: "u2", lines: ["TOKEN=abc123secret git push"] }));
+    const response = await check(json({ ...push, userId: "u2", lines: ["TOKEN=abc123secret git push", "docker login -u ana -p Hunter ghcr.io && git push"] }));
     expect(await response.json()).toEqual({ decision: "ask", id: "r1" });
     const saved = mocks.create.mock.calls[0][0];
     expect(saved).toMatchObject({ keyId: "k1", userId: "u1", risks: ["push"] });
     expect(saved.lines[0]).toContain("git push");
     expect(saved.lines[0]).not.toContain("abc123secret");
+    expect(saved.lines[1]).toBe("docker login -u ana -p [redacted] ghcr.io && git push");
   });
 
   it("refuses, and logs it, when the agent is stopped or asks too often", async () => {

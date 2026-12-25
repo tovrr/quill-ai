@@ -41,7 +41,7 @@ async function main() {
   const key = nirloKey();
   if (!key) return;
   const event = await readEvent();
-  const action = describeAction(event);
+  const action = describeAction(event, process.env.CLAUDE_PROJECT_DIR);
   if (!action) return;
   const { risks, lines } = findRisks(event.tool_name, event.tool_input?.command);
   const { decision, id } = await callNirlo("/api/agent/check", key, {

@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { recordAction } from "@/lib/agent/action-log";
+import { maskArgs, recordAction } from "@/lib/agent/action-log";
 import { findAgentKey } from "@/lib/agent/api-key";
 import { decide, REQUESTS_PER_DAY } from "@/lib/agent/control";
 import { agentCheckSchema, EXTERNAL_ACTIONS_PER_DAY, MAX_REPORT_LENGTH } from "@/lib/agent/external-actions";
 import { createAgentRequest, getAgentControl } from "@/lib/data/agent-control";
-import { redactErrorMessage } from "@/lib/observability/error-reporting";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +30,8 @@ export async function POST(request: Request) {
   const parsed = agentCheckSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid check" }, { status: 422 });
   const check = parsed.data;
-  const lines = check.lines.map(redactErrorMessage);
+  // The same filter as the activity log.
+  const lines = check.lines.map((command) => String((maskArgs({ command }) as { command: unknown }).command));
 
   let decision = decide(await getAgentControl(key.id), check.risks);
   if (decision === "ask") {
