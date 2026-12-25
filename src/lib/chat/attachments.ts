@@ -85,10 +85,24 @@ async function loadSharp() {
   return sharp;
 }
 
-/** The formats read here, by their first bytes: the name of a file does not say what it holds. */
-function isPicture(bytes: Buffer): boolean {
-  const start = bytes.toString("latin1", 0, 12);
-  return /^(\x89PNG|\xff\xd8\xff|GIF8|RIFF[^]{4}WEBP|II[*+]\0|MM\0[*+]|[^]{4}ftyp)/.test(start);
+const PICTURE_STARTS: readonly (readonly [RegExp, string])[] = [
+  [/^\x89PNG\r\n/, "image/png"],
+  [/^\xff\xd8\xff/, "image/jpeg"],
+  [/^RIFF[^]{4}WEBP/, "image/webp"],
+  [/^GIF8[79]a/, "image/gif"],
+  [/^(II[*+]\0|MM\0[*+])/, "image/tiff"],
+];
+
+/** The type of a picture by its first bytes, whatever its name says. Null for anything else. */
+function pictureType(bytes: Buffer): string | null {
+  const start = bytes.toString("latin1", 0, 256);
+  if (start.slice(4, 8) !== "ftyp") return PICTURE_STARTS.find(([pattern]) => pattern.test(start))?.[1] ?? null;
+  // The main brand, a version number, then the other brands. A video has none of those below.
+  const box = start.slice(8, bytes.readUInt32BE(0));
+  const brands: string[] = (box.slice(0, 4) + box.slice(8)).match(/[^]{4}/g) ?? [];
+  if (brands.some((brand) => /^avi[fs]$/.test(brand))) return "image/avif";
+  if (brands.some((brand) => /^he(ic|ix|im|is|vc|vx)$/.test(brand))) return "image/heic";
+  return brands.includes("mif1") ? "image/heif" : null;
 }
 
 const SAMPLE_BYTES: Record<string, number> = { uchar: 1, char: 1, ushort: 2, short: 2, uint: 4, int: 4, float: 4 };
@@ -99,12 +113,15 @@ function convertedBytes({ format, width, height, channels, depth }: Metadata): n
   return width * height * samples * (SAMPLE_BYTES[depth] ?? 16);
 }
 
+const CONVERSION_SECONDS = 10;
+
 /** Pictures are converted in turn. */
 let lastConversion: Promise<unknown> = Promise.resolve();
 function convertToPng(bytes: Buffer): Promise<Buffer> {
   const conversion = lastConversion.then(async () =>
     (await loadSharp())(bytes)
       .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
+      .timeout({ seconds: CONVERSION_SECONDS })
       .png()
       .toBuffer(),
   );
@@ -128,23 +145,20 @@ async function readFile(
     { type: "file", mediaType: fileType, filename: name, url: `data:${fileType};base64,${data.toString("base64")}` },
   ];
   try {
-    if ((kind === "image" || kind === "convertible-image") && !isPicture(bytes)) return null;
-    if (kind === "image") {
+    if (kind === "image" || kind === "convertible-image") {
+      const picture = pictureType(bytes);
+      if (!picture) return null;
       // The image library here does not open every HEIC photo that the model reads.
-      if (type !== "image/heic" && type !== "image/heif") await (await loadSharp())(bytes).metadata();
-      return file(type, bytes);
-    }
-    if (kind === "pdf") return bytes.subarray(0, 1024).includes("%PDF-") ? file(type, bytes) : null;
-    if (kind === "convertible-image") {
+      if (picture === "image/heic" || picture === "image/heif") return file(picture, bytes);
       const metadata = await (await loadSharp())(bytes).metadata();
-      // Already a type that the model reads, under another name.
-      if (["png", "jpeg", "webp"].includes(metadata.format)) return file(`image/${metadata.format}`, bytes);
+      if (attachmentKind({ mediaType: picture }) === "image") return file(picture, bytes);
       const size = convertedBytes(metadata);
       if (size > MAX_CONVERTED_BYTES) return "imageTooLarge";
       if (size > budget.convertedBytes) return "imagesTooLarge";
       budget.convertedBytes -= size;
       return file("image/png", await convertToPng(bytes));
     }
+    if (kind === "pdf") return bytes.subarray(0, 1024).includes("%PDF-") ? file(type, bytes) : null;
     const whole = kind === "text" ? plainText(bytes).trim() : "";
     const { text: content, cut } =
       kind === "docx"
