@@ -23,6 +23,7 @@ import { SettingsIndex } from "@/components/settings/SettingsIndex";
 import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { SettingsNav, SettingsSection } from "@/components/settings/SettingsSection";
 import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
@@ -85,15 +86,6 @@ const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], Message> = {
   audit: "Account",
   "claude-code": "Claude Code",
 };
-
-function formatDateTime(value: Date, locale: Locale): string {
-  return value.toLocaleString(dateLocale(locale), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function planLabel(plan: string, t: Translate): string {
   if (plan === "team") return PLANS.TEAM.name;
@@ -456,7 +448,7 @@ export default async function SettingsPage() {
                             <p className="mt-0.5 break-all font-mono text-xs text-quill-muted">{externalActionDetail(row)}</p>
                           )}
                           <p className="mt-0.5 text-xs text-quill-muted">
-                            {sourceText(row.source)} · {formatDateTime(row.createdAt, locale)}
+                            {sourceText(row.source)} · <LocalDateTime iso={row.createdAt.toISOString()} />
                             {refusalText(row) && ` · ${refusalText(row)}`}
                           </p>
                         </div>
@@ -493,7 +485,7 @@ export default async function SettingsPage() {
                       <tbody>
                         {agentActions.map((row) => (
                           <tr key={row.id} className="border-b border-quill-border last:border-0">
-                            <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(row.createdAt, locale)}</td>
+                            <td className="py-2 pr-4 whitespace-nowrap"><LocalDateTime iso={row.createdAt.toISOString()} /></td>
                             <td className="py-2 pr-4">{sourceText(row.source)}</td>
                             <td className="py-2 pr-4 font-mono text-xs">
                               {row.action}
@@ -637,7 +629,7 @@ export default async function SettingsPage() {
                       id,
                       label,
                       created: formatDate(createdAt, locale),
-                      lastUsed: lastUsedAt ? formatDateTime(lastUsedAt, locale) : null,
+                      lastUsed: lastUsedAt?.toISOString() ?? null,
                     }))}
                   />
                   <IntegrationRow

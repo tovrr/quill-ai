@@ -3,12 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLocalDateTime } from "@/components/LocalDateTime";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_AGENT_KEYS } from "@/lib/agent/key-limit";
 import { copyText } from "@/lib/clipboard";
 
+/** `created` is a text ready to show, `lastUsed` an ISO date. */
 export type AgentKey = { id: string; label: string; created: string; lastUsed: string | null };
 
 type Problem = "create" | "revoke" | "limit";
@@ -17,6 +19,7 @@ type Problem = "create" | "revoke" | "limit";
 export function AgentKeys({ keys }: { keys: AgentKey[] }) {
   const t = useT();
   const router = useRouter();
+  const localDateTime = useLocalDateTime();
   const [label, setLabel] = useState("");
   const [newKey, setNewKey] = useState<{ value: string; older: string[] } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -80,7 +83,7 @@ export function AgentKeys({ keys }: { keys: AgentKey[] }) {
               <div className="min-w-0">
                 <p className="break-words text-sm">{key.label}</p>
                 <p className="text-xs text-quill-muted">
-                  {t("Created {date}", { date: key.created })} · {key.lastUsed ? t("Last used {date}", { date: key.lastUsed }) : t("Never used")}
+                  {t("Created {date}", { date: key.created })} · {key.lastUsed ? t("Last used {date}", { date: localDateTime(key.lastUsed) }) : t("Never used")}
                 </p>
               </div>
               <Button
