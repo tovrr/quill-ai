@@ -8,7 +8,7 @@ import {
   normalizeWorkflowName,
   normalizeWorkflowPrompt,
 } from "@/lib/extensions/autopilot";
-import { activeWorkflowRefusal } from "@/lib/autopilot/active-limit";
+import { activeWorkflowLimit, activeWorkflowLimitText } from "@/lib/autopilot/active-limit";
 import { currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
 import { guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 
@@ -76,20 +76,23 @@ async function createWorkflow(request: Request) {
     );
   }
 
-  const refusal = await activeWorkflowRefusal(user);
-  if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
+  const limit = await activeWorkflowLimit(user);
 
   // A new workflow starts in observe mode (a dry run) under the tool policy in force now;
   // its owner switches it to active (PATCH mode) once the recorded runs look right.
-  const workflow = await createAutopilotWorkflow({
-    userId: user.id,
-    name,
-    prompt,
-    cronExpression,
-    timezone,
-    mode: "observe",
-    policyHash: await currentAutopilotPolicyHash(),
-  });
+  const workflow = await createAutopilotWorkflow(
+    {
+      userId: user.id,
+      name,
+      prompt,
+      cronExpression,
+      timezone,
+      mode: "observe",
+      policyHash: await currentAutopilotPolicyHash(),
+    },
+    limit,
+  );
+  if (!workflow) return NextResponse.json({ error: activeWorkflowLimitText(limit) }, { status: 409 });
 
   return NextResponse.json({ workflow }, { status: 201 });
 }

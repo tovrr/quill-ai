@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import {
+  activateAutopilotWorkflowByUserId,
   deleteAutopilotWorkflowByUserId,
   getAutopilotWorkflowById,
   updateAutopilotWorkflowByUserId,
@@ -13,7 +14,7 @@ import {
   normalizeWorkflowName,
   normalizeWorkflowPrompt,
 } from "@/lib/extensions/autopilot";
-import { activeWorkflowRefusal } from "@/lib/autopilot/active-limit";
+import { activeWorkflowLimit, activeWorkflowLimitText } from "@/lib/autopilot/active-limit";
 import { currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
 import { guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 
@@ -66,7 +67,7 @@ async function updateWorkflow(request: Request, { params }: Params) {
       }
     | null;
 
-  const updates: Parameters<typeof updateAutopilotWorkflowByUserId>[2] = {};
+  const updates: Parameters<typeof activateAutopilotWorkflowByUserId>[2] & { status?: "active" | "paused" } = {};
 
   if (body?.name !== undefined) {
     const name = normalizeWorkflowName(body.name);
@@ -128,12 +129,18 @@ async function updateWorkflow(request: Request, { params }: Params) {
     return NextResponse.json({ error: "No updates supplied" }, { status: 400 });
   }
 
-  if (resumed) {
-    const refusal = await activeWorkflowRefusal(user);
-    if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
+  const { status, ...changes } = updates;
+  if (status === "active") {
+    const limit = await activeWorkflowLimit(user);
+    const active = await activateAutopilotWorkflowByUserId(workflowId, userId, changes, limit);
+    if (active) return NextResponse.json({ workflow: active }, { status: 200 });
+    // Nothing was written: the limit, unless the workflow was deleted in the meantime.
+    return (await getAutopilotWorkflowById(workflowId))
+      ? NextResponse.json({ error: activeWorkflowLimitText(limit) }, { status: 409 })
+      : NextResponse.json({ error: "Workflow not found" }, { status: 404 });
   }
 
-  const workflow = await updateAutopilotWorkflowByUserId(workflowId, userId, updates);
+  const workflow = await updateAutopilotWorkflowByUserId(workflowId, userId, status ? { ...changes, status } : changes);
   if (!workflow) {
     return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
   }
