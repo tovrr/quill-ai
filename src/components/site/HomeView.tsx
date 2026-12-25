@@ -59,7 +59,7 @@ export function HomeView({ locale }: { locale: Locale }) {
             {t("See what your AI agents do.")}
           </h1>
           <p className="mt-4 max-w-2xl text-balance text-base leading-relaxed text-quill-muted sm:mt-6 sm:text-lg">
-            {t("Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. Schedule recurring tasks that wait for your approval.")}
+            {t("Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. With Pro, approve its risky actions or stop it. Schedule recurring tasks that wait for your approval.")}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3 sm:mt-8">
             <Link

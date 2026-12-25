@@ -18,8 +18,8 @@ export const SITE_FR = {
   "Already have an account?": "Vous avez déjà un compte\u00a0?",
   "Learn more": "En savoir plus",
   "See what your AI agents do.": "Voyez ce que font vos agents IA.",
-  "Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. Schedule recurring tasks that wait for your approval.":
-    "Connectez Claude Code et voyez ses commandes, le nom des fichiers qu’il modifie et les pages web qu’il ouvre, dans un seul journal. Programmez des tâches qui attendent votre accord.",
+  "Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. With Pro, approve its risky actions or stop it. Schedule recurring tasks that wait for your approval.":
+    "Connectez Claude Code et voyez ses commandes, le nom des fichiers qu’il modifie et les pages web qu’il ouvre, dans un seul journal. Avec Pro, approuvez ses actions risquées ou arrêtez-le. Programmez des tâches qui attendent votre accord.",
   "Connect Claude Code": "Connecter Claude Code",
   "Try the chat, no account needed": "Essayer le chat sans compte",
   "What Claude Code sends to Nirlo: the tools it uses, the first line of commands, the lines of risky commands, file names and web addresses.":
