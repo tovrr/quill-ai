@@ -93,13 +93,16 @@ const REDACTIONS: Array<[RegExp, string]> = [
     /\b([A-Za-z0-9_]{0,40}?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret))(\s{0,8}[=:]\s{0,8})("[^"]{0,512}"|'[^']{0,512}'|[^\s&,;]{1,512})/gi,
     "$1$2[redacted]",
   ],
-  // the same names as command options (--token …, --db-password …), and curl's -u name:password (Docker's numeric
-  // user:group and a date format are not secrets)
+  // the same names as command options (--token …, --db-password …)
   [
     /(\s--?[A-Za-z0-9-]{0,40}?(?:password|passwd|secret|token|api-?key|access-?key|auth))\s{1,8}("[^"]{0,512}"|'[^']{0,512}'|[^\s-]\S{0,511})/gi,
     "$1 [redacted]",
   ],
-  [/(\s(?:-[A-Za-z]{0,8}[uU](?:\s{1,8}|=)?|--(?:proxy-)?user(?:\s{1,8}|=)))(?!\+%)(?!(?<=\b(?:docker|podman)\s[^\n]{0,400})\d+:\d+(?!\S))("[^":]{0,256}:[^"]{1,512}"|'[^':]{0,256}:[^']{1,512}'|[^\s:"']{0,256}:[^\s]{1,512})/g, "$1[redacted]"],
+  // curl's -u name:password. Other programs give -u and --user another meaning (date, docker, rsync).
+  [
+    /(\bcurl(?=\s)[^\n|;]{0,400}?\s(?:-[A-Za-z#]{0,8}[uU]\s{0,8}|--(?:proxy-)?user[\s=]{1,8}))("[^":]{0,256}:[^"]{1,512}"|'[^':]{0,256}:[^']{1,512}'|[^\s:"']{0,256}:\S{1,512})/g,
+    "$1[redacted]",
+  ],
   // query strings in URLs
   [/(https?:\/\/[^\s?#]{1,2048})\?[^\s#]{0,4096}/gi, "$1?[query]"],
   // long opaque tokens (JWTs, hex or base64 blobs)

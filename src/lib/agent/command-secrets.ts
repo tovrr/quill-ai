@@ -28,18 +28,19 @@ const RULES: Rule[] = [
   { program: "(?:7z[ar]?|rar|unrar)", option: String.raw`-h?p(?=\S)` },
   { program: "sshpass", option: String.raw`-p\s*` },
   // docker login, helm registry login, az login…
-  { program: "login", option: String.raw`-p\s*` },
+  // Not the host of `ssh login -p 22`.
+  { program: String.raw`(?<!\b(?:ssh|scp|sftp|mosh)\s[^|;&]{0,200})(?<=\s)login`, option: String.raw`-p\s*` },
   { program: "(?:redis|valkey|keydb)-cli", option: String.raw`-a\s*` },
   { program: String.raw`(?:mongo\w*|cqlsh)`, option: String.raw`-p\s*` },
-  { program: "(?:zip|unzip|sqlcmd|bcp)", option: String.raw`-P\s*` },
-  { program: "(?:https?|xh)", option: String.raw`-a\s*` },
-  { program: "curl", option: String.raw`-b\s*` },
-  { program: String.raw`ldap\w+`, option: String.raw`-w\s*` },
+  { program: "(?:zip|unzip|sqlcmd|bcp)", option: String.raw`-\w*P\s*` },
+  { program: "(?:https?|xh)", option: String.raw`-\w*a\s*` },
+  { program: "curl", option: String.raw`-[\w#]*b\s*` },
+  { program: String.raw`ldap\w+`, option: String.raw`-\w*w\s*` },
   { program: "(?:smbclient|rpcclient)", option: String.raw`-U\s*` },
   { program: "lftp", option: String.raw`-u\s*` },
   { program: "openssl", option: String.raw`-[kK]\s+` },
   { program: "influx", option: String.raw`-t\s*` },
-  { program: String.raw`gh\s+secret\s+set`, option: String.raw`-b\s*` },
+  { program: String.raw`gh\s+secret\s+set`, option: String.raw`(?:-b\s*|--body(?:\s+|=))` },
   // The value has no option: rabbitmqctl add_user ana <password>, htpasswd -b file ana <password>
   { program: "rabbitmqctl", option: String.raw`(?:add_user|change_password)\s+\S+\s+` },
   { program: "htpasswd", option: String.raw`-\w*b\w*\s+\S+\s+\S+\s+` },
@@ -61,9 +62,21 @@ const OPTION = new RegExp(String.raw`(\s--?)([A-Za-z][\w-]{0,60})(\s+|=)(?!-)(${
 // aws configure set aws_secret_access_key <value>, npm config set //host/:_authToken <value>, setx NAME <value>
 const SET = new RegExp(String.raw`(\b(?:set|setx)\s+(?:-\w+\s+)*)(\S+)(\s+)(${WORD})`, "g");
 // echo <secret> | docker login --password-stdin, sudo -S <<< <secret>
-const READS_SECRET = String.raw`(?:-stdin\b|\bsudo\s+(?:-\w+\s+)*-\w*S|passwd\b|--with-token\b|passphrase-fd\b|\bsecrets?\b)`;
-const PIPED = new RegExp(String.raw`(\b(?:echo|printf)\s)(?:"[^"]*"|'[^']*'|[^|"'])+(\|[^\n]*${READS_SECRET})`, "g");
+const READS_SECRET = String.raw`(?:-stdin\b|\bsudo\s+(?:-\w+\s+)*-\w*S|passwd\b|--with-token\b|passphrase-fd\b|\bcreate\s+secret\b|\benv\s+add\b|\bsecrets?\s+(?:versions\s+)?(?:set|create|add|put|import)\b)`;
+const PIPED = new RegExp(String.raw`(\b(?:echo|printf)\s)(?:"[^"]*"|'[^']*'|>&|[^|;&"'])+(\|(?:>&|[^\n;&])*${READS_SECRET})`, "g");
 const HERE_STRING = new RegExp(String.raw`(${READS_SECRET}[^\n]*?<<<\s*)${WORD}`, "g");
+
+// -u name:password, in any program that is not known to give -u another meaning.
+const USER = new RegExp(String.raw`(\s(?:-u\s+|--(?:proxy-)?user(?:\s+|=)))(${WORD})`, "g");
+const CURL_USER = new RegExp(String.raw`((?<![\w.-])curl(?:\.exe)?(?=\s)${GAP}\s-[A-Za-z#]*[uU]\s*)(${WORD})`, "g");
+const CONTAINERS = /(?<![\w.-])(?:docker(?:-compose)?|podman(?:-compose)?|nerdctl|kubectl|oc|crictl)(?![\w.-])[^|;&]*$/;
+
+const COPIES = /(?<![\w.-])(?:rsync|scp)(?![\w.-])[^|;&]*$/;
+
+/** A user:group pair, a date format, an address or a host:/path, not name:password. */
+function isPlainPair(value: string, before: string): boolean {
+  return /^["']?(?:\d+:\d+["']?$|\+%|\w+:\/\/)/.test(value) || CONTAINERS.test(before) || COPIES.test(before);
+}
 
 /** Hides the value after each match of `names`, up to the quote that was open before the name. */
 function hideNamed(command: string, names: RegExp, isSecret: (name: string) => boolean): string {
@@ -102,6 +115,10 @@ export function maskCommand(command: string, isSecretKey: (name: string) => bool
     const secret = /^keys?$/i.test(name) ? /^["']?[\w+/=-]{16,}["']?$/.test(value) : SECRET_ENDING.test(name) || /-key$/i.test(name);
     return secret && !(dash.trim() === "-" && name.length < 2) ? `${dash}${name}${gap}${HIDDEN}` : all;
   });
+  out = out.replace(CURL_USER, (all, before: string, value: string) => (value.includes(":") ? before + HIDDEN : all));
+  out = out.replace(USER, (all, before: string, value: string, offset: number, whole: string) =>
+    value.includes(":") && !isPlainPair(value, whole.slice(0, offset)) ? before + HIDDEN : all,
+  );
   out = out.replace(SET, (all, before: string, name: string, gap: string) => (isSecret(name) ? `${before}${name}${gap}${HIDDEN}` : all));
   return hideNamed(out, NAMED, isSecret);
 }

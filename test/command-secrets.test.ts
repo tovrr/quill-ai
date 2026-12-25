@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { maskArgs } from "@/lib/agent/action-log";
 import { MAX_COMMAND_LENGTH } from "@/lib/agent/command-secrets";
+import { MAX_SCAN_LENGTH, redactErrorMessage } from "@/lib/observability/error-reporting";
 
 const stored = (command: string) => (maskArgs({ command }) as { command: string }).command;
 
@@ -51,11 +52,22 @@ const SECRETS = [
   `curl -d "{\\"password\\":\\"Hunter\\"}" https://acme.com`,
   "curl -b session=Hunter https://acme.com",
   "curl -u ana:Hunter https://acme.com",
+  "curl -sSu ana:Hunter https://acme.com",
+  "curl 'https://acme.com/?a=1&b=2' -u ana:Hunter",
+  "curl -u 1000:Hunter https://acme.com",
+  "curl -sb session=Hunter https://acme.com",
+  "curl -sSb session=Hunter https://acme.com",
+  "curl -sSfb 'session=Hunter; x=y' https://acme.com",
+  "deploy -u ana:Hunter app",
+  "deploy --user=ana:Hunter app",
+  "deploy -u ana:/Hunter app",
   "http -a ana:Hunter acme.com",
   "wget --http-password=Hunter https://acme.com",
   "unzip -P Hunter a.zip",
+  "unzip -oP Hunter a.zip",
   "7z x -pHunter a.7z",
   "ldapsearch -D cn=ana -w Hunter",
+  "ldapsearch -xw Hunter -D cn=ana",
   "smbclient //host/share -U ana%Hunter",
   "lftp -u ana,Hunter host",
   "openssl enc -aes-256-cbc -k Hunter -in a",
@@ -67,6 +79,13 @@ const SECRETS = [
   "npm config set //registry.npmjs.org/:_authToken Hunter",
   "kubectl create secret generic db --from-literal=user-name=Hunter",
   "gh secret set DEPLOY -b Hunter",
+  "gh secret set DEPLOY --body Hunter",
+  "gh secret set DEPLOY --body=Hunter",
+  "gh secret set DEPLOY --body 'Hunter x' --repo a/b",
+  "echo Hunter | gh secret set DEPLOY",
+  "echo Hunter 2>&1 | gh secret set DEPLOY",
+  "echo Hunter | wrangler secret put DEPLOY",
+  "echo Hunter | kubectl create secret generic db --from-file=pw=/dev/stdin",
   "htpasswd -b users ana Hunter",
   "rabbitmqctl add_user ana Hunter",
   "vault login Hunter",
@@ -98,6 +117,22 @@ const ORDINARY = [
   "cli --max-tokens 100",
   "tar -czf a.tgz src",
   "date -u +%H:%M",
+  'date -u "+%H:%M"',
+  "date -u '+%H:%M'",
+  "docker-compose run -u 1000:1000 app",
+  "docker run -u www:www app",
+  "kubectl exec -u 1000:1000 x",
+  "chroot --user 1000:1000 /srv ls",
+  "mvn -Dsource=http://localhost:8080 test",
+  "rsync -avu host:/src /dst",
+  "rsync -u host:/src /dst",
+  "ssh ana@login -p 22 ls",
+  "ssh login -p 22 ls",
+  "echo building && npm run deploy --prod | grep secret",
+  "echo building; npm run deploy | grep secrets",
+  "echo hello | grep secret",
+  "curl -sSfL https://acme.com",
+  "gh pr create --body text",
   "echo hello | tee a.txt",
   'grep -rn "password" src',
   "ls -la | grep key",
@@ -122,9 +157,29 @@ describe("the secrets of a command", () => {
 
   it("stays fast on hostile input", () => {
     const start = performance.now();
-    for (const piece of ["mysql ", "login -", 'mysql "', "a=", "set a ", "echo |", "' \"", "\\", "$(", " --a", "authorization:", "-u"]) {
+    for (const piece of ["mysql ", "login -", 'mysql "', "a=", "set a ", "echo |", "' \"", "\\", "$(", "curl ", "curl -u ", " --a", "authorization:", "-u"]) {
       stored(piece.repeat(MAX_COMMAND_LENGTH));
     }
     expect(performance.now() - start).toBeLessThan(1500);
+  });
+});
+
+describe("an error message that quotes a command", () => {
+  it.each(ORDINARY.map((command) => [command]))("keeps: %s", (command) => {
+    expect(redactErrorMessage(`Command failed: ${command}`)).toBe(`Command failed: ${command}`);
+  });
+
+  it.each([
+    "curl -u ana:Hunter https://acme.com",
+    "curl -sSu 'ana:Hunter x' https://acme.com",
+    "curl --user=ana:Hunter https://acme.com",
+  ])("hides the secret of: %s", (command) => {
+    expect(redactErrorMessage(`Command failed: ${command}`)).not.toContain("Hunter");
+  });
+
+  it("stays fast on hostile input", () => {
+    const start = performance.now();
+    for (const piece of ["curl ", "curl -u ", "curl -"]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
