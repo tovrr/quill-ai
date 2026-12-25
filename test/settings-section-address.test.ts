@@ -3,11 +3,20 @@ import { keepHashOnRefresh } from "@/components/settings/SettingsSection";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("gives the address of the open section to the router", () => {
+it("gives the router the address of each section opened by a click, until it is stopped", () => {
   const replaceState = vi.fn();
-  vi.stubGlobal("window", { location: { href: "https://nirlo.app/settings#connections" }, history: { replaceState } });
+  const location = { href: "https://nirlo.app/settings" };
+  const page = Object.assign(new EventTarget(), { location, history: { replaceState } });
+  vi.stubGlobal("window", page);
 
-  keepHashOnRefresh();
+  const stop = keepHashOnRefresh();
+  expect(replaceState).not.toHaveBeenCalled();
 
-  expect(replaceState).toHaveBeenCalledWith(null, "", "https://nirlo.app/settings#connections");
+  location.href = "https://nirlo.app/settings#connections";
+  page.dispatchEvent(new Event("hashchange"));
+  expect(replaceState).toHaveBeenCalledExactlyOnceWith(null, "", "https://nirlo.app/settings#connections");
+
+  stop();
+  page.dispatchEvent(new Event("hashchange"));
+  expect(replaceState).toHaveBeenCalledTimes(1);
 });

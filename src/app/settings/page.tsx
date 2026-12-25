@@ -628,7 +628,7 @@ export default async function SettingsPage() {
                     keys={apiKeys.map(({ id, label, createdAt, lastUsedAt }) => ({
                       id,
                       label,
-                      created: formatDate(createdAt, locale),
+                      created: createdAt?.toISOString() ?? null,
                       lastUsed: lastUsedAt?.toISOString() ?? null,
                     }))}
                   />

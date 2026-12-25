@@ -47,10 +47,10 @@ function subscribeToHash(listener: () => void) {
 /**
  * Next.js ignores a click on a link such as #connections, and puts back the address it knows at the
  * next router.refresh(): the section would close, with a new key still on screen. Its patched
- * replaceState takes the current address.
+ * replaceState takes the current address. Returns the way to stop.
  */
-export function keepHashOnRefresh() {
-  window.history.replaceState(null, "", window.location.href);
+export function keepHashOnRefresh(): () => void {
+  return subscribeToHash(() => window.history.replaceState(null, "", window.location.href));
 }
 
 /** The section named by the address, so a link such as /settings#agent-activity opens it. */
@@ -66,7 +66,7 @@ function useCurrentSection(): SettingsSectionId {
 export function SettingsNav() {
   const t = useT();
   const current = useCurrentSection();
-  useEffect(() => subscribeToHash(keepHashOnRefresh), []);
+  useEffect(keepHashOnRefresh, []);
   return (
     <div className="hidden w-62 shrink-0 overflow-y-auto border-r border-quill-border px-3 py-6 md:block">
       <h1 className="mb-5 px-3 text-2xl font-semibold tracking-tight">{t("Settings")}</h1>
