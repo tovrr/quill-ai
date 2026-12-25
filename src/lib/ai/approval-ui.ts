@@ -9,7 +9,11 @@ import type { UIMessage } from "ai";
  */
 export const APPROVAL_NOT_RUN_REASON = "The approval was not accepted, so the tool did not run.";
 
-export function denyUnfinishedApprovals(messages: UIMessage[]): UIMessage[] {
+/** After Stop, the tool may have run on the server without its result reaching the browser. */
+export const APPROVAL_STOPPED_REASON =
+  "The user stopped the answer before the result of this tool call arrived. The tool may have run.";
+
+export function denyUnfinishedApprovals(messages: UIMessage[], reason = APPROVAL_NOT_RUN_REASON): UIMessage[] {
   const lastIndex = messages.length - 1;
   const last = messages[lastIndex];
   if (!last || last.role !== "assistant") return messages;
@@ -22,7 +26,7 @@ export function denyUnfinishedApprovals(messages: UIMessage[]): UIMessage[] {
     return {
       ...part,
       state: "output-denied",
-      approval: { ...candidate.approval, approved: false, reason: APPROVAL_NOT_RUN_REASON },
+      approval: { ...candidate.approval, approved: false, reason },
     } as typeof part;
   });
   if (!changed) return messages;

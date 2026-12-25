@@ -18,7 +18,7 @@ import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
 import { IMAGE_FAILED_TEXT } from "@/lib/chat/generated-images";
 import { requestGeneratedImage } from "@/lib/chat/image-request";
-import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
+import { APPROVAL_STOPPED_REASON, denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
 import type { ChatOnFinishCallback, UIMessage } from "ai";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
@@ -1830,6 +1830,8 @@ export default function AgentPage() {
                       firstRenderableAt: null,
                     };
                     stop();
+                    // An approval left without its result would make the next question fail.
+                    setMessages((prev: UIMessage[]) => denyUnfinishedApprovals(prev, APPROVAL_STOPPED_REASON));
                     setAgentStatus("idle");
                   }}
                   onGenerateImage={handleGenerateImage}

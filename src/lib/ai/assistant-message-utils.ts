@@ -609,6 +609,11 @@ export function isRenderableMessagePart(part: unknown): boolean {
   return false;
 }
 
+/**
+ * True when the message has something to keep on screen once the turn is over. A tool call alone is
+ * not an answer, except one that waits for the user's approval or was just answered: replacing it
+ * would take the Approve and Deny buttons away.
+ */
 export function hasRenderableAssistantContent(message: MessageLike | null | undefined): boolean {
   if (!message || message.role !== "assistant") return false;
 
@@ -616,7 +621,7 @@ export function hasRenderableAssistantContent(message: MessageLike | null | unde
     if (!isRecord(part) || typeof part.type !== "string") return false;
 
     const partRecord = part as Record<string, unknown>;
-    const partType = partRecord.type;
+    const partType: string = part.type;
 
     if (partType === "text" || partType === "reasoning") {
       return hasRenderableTextValue(partRecord.text);
@@ -633,6 +638,10 @@ export function hasRenderableAssistantContent(message: MessageLike | null | unde
           ? partRecord.url
           : "";
       return imageUrl.trim().length > 0;
+    }
+
+    if (partType === "dynamic-tool" || partType.startsWith("tool-")) {
+      return typeof partRecord.state === "string" && TOOL_APPROVAL_STATES.has(partRecord.state);
     }
 
     return false;

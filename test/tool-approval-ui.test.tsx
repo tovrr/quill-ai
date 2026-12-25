@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
 import { ToolApprovalCard } from "@/components/agent/ToolApprovalCard";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
-import { APPROVAL_NOT_RUN_REASON, denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
+import { APPROVAL_NOT_RUN_REASON, APPROVAL_STOPPED_REASON, denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
+import { canonicalizeAssistantForDisplay, hasRenderableAssistantContent } from "@/lib/ai/assistant-message-utils";
+import { NO_TURN, answerStopped, endOfAnswer, questionSent } from "@/lib/chat/answer-turn";
 import { extractModelMessages } from "@/lib/chat/request-utils";
 
 const toolPart = (state: string, approval: Record<string, unknown>) => ({
@@ -79,6 +81,34 @@ describe("RealMessageBubble with an approval request", () => {
     expect(renderToStaticMarkup(createElement(RealMessageBubble, { message }))).toContain(
       "You refused this tool call.",
     );
+  });
+});
+
+describe("an approval request without any text", () => {
+  const endOf = (message: UIMessage, turn = questionSent(1000)) =>
+    endOfAnswer(turn, { role: message.role, hasContent: hasRenderableAssistantContent(message) });
+
+  it.each(["approval-requested", "approval-responded"])("is kept when the answer ends (%s)", (state) => {
+    const message = assistantWith(toolPart(state, {}));
+    expect(endOf(message)).toBe("keep");
+    expect(endOf(message, NO_TURN)).toBe("keep");
+    expect(canonicalizeAssistantForDisplay(message).parts).toEqual(message.parts);
+
+    const dynamic = assistantWith({ ...toolPart(state, {}), type: "dynamic-tool", toolName: "send_email" });
+    expect(endOf(dynamic)).toBe("keep");
+  });
+
+  it("still reports an answer that holds only finished, failed or refused tool calls", () => {
+    for (const state of ["input-available", "output-available", "output-error", "output-denied"]) {
+      expect(endOf(assistantWith(toolPart(state, {})))).toBe("say-not-completed");
+    }
+  });
+
+  it("is closed by Stop: the empty answer goes away, and the model learns the tool may have run", () => {
+    const answered = assistantWith(toolPart("approval-responded", { approved: true }));
+    const [, stopped] = denyUnfinishedApprovals([user, answered], APPROVAL_STOPPED_REASON);
+    expect((stopped.parts[0] as unknown as { approval: { reason: string } }).approval.reason).toBe(APPROVAL_STOPPED_REASON);
+    expect(endOf(stopped, answerStopped())).toBe("remove-empty-answer");
   });
 });
 
