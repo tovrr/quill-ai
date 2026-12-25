@@ -184,7 +184,7 @@ export const GUIDES: readonly Guide[] = [
   {
     slug: "connect-claude-code",
     title: "Connect Claude Code to Nirlo",
-    desc: "See what Claude Code does on your computer, approve its risky actions and stop it from Nirlo.",
+    desc: "See what Claude Code does on your computer. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.",
     category: "Control",
     blocks: [
       {
