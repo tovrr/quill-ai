@@ -721,6 +721,7 @@ export const FR = {
   "Too late: this action no longer waits. Nothing ran.": "Trop tard\u00a0: cette action n’attend plus. Rien n’a été lancé.",
   "Your answer could not be saved. Please try again.": "Votre réponse n’a pas pu être enregistrée. Veuillez réessayer.",
   "Your agents": "Vos agents",
+  "Approving actions and stopping an agent are part of Pro. On Free, Claude Code follows its own permissions, and its actions stay in your activity log.": "Approuver les actions et arrêter un agent font partie de Pro. Avec Free, Claude Code suit ses propres autorisations, et ses actions restent dans votre journal d’activité.",
   "Your agents are not available right now. Please try again later.": "Vos agents ne sont pas disponibles pour le moment. Réessayez plus tard.",
   "Stop|agent": "Arrêter",
   "Resume|agent": "Reprendre",

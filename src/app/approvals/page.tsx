@@ -170,7 +170,7 @@ export default function ApprovalsPage() {
             )}
 
             {agents ? (
-              <AgentList agents={agents.agents} refresh={refreshAgents} notify={setNotice} />
+              <AgentList state={agents} refresh={refreshAgents} notify={setNotice} />
             ) : (
               agentsFailed && (
                 <p className="px-1 text-sm text-quill-muted">

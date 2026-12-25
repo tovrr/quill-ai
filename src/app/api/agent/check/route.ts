@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { maskArgs, recordAction } from "@/lib/agent/action-log";
 import { findAgentKey } from "@/lib/agent/api-key";
 import { decide, REQUESTS_PER_DAY } from "@/lib/agent/control";
+import { canControlAgents } from "@/lib/agent/control-access";
 import { agentCheckSchema, EXTERNAL_ACTIONS_PER_DAY, MAX_REPORT_LENGTH } from "@/lib/agent/external-actions";
 import { createAgentRequest, getAgentControl } from "@/lib/data/agent-control";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
@@ -34,6 +35,15 @@ export async function POST(request: Request) {
   const lines = check.lines.map((command) => String((maskArgs({ command }) as { command: unknown }).command));
 
   let decision = decide(await getAgentControl(key.id), check.risks);
+  // The rules are part of Pro: on Free, the agent never waits for Nirlo and keeps its own permission
+  // rules. A stop made while on Pro holds until its owner resumes the agent, which Free allows.
+  if (decision === "ask" || decision === "refused") {
+    try {
+      if (!(await canControlAgents(key.userId))) return NextResponse.json({ decision: "pass" });
+    } catch {
+      return NextResponse.json({ error: "Approvals are not available" }, { status: 503 });
+    }
+  }
   if (decision === "ask") {
     const limit = await checkRateLimit({ key: `agent-requests:${key.userId}`, max: REQUESTS_PER_DAY, windowMs: DAY_MS });
     if (limit.allowed) {

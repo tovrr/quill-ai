@@ -40,10 +40,16 @@ export function decide(control: { rules: unknown; stoppedAt: Date | null } | und
 export type ControlledAgent = { id: string; name: string; lastUsedAt: string | null; stopped: boolean; rules: AgentRules };
 export type WaitingRequest = {
   id: string;
+  agentId: string;
   agentName: string;
   tool: string;
   risks: AgentRisk[];
   lines: string[];
   expiresAt: string;
 };
-export type AgentsState = { agents: ControlledAgent[]; requests: WaitingRequest[] };
+export type AgentsState = {
+  agents: ControlledAgent[];
+  requests: WaitingRequest[];
+  /** False on Free: no rules, no new stop. What is already stopped or waiting can still be released. */
+  canControl: boolean;
+};

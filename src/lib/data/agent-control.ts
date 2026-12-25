@@ -69,8 +69,25 @@ export async function answerAgentRequest(id: string, userId: string, approved: b
   return row ?? null;
 }
 
+/** True while an action of this agent waits for its owner. */
+export async function hasWaitingRequest(keyId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agentRequests.id })
+    .from(agentRequests)
+    .where(
+      and(
+        eq(agentRequests.keyId, keyId),
+        eq(agentRequests.userId, userId),
+        eq(agentRequests.status, "pending"),
+        gt(agentRequests.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /** The agents that check with Nirlo, and what waits for their owner. */
-export async function listAgentsState(userId: string): Promise<AgentsState> {
+export async function listAgentsState(userId: string): Promise<Omit<AgentsState, "canControl">> {
   const [agents, requests] = await Promise.all([
     db
       .select({ key: userApiKeys, control: agentControls })
@@ -97,6 +114,7 @@ export async function listAgentsState(userId: string): Promise<AgentsState> {
     })),
     requests: requests.map(({ request, agentName }) => ({
       id: request.id,
+      agentId: request.keyId,
       agentName,
       tool: request.tool,
       risks: request.risks as AgentRisk[],

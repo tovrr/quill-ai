@@ -192,6 +192,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "You need a Nirlo account, and Claude Code on your computer.",
           "You also need Node.js 18 or later. Run node --version in a terminal to check.",
+          "Seeing the actions of Claude Code is free. Approving them and stopping the agent are part of Pro, and of the 7-day trial.",
         ],
       },
       {
@@ -237,6 +238,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "In Approvals, under Your agents, open Rules. For each kind of action, choose Ask me, Never allow or Do not ask in Nirlo.",
           "Choose Stop to refuse the next action of the agent and end its turn. Choose Resume to let it work again.",
+          "When Pro or the trial ends, the rules no longer apply: Claude Code follows its own permissions. An agent you stopped stays stopped until you choose Resume.",
         ],
       },
       {
@@ -252,7 +254,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "What stays on your computer",
         points: [
-          "The content of your files and the output of commands.",
+          "Your files and the output of commands, except what appears in the first line of a command.",
           "Your conversation with Claude Code.",
           "The files Claude Code only reads, the words it searches for and the data it gives to MCP tools.",
         ],

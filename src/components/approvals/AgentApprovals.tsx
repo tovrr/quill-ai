@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { CommandLineIcon } from "@heroicons/react/24/outline";
 import { useDateLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
@@ -144,7 +145,8 @@ export function AgentRequestCard({
 }
 
 /** Stop, resume and rules of each outside agent. */
-export function AgentList({ agents, refresh, notify }: { agents: ControlledAgent[]; refresh: () => Promise<void>; notify: Notify }) {
+export function AgentList({ state, refresh, notify }: { state: AgentsState; refresh: () => Promise<void>; notify: Notify }) {
+  const { agents, requests, canControl } = state;
   const t = useT();
   const [busy, setBusy] = useState(false);
 
@@ -161,19 +163,44 @@ export function AgentList({ agents, refresh, notify }: { agents: ControlledAgent
   return (
     <section className="flex flex-col gap-3">
       <h2 className="px-1 text-sm font-medium text-quill-muted">{t("Your agents")}</h2>
+      {!canControl && <ProNote />}
       {agents.map((agent) => (
-        <AgentCard key={agent.id} agent={agent} busy={busy} onChange={(next) => void change(agent, next)} />
+        <AgentCard
+          key={agent.id}
+          agent={agent}
+          canControl={canControl}
+          waiting={requests.some((request) => request.agentId === agent.id)}
+          busy={busy}
+          onChange={(next) => void change(agent, next)}
+        />
       ))}
     </section>
   );
 }
 
+export function ProNote() {
+  const t = useT();
+  return (
+    <p className="px-1 text-sm">
+      {t("Approving actions and stopping an agent are part of Pro. On Free, Claude Code follows its own permissions, and its actions stay in your activity log.")}{" "}
+      <Link href="/pricing" className="underline underline-offset-4">
+        {t("See plans")}
+      </Link>
+    </p>
+  );
+}
+
 export function AgentCard({
   agent,
+  canControl,
+  waiting,
   busy,
   onChange,
 }: {
   agent: ControlledAgent;
+  canControl: boolean;
+  /** One of its actions waits for an answer. */
+  waiting: boolean;
   busy: boolean;
   onChange: (change: Parameters<typeof changeAgent>[1]) => void;
 }) {
@@ -191,53 +218,57 @@ export function AgentCard({
             {t("Claude Code")} · {lastUsed ? t("Last used {date}", { date: lastUsed }) : t("Never used")}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => onChange({ stopped: !agent.stopped })}
-          aria-label={agent.stopped ? t("Resume {name}", { name: agent.name }) : t("Stop {name}", { name: agent.name })}
-          className={`h-11 shrink-0 rounded-xl px-5 font-semibold ${agent.stopped ? "" : "text-quill-red"}`}
-        >
-          {agent.stopped ? t("Resume|agent") : t("Stop|agent")}
-        </Button>
+        {(canControl || agent.stopped || waiting) && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onChange({ stopped: !agent.stopped })}
+            aria-label={agent.stopped ? t("Resume {name}", { name: agent.name }) : t("Stop {name}", { name: agent.name })}
+            className={`h-11 shrink-0 rounded-xl px-5 font-semibold ${agent.stopped ? "" : "text-quill-red"}`}
+          >
+            {agent.stopped ? t("Resume|agent") : t("Stop|agent")}
+          </Button>
+        )}
       </div>
       {agent.stopped && (
         <p className="mt-2 text-sm">{t("Stopped. Its next action will be refused. A command that already runs is not cut.")}</p>
       )}
-      <Collapsible className="mt-2">
-        <CollapsibleTrigger asChild>
-          <Button type="button" variant="ghost" className="h-11 px-0 text-sm text-quill-muted underline underline-offset-4 hover:bg-transparent">
-            {t("Rules")}
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="flex flex-col gap-3 pt-1">
-          {AGENT_RISKS.map((risk) => (
-            <div key={risk} className="flex items-center justify-between gap-3">
-              <span className="min-w-0 text-sm">{t(RISK_TEXT[risk])}</span>
-              <Select
-                value={agent.rules[risk]}
-                disabled={busy}
-                onValueChange={(level) => onChange({ rules: { ...agent.rules, [risk]: level as RuleLevel } })}
-              >
-                <SelectTrigger aria-label={t(RISK_TEXT[risk])} className="h-11 w-48 shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {RULE_LEVELS.map((level) => (
-                    <SelectItem key={level} value={level}>
-                      {t(LEVEL_TEXT[level])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ))}
-          <p className="text-[13px] text-quill-muted">
-            {t("Nirlo recognises the usual commands, not all of them. Claude Code still applies its own permissions.")}
-          </p>
-        </CollapsibleContent>
-      </Collapsible>
+      {canControl && (
+        <Collapsible className="mt-2">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="ghost" className="h-11 px-0 text-sm text-quill-muted underline underline-offset-4 hover:bg-transparent">
+              {t("Rules")}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-col gap-3 pt-1">
+            {AGENT_RISKS.map((risk) => (
+              <div key={risk} className="flex items-center justify-between gap-3">
+                <span className="min-w-0 text-sm">{t(RISK_TEXT[risk])}</span>
+                <Select
+                  value={agent.rules[risk]}
+                  disabled={busy}
+                  onValueChange={(level) => onChange({ rules: { ...agent.rules, [risk]: level as RuleLevel } })}
+                >
+                  <SelectTrigger aria-label={t(RISK_TEXT[risk])} className="h-11 w-48 shrink-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RULE_LEVELS.map((level) => (
+                      <SelectItem key={level} value={level}>
+                        {t(LEVEL_TEXT[level])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ))}
+            <p className="text-[13px] text-quill-muted">
+              {t("Nirlo recognises the usual commands, not all of them. Claude Code still applies its own permissions.")}
+            </p>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
     </article>
   );
 }

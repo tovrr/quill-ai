@@ -11,7 +11,7 @@ const answerSchema = z.strictObject({ approved: z.boolean() });
 
 /**
  * The signed-in user's answer to an action that waits. A session only: the agent's own key can
- * ask, never approve.
+ * ask, never approve. Any plan can answer: a request made on Pro must not stay stuck after it ends.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);

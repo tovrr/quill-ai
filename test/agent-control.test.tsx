@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   expire: vi.fn(),
   answer: vi.fn(),
   update: vi.fn(),
+  waiting: vi.fn(),
+  isPro: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -29,13 +31,15 @@ vi.mock("@/lib/data/agent-control", () => ({
   expireAgentRequest: mocks.expire,
   answerAgentRequest: mocks.answer,
   updateAgentControl: mocks.update,
+  hasWaitingRequest: mocks.waiting,
 }));
+vi.mock("@/lib/agent/control-access", () => ({ canControlAgents: mocks.isPro }));
 
 import { POST as check } from "@/app/api/agent/check/route";
 import { GET as poll } from "@/app/api/agent/check/[id]/route";
 import { POST as answer } from "@/app/api/me/agent-requests/[id]/route";
 import { PATCH as change } from "@/app/api/me/agents/[id]/route";
-import { AgentCard, AgentRequestCard } from "@/components/approvals/AgentApprovals";
+import { AgentCard, AgentList, AgentRequestCard } from "@/components/approvals/AgentApprovals";
 import { agentRules, decide } from "@/lib/agent/control";
 
 const json = (body: unknown) => new Request("https://nirlo.app/x", { method: "POST", body: JSON.stringify(body) });
@@ -49,6 +53,7 @@ beforeEach(() => {
   mocks.findKey.mockResolvedValue({ id: "k1", userId: "u1" });
   mocks.limit.mockResolvedValue({ allowed: true });
   mocks.create.mockResolvedValue("r1");
+  mocks.isPro.mockResolvedValue(true);
 });
 
 describe("the rules", () => {
@@ -98,6 +103,52 @@ describe("POST /api/agent/check", () => {
     expect((await check(json({ ...push, lines: [] }))).status).toBe(422);
     mocks.findKey.mockResolvedValue(null);
     expect((await check(json(push))).status).toBe(401);
+  });
+});
+
+describe("an account without Pro", () => {
+  beforeEach(() => {
+    mocks.isPro.mockResolvedValue(false);
+  });
+
+  it("never makes the agent wait and never refuses its actions, whatever rules are left", async () => {
+    for (const rules of [{}, { push: "never" }]) {
+      mocks.control.mockResolvedValue({ rules, stoppedAt: null });
+      expect(await (await check(json(push))).json()).toEqual({ decision: "pass" });
+    }
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.recordAction).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stop its owner made, and can resume the agent", async () => {
+    mocks.control.mockResolvedValue({ rules: {}, stoppedAt: new Date() });
+    expect(await (await check(json(push))).json()).toEqual({ decision: "stopped" });
+    mocks.update.mockResolvedValue(true);
+    expect((await change(json({ stopped: false }), params)).status).toBe(200);
+  });
+
+  it("cannot change a rule, nor stop an agent unless one of its actions waits", async () => {
+    mocks.update.mockResolvedValue(true);
+    mocks.waiting.mockResolvedValue(true);
+    expect((await change(json({ rules: { push: "ask", delete: "ask", deploy: "ask" } }), params)).status).toBe(403);
+    mocks.waiting.mockResolvedValue(false);
+    expect((await change(json({ stopped: true }), params)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+    mocks.waiting.mockResolvedValue(true);
+    expect((await change(json({ stopped: true }), params)).status).toBe(200);
+    expect(mocks.waiting).toHaveBeenLastCalledWith("r1", "u1");
+  });
+
+  it("can still answer an action that waits", async () => {
+    mocks.answer.mockResolvedValue(row);
+    expect((await answer(json({ approved: false }), params)).status).toBe(200);
+  });
+
+  it("gets no decision when its plan cannot be read, so that the agent keeps its own rules", async () => {
+    mocks.isPro.mockRejectedValue(new Error("down"));
+    expect((await check(json(push))).status).toBe(503);
+    expect((await change(json({ stopped: true }), params)).status).toBe(503);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });
 
@@ -156,17 +207,33 @@ describe("the owner's answer and changes", () => {
 
 describe("the cards of the Approvals page", () => {
   it("show the command with its two answers", () => {
-    const request = { id: "r1", agentName: "My laptop", tool: "Bash", risks: ["push" as const, "delete" as const], lines: ["rm <a>", "git push"], expiresAt: row.expiresAt.toISOString() };
+    const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const, "delete" as const], lines: ["rm <a>", "git push"], expiresAt: row.expiresAt.toISOString() };
     const html = renderToStaticMarkup(<AgentRequestCard request={request} busy={false} onAnswer={() => {}} />);
     for (const text of ["My laptop", "Send code (git push) + Delete files or data", "rm &lt;a&gt;\ngit push", "Deny", "Approve"]) expect(html).toContain(text);
   });
 
   it("offer Stop to an agent that works, and Resume to one that is stopped", () => {
     const agent = { id: "k1", name: "My laptop", lastUsedAt: null, stopped: false, rules: agentRules({}) };
-    const card = (stopped: boolean) => renderToStaticMarkup(<AgentCard agent={{ ...agent, stopped }} busy={false} onChange={() => {}} />);
+    const card = (stopped: boolean) => renderToStaticMarkup(<AgentCard agent={{ ...agent, stopped }} canControl waiting={false} busy={false} onChange={() => {}} />);
     expect(card(false)).toContain(">Stop</button>");
     expect(card(false)).not.toContain("Its next action will be refused");
     expect(card(true)).toContain(">Resume</button>");
     expect(card(true)).toContain("Its next action will be refused");
+  });
+
+  it("without Pro, show the offer and only what releases an agent", () => {
+    const agent = { id: "k1", name: "My laptop", lastUsedAt: null, stopped: false, rules: agentRules({}) };
+    const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const], lines: ["git push"], expiresAt: row.expiresAt.toISOString() };
+    const list = (stopped: boolean, waiting: boolean, canControl = false) =>
+      renderToStaticMarkup(
+        <AgentList state={{ agents: [{ ...agent, stopped }], requests: waiting ? [request] : [], canControl }} refresh={async () => {}} notify={() => {}} />,
+      );
+    expect(list(false, false)).toContain("are part of Pro");
+    expect(list(false, false)).toContain('href="/pricing"');
+    expect(list(false, false)).not.toMatch(/>Stop<|>Resume<|>Rules</);
+    expect(list(true, false)).toContain(">Resume</button>");
+    expect(list(false, true)).toContain(">Stop</button>");
+    expect(list(false, false, true)).not.toContain("are part of Pro");
+    expect(list(false, false, true)).toContain(">Rules</button>");
   });
 });
