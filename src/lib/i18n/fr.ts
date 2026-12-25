@@ -170,6 +170,7 @@ export const FR = {
   "No card, no charge: when the trial ends, your account moves to the Free plan.": "Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.",
   "Subscription ended. Your account is on the Free plan.": "Abonnement terminé. Votre compte est sur l’offre Free.",
   "${price}/month": "{price}\u00a0$/mois",
+  "Next billing date": "Prochaine facturation",
   "Current period ends": "Fin de la période en cours",
   "Pro access given by Nirlo, nothing to pay.": "Accès Pro offert par Nirlo, rien à payer.",
   "Payment method": "Moyen de paiement",

@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
-const { cookie, google, entitlement } = vi.hoisted(() => ({
-  entitlement: { current: {} as Record<string, unknown>, source: "db", canUsePaidModes: true },
+const { cookie, google, entitlement, retrieve } = vi.hoisted(() => ({
+  retrieve: vi.fn(),
+  entitlement: { current: {} as Record<string, unknown>, source: "db", canUsePaidModes: true, fails: false },
   cookie: { value: undefined as string | undefined },
   google: { connection: undefined as { scopes: string } | undefined },
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ get: () => (cookie.value ? { value: cookie.value } : undefined) }),
@@ -43,9 +45,14 @@ vi.mock("@/lib/data/db-helpers", () => ({
   countUserMessagesToday: async () => 3,
   getGoogleConnectionByUserId: async () => google.connection,
   getMcpServersByUserId: async () => [{ status: "connected" }, { status: "error" }],
-  getUserEntitlementByUserId: async () => entitlement.current,
+  getUserEntitlementByUserId: async () => {
+    if (entitlement.fails) throw new Error("database down");
+    return entitlement.current;
+  },
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: entitlement.canUsePaidModes, source: entitlement.source }) }));
+vi.mock("@/lib/stripe/client", () => ({ stripeClient: { stripe: { subscriptions: { retrieve } } } }));
+vi.mock("@/lib/observability/logging", async (original) => ({ ...(await original<object>()), scheduleErrorReport: vi.fn() }));
 vi.mock("@/lib/chat/cost-budgets", () => ({ getDollarBudgetStatus: async () => ({ percent: 42, exceeded: false }) }));
 vi.mock("@/lib/data/agent-actions", () => ({
   listAgentActions: async () => [
@@ -74,6 +81,8 @@ beforeEach(() => {
   google.connection = undefined;
   entitlement.source = "db";
   entitlement.canUsePaidModes = true;
+  entitlement.fails = false;
+  retrieve.mockReset();
   entitlement.current = {
     plan: "pro",
     status: "past_due",
@@ -141,6 +150,83 @@ describe("/settings", () => {
       entitlement.current = row as typeof entitlement.current;
       expect(await renderPage()).not.toContain("given by Nirlo");
     }
+  });
+
+  describe("the date of a paid plan", () => {
+    const renewing = { status: "active", cancel_at_period_end: false, cancel_at: null, pause_collection: null };
+    const subscribed = (status: string) => ({ ...entitlement.current, status, stripeSubscriptionId: "sub_test" });
+
+    async function expectTitle(shown: "Next billing date" | "Current period ends") {
+      const html = await renderPage();
+      expect(html).toContain(shown);
+      expect(html).not.toContain(shown === "Next billing date" ? "Current period ends" : "Next billing date");
+      expect(html).toContain("January 15, 2027");
+      expect(html).not.toContain("database down");
+    }
+
+    it("is the next billing date of a subscription that renews, in both languages", async () => {
+      entitlement.current = subscribed("active");
+      retrieve.mockResolvedValue(renewing);
+      await expectTitle("Next billing date");
+      expect(retrieve).toHaveBeenCalledWith("sub_test", undefined, { timeout: 2000, maxNetworkRetries: 0 });
+      cookie.value = "fr";
+      expect(await renderPage()).toContain("Prochaine facturation");
+    });
+
+    it("is the end of the period once the customer cancelled, or while Stripe bills nothing", async () => {
+      entitlement.current = subscribed("active");
+      for (const change of [
+        { cancel_at_period_end: true },
+        { cancel_at: 1798761600 },
+        { pause_collection: { behavior: "void" } },
+        { status: "canceled" },
+      ]) {
+        retrieve.mockResolvedValue({ ...renewing, ...change });
+        await expectTitle("Current period ends");
+      }
+    });
+
+    it("is the end of the period for a late payment, without asking Stripe", async () => {
+      entitlement.current = subscribed("past_due");
+      await expectTitle("Current period ends");
+      expect(retrieve).not.toHaveBeenCalled();
+    });
+
+    it("is the end of the period when Stripe fails, does not know the subscription or is too slow", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      entitlement.current = subscribed("active");
+      retrieve.mockRejectedValueOnce(new Error("Stripe is down"));
+      await expectTitle("Current period ends");
+      retrieve.mockRejectedValueOnce(Object.assign(new Error("No such subscription: sub_test"), { code: "resource_missing" }));
+      await expectTitle("Current period ends");
+      retrieve.mockReturnValueOnce(new Promise(() => {}));
+      const start = Date.now();
+      await expectTitle("Current period ends");
+      expect(Date.now() - start).toBeLessThan(4000);
+      expect(warn).toHaveBeenCalledTimes(3);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("sub_test");
+      warn.mockRestore();
+    });
+  });
+
+  it("never says nothing to pay next to billing rows, or when the subscription could not be read", async () => {
+    entitlement.source = "env";
+    const billing = ["Payment method", "Billing email", "Current period ends"];
+    // A plan Stripe may still bill, even without a saved subscription.
+    for (const status of ["active", "past_due"]) {
+      entitlement.current = { ...entitlement.current, status };
+      const html = await renderPage();
+      expect(html).not.toContain("nothing to pay");
+      for (const text of billing) expect(html).toContain(text);
+    }
+    entitlement.current = { ...entitlement.current, status: "canceled", stripeSubscriptionId: "sub_test" };
+    const former = await renderPage();
+    expect(former).toContain("Pro access given by Nirlo, nothing to pay.");
+    for (const text of billing) expect(former).not.toContain(text);
+    entitlement.fails = true;
+    const unread = await renderPage();
+    expect(unread).toContain("Pro plan");
+    for (const text of ["nothing to pay", "/month", ...billing]) expect(unread).not.toContain(text);
   });
 
   it("still shows the billing of a subscriber whose access is also given", async () => {

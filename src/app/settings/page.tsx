@@ -31,11 +31,13 @@ import { SignOutButton } from "@/components/settings/SignOutButton";
 import { UsageMeter } from "@/components/settings/UsageMeter";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
+import { subscriptionRenews } from "@/lib/stripe/subscription-renewal";
 import { PLANS } from "@/lib/stripe/types";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
 import {
   canManageBilling as canOpenBillingPortal,
   hasCancelableSubscription,
+  hasNothingToPay,
   hasPaidSubscriptionEnded,
   isGithubShownConnected,
   showsBillingDetails,
@@ -162,8 +164,16 @@ export default async function SettingsPage() {
   const loadEntitlement = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" });
   const loadAccess = loadEntitlement.then((resolved) => resolved.canUsePaidModes);
 
+  const loadPlanRow = loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined);
+  // Asked in Stripe for an active paid plan only. No answer from Stripe is not a failed section.
+  const loadRenewal = loadPlanRow.then(({ value: row }) =>
+    row?.stripeSubscriptionId && row.status === "active" && hasCancelableSubscription(row)
+      ? subscriptionRenews(row.stripeSubscriptionId)
+      : false,
+  );
+
   const sections = await Promise.all([
-    loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
+    loadPlanRow,
     loadSettingsSection("google", () => getGoogleConnectionByUserId(userId), undefined),
     // Only whether the connection still works: the page never needs the decrypted token.
     loadSettingsSection(
@@ -200,7 +210,7 @@ export default async function SettingsPage() {
     ),
   ]);
   const [
-    { value: entitlement },
+    { value: entitlement, failed: planRowFailed },
     { value: googleConnection },
     { value: githubConnection },
     { value: mcpServers },
@@ -214,7 +224,10 @@ export default async function SettingsPage() {
   ] = sections;
   const someSectionFailed = anySectionFailed(sections);
 
-  const hasGivenPro = isAccessGiven && !hasCancelableSubscription(entitlement);
+  const isRenewing = await loadRenewal;
+
+  // Without its row, an account may still have a subscription: Pro is shown, "nothing to pay" is not.
+  const hasGivenPro = isAccessGiven && (planRowFailed || hasNothingToPay(entitlement));
   const activePlan = hasGivenPro ? "pro" : (entitlement?.plan ?? "free");
   const activeStatus = entitlement?.status ?? "active";
   const isTrial = activePlan === "trial";
@@ -278,7 +291,7 @@ export default async function SettingsPage() {
                       <p className="font-semibold">{t("{plan} plan", { plan: planLabel(activePlan, t) })}</p>
                       <p className="mt-0.5 text-sm text-quill-muted">
                         {hasGivenPro
-                          ? t("Pro access given by Nirlo, nothing to pay.")
+                          ? !planRowFailed && t("Pro access given by Nirlo, nothing to pay.")
                           : paidSubscriptionEnded
                             ? t("Subscription ended. Your account is on the Free plan.")
                             : isTrial
@@ -327,11 +340,11 @@ export default async function SettingsPage() {
                     </p>
                   )}
 
-                  {showsBillingDetails(entitlement) && (
+                  {!hasGivenPro && showsBillingDetails(entitlement) && (
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">
                       {!paidSubscriptionEnded && (
                         <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">{t("Current period ends")}</span>
+                          <span className="text-sm text-quill-muted">{t(isRenewing ? "Next billing date" : "Current period ends")}</span>
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
