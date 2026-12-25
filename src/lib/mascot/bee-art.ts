@@ -7,7 +7,7 @@
 export type BeeMood = "idle" | "typing" | "working" | "approved" | "approval" | "done" | "pet";
 export type BeeSeason = "none" | "winter" | "new-year";
 
-export const BEE_WIDTH = 64;
+export const BEE_WIDTH = 40;
 export const BEE_HEIGHT = 27;
 export const BEE_FRAME_MS = 125;
 
@@ -70,8 +70,10 @@ const WORKER_COLORS = [
   { f: "m", F: "M" },
 ] as const;
 
-const HIVE_X = 46;
+const HIVE_X = 24;
 const DOOR_X = HIVE_X + 5;
+/** Where the big bee is when it stands on the edge of the message box. */
+const GROUND = BEE_HEIGHT - BEE.length;
 const HOP = [0, 1, 2, 1];
 const HOVER = [0, 0, 1, 1, 2, 2, 1, 1];
 
@@ -119,8 +121,8 @@ function drawScene(mood: BeeMood, frame: number, season: BeeSeason): Map<number,
 
   const worker = (i: 0 | 1 | 2, x: number, y: number, left = false) =>
     put(facing(WORKER[(frame + i) % 2]!, left), x, y, WORKER_COLORS[i]);
-  const guard = (x: number, y: number, left = false) => {
-    put(facing(WINGS[frame % 2]!, left), x + (left ? 7 : 1), y - 2);
+  const guard = (x: number, y: number, left = false, flapping = true) => {
+    put(facing(WINGS[flapping ? frame % 2 : 0]!, left), x + (left ? 7 : 1), y - 2);
     put(facing(frame % 28 < 2 ? BEE_BLINK : BEE, left), x, y);
     if (festive) put(facing(HAT, left), x + (left ? 0 : 8), y - 2);
   };
@@ -133,7 +135,7 @@ function drawScene(mood: BeeMood, frame: number, season: BeeSeason): Map<number,
   };
 
   if (festive) {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 6; i++) {
       dot((i * 23 + (frame >> 3) + (i % 3)) % BEE_WIDTH, (i * 11 + (frame >> 1)) % (BEE_HEIGHT + 4), "a");
     }
   }
@@ -143,7 +145,7 @@ function drawScene(mood: BeeMood, frame: number, season: BeeSeason): Map<number,
       if (age > 8) return;
       for (let ray = 0; ray < 8; ray++) {
         const angle = (ray * Math.PI) / 4;
-        dot(8 + i * 11 + Math.cos(angle) * age * 0.8, 8 + Math.sin(angle) * age * 0.8, i ? "R" : "Y");
+        dot(8 + i * 14 + Math.cos(angle) * age * 0.8, 8 + Math.sin(angle) * age * 0.8, i ? "R" : "Y");
       }
     });
   }
@@ -151,49 +153,47 @@ function drawScene(mood: BeeMood, frame: number, season: BeeSeason): Map<number,
   switch (mood) {
     case "idle":
       hive();
-      guard(27, 9 + hover);
-      worker(0, 2, hover > 1 ? 19 : 18);
-      worker(1, 13, hover > 1 ? 13 : 14);
-      worker(2, 50, hover ? 5 : 4, true);
+      guard(7, GROUND, false, frame % 28 < 8);
+      worker(0, 0, hover > 1 ? 12 : 11);
+      worker(1, 13, hover > 1 ? 7 : 8);
+      worker(2, 28, hover ? 6 : 5, true);
       break;
     case "typing":
       hive();
-      guard(27, hover > 1 ? 16 : 15, true);
-      worker(0, 2, 19);
-      worker(1, 14, 17);
-      worker(2, 50, 5, true);
+      guard(7, GROUND, true, false);
+      worker(0, 0, 10);
+      worker(1, 13, 8, true);
+      worker(2, 28, 6, true);
       break;
     case "working":
     case "approved": {
-      hive(mood === "approved" ? "G" : undefined);
-      // The agents go out and come back through the door, the guard flies a figure of eight.
+      // The agents go out and come back behind the hive, over the guard that turns to watch them.
       ([0, 1, 2] as const).forEach((i) => {
-        const step = (frame + i * 20) % 60;
-        const returning = step < 30;
-        const way = returning ? step / 30 : (60 - step) / 30;
-        const x = -4 + way * 54;
-        if (x < HIVE_X) worker(i, x, 20 - Math.sin(way * Math.PI) * (6 + i * 3), !returning);
+        const step = (frame + i * 16) % 48;
+        const returning = step < 24;
+        const way = returning ? step / 24 : (48 - step) / 24;
+        worker(i, -8 + way * 36, 9 - Math.sin(way * Math.PI) * (1 + i * 4), !returning);
       });
-      const turn = frame / 8;
-      guard(Math.round(20 + Math.sin(turn) * 9), Math.round(9 + Math.sin(2 * turn) * 3), Math.cos(turn) < 0);
+      hive(mood === "approved" ? "G" : undefined);
+      guard(7, GROUND - (hover > 1 ? 1 : 0), frame % 32 >= 16);
       break;
     }
     case "approval":
       hive("R");
-      guard(30, hover > 1 ? 15 : 14, true);
-      worker(0, 0, 20);
-      worker(1, 10, 18 + ((frame >> 2) % 2));
-      worker(2, 20, 21);
-      put(ATTENTION, 20, 5 + ((frame >> 2) % 2));
+      guard(8, GROUND, true, false);
+      worker(0, 0, 22);
+      worker(1, 20, 8, true);
+      worker(2, 30, 6, true);
+      put(ATTENTION, 9, 5 + ((frame >> 2) % 2));
       break;
     case "done":
     case "pet":
       hive();
-      guard(26, 10 - hop());
-      worker(0, 2, 17 - hop());
-      worker(1, 13, 13 - hop(1));
-      worker(2, 50, 4 - hop(2), true);
-      if (mood === "pet") put(HEART, 43, 6 - (frame % 6));
+      guard(7, GROUND - hop());
+      worker(0, 0, 11 - hop());
+      worker(1, 13, 7 - hop(1));
+      worker(2, 28, 6 - hop(2), true);
+      if (mood === "pet") put(HEART, 20, 6 - (frame % 6));
       break;
   }
   return pixels;
