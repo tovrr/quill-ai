@@ -9,7 +9,7 @@ import crypto from "crypto";
  * 1. Generate a per-request CSP nonce and attach it to the response CSP header
  *    so client-component pages (login, agent, etc.) can hydrate. Without this,
  *    Next.js 16's RSC bootstrap <script> tags are blocked by the strict
- *    `script-src 'self'` policy in next.config.ts and the page stays blank.
+ *    `script-src 'self'` policy and the page stays blank.
  * 2. Expose the same nonce to server components via `x-nonce` request header,
  *    so layout.tsx can put it on its own inline <script> tags.
  *
