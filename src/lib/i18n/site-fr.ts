@@ -22,8 +22,8 @@ export const SITE_FR = {
     "Connectez Claude Code et voyez ses commandes, le nom des fichiers qu’il modifie et les pages web qu’il ouvre, dans un seul journal. Programmez des tâches qui attendent votre accord.",
   "Connect Claude Code": "Connecter Claude Code",
   "Try the chat, no account needed": "Essayer le chat sans compte",
-  "What Claude Code sends to Nirlo: the tools it uses, the first line of commands, file names and web addresses.":
-    "Ce que Claude Code envoie à Nirlo\u00a0: les outils utilisés, la première ligne des commandes, les noms de fichiers et les adresses web.",
+  "What Claude Code sends to Nirlo: the tools it uses, the first line of commands, the lines of risky commands, file names and web addresses.":
+    "Ce que Claude Code envoie à Nirlo\u00a0: les outils utilisés, la première ligne des commandes, les lignes des commandes risquées, les noms de fichiers et les adresses web.",
   "Example": "Exemple",
   "One log for your agents.": "Un seul journal pour vos agents.",
   "See what ran, when, and whether it worked. Download it as CSV.":
