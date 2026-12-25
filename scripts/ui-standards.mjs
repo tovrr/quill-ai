@@ -12,6 +12,7 @@ const IMPORT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx"]);
 const SVG_ALLOWLIST = new Set([
   "src/components/ui/QuillLogo.tsx",
   "src/components/ui/GoogleLogo.tsx",
+  "src/components/ui/GithubLogo.tsx",
   "src/lib/social-image.tsx",
   "src/components/agent/NirloBee.tsx",
 ]);

@@ -144,6 +144,7 @@ describe("pending sign-in kept by the app", () => {
     const raw = (createdAt: number, extra: Record<string, unknown> = {}) =>
       JSON.stringify({ state: STATE, verifier: VERIFIER, returnPath: "/agent", createdAt, ...extra });
     expect(readPendingMobileSignIn(raw(now - 1000), now)).toEqual({
+      provider: "google",
       state: STATE,
       verifier: VERIFIER,
       returnPath: "/agent",
@@ -248,6 +249,21 @@ describe("GET /api/mobile/auth/start", () => {
     expect(body).toMatchObject({ provider: "google", callbackURL: "/api/mobile/auth/finish", disableRedirect: true });
   });
 
+  it("starts GitHub sign-in only when it is set up, and no other provider", async () => {
+    const { GET } = await import("@/app/api/mobile/auth/start/route");
+    const query = `?state=${STATE}&challenge=${CHALLENGE}&provider=`;
+    expect((await GET(start(`${query}github`))).status).toBe(400);
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_ID", "id");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_SECRET", "secret");
+    expect((await GET(start(`${query}apple`))).status).toBe(400);
+    expect(signInSocial).not.toHaveBeenCalled();
+    signInSocial.mockResolvedValue(new Response(JSON.stringify({ url: "https://github.com/login/oauth/authorize?x=1" })));
+    expect((await GET(start(`${query}github`))).headers.get("location")).toBe("https://github.com/login/oauth/authorize?x=1");
+    expect(signInSocial.mock.calls[0][0].body.provider).toBe("github");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_ID", "");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_SECRET", "");
+  });
+
   it("does not redirect anywhere but https", async () => {
     signInSocial.mockResolvedValue(new Response(JSON.stringify({ url: "javascript:alert(1)" }), { status: 200 }));
     const { GET } = await import("@/app/api/mobile/auth/start/route");
@@ -310,6 +326,17 @@ describe("GET /api/mobile/auth/finish", () => {
     const noSession = location(await GET(request()));
     expect(noSession).toContain("error=no_session");
     expect(noSession).not.toContain("code=");
+  });
+
+  it.each([
+    ["account_not_linked", "account_not_linked"],
+    ["email_not_verified", "email_not_verified"],
+    ["email_not_found", "email_not_verified"],
+    ["anything", "google"],
+  ])("tells the app why the sign-in was refused: %s", async (error, sent) => {
+    const { GET } = await import("@/app/api/mobile/auth/finish/route");
+    const loc = location(await GET(request(`?error=${error}`)));
+    expect(new URL(loc, "https://quill.test").searchParams.get("error")).toBe(sent);
   });
 
   it("does not hand over a session that Chrome already had before this sign-in", async () => {
@@ -534,8 +561,8 @@ describe("app side (mobile-auth-client)", () => {
   const goodLink = () => buildMobileAuthCallback({ state: STATE, code: sealMobileAuthCode(OTT, CHALLENGE) });
 
   it("opens the browser with the state and the verifier's challenge, and keeps both", async () => {
-    const { startNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
-    await startNativeGoogleSignIn("/agent?chat=1");
+    const { startNativeSignIn } = await import("@/lib/mobile-auth-client");
+    await startNativeSignIn("google", "/agent?chat=1");
     const kept = JSON.parse(store.get(MOBILE_AUTH_PENDING_KEY) ?? "{}");
     const url = new URL(opened[0]);
     expect(url.origin + url.pathname).toBe("https://quill.test/api/mobile/auth/start");
@@ -548,16 +575,16 @@ describe("app side (mobile-auth-client)", () => {
   it("accepts the App Link on the app's own origin like the custom-scheme link", async () => {
     keepPending();
     fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
-    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const { completeNativeSignIn } = await import("@/lib/mobile-auth-client");
     const link = `https://quill.test${buildMobileAppLinkPath({ state: STATE, code: sealMobileAuthCode(OTT, CHALLENGE) })}`;
-    expect(await completeNativeGoogleSignIn(link)).toEqual({ kind: "signed-in", returnPath: "/agent?chat=1" });
+    expect(await completeNativeSignIn(link)).toEqual({ kind: "signed-in", returnPath: "/agent?chat=1" });
   });
 
   it("ignores the App Link path on another origin and keeps the sign-in pending", async () => {
     keepPending();
-    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const { completeNativeSignIn } = await import("@/lib/mobile-auth-client");
     const link = `https://evil.example${buildMobileAppLinkPath({ state: STATE, code: CODE })}`;
-    expect(await completeNativeGoogleSignIn(link)).toEqual({ kind: "ignored" });
+    expect(await completeNativeSignIn(link)).toEqual({ kind: "ignored" });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(store.get(MOBILE_AUTH_PENDING_KEY)).toBeTruthy();
   });
@@ -565,8 +592,8 @@ describe("app side (mobile-auth-client)", () => {
   it("trades a good link with the verifier, then forgets the pending sign-in", async () => {
     keepPending();
     fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
-    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
-    const outcome = await completeNativeGoogleSignIn(goodLink());
+    const { completeNativeSignIn } = await import("@/lib/mobile-auth-client");
+    const outcome = await completeNativeSignIn(goodLink());
     expect(outcome).toEqual({ kind: "signed-in", returnPath: "/agent?chat=1" });
     const [path, init] = fetchMock.mock.calls[0];
     expect(path).toBe("/api/mobile/auth/exchange");
@@ -575,29 +602,50 @@ describe("app side (mobile-auth-client)", () => {
   });
 
   it("ignores an old, replayed or foreign link and keeps a sign-in in progress", async () => {
-    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const { completeNativeSignIn } = await import("@/lib/mobile-auth-client");
     // Replay after use: nothing pending any more.
-    expect(await completeNativeGoogleSignIn(goodLink())).toEqual({ kind: "ignored" });
+    expect(await completeNativeSignIn(goodLink())).toEqual({ kind: "ignored" });
     keepPending();
     // Link for another sign-in, and a link that is not ours.
     const other = buildMobileAuthCallback({ state: "t".repeat(43), code: CODE });
-    expect(await completeNativeGoogleSignIn(other)).toEqual({ kind: "ignored" });
-    expect(await completeNativeGoogleSignIn("https://evil.example/x")).toEqual({ kind: "ignored" });
+    expect(await completeNativeSignIn(other)).toEqual({ kind: "ignored" });
+    expect(await completeNativeSignIn("https://evil.example/x")).toEqual({ kind: "ignored" });
     expect(store.has(MOBILE_AUTH_PENDING_KEY)).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("reports a failed sign-in or a refused exchange for our pending sign-in", async () => {
-    const { completeNativeGoogleSignIn } = await import("@/lib/mobile-auth-client");
+    const { completeNativeSignIn } = await import("@/lib/mobile-auth-client");
     keepPending();
-    expect(await completeNativeGoogleSignIn(buildMobileAuthCallback({ state: STATE, error: "google" }))).toEqual({
+    expect(await completeNativeSignIn(buildMobileAuthCallback({ state: STATE, error: "google" }))).toEqual({
       kind: "failed",
+      provider: "google",
+      returnPath: "/agent?chat=1",
       reason: "sign-in-failed",
     });
     expect(store.has(MOBILE_AUTH_PENDING_KEY)).toBe(false);
     keepPending();
     fetchMock.mockResolvedValue(new Response("{}", { status: 400 }));
-    expect(await completeNativeGoogleSignIn(goodLink())).toEqual({ kind: "failed", reason: "exchange-failed" });
+    expect(await completeNativeSignIn(goodLink())).toEqual({
+      kind: "failed",
+      provider: "google",
+      returnPath: "/agent?chat=1",
+      reason: "exchange-failed",
+    });
+  });
+
+  it("keeps the provider and the page wanted, to explain a refusal of GitHub", async () => {
+    const { startNativeSignIn, completeNativeSignIn } = await import("@/lib/mobile-auth-client");
+    await startNativeSignIn("github", "/agent?chat=1");
+    const sent = new URL(opened[0]).searchParams;
+    expect(sent.get("provider")).toBe("github");
+    const link = buildMobileAuthCallback({ state: sent.get("state")!, error: "account_not_linked" });
+    expect(await completeNativeSignIn(link)).toEqual({
+      kind: "failed",
+      provider: "github",
+      returnPath: "/agent?chat=1",
+      reason: "account_not_linked",
+    });
   });
 
   it("handles the launch link once, so a reload after sign-in does not replay it", async () => {
