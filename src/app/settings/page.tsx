@@ -192,7 +192,12 @@ export default async function SettingsPage() {
       null,
     ),
     // Given by the settings of the server (PAID_USER_IDS, PAID_USER_EMAILS): no trial, no payment.
-    loadSettingsSection("given-access", () => loadEntitlement.then((resolved) => resolved.source === "env"), false),
+    // "env" without paid modes means that the plan could not be read, not that access was given.
+    loadSettingsSection(
+      "given-access",
+      () => loadEntitlement.then((resolved) => resolved.source === "env" && resolved.canUsePaidModes),
+      false,
+    ),
   ]);
   const [
     { value: entitlement },

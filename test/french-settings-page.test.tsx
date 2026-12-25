@@ -4,7 +4,7 @@ import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
 const { cookie, google, entitlement } = vi.hoisted(() => ({
-  entitlement: { current: {} as Record<string, unknown>, source: "db" },
+  entitlement: { current: {} as Record<string, unknown>, source: "db", canUsePaidModes: true },
   cookie: { value: undefined as string | undefined },
   google: { connection: undefined as { scopes: string } | undefined },
 }));
@@ -45,7 +45,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   getMcpServersByUserId: async () => [{ status: "connected" }, { status: "error" }],
   getUserEntitlementByUserId: async () => entitlement.current,
 }));
-vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: true, source: entitlement.source }) }));
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: entitlement.canUsePaidModes, source: entitlement.source }) }));
 vi.mock("@/lib/chat/cost-budgets", () => ({ getDollarBudgetStatus: async () => ({ percent: 42, exceeded: false }) }));
 vi.mock("@/lib/data/agent-actions", () => ({
   listAgentActions: async () => [
@@ -73,6 +73,7 @@ beforeEach(() => {
   cookie.value = undefined;
   google.connection = undefined;
   entitlement.source = "db";
+  entitlement.canUsePaidModes = true;
   entitlement.current = {
     plan: "pro",
     status: "past_due",
@@ -130,6 +131,15 @@ describe("/settings", () => {
       expect(html).toContain("Pro plan");
       expect(html).toContain("Pro access given by Nirlo, nothing to pay.");
       for (const text of ["Free trial of Pro", "No card, no charge", "See plans", "Current period ends", "/month"]) expect(html).not.toContain(text);
+    }
+  });
+
+  it("does not call an access given when the plan could not be read", async () => {
+    entitlement.source = "env";
+    entitlement.canUsePaidModes = false;
+    for (const row of [undefined, { plan: "trial", status: "active", trialEndsAt: new Date("2027-01-15T12:00:00Z") }, entitlement.current]) {
+      entitlement.current = row as typeof entitlement.current;
+      expect(await renderPage()).not.toContain("given by Nirlo");
     }
   });
 

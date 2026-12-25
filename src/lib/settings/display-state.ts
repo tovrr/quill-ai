@@ -13,7 +13,7 @@ export function canManageBilling(entitlement: EntitlementForDisplay): boolean {
 }
 
 /**
- * The next billing date, the payment method and the billing email, only for a plan paid in Stripe.
+ * The end of the current period, the payment method and the billing email, only for a plan paid in Stripe.
  * The free trial of Pro has no card and is never charged.
  */
 export function showsBillingDetails(entitlement: EntitlementForDisplay): boolean {
@@ -32,7 +32,7 @@ export function hasCancelableSubscription(entitlement: EntitlementForDisplay): b
 
 /**
  * A paid plan whose Stripe subscription ended: the row keeps its plan name but gives Free access,
- * so /settings shows no price and no next billing date.
+ * so /settings shows no price and no end of period.
  */
 export function hasPaidSubscriptionEnded(plan: string | null | undefined, status: string | null | undefined): boolean {
   return (plan === "pro" || plan === "team") && status === "canceled";
