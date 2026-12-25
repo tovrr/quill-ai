@@ -99,7 +99,7 @@ export function deleteCounterQuery(key: string) {
   return db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key)).returning({ key: rateLimitCounters.key });
 }
 
-/** Counters whose window ended before this time are deleted by the daily purge. */
+/** Counters whose window ended before this time are deleted by the hourly purge. */
 export function rateLimitPurgeCutoff(now: Date): Date {
   return new Date(now.getTime() - 86_400_000);
 }

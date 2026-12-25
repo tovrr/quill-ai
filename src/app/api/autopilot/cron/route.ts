@@ -18,7 +18,9 @@
  * cost is at-most-once delivery: a run lost after the claim waits for its next slot.
  * Two passes at the same moment (Vercel can send one twice) never run a workflow twice: the
  * claim succeeds for one only. A workflow its owner is running by hand is left due, for the
- * next pass (see src/lib/autopilot/run-slot.ts).
+ * next pass (see src/lib/autopilot/run-slot.ts). When the counter behind that slot cannot answer,
+ * the workflow still runs, on the claim alone, and an error is logged: a broken counter must not
+ * stop every scheduled run.
  *
  * A stored nextRunAt that is not on the workflow's schedule (saved before computeNextRunAt
  * followed it) is corrected first: when the real date is still to come, the workflow is
@@ -142,8 +144,11 @@ async function runDueWorkflows() {
       const nextRunAt = valid ? (upcoming ?? computeNextRunAt(cronExpression, timezone, now)) : null;
 
       if (due) {
-        slotTaken = (await takeRunSlot(workflow.id)).allowed;
-        if (!slotTaken) {
+        const slot = await takeRunSlot(workflow.id);
+        slotTaken = slot.allowed;
+        if (slot.unavailable) {
+          console.error(JSON.stringify({ event: "autopilot.cron.run_slot_unavailable", workflowId: workflow.id }));
+        } else if (!slotTaken) {
           console.warn(JSON.stringify({ event: "autopilot.cron.already_running", workflowId: workflow.id }));
           results.push({ id: workflow.id, status: "skipped" });
           continue;
