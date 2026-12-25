@@ -6,14 +6,24 @@ import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
+import { passwordProblem, resetOutcome, takeLinkToken } from "@/lib/auth/password-forms";
 
-const FAILED = "Something went wrong. Check your connection and try again.";
-const DIFFERENT = "The two passwords are different.";
 const LINK = "flex h-11 w-full items-center justify-center rounded-xl bg-quill-accent text-sm font-semibold text-white transition-colors hover:bg-quill-accent-2";
 
-/** The token of a link made by `resetLink` (src/lib/auth/password-reset.ts). */
-export function tokenFromHash(hash: string): string {
-  return new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "";
+/** The end of the way: the password is changed, or the link no longer works. */
+export function ResetResult({ state }: { state: "done" | "expired" }) {
+  const t = useT();
+  const done = state === "done";
+  return (
+    <div className="flex flex-col gap-4">
+      <p role={done ? "status" : "alert"} className="text-sm text-quill-text">
+        {done ? t("Your password is changed. You can sign in.") : t("This link has expired or was already used. Ask for a new one.")}
+      </p>
+      <Link href={done ? "/login" : "/forgot-password"} className={LINK}>
+        {done ? t("Sign in") : t("Ask for a new link")}
+      </Link>
+    </div>
+  );
 }
 
 export function ResetPasswordForm() {
@@ -29,13 +39,11 @@ export function ResetPasswordForm() {
 
   useEffect(() => {
     const read = () => {
-      const found = tokenFromHash(window.location.hash);
+      const found = takeLinkToken(window);
       if (found) {
         kept.current = found;
         setToken(found);
         setState("idle");
-        // The page view tools can read the whole address, fragment included: leave them none.
-        window.history.replaceState(window.history.state, "", window.location.pathname);
       } else if (!kept.current) {
         setState("expired");
       }
@@ -49,42 +57,22 @@ export function ResetPasswordForm() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!token) return;
-    if (password !== repeated) {
-      setError(DIFFERENT);
+    const problem = passwordProblem(password, repeated);
+    if (problem) {
+      setError(problem);
       return;
     }
     setState("saving");
     setError("");
     const { error: refused } = await authClient
       .resetPassword({ newPassword: password, token })
-      .catch(() => ({ error: { message: FAILED, code: undefined } }));
-    if (!refused) {
-      setState("done");
-    } else if (refused.code === "INVALID_TOKEN" || refused.code === "USER_NOT_FOUND") {
-      setState("expired");
-    } else {
-      setError(refused.message ?? FAILED);
-      setState("idle");
-    }
+      .catch(() => ({ error: {} }));
+    const outcome = resetOutcome(refused);
+    setState(outcome.state);
+    setError(outcome.error);
   };
 
-  if (state === "done") {
-    return (
-      <div className="flex flex-col gap-4">
-        <p role="status" className="text-sm text-quill-text">{t("Your password is changed. You can sign in.")}</p>
-        <Link href="/login" className={LINK}>{t("Sign in")}</Link>
-      </div>
-    );
-  }
-
-  if (state === "expired") {
-    return (
-      <div className="flex flex-col gap-4">
-        <p role="alert" className="text-sm text-quill-text">{t("This link has expired or was already used. Ask for a new one.")}</p>
-        <Link href="/forgot-password" className={LINK}>{t("Ask for a new link")}</Link>
-      </div>
-    );
-  }
+  if (state === "done" || state === "expired") return <ResetResult state={state} />;
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">

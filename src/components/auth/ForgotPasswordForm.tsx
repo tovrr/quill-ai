@@ -5,8 +5,7 @@ import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
-
-const FAILED = "Something went wrong. Check your connection and try again.";
+import { requestErrorText } from "@/lib/auth/password-forms";
 
 export function ForgotPasswordForm() {
   const t = useT();
@@ -22,10 +21,9 @@ export function ForgotPasswordForm() {
     setError("");
     const { error: refused } = await authClient
       .requestPasswordReset({ email: email.trim() })
-      .catch(() => ({ error: { message: FAILED, code: undefined } }));
+      .catch(() => ({ error: {} }));
     if (refused) {
-      // The browser accepts some addresses that the server refuses ("a@b").
-      setError(refused.code === "VALIDATION_ERROR" ? "Invalid email" : (refused.message ?? FAILED));
+      setError(requestErrorText(refused));
       setState("idle");
       return;
     }

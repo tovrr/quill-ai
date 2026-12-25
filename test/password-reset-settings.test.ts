@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Loaded here, once, so that their slow first import is not on the time of the first test.
+import "better-auth";
+import "better-auth/adapters/memory";
+import "better-auth/plugins/one-time-token";
 
 // The real settings of src/lib/auth/server.ts, on a database in memory.
 type Row = Record<string, unknown>;
@@ -18,6 +22,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
 }));
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
 
+const SECRET = "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq";
 const email = "ana@example.com";
 const rows = (table: string): Row[] => store.tables[table];
 
@@ -35,7 +40,7 @@ async function askForLink(auth: Awaited<ReturnType<typeof loadAuth>>): Promise<s
 beforeEach(() => {
   for (const table of ["user", "session", "account", "verification"]) store.tables[table] = [];
   sendPasswordReset.mockReset().mockResolvedValue(undefined);
-  vi.stubEnv("BETTER_AUTH_SECRET", "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq");
+  vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubEnv("BETTER_AUTH_URL", "https://nirlo.app");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
   vi.stubEnv("VERCEL_URL", "");

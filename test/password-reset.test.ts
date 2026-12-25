@@ -9,7 +9,7 @@ vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => void pendi
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "fr" }) }) }));
 vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit }));
 
-import { tokenFromHash } from "@/components/auth/ResetPasswordForm";
+import { tokenFromHash } from "@/lib/auth/password-forms";
 import { resetEmail, resetLink, sendPasswordReset } from "@/lib/auth/password-reset";
 import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 
