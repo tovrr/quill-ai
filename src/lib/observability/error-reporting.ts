@@ -23,7 +23,7 @@
  * running function instance has its own count, so the real total can be higher.
  */
 
-import { maskUserOption } from "@/lib/agent/command-secrets";
+import { maskQuotedCommand } from "@/lib/agent/command-secrets";
 
 export type ServerErrorSource = "request" | "api";
 
@@ -70,8 +70,13 @@ const REDACTIONS: Array<[RegExp, string]> = [
   [/\b(Value|Text):[\s\S]*$/, "$1: [redacted]"],
   // JSON-quoted secrets, the usual shape of an upstream error body (snake_case and camelCase)
   [
-    /("(?:password|passwd|secret|token|access_?token|refresh_?token|id_?token|api_?key|x-api-key|client_?secret|authorization|cookie)"\s{0,8}:\s{0,8})"(?:[^"\\]|\\.){0,2048}"/gi,
+    /("(?:pass|pwd|jwt|password|passwd|secret|token|access_?token|refresh_?token|id_?token|api_?key|x-api-key|client_?secret|authorization|cookie)"\s{0,8}:\s{0,8})"(?:[^"\\]|\\.){0,2048}"/gi,
     '$1"[redacted]"',
+  ],
+  // the same inside a quoted string: \"password\":\"…\"
+  [
+    /(\\"[\w-]{0,40}(?:pass|pwd|jwt|password|passwd|secret|token|api_?key|authorization|cookie)\\"\s{0,8}:\s{0,8})\\"(?:[^"\\]|\\[^"]){0,2048}(?:\\"|$)/gi,
+    '$1\\"[redacted]\\"',
   ],
   // Cookie and API key headers
   [/\b((?:set-)?cookie)\s{0,8}:[^\n]{0,2048}/gi, "$1: [redacted]"],
@@ -115,7 +120,7 @@ export const MAX_SCAN_LENGTH = 2000;
 /** Removes e-mails, secrets, credentials and query strings, and caps the length. */
 export function redactErrorMessage(message: string): string {
   let out = message.slice(0, MAX_SCAN_LENGTH).replace(/[\u0000-\u001f\u007f]+/g, " ");
-  out = maskUserOption(out);
+  out = maskQuotedCommand(out);
   for (const [pattern, replacement] of REDACTIONS) out = out.replace(pattern, replacement);
   out = out.trim();
   return out.length > MAX_MESSAGE_LENGTH ? `${out.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : out;

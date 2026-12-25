@@ -8,6 +8,34 @@ const stored = (command: string) => (maskArgs({ command }) as { command: string 
 // "Hunter" stands for the secret in every command: a made-up value, short on purpose, so that only
 // its place in the command gives it away.
 const SECRETS = [
+  `psql -c "ALTER USER ana PASSWORD 'Hunter'"`,
+  `psql -c "ALTER USER ana WITH ENCRYPTED PASSWORD 'Hunter x'; SELECT 1"`,
+  `psql -c "ALTER ROLE ana PASSWORD E'it''s Hunter'"`,
+  "psql -c 'ALTER USER ana PASSWORD $$Hunter$$'",
+  "psql -c 'ALTER USER ana PASSWORD '\\''Hunter x'\\'''",
+  `echo "ALTER USER ana PASSWORD 'Hunter'" | psql`,
+  `mysql -e "CREATE USER 'ana'@'%' IDENTIFIED BY 'Hunter'"`,
+  `mysql -e 'CREATE USER ana IDENTIFIED BY "Hunter x"'`,
+  `mysql -e "CREATE USER ana IDENTIFIED BY \\"Hunter x\\""`,
+  `mysql -e "ALTER USER ana IDENTIFIED WITH mysql_native_password BY 'Hunter'"`,
+  `mysql -e "SET PASSWORD FOR 'ana'@'%' = 'Hunter'"`,
+  `mysql -e "SET PASSWORD = PASSWORD('Hunter')"`,
+  `mysql -e "SET PASSWORD = 'Hunter'"`,
+  `sqlcmd -Q "ALTER LOGIN ana WITH PASSWORD = N'Hunter x'"`,
+  `sqlplus / @a "ALTER USER ana IDENTIFIED BY Hunter"`,
+  `psql -c "ALTER USER ana PASSWORD 'Hunter`,
+  "net user ana Hunter",
+  "net user ana Hunter /add",
+  'net.exe user "ana b" Hunter',
+  "net use Z: \\\\host\\share Hunter /user:ana",
+  "cmdkey /add:host /user:ana /pass:Hunter",
+  "snowsql -a acc -u ana -p Hunter",
+  'bash -c "deploy -u ana:Hunter" && ls',
+  "bash -c 'mysql -pHunter' && ls",
+  "bash -c 'deploy --user='ana:Hunter x''",
+  "deploy -u ana:\\$Hunter",
+  'deploy -u ana:"Hunter"',
+  "curl -H Authorization: Basic Hunter",
   "mysql -u root -pHunter shop",
   "mysql -uroot -p'Hunter x;y' shop",
   "sudo /usr/bin/mysqldump -pHunter shop",
@@ -99,6 +127,8 @@ const SECRETS = [
   "gh secret set DEPLOY --body=Hunter",
   "gh secret set DEPLOY --body 'Hunter x' --repo a/b",
   "gh -R a/b secret set DEPLOY --body Hunter",
+  "gh secret --repo a/b set DEPLOY --body Hunter",
+  "gh secret --env prod set DEPLOY -b Hunter",
   "echo Hunter | gh secret set DEPLOY",
   "echo Hunter | gh secret --repo a/b set DEPLOY",
   "echo Hunter | firebase functions:secrets:set KEY",
@@ -159,6 +189,21 @@ const ORDINARY = [
   "ssh login -p 22 ls",
   "ssh -i a.pem login -p 22 ls",
   "echo hello | sudo grep secret a.txt",
+  "echo hello | tee secrets.txt",
+  "echo hello | git grep secret",
+  "echo hello | sed s/secret/x/",
+  "echo hello | awk /secret/",
+  "cli -usage: foo",
+  'bash -c "docker run -u 1000:1000" && npm test',
+  "net user",
+  "net user ana",
+  "net user ana /delete",
+  "net user ana *",
+  "msbuild /p:Configuration=Release",
+  `grep -rn "IDENTIFIED BY" src`,
+  `git commit -m "Reset the password" -m 'and more'`,
+  `psql -c "SELECT password FROM users WHERE name = 'ana'"`,
+  "echo can't && deploy --user x",
   "echo hello || gh secret list",
   "echo building && npm run deploy --prod | grep secret",
   "echo building; npm run deploy | grep secrets",
@@ -185,6 +230,8 @@ describe("the secrets of a command", () => {
     expect(stored("mysql -u root -pHunter shop")).toBe("mysql -u root -p[redacted] shop");
     expect(stored("export DB_PASS=Hunter && npm start")).toBe("export DB_PASS=[redacted] && npm start");
     expect(stored("docker login -u ana -p Hunter ghcr.io")).toBe("docker login -u ana -p [redacted] ghcr.io");
+    expect(stored('bash -c "deploy -u ana:Hunter" && npm test')).toBe('bash -c "deploy -u [redacted]" && npm test');
+    expect(stored(`psql -c "ALTER USER ana PASSWORD 'Hunter'" && ls`)).toBe('psql -c "ALTER USER ana PASSWORD [redacted]" && ls');
   });
 
   it("stays fast on hostile input", () => {
@@ -201,23 +248,34 @@ describe("an error message that quotes a command", () => {
     expect(redactErrorMessage(`Command failed: ${command}`)).toBe(`Command failed: ${command}`);
   });
 
-  it.each([
-    "curl -u ana:Hunter https://acme.com",
-    "curl -sSu 'ana:Hunter x' https://acme.com",
-    "curl --user=ana:Hunter https://acme.com",
-    "curl.exe -u ana:Hunter x",
-    'curl "a|b" -u ana:Hunter',
-    "deploy -u ana:Hunter app",
-    "deploy -uana:Hunter app",
-    "deploy --user=ana:Hunter",
-    "docker exec app deploy -u ana:Hunter",
-  ])("hides the secret of: %s", (command) => {
+  it.each(SECRETS.map((command) => [command]))("hides the secret of: %s", (command) => {
     expect(redactErrorMessage(`Command failed: ${command}`)).not.toContain("Hunter");
+  });
+
+  it("keeps what follows the command", () => {
+    const end = "exited with code 127: not found";
+    expect(redactErrorMessage(`Command failed: bash -c "deploy -u ana:Hunter" ${end}`)).toBe(
+      `Command failed: bash -c "deploy -u [redacted]" ${end}`,
+    );
+    expect(redactErrorMessage(`Command failed: bash -c "docker run -u 1000:1000" ${end}`)).toBe(
+      `Command failed: bash -c "docker run -u 1000:1000" ${end}`,
+    );
+  });
+
+  it.each([
+    "duplicate key value violates unique constraint: users_pkey",
+    "missing key: name",
+    "Failed to set password hash",
+    "The password can't be empty: try again",
+    "Can't read the token file 'a.txt'",
+    "3 tests pass: 2 fail: 1",
+  ])("keeps the prose: %s", (message) => {
+    expect(redactErrorMessage(message)).toBe(message);
   });
 
   it("stays fast on hostile input", () => {
     const start = performance.now();
-    for (const piece of ["curl ", "curl -u ", "curl -", "curl -u a:b ", "docker run -u a:b ", "docker run -e ", "docker -", " -u a:b", "rsync -u a:/ "]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
+    for (const piece of ["curl ", "curl -u ", "curl -", "curl -u a:b ", "docker run -u a:b ", "docker run -e ", "docker -", " -u a:b", "rsync -u a:/ ", "password '", "net user a ", "\"", "'", "$("]) redactErrorMessage(piece.repeat(MAX_SCAN_LENGTH));
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
