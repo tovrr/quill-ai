@@ -305,6 +305,14 @@ export const FR = {
   "Add a file, web search or image": "Ajouter un fichier, une recherche web ou une image",
   "Attach file": "Joindre un fichier",
   "Remove {file}": "Retirer {file}",
+  "Nirlo cannot read {file}. Attach a PDF, an image, a Word (.docx) or Excel (.xlsx) file, or a text file (TXT, Markdown, CSV, JSON).":
+    "Nirlo ne peut pas lire {file}. Joignez un PDF, une image, un fichier Word (.docx) ou Excel (.xlsx), ou un fichier texte (TXT, Markdown, CSV, JSON).",
+  "Nirlo could not open {file}. It may be empty, damaged or password-protected. Check it, then attach it again.":
+    "Nirlo n’a pas pu ouvrir {file}. Il est peut-être vide, abîmé ou protégé par un mot de passe. Vérifiez-le, puis joignez-le à nouveau.",
+  "Your files are too large: {n} MB at most per message. Attach a smaller file.":
+    "Vos fichiers sont trop gros\u00a0: {n} Mo au maximum par message. Joignez un fichier plus petit.",
+  "The AI model used here cannot read PDFs or images. Paste the text into your message instead.":
+    "Le modèle d’IA utilisé ici ne peut pas lire les PDF ni les images. Collez plutôt le texte dans votre message.",
   "Search the web": "Chercher sur le web",
   "Disable web search": "Désactiver la recherche web",
   "Generate an image": "Créer une image",

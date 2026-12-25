@@ -88,6 +88,7 @@ The logic lives in `src/lib/chat/`:
 | Module | Holds |
 |---|---|
 | `request-utils.ts` | request parsing and validation, message extraction, last-user helpers |
+| `attachments.ts` | attached files: a PDF or an image goes to the model as a file, Word, Excel and text become text (`office-text.ts`), anything else is refused with a clear text. Accepted types and sizes, shared with the screen: `attachment-types.ts` |
 | `model-selection.ts` | `ChatMode`, daily limits per mode, provider and model resolution |
 | `access-gates.ts` | entitlement and quota enforcement, guest restrictions, paid-tier and web-search gates |
 | `policy-runtime.ts` | policy and permission decisions, sandbox status, `canRunCode`, warnings |

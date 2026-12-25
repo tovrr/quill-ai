@@ -13,6 +13,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { regeneratePayload } from "@/lib/chat/attachment-types";
 import { chatTitleToSave, UNNAMED_CHAT_TITLE } from "@/lib/chat/chat-title";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { buildAgentChatRequestBody } from "@/lib/chat/agent-chat-request";
@@ -20,7 +21,7 @@ import { IMAGE_FAILED_TEXT } from "@/lib/chat/generated-images";
 import { requestGeneratedImage } from "@/lib/chat/image-request";
 import { denyUnfinishedApprovals } from "@/lib/ai/approval-ui";
 import { CONTINUE_PROMPT, markInterrupted } from "@/lib/agent/incomplete-answer";
-import type { ChatOnFinishCallback, UIMessage } from "ai";
+import type { ChatOnFinishCallback, FileUIPart, UIMessage } from "ai";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -689,7 +690,7 @@ export default function AgentPage() {
   }, [visibleMessages]);
 
   const sendMessageTracked = useCallback(
-    (payload: { text: string; files?: FileList }, options?: { webSearch?: boolean }) => {
+    (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean }) => {
       setPageError(null);
       answerTurnRef.current = questionSent(Date.now());
       streamTelemetryRef.current = {
@@ -1475,9 +1476,11 @@ export default function AgentPage() {
     // Same path as a new message: a research question asks again before searching, and
     // the search choice of the previous answer is never reused. The history is cut only
     // when the card is answered, so typing something else keeps the last answer.
-    if (offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
+    // Like a new message, one with files is sent without the card, and with its files.
+    const payload = regeneratePayload(messages, target);
+    if (!payload.files && offerWebSearchFor(target.text, { regenerateFromMessageId: target.messageId })) return;
     setMessages(target.keep);
-    sendMessageTracked({ text: target.text });
+    sendMessageTracked(payload);
   }, [messages, setMessages, sendMessageTracked, offerWebSearchFor, isLoading]);
 
   const handleContinue = useCallback(() => {
