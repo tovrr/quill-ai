@@ -285,6 +285,9 @@ function hideNamed(command: string, names: RegExp, isSecret: (name: string) => b
     if ((quote === '"' || quote === "'") && !/["']/.test(match[0])) {
       while (end < command.length && command[end] !== quote) end += quote === '"' && command[end] === "\\" ? 2 : 1;
       end = Math.min(end, command.length);
+      // "curl -H \"Cookie: a\" x": the quote is one inside another.
+      const escaped = command[match.index - 2] === "\\" ? command.indexOf(`\\${quote}`, start) : -1;
+      if (escaped >= 0 && escaped < end) end = escaped;
     } else {
       // "name":"value": the quote after the colon opens the value, even when an earlier one is missing.
       const opens = /["']\s*:/.test(match[0]) && command[start] === open[start];
@@ -292,6 +295,54 @@ function hideNamed(command: string, names: RegExp, isSecret: (name: string) => b
     }
     if (end === start) continue;
     out += command.slice(read, start) + HIDDEN;
+    read = end;
+  }
+  return out + command.slice(read);
+}
+
+const QUOTED_TEXT = /\b(?:Value:|Text:|[Pp]arams:|(?:[Ss]et-)?[Cc]ookie\s{0,8}:|(?:SET-)?COOKIE\s{0,8}:)/g;
+
+/** Where a quote opened inside another one ends: bash -c "curl -H 'Cookie: a' x". -1 for none. */
+function innerQuoteEnd(text: string, from: number, at: number, limit: number): number {
+  let opened = "";
+  for (let i = from; i < at; i++) {
+    if (text[i] !== "'" && text[i] !== '"') continue;
+    if (opened) opened = opened === text[i] ? "" : opened;
+    else if (/[\s=(\\]/.test(text[i - 1] ?? "")) opened = text[i];
+  }
+  if (!opened) return -1;
+  for (let i = at; i < limit; i++) {
+    if (text[i] === opened && /[\s;|&)\\"']/.test(text[i + 1] ?? " ")) return text[i - 1] === "\\" ? i - 1 : i;
+  }
+  return -1;
+}
+
+/**
+ * Hides what follows `Text:`, `Value:`, `params:` and `Cookie:` in a command, up to the end of its
+ * quotes: what comes after them is still a command its owner has to read.
+ */
+export function maskQuotedText(command: string): string {
+  const open = openQuotes(command);
+  let out = "";
+  let read = 0;
+  for (const match of command.matchAll(QUOTED_TEXT)) {
+    if (match.index < read) continue;
+    const start = match.index + match[0].length;
+    const quote = open[start];
+    let end = wordEnd(command, start, "", /[|;&]/);
+    if (quote) {
+      const found = findQuote(command, quote, start);
+      const limit = found < 0 ? command.length : found;
+      let from = match.index;
+      while (from > 0 && open[from - 1] === quote) from--;
+      const inner = innerQuoteEnd(command, from, match.index, limit);
+      // The word can go on after its quote closes: 'Cookie: a='"$B".
+      const goesOn = found >= 0 && !/[\s;|&)\]}]/.test(command[found + 1] ?? " ");
+      end = inner >= 0 ? inner : goesOn ? wordEnd(command, found + 1, "", SHELL_BREAKS) : limit;
+    }
+    while (end > start && command[end - 1] === " ") end--;
+    if (end <= start) continue;
+    out += `${command.slice(read, start)} ${HIDDEN}`;
     read = end;
   }
   return out + command.slice(read);

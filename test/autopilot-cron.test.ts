@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   updateAutopilotWorkflowByUserId: vi.fn(),
   recordModelUsage: vi.fn(),
   purgeOldAgentActions: vi.fn(),
+  purgeOldAgentRequests: vi.fn(),
   purgeExpiredRateLimitCounters: vi.fn(),
 }));
 
@@ -94,6 +95,7 @@ vi.mock("@/lib/chat/budget-reservations", () => ({
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/data/agent-actions", () => ({ purgeOldAgentActions: mocks.purgeOldAgentActions }));
+vi.mock("@/lib/data/agent-control", () => ({ purgeOldAgentRequests: mocks.purgeOldAgentRequests }));
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
 }));
@@ -162,6 +164,7 @@ beforeEach(() => {
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf" });
   mocks.recordModelUsage.mockResolvedValue(undefined);
   mocks.purgeOldAgentActions.mockResolvedValue(0);
+  mocks.purgeOldAgentRequests.mockResolvedValue(0);
   mocks.purgeExpiredRateLimitCounters.mockResolvedValue(0);
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -197,6 +200,7 @@ describe("autopilot cron: agent action log purge", () => {
     const res = await GET(cronRequest("GET", `Bearer ${SECRET}`));
     expect(res.status).toBe(200);
     expect(mocks.purgeOldAgentActions).toHaveBeenCalledTimes(1);
+    expect(mocks.purgeOldAgentRequests).toHaveBeenCalledTimes(1);
     expect(mocks.purgeExpiredRateLimitCounters).toHaveBeenCalledTimes(1);
   });
 

@@ -51,6 +51,7 @@ import {
 } from "@/lib/autopilot/errors";
 import { AUTOPILOT_MIGRATION_FILE, guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 import { purgeOldAgentActions } from "@/lib/data/agent-actions";
+import { purgeOldAgentRequests } from "@/lib/data/agent-control";
 import { purgeExpiredRateLimitCounters } from "@/lib/observability/rate-limit-postgres";
 
 export const maxDuration = 300;
@@ -87,6 +88,8 @@ async function handleCron(req: NextRequest) {
   // Never throws; a failure is logged by purgeOldAgentActions itself.
   const purged = await purgeOldAgentActions();
   if (purged !== null) console.info(JSON.stringify({ event: "agent_action_log.purged", rows: purged }));
+  const purgedRequests = await purgeOldAgentRequests();
+  if (purgedRequests !== null) console.info(JSON.stringify({ event: "agent_request.purged", rows: purgedRequests }));
   const purgedCounters = await purgeExpiredRateLimitCounters();
   if (purgedCounters !== null) console.info(JSON.stringify({ event: "rate_limit_counter.purged", rows: purgedCounters }));
 
