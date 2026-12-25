@@ -154,21 +154,6 @@ When connected via MCP, OpenClaw can call:
 
 ---
 
-## sessions_send Integration (OpenClaw native)
-
-If you want to send tasks *from* Quill to OpenClaw via the OpenClaw gateway:
-
-1. Set `OPENCLAW_GATEWAY_URL=http://localhost:18789` in your Quill `.env.local`
-2. Use the Quill delegate API:
-   ```bash
-   curl -X POST https://your-quill-domain/api/agent/delegate \
-     -H "Cookie: <your-session>" \
-     -d '{"agent":"openclaw","task":"Summarise my emails from today"}'
-   ```
-3. OpenClaw will receive the task via `POST /sessions/send` and process it on your behalf.
-
----
-
 ## Troubleshooting
 
 | Issue | Fix |

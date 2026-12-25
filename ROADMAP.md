@@ -99,7 +99,7 @@ Pull request numbers are in tovrr/quill-ai.
   lines (#26), and `/agent` was reduced to three panels (#28).
 - AI Elements in the chat: copy button and message actions (#30, #31, #34).
 - GitHub: connection, repo picker, pull to canvas, publish (#38–#41).
-- Inert, double-gated skeletons for Hermes and OpenClaw. The delegate SSRF was fixed (#35–#37).
+- Inert, double-gated skeleton for Hermes as a chat model.
 - Stripe API version aligned with the SDK (#55, #56).
 
 **October – November — foundations**

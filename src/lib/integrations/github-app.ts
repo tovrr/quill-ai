@@ -1,9 +1,8 @@
 /**
  * GitHub App authentication helpers (Track C.3 -- safe skeleton, ROADMAP.md).
  *
- * Mirrors the shape already used for Hermes (src/lib/chat/model-selection.ts)
- * and OpenClaw (src/lib/execution/service.ts): double/triple-gated, fully
- * inert unless the real credentials are configured. Confirmed with the user
+ * Mirrors the shape already used for Hermes (src/lib/chat/model-selection.ts):
+ * double/triple-gated, fully inert unless the real credentials are configured. Confirmed with the user
  * 2026-08-14 ("ok onayliyorum") that this should ship as infrastructure
  * ahead of the user actually registering a GitHub App.
  *
@@ -41,7 +40,7 @@ const GITHUB_APP_CLIENT_SECRET = process.env.GITHUB_APP_CLIENT_SECRET ?? "";
  * Whether a real GitHub App is configured. Every route/helper in this
  * feature must gate on this before doing anything -- with any of the five
  * env vars unset (today's default), GitHub publish/pull features must be
- * fully inert, matching the Hermes/OpenClaw/Apex skeleton pattern.
+ * fully inert, matching the Hermes/Apex skeleton pattern.
  */
 export function isGithubAppConfigured(): boolean {
   return Boolean(
