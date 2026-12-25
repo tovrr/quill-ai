@@ -1,5 +1,5 @@
 /**
- * GET  /api/autopilot/cron  (Vercel Cron, daily: see vercel.json)
+ * GET  /api/autopilot/cron  (Vercel Cron, every hour: see vercel.json)
  * POST /api/autopilot/cron  (manual run)
  *
  * Finds active workflows whose nextRunAt is in the past and runs each one as its
@@ -16,6 +16,11 @@
  * first so a database that keeps refusing the write cannot get the workflow picked
  * (and billed) again on every tick: when the claim fails the model is not called. The
  * cost is at-most-once delivery: a run lost after the claim waits for its next slot.
+ * Two passes at the same moment (Vercel can send one twice) never run a workflow twice: the
+ * claim succeeds for one only. A workflow its owner is running by hand is left due, for the
+ * next pass (see src/lib/autopilot/run-slot.ts). When the counter behind that slot cannot answer,
+ * the workflow still runs, on the claim alone, and an error is logged: a broken counter must not
+ * stop every scheduled run.
  *
  * A stored nextRunAt that is not on the workflow's schedule (saved before computeNextRunAt
  * followed it) is corrected first: when the real date is still to come, the workflow is
@@ -25,7 +30,7 @@
  * the due-workflows query fails: the route answers 503 and names the migration file
  * instead of a bare 500 (see src/lib/autopilot/schema-guard.ts).
  *
- * Before the workflows, the same daily run deletes the agent actions older than
+ * Before the workflows, the same pass deletes the agent actions older than
  * AGENT_ACTIONS_RETENTION_DAYS (90 days, src/lib/data/agent-actions.ts). The purge is best
  * effort: when it fails, the workflows still run. It also deletes the rate limit counters whose
  * window ended more than a day ago (src/lib/observability/rate-limit-postgres.ts).
@@ -39,10 +44,12 @@ import { db } from "@/db";
 import { autopilotWorkflows } from "@/db/schema";
 import { and, asc, eq, lte, isNotNull } from "drizzle-orm";
 import {
+  claimDueAutopilotWorkflow,
   createAutopilotRun,
   updateAutopilotWorkflowByUserId,
 } from "@/lib/data/db-helpers";
 import { computeNextRunAt, isScheduleDate, normalizeCronExpression } from "@/lib/extensions/autopilot";
+import { releaseRunSlot, takeRunSlot } from "@/lib/autopilot/run-slot";
 import { MAX_WORKFLOWS_PER_INVOCATION, runWorkflow } from "@/lib/autopilot/run-workflow";
 import {
   describeErrorForLog,
@@ -123,6 +130,7 @@ async function runDueWorkflows() {
   const results: { id: string; status: string }[] = [];
 
   for (const workflow of dueWorkflows) {
+    let slotTaken = false;
     try {
       const { cronExpression, timezone } = workflow;
 
@@ -135,10 +143,26 @@ async function runDueWorkflows() {
       const upcoming = known && !due ? scheduledAt : null;
       const nextRunAt = valid ? (upcoming ?? computeNextRunAt(cronExpression, timezone, now)) : null;
 
+      if (due) {
+        const slot = await takeRunSlot(workflow.id);
+        slotTaken = slot.allowed;
+        if (slot.unavailable) {
+          console.error(JSON.stringify({ event: "autopilot.cron.run_slot_unavailable", workflowId: workflow.id }));
+        } else if (!slotTaken) {
+          console.warn(JSON.stringify({ event: "autopilot.cron.already_running", workflowId: workflow.id }));
+          results.push({ id: workflow.id, status: "skipped" });
+          continue;
+        }
+      }
+
       // 1. Claim. If nextRunAt cannot move, running the model would only bill it again
       // on the next tick, so the workflow is skipped and the others carry on.
       try {
-        await updateAutopilotWorkflowByUserId(workflow.id, workflow.userId, { nextRunAt });
+        const claimed = await claimDueAutopilotWorkflow(workflow.id, workflow.userId, now, nextRunAt);
+        if (!claimed) {
+          results.push({ id: workflow.id, status: "skipped" });
+          continue;
+        }
       } catch (err) {
         logBookkeepingFailure("autopilot.cron.claim_failed", workflow.id, err);
         results.push({ id: workflow.id, status: "skipped" });
@@ -194,6 +218,8 @@ async function runDueWorkflows() {
       // message so it can be found (see describeUnexpectedErrorForLog).
       logBookkeepingFailure("autopilot.cron.workflow_failed", workflow.id, err, describeUnexpectedErrorForLog);
       results.push({ id: workflow.id, status: "failed" });
+    } finally {
+      if (slotTaken) await releaseRunSlot(workflow.id);
     }
   }
 
