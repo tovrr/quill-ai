@@ -20,7 +20,7 @@ import {
   verifications,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, inArray, like, notLike, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, inArray, like, lte, notLike, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
@@ -516,6 +516,28 @@ export async function updateAutopilotWorkflowByUserId(
     .set({ ...updates, updatedAt: new Date() })
     .where(and(eq(autopilotWorkflows.id, workflowId), eq(autopilotWorkflows.userId, userId)))
     .returning();
+
+  return row ?? null;
+}
+
+/**
+ * Moves a due workflow to its next date, in one statement: of two cron passes at the same moment,
+ * only one gets the row. Null when there is nothing to claim any more: another pass took it, or
+ * its owner paused, rescheduled or deleted it since it was read.
+ */
+export async function claimDueAutopilotWorkflow(workflowId: string, userId: string, now: Date, nextRunAt: Date | null) {
+  const [row] = await db
+    .update(autopilotWorkflows)
+    .set({ nextRunAt, updatedAt: new Date() })
+    .where(
+      and(
+        eq(autopilotWorkflows.id, workflowId),
+        eq(autopilotWorkflows.userId, userId),
+        eq(autopilotWorkflows.status, "active"),
+        lte(autopilotWorkflows.nextRunAt, now),
+      ),
+    )
+    .returning({ id: autopilotWorkflows.id });
 
   return row ?? null;
 }

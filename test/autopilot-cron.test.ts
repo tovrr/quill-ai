@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => ({
   purgeOldAgentActions: vi.fn(),
   purgeOldAgentRequests: vi.fn(),
   purgeExpiredRateLimitCounters: vi.fn(),
+  checkRateLimit: vi.fn(),
+  claimedAt: vi.fn(),
+  releaseRateLimit: vi.fn(),
 }));
 
 // asc()/desc() return a marker the db mock below can sort by. Everything else in
@@ -99,7 +102,16 @@ vi.mock("@/lib/data/agent-control", () => ({ purgeOldAgentRequests: mocks.purgeO
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
 }));
+vi.mock("@/lib/observability/rate-limit", () => ({
+  checkRateLimit: mocks.checkRateLimit,
+  releaseRateLimit: mocks.releaseRateLimit,
+}));
 vi.mock("@/lib/data/db-helpers", () => ({
+  // The claim is the first update of a workflow; null means that another pass took it.
+  claimDueAutopilotWorkflow: (id: string, userId: string, now: Date, nextRunAt: Date | null) => {
+    mocks.claimedAt(now);
+    return mocks.updateAutopilotWorkflowByUserId(id, userId, { nextRunAt });
+  },
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
   createAutopilotRun: mocks.createAutopilotRun,
@@ -162,6 +174,8 @@ beforeEach(() => {
   mocks.saveMessage.mockResolvedValue({ id: "msg-1" });
   mocks.createAutopilotRun.mockResolvedValue({ id: "run-1" });
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf" });
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true });
+  mocks.releaseRateLimit.mockResolvedValue(undefined);
   mocks.recordModelUsage.mockResolvedValue(undefined);
   mocks.purgeOldAgentActions.mockResolvedValue(0);
   mocks.purgeOldAgentRequests.mockResolvedValue(0);
@@ -653,6 +667,64 @@ describe("autopilot cron: model timeout", () => {
   });
 });
 
+describe("autopilot cron: never two runs at once", () => {
+  const run = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
+
+  it("does not run a workflow that another pass claimed first", async () => {
+    mocks.dueRows = [workflow(1), workflow(2)];
+    mocks.updateAutopilotWorkflowByUserId.mockResolvedValueOnce(null);
+    expect(await (await run()).json()).toMatchObject({ ran: 1, skipped: 1, results: [{ id: "wf-1", status: "skipped" }, { id: "wf-2" }] });
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a workflow due, unclaimed, while its owner is running it by hand", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false });
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ key: "autopilot:running:workflow:wf-1", max: 1 }));
+    expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    // The slot belongs to the run in progress.
+    expect(mocks.releaseRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("still runs every workflow when the slot counter cannot answer, and logs an error for each", async () => {
+    mocks.dueRows = [workflow(1), workflow(2)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await (await run()).json()).toMatchObject({ ran: 2, skipped: 0 });
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    const logged = error.mock.calls.flat().join("\n");
+    for (const id of ["wf-1", "wf-2"]) expect(logged).toContain(`{"event":"autopilot.cron.run_slot_unavailable","workflowId":"${id}"}`);
+    expect(warn.mock.calls.flat().join("\n")).not.toContain("already_running");
+    // No slot was taken, so none is given back: it could be the one of a run by hand.
+    expect(mocks.releaseRateLimit).not.toHaveBeenCalled();
+    error.mockRestore();
+    warn.mockRestore();
+  });
+
+  it("does not run a workflow claimed by another pass, even when the slot counter cannot answer", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true });
+    mocks.updateAutopilotWorkflowByUserId.mockResolvedValueOnce(null);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("gives the slot back after a run, and when the claim fails", async () => {
+    mocks.dueRows = [workflow(1)];
+    await run();
+    expect(mocks.releaseRateLimit).toHaveBeenCalledWith("autopilot:running:workflow:wf-1");
+    mocks.updateAutopilotWorkflowByUserId.mockRejectedValue(new Error("db read-only"));
+    await run();
+    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("autopilot cron: bounded batch", () => {
   it("asks the database for at most MAX_WORKFLOWS_PER_INVOCATION rows", async () => {
     await GET(cronRequest("GET", `Bearer ${SECRET}`));
@@ -1056,7 +1128,7 @@ describe("autopilot cron: a database behind the code", () => {
 });
 
 describe("autopilot cron: a workflow runs only on its schedule", () => {
-  // The daily check, in the night of Thursday 24 December 2026.
+  // A check in the night of Thursday 24 December 2026.
   const NOW = new Date("2026-12-24T00:20:00Z");
   const runCron = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
 
@@ -1098,6 +1170,20 @@ describe("autopilot cron: a workflow runs only on its schedule", () => {
     expect(mocks.updateAutopilotWorkflowByUserId.mock.calls).toEqual([
       ["wf-1", "owner-1", { nextRunAt: new Date(expected) }],
     ]);
+  });
+
+  it.each([
+    ["every hour", "0 * * * *", "2026-12-24T01:00:00.000Z"],
+    ["every day", "0 9 * * *", "2026-12-24T09:00:00.000Z"],
+  ])("a workflow set for %s and three days late runs once, not once per missed time", async (_name, cronExpression, next) => {
+    mocks.dueRows = [workflow(1, { cronExpression, nextRunAt: new Date("2026-12-21T09:00:00Z") })];
+
+    expect(await (await runCron()).json()).toMatchObject({ ran: 1 });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    // The next date is after this pass, so the late ones are dropped. The claim uses the pass's own time.
+    expect(mocks.updateAutopilotWorkflowByUserId.mock.calls[0][2]).toEqual({ nextRunAt: new Date(next) });
+    expect(mocks.claimedAt.mock.calls).toEqual([[NOW]]);
   });
 
   it("an old one-hour date still runs when a scheduled time has passed since", async () => {

@@ -22,7 +22,7 @@ import { estimateTextCostUsd } from "@/lib/observability/model-prices";
  * the reservation once the real cost is saved; releaseBudget does it for a call that failed.
  *
  * A reservation is a row of rate_limit_counter: `count` is the amount in millionths of a dollar.
- * One that is never released (the server stopped) ends by itself at `resetAt`, and the daily
+ * One that is never released (the server stopped) ends by itself at `resetAt`, and the hourly
  * purge deletes the row.
  */
 
