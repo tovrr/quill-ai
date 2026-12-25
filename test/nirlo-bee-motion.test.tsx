@@ -59,8 +59,8 @@ describe("startBeeFrames", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("goes on while Nirlo works, until it is stopped", () => {
-    const stop = startBeeFrames("working", () => {});
+  it.each(["working", "approved"] as const)("goes on in the mood %s, until it is stopped", (mood) => {
+    const stop = startBeeFrames(mood, () => {});
     vi.advanceTimersByTime(REST_AFTER_MS * 3);
     expect(vi.getTimerCount()).toBe(1);
     stop();

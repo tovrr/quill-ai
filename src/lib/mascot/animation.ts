@@ -3,12 +3,12 @@ import { BEE_FRAME_MS, type BeeMood } from "@/lib/mascot/bee-art";
 /** The bee settles after this long in one mood, so an open tab does not keep the device busy. */
 export const REST_AFTER_MS = 20_000;
 
-/** Calls `onFrame` for each new picture, until the returned function is called. Only a working bee never rests. */
+/** Calls `onFrame` for each new picture, until the returned function is called. It never rests while Nirlo works, before or after an approval. */
 export function startBeeFrames(mood: BeeMood, onFrame: () => void): () => void {
   const startedAt = Date.now();
   const timer = setInterval(() => {
     if (document.hidden) return;
-    if (mood !== "working" && Date.now() - startedAt > REST_AFTER_MS) clearInterval(timer);
+    if (mood !== "working" && mood !== "approved" && Date.now() - startedAt > REST_AFTER_MS) clearInterval(timer);
     else onFrame();
   }, BEE_FRAME_MS);
   return () => clearInterval(timer);

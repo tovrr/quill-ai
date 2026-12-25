@@ -33,7 +33,7 @@ describe("beeLayers", () => {
 
   it("closes the door in red while an approval waits, and opens it in green once given", () => {
     const door = (mood: BeeMood, color: string) =>
-      beeLayers(mood, 4, "none").some((layer) => layer.color === color && layer.d.includes(`M51 ${BEE_HEIGHT - 5}h6`));
+      beeLayers(mood, 4, "none").some((layer) => layer.color === color && layer.d.includes(`M29 ${BEE_HEIGHT - 5}h6`));
     expect(door("approval", "#ef4444")).toBe(true);
     expect(door("approved", "#22b07d")).toBe(true);
     expect(door("idle", "#ef4444")).toBe(false);

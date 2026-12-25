@@ -17,9 +17,9 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const TYPING_MS = 1_500;
 const PET_MS = 1_800;
 
-/** A whole number of screen pixels per drawn pixel, smaller where height is short; gone in landscape on a phone. */
+/** On the right, above Send. Gone in landscape on a phone. */
 const SIZE_CLASS =
-  "h-[54px] w-32 md:[@media(min-height:800px)]:h-[81px] md:[@media(min-height:800px)]:w-48 [@media(max-height:500px)]:hidden";
+  "ml-auto mr-4 flex h-[40.5px] w-15 [@media(max-height:500px)]:hidden";
 
 function subscribeToReducedMotion(onChange: () => void) {
   const media = window.matchMedia(REDUCED_MOTION);
@@ -90,10 +90,11 @@ function LiveBee({ mood, draft }: Omit<NirloBeeProps, "enabled">) {
         setPetted(true);
         setPetCount((count) => count + 1);
       }}
-      className={`ml-4 rounded-md p-0 hover:bg-transparent ${SIZE_CLASS}`}
+      className={`rounded-md p-0 hover:bg-transparent ${SIZE_CLASS}`}
     >
       <svg
         viewBox={`0 0 ${BEE_WIDTH} ${BEE_HEIGHT}`}
+        preserveAspectRatio="xMidYMax meet"
         shapeRendering="crispEdges"
         aria-hidden="true"
         className="h-full w-full"
