@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Loaded here, once, so that their slow first import is not on the time of the first test.
+import "better-auth";
+import "better-auth/adapters/memory";
+import "better-auth/plugins/one-time-token";
+
+// The real settings of src/lib/auth/server.ts, on a database in memory.
+type Row = Record<string, unknown>;
+const store = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
+const sendPasswordReset = vi.hoisted(() => vi.fn());
+
+vi.mock("better-auth/adapters/drizzle", async () => {
+  const { memoryAdapter } = await import("better-auth/adapters/memory");
+  return { drizzleAdapter: () => memoryAdapter(store.tables) };
+});
+vi.mock("@/db", () => ({ db: {} }));
+vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  deleteVerificationsOfUser: async (userId: string) => {
+    store.tables.verification = store.tables.verification.filter((row) => row.value !== userId);
+  },
+}));
+vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
+
+const SECRET = "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq";
+const email = "ana@example.com";
+const rows = (table: string): Row[] => store.tables[table];
+
+async function loadAuth() {
+  vi.resetModules();
+  return (await import("@/lib/auth/server")).auth;
+}
+
+/** An account, and the token of a link asked for it. */
+async function askForLink(auth: Awaited<ReturnType<typeof loadAuth>>): Promise<string> {
+  await auth.api.requestPasswordReset({ body: { email } });
+  return sendPasswordReset.mock.calls.at(-1)![0].token;
+}
+
+beforeEach(() => {
+  for (const table of ["user", "session", "account", "verification"]) store.tables[table] = [];
+  sendPasswordReset.mockReset().mockResolvedValue(undefined);
+  vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
+  vi.stubEnv("BETTER_AUTH_URL", "https://nirlo.app");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+  vi.stubEnv("VERCEL_URL", "");
+  vi.stubEnv("GOOGLE_CLIENT_ID", "id");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
+  vi.stubEnv("RESEND_API_KEY", "key");
+  vi.stubEnv("EMAIL_FROM", "Nirlo <no-reply@example.com>");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the password reset settings", () => {
+  it.each(["RESEND_API_KEY", "EMAIL_FROM", "BETTER_AUTH_URL"])("stay off without %s", async (name) => {
+    vi.stubEnv(name, "");
+    const auth = await loadAuth();
+    expect(auth.options.emailAndPassword.sendResetPassword).toBeUndefined();
+    await expect(auth.api.requestPasswordReset({ body: { email } })).rejects.toMatchObject({
+      body: { code: "RESET_PASSWORD_DISABLED" },
+    });
+  });
+
+  it("make the link with the address of the settings, whatever the request says", async () => {
+    const auth = await loadAuth();
+    await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    const response = await auth.handler(
+      new Request("https://other.example/api/auth/request-password-reset", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://nirlo.app", "x-forwarded-host": "other.example" },
+        body: JSON.stringify({ email }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(sendPasswordReset.mock.calls[0][0].origin).toBe("https://nirlo.app");
+  });
+
+  it("give the same answer for an address without an account", async () => {
+    const auth = await loadAuth();
+    await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    const known = await auth.api.requestPasswordReset({ body: { email } });
+    expect(await auth.api.requestPasswordReset({ body: { email: "nobody@example.com" } })).toEqual(known);
+    expect(sendPasswordReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("keep no token in the table, and end the link after an hour", async () => {
+    const auth = await loadAuth();
+    await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    const token = await askForLink(auth);
+    expect(rows("verification")).toHaveLength(1);
+    expect(JSON.stringify(rows("verification"))).not.toContain(token);
+    const minutes = ((rows("verification")[0].expiresAt as Date).getTime() - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(59);
+    expect(minutes).toBeLessThanOrEqual(60);
+
+    rows("verification")[0].expiresAt = new Date(Date.now() - 1000);
+    await expect(auth.api.resetPassword({ body: { newPassword: "new-password", token } })).rejects.toMatchObject({
+      body: { code: "INVALID_TOKEN" },
+    });
+  });
+
+  it("change the password, sign out everywhere, and clear the requests of the account", async () => {
+    const auth = await loadAuth();
+    await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    expect(rows("session")).toHaveLength(1);
+    const first = await askForLink(auth);
+    const second = await askForLink(auth);
+
+    await auth.api.resetPassword({ body: { newPassword: "new-password", token: second } });
+    expect(rows("session")).toHaveLength(0);
+    expect(rows("verification")).toHaveLength(0);
+    for (const token of [first, second]) {
+      await expect(auth.api.resetPassword({ body: { newPassword: "third-password", token } })).rejects.toMatchObject({
+        body: { code: "INVALID_TOKEN" },
+      });
+    }
+    await expect(auth.api.signInEmail({ body: { email, password: "old-password" } })).rejects.toThrow();
+    expect((await auth.api.signInEmail({ body: { email, password: "new-password" } })).user.email).toBe(email);
+  });
+
+  it("add a password to an account made with Google, which keeps its Google sign-in", async () => {
+    const auth = await loadAuth();
+    const now = new Date();
+    rows("user").push({ id: "u1", name: "Ana", email, emailVerified: true, createdAt: now, updatedAt: now });
+    rows("account").push({ id: "a1", userId: "u1", providerId: "google", accountId: "g1", createdAt: now, updatedAt: now });
+    const token = await askForLink(auth);
+    await auth.api.resetPassword({ body: { newPassword: "new-password", token } });
+    expect(rows("account").map((row) => [row.userId, row.providerId])).toEqual([["u1", "google"], ["u1", "credential"]]);
+    expect((await auth.api.signInEmail({ body: { email, password: "new-password" } })).user.id).toBe("u1");
+  });
+});
