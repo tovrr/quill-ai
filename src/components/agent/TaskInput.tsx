@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, type ComponentProps } from "react";
+import { useState, useRef, useEffect, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { StopIcon } from "@heroicons/react/20/solid";
 import { NirloBee } from "@/components/agent/NirloBee";
+import { ATTACHMENT_ACCEPT, attachmentProblem } from "@/lib/chat/attachment-types";
 import { fillDraft } from "@/lib/chat/home-draft";
 import { formatSearchesLeft, WEB_SEARCH_OFFER_TEXT, type WebSearchQuota } from "@/lib/chat/web-search-offer";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,11 @@ const MENU_ITEM_CLASS = "cursor-pointer items-start gap-3 px-3 py-2.5 text-sm";
 export function isWebSearchLocked(input: { state?: WebSearchState; remaining?: number; enabled: boolean }): boolean {
   if (input.state === "coming-soon") return true;
   return !input.enabled && input.remaining !== undefined && input.remaining <= 0;
+}
+
+/** Nothing to send, or a file that Nirlo cannot read. */
+export function isSendBlocked(input: { text: string; disabled?: boolean; files: readonly File[] }): boolean {
+  return !input.text.trim() || Boolean(input.disabled) || attachmentProblem(input.files) !== null;
 }
 
 export function TaskInput({
@@ -166,9 +172,13 @@ export function TaskInput({
     enabled: webSearchEnabled,
   });
 
-  const handleSend = useCallback(async () => {
+  const files = attachedFiles ? Array.from(attachedFiles) : [];
+  const fileProblem = attachmentProblem(files);
+  const sendBlocked = isSendBlocked({ text: value, disabled: isDisabled, files });
+
+  const handleSend = async () => {
     const trimmed = value.trim();
-    if (!trimmed || isDisabled) return;
+    if (sendBlocked) return;
 
     if (imageMode && onGenerateImage) {
       await onGenerateImage(trimmed);
@@ -180,7 +190,7 @@ export function TaskInput({
       setAttachedFiles(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
-  }, [value, isDisabled, imageMode, onGenerateImage, onSend, attachedFiles]);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (sendOnEnter && e.key === "Enter" && !e.shiftKey) {
@@ -226,7 +236,6 @@ export function TaskInput({
   const visibleModes = showLockedModes ? MODES : MODES.filter((m) => enabledModes.has(m.id));
   const currentModeLabel = t(MODES.find((m) => m.id === mode)?.label ?? "Auto");
   const showWorkingGlow = Boolean(isWorking) || Boolean(isGeneratingImage);
-  const files = attachedFiles ? Array.from(attachedFiles) : [];
   const webSearchDetail =
     webSearchState === "auth-required"
       ? t("Sign in to use web search")
@@ -265,6 +274,9 @@ export function TaskInput({
           ))}
         </ul>
       )}
+      <p role="alert" className="px-4 text-xs text-quill-accent-2 wrap-anywhere not-empty:pt-2">
+        {fileProblem ? t(fileProblem.text, fileProblem.values) : null}
+      </p>
 
       <textarea
         ref={textareaRef}
@@ -292,7 +304,7 @@ export function TaskInput({
           className="hidden"
           onChange={handleFileChange}
           multiple
-          accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx"
+          accept={ATTACHMENT_ACCEPT}
         />
 
         <DropdownMenu>
@@ -425,7 +437,7 @@ export function TaskInput({
             onClick={handleSend}
             type="button"
             size="icon"
-            disabled={!value.trim() || isDisabled}
+            disabled={sendBlocked}
             aria-label={imageMode ? t("Create") : t("Send")}
             style={{ touchAction: "manipulation" }}
             className="h-10 w-10 shrink-0 rounded-xl bg-quill-text text-quill-bg hover:bg-quill-text/90 disabled:opacity-35"
