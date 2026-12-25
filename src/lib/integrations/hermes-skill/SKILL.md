@@ -1,169 +1,104 @@
-# Quill Mission Inbox — Hermes Skill
-
-## What This Skill Does
-
-Automatically syncs every significant Hermes session into the **Quill Mission Inbox** at https://nirlo.app/missions.
-After completing a task or conversation on any channel (Telegram, Discord, Slack, WhatsApp, Signal, Email…), Hermes calls the Quill ingest API so you can see all your agent activity in one place.
-
-This skill also lets Hermes read and search your Quill chat history via the Quill MCP server.
-
+---
+name: nirlo-inbox
+description: Send a short summary of finished work to the user's Nirlo Mission Inbox, and look up past missions. Use when a task ends, when a scheduled job ends, or when the user asks to save or find a mission.
+version: 2.0.0
+license: MIT
 ---
 
-## Setup (2 minutes)
+# Nirlo Mission Inbox for Hermes
 
-### 1. Generate a Quill API Key
+With this skill, Hermes sends a short summary of its finished work to your **Mission Inbox** on https://nirlo.app/missions. You see what your agent did in one place, next to your other agents.
 
-1. Open your Quill dashboard → **Settings → Connections → Agent keys**
-2. Name the key, click **Create a key** → copy the key (shown once)
-3. Store it as an environment variable on the machine running Hermes:
+This guide is for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
+
+## Setup
+
+### 1. Create a key
+
+1. In Nirlo, open **Settings → Connections → Agent keys**.
+2. Name the key and click **Create a key**. Copy it now: it is shown once.
+3. On the machine that runs Hermes, add this line to `~/.hermes/.env`:
+
    ```bash
-   # add to ~/.bashrc, ~/.zshrc, or your Hermes .env file
-   export QUILL_API_KEY="qak_your_key_here"
-   export QUILL_BASE_URL="https://nirlo.app"
+   NIRLO_API_KEY=qak_your_key_here
    ```
-   Self-hosted? Use your own server's address.
 
-### 2. Install the Skill
+Never paste the key in a chat with your agent.
 
-```bash
-mkdir -p ~/.hermes/skills/quill-inbox
-cp SKILL.md ~/.hermes/skills/quill-inbox/SKILL.md
-```
+### 2. Connect Hermes to Nirlo
 
-Or from your Quill dashboard (if the skill is served from there):
-```bash
-hermes skill install $QUILL_BASE_URL/skills/hermes/quill-inbox
-```
-
-### 3. Connect Hermes to the Quill MCP Server (optional but recommended)
-
-Add Quill as an MCP server so Hermes can *read* your mission history:
+Add this to `~/.hermes/config.yaml`. If the file already has an `mcp_servers` section, add only the `nirlo` part to it.
 
 ```yaml
-# ~/.hermes/config.yaml  (or equivalent config file)
 mcp_servers:
-  - name: quill
-    url: "${QUILL_BASE_URL}/api/agent/mcp"
-    auth: "Bearer ${QUILL_API_KEY}"
-    description: "Quill Mission Inbox — list, search and create missions"
+  nirlo:
+    url: "https://nirlo.app/api/agent/mcp"
+    headers:
+      Authorization: "Bearer ${NIRLO_API_KEY}"
 ```
 
-Then restart: `hermes reload`
+If you run your own Nirlo server, use its address instead of `https://nirlo.app`.
 
----
+With this setting, Hermes can also read the titles of your Nirlo chats and the summaries sent by your other agents. To let it send only, add these two lines under `nirlo`, at the level of `url`:
 
-## Behavior (When Hermes Should Trigger This Skill)
-
-**ALWAYS call `send_session` (or POST to the ingest endpoint) when:**
-
-- A multi-turn conversation ends or goes idle for > 5 minutes
-- A task is marked as done, completed, or resolved
-- A file, document, or code artefact is delivered to the user
-- A scheduled job or cron task finishes execution
-- The user explicitly says "save this", "log this", or "remember this"
-
-**DO NOT call this skill for:**
-- Single-message exchanges with no notable output
-- Internal agent reasoning steps
-- Health checks or ping messages
-
----
-
-## API Reference
-
-### Option A — Use the Quill MCP Tool (if MCP server is configured)
-
-```python
-# Hermes will call this automatically when the MCP server is connected
-await mcp.call("quill", "send_session", {
-    "title": "Summary of what was done",
-    "source": "hermes",
-    "summary": "Detailed description of the session output",
-    "sourceId": str(session_id),          # optional: your internal session ID
-    "externalUrl": "https://...",          # optional: deep link back to the conversation
-    "metadata": {"channel": "telegram", "user_id": user_id}  # optional
-})
+```yaml
+    tools:
+      include: [send_session]
 ```
 
-### Option B — Direct HTTP POST (no MCP needed)
+### 3. Check the connection
 
-```python
-import os, httpx
-
-async def push_to_quill(title: str, summary: str, source: str = "hermes", **kwargs):
-    key = os.environ.get("QUILL_API_KEY")
-    base = os.environ.get("QUILL_BASE_URL", "https://nirlo.app")
-    if not key:
-        return  # skip silently if not configured
-
-    await httpx.AsyncClient().post(
-        f"{base}/api/missions/ingest",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        json={"title": title, "source": source, "summary": summary, **kwargs},
-        timeout=8.0,
-    )
+```bash
+hermes mcp test nirlo
 ```
 
-Call `push_to_quill` at the end of each session handler in `hermes_state.py` or your session completion hook.
+You should see `Connected` and the list of Nirlo tools.
 
----
+### 4. Install the skill
 
-## Integration Hook (hermes_state.py)
-
-If you want fully automatic syncing, add this to your Hermes session lifecycle:
-
-```python
-# hermes_state.py — add to session completion handler
-from quill_skill import push_to_quill  # or paste the function above
-
-async def on_session_complete(session):
-    await push_to_quill(
-        title=session.title or session.last_message[:80],
-        summary=session.summary or session.transcript[-1000:],
-        source="hermes",
-        sourceId=str(session.id),
-        metadata={"channel": session.channel, "user": session.user_id},
-    )
+```bash
+hermes skills install https://raw.githubusercontent.com/tovrr/quill-ai/main/src/lib/integrations/hermes-skill/SKILL.md
 ```
 
----
+Then start a new Hermes session. In a session that is already open, type `/reload-mcp`.
 
-## Reading Missions Back (MCP Tools Available)
+## When to send a summary
 
-When connected via MCP, Hermes can call:
+Call the Nirlo tool `send_session` once when:
+
+- a task is finished;
+- a scheduled job ends;
+- the user asks to save or log the work.
+
+Do not call it for small talk, for steps in the middle of a task, or twice for the same work.
+
+Fields:
+
+- `title`: what was done, in one line.
+- `source`: always `hermes`.
+- `summary`: the result in a few sentences, 2,000 characters at most.
+- `sourceId` (optional): the Hermes session ID.
+- `externalUrl` (optional): a link to the result.
+
+Never put a password, a key, the content of a file or a customer's personal data in these fields.
+
+If the call fails, tell the user in one line and go on. Do not retry in a loop.
+
+## Tools
 
 | Tool | What it does |
-|------|-------------|
-| `list_missions` | List all sessions (Quill + external agents), filter by source |
-| `send_session` | Push a session into the inbox |
-| `get_mission` | Get details for a specific mission by ID |
-| `new_chat_url` | Get URL to open a new Quill chat |
+|------|--------------|
+| `send_session` | Adds a summary to the Mission Inbox |
+| `list_missions` | Lists your Nirlo chats and the summaries sent by your agents |
+| `get_mission` | Shows one mission by its ID |
+| `new_chat_url` | Gives the link to open a new Nirlo chat |
 
----
+## If something goes wrong
 
-## Troubleshooting
+| What you see | What to do |
+|--------------|------------|
+| `hermes mcp test nirlo` stops after 30 seconds | The key is usually wrong or revoked. Check `NIRLO_API_KEY` in `~/.hermes/.env`, or create a new key |
+| `No MCP servers configured` | `mcp_servers` must hold `nirlo:` as in step 2, not a list that starts with `- name:` |
+| The connection works, but nothing appears | Ask Hermes to "send a summary of this session to Nirlo", then reload the Mission Inbox |
 
-| Issue | Fix |
-|-------|-----|
-| `QUILL_API_KEY` not set | Set env var or check Settings → Connections → Agent keys |
-| 401 Unauthorized | Regenerate key — keys are shown once only |
-| 503 from ingest | Check your Quill deployment is running |
-| Sessions not appearing | Confirm `source` is one of: `hermes openclaw agent custom` |
-
----
-
-## ACP Integration (Advanced)
-
-Hermes supports the [Agent Communication Protocol (ACP)](https://acp.dev).
-To register Quill as an ACP peer:
-
-```yaml
-# ~/.hermes/acp_registry.yaml
-peers:
-  - id: quill-inbox
-    endpoint: "${QUILL_BASE_URL}/api/agent/mcp"
-    auth: "Bearer ${QUILL_API_KEY}"
-    capabilities: [missions.list, missions.create, missions.get]
-```
-
-Then Hermes can route delegation requests to Quill automatically.
+To disconnect Hermes, revoke the key in **Settings → Connections → Agent keys**.
