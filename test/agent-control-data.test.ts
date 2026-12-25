@@ -2,12 +2,13 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ where: [] as unknown[], set: [] as unknown[], rows: [] as unknown[][] }));
+const mocks = vi.hoisted(() => ({ where: [] as unknown[], order: [] as unknown[], set: [] as unknown[], rows: [] as unknown[][] }));
 
 // Keeps the conditions of each query. Each one gives the next of `rows`.
 vi.mock("@/db", () => {
   const query: Record<string, unknown> = {};
-  for (const step of ["select", "from", "leftJoin", "innerJoin", "limit", "orderBy", "returning", "update", "insert", "delete"]) query[step] = () => query;
+  query.orderBy = (order: unknown) => (mocks.order.push(order), query);
+  for (const step of ["select", "from", "leftJoin", "innerJoin", "limit", "returning", "update", "insert", "delete"]) query[step] = () => query;
   query.set = (values: unknown) => (mocks.set.push(values), query);
   query.where = (condition: unknown) => (mocks.where.push(condition), query);
   query.then = (done: (rows: unknown[]) => unknown) => Promise.resolve(mocks.rows.shift() ?? []).then(done);
@@ -34,7 +35,7 @@ const at = "2026-12-25T12:00:00.000Z";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  mocks.where.length = mocks.set.length = mocks.rows.length = 0;
+  mocks.where.length = mocks.order.length = mocks.set.length = mocks.rows.length = 0;
 });
 
 it("an answer is for the owner's own request, while it waits and before it expires", async () => {
@@ -56,6 +57,7 @@ it("a request expires only when it still waits and its time is over", async () =
 it("the page lists the agents and the waiting requests of its user", async () => {
   await listAgentsState("u1");
   expect(conditions()).toEqual(['"userId" = u1', `("userId" = u1 and "status" = pending and "expiresAt" > ${at})`]);
+  expect(new PgDialect().sqlToQuery(mocks.order[0] as SQL).sql).toBe('"user_api_key"."lastUsedAt" desc nulls last');
 });
 
 it("a waiting request counts for its key and its owner", async () => {

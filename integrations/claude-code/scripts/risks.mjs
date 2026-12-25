@@ -29,6 +29,7 @@ const PACKAGE_OPTIONS = ["--filter", "-F", "--filter-prod", "--prefix", "-C", "-
 const VERCEL_OPTIONS = ["--cwd", "--token", "-t", "--scope", "-S", "--local-config", "-A", "--global-config", "-Q", "-e", "--env", "-b", "--build-env", "-m", "--meta"];
 const GH_OPTIONS = ["-R", "--repo", "--hostname"];
 const GIT_OPTIONS = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"];
+const PUSH_OPTIONS = ["-o", "--push-option", "--receive-pack", "--exec", "--repo"];
 /** `npx npx npx …`: nobody of good faith goes deeper. */
 const MAX_DEPTH = 20;
 const DELETES = new Set(["rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "ri", "remove-item", "truncate", "wipefs", "dropdb"]);
@@ -105,6 +106,14 @@ function destroys(word) {
   return at >= 0 && parts.slice(at + 1).every((part) => !part.includes("."));
 }
 
+/** `git push --dry-run` sends nothing. The word does not count in a comment, or as the value of an option. */
+function pushesNothing(rest) {
+  const comment = rest.findIndex((word) => word.startsWith("#"));
+  const words = comment < 0 ? rest : rest.slice(0, comment);
+  if (words.includes("--no-dry-run")) return false;
+  return words.some((word, at) => ["--dry-run", "-n"].includes(word) && !(at > 0 && takesNext(words[at - 1], PUSH_OPTIONS)));
+}
+
 function gitDeletes(verb, rest) {
   if (["clean", "rm", "filter-branch", "filter-repo"].includes(verb)) return true;
   if (verb === "reset") return rest.includes("--hard");
@@ -124,6 +133,8 @@ function dockerDeletes(words, plain) {
 function managerDeletes(name, words, plain) {
   if (!MANAGERS.has(name)) return false;
   if (name === "gh" && plain[0] === "api") return /(?:^| )(?:-X|--method)[ =]?DELETE\b/i.test(words.join(" "));
+  // `gh pr create --title rm`: the order is in the first two words.
+  if (name === "gh") return plainWords(words, GH_OPTIONS).slice(0, 2).some(destroys);
   // `npm rm lodash` changes the project's packages, and can be undone.
   if (["npm", "pnpm", "yarn"].includes(name)) return plain.includes("unpublish");
   if (/^(--force-reset|--accept-data-loss)$/m.test(words.join("\n")) || (name === "drizzle-kit" && words.includes("--force"))) return true;
@@ -137,6 +148,8 @@ function withoutPrefixes(words) {
   let at = 0;
   for (; at < words.length; at++) {
     const name = toolName(words[at]);
+    // `command -v rm` only tells where `rm` is.
+    if (name === "command" && /^-[vV]$/.test(words[at + 1] ?? "")) return [];
     if (Object.hasOwn(PREFIXES, name)) options = PREFIXES[name];
     else if (isFlag(words[at])) at += takesNext(words[at], options) ? 1 : 0;
     else if (!/^(?:[A-Za-z_]\w*=|[\d.]+[smhd]?$)/.test(words[at])) break;
@@ -165,7 +178,7 @@ function risksOfWords(all, depth = 0) {
     // `git -C folder -c name=value push`: these options take the next word.
     let at = 0;
     while (at < rest.length && isFlag(rest[at])) at += GIT_OPTIONS.includes(rest[at]) ? 2 : 1;
-    if (rest[at] === "push") return ["push"];
+    if (rest[at] === "push") return pushesNothing(rest.slice(at + 1)) ? [] : ["push"];
     return gitDeletes(rest[at], rest.slice(at + 1)) ? ["delete"] : [];
   }
   if (name === "docker-compose" || name === "docker") {

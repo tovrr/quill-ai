@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lt, lte } from "drizzle-orm";
+import { and, asc, eq, gt, lt, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agentControls, agentRequests, userApiKeys } from "@/db/schema";
 import {
@@ -94,7 +94,8 @@ export async function listAgentsState(userId: string): Promise<Omit<AgentsState,
       .from(agentControls)
       .innerJoin(userApiKeys, eq(userApiKeys.id, agentControls.keyId))
       .where(eq(userApiKeys.userId, userId))
-      .orderBy(desc(userApiKeys.lastUsedAt)),
+      // Postgres puts the empty dates first otherwise: an agent never used would come before the active ones.
+      .orderBy(sql`${userApiKeys.lastUsedAt} desc nulls last`),
     db
       .select({ request: agentRequests, agentName: userApiKeys.label })
       .from(agentRequests)
