@@ -38,7 +38,7 @@ console.log(`   Status: ${redirectUri.includes('https://') ? '✅ HTTPS Ready' :
 // Test component imports simulation
 console.log('\n🎨 UI Components Status:');
 const components = [
-  'GoogleSignInButton',
+  'SocialSignInButton',
   'UserProfile',
   'LoginPage',
   'SettingsPage'

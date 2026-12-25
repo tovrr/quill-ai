@@ -167,6 +167,7 @@ export const FR = {
   "View plans": "Voir les offres",
   "Higher limits with Pro.": "Des limites plus élevées avec Pro.",
   "Free trial of Pro, ends {date}": "Essai gratuit de Pro, jusqu’au {date}",
+  "No card, no charge: when the trial ends, your account moves to the Free plan.": "Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.",
   "Subscription ended. Your account is on the Free plan.": "Abonnement terminé. Votre compte est sur l’offre Free.",
   "${price}/month": "{price}\u00a0$/mois",
   "Next billing date": "Prochaine facturation",
@@ -767,6 +768,7 @@ export const FR = {
   "Password": "Mot de passe",
   "Or continue with": "Ou continuer avec",
   "Continue with Google": "Continuer avec Google",
+  "Continue with GitHub": "Continuer avec GitHub",
   "Continue with email": "Continuer avec l’e-mail",
   "Enter your email and password to sign in.": "Entrez votre e-mail et votre mot de passe.",
   "Signing in…": "Connexion…",
@@ -858,6 +860,11 @@ export const FR = {
   "Workflow is paused": "Le workflow est en pause",
   "Invalid payload": "Un des champs n’est pas valable",
   "Google sign-in did not finish. Please try again.": "La connexion avec Google n’a pas abouti. Veuillez réessayer.",
+  "GitHub sign-in did not finish. Please try again.": "La connexion avec GitHub n’a pas abouti. Veuillez réessayer.",
+  "An account already uses this email address. Sign in the way you did before, with your password or with Google.":
+    "Un compte utilise déjà cette adresse e-mail. Connectez-vous comme avant, avec votre mot de passe ou avec Google.",
+  "GitHub gave us no confirmed email address. Confirm your address on GitHub, then try again.":
+    "GitHub ne nous a transmis aucune adresse e-mail confirmée. Confirmez votre adresse sur GitHub, puis réessayez.",
   "Registration failed. Please try again.": "L’inscription a échoué. Veuillez réessayer.",
   "Sign in failed. Please check your credentials and try again.": "La connexion a échoué. Vérifiez votre e-mail et votre mot de passe.",
   "Something went wrong. Check your connection and try again.": "Un problème est survenu. Vérifiez votre connexion internet et réessayez.",

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
-const { cookie, google } = vi.hoisted(() => ({
+const { cookie, google, entitlement } = vi.hoisted(() => ({
+  entitlement: { current: {} as Record<string, unknown> },
   cookie: { value: undefined as string | undefined },
   google: { connection: undefined as { scopes: string } | undefined },
 }));
@@ -42,12 +43,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   countUserMessagesToday: async () => 3,
   getGoogleConnectionByUserId: async () => google.connection,
   getMcpServersByUserId: async () => [{ status: "connected" }, { status: "error" }],
-  getUserEntitlementByUserId: async () => ({
-    plan: "pro",
-    status: "past_due",
-    paidEndsAt: new Date("2027-01-15T12:00:00Z"),
-    trialEndsAt: null,
-  }),
+  getUserEntitlementByUserId: async () => entitlement.current,
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: true }) }));
 vi.mock("@/lib/chat/cost-budgets", () => ({ getDollarBudgetStatus: async () => ({ percent: 42, exceeded: false }) }));
@@ -76,6 +72,13 @@ function row(html: string, name: string) {
 beforeEach(() => {
   cookie.value = undefined;
   google.connection = undefined;
+  entitlement.current = {
+    plan: "pro",
+    status: "past_due",
+    paidEndsAt: new Date("2027-01-15T12:00:00Z"),
+    trialEndsAt: null,
+    stripeCustomerId: "cus_test",
+  };
 });
 
 describe("/settings", () => {
@@ -98,6 +101,20 @@ describe("/settings", () => {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("Réglages");
+  });
+
+  it("shows no billing during a free trial, only what happens when it ends", async () => {
+    expect(await renderPage()).toContain("Next billing date");
+    entitlement.current = { plan: "trial", status: "active", trialEndsAt: new Date("2027-01-15T12:00:00Z") };
+    const english = await renderPage();
+    expect(english).toContain("Free trial of Pro, ends January 15, 2027");
+    expect(english).toContain("No card, no charge: when the trial ends, your account moves to the Free plan.");
+    expect(english).toContain("See plans");
+    for (const text of ["Next billing date", "Payment method", "Managed in Stripe portal", "Billing email"]) expect(english).not.toContain(text);
+    cookie.value = "fr";
+    const french = await renderPage();
+    expect(french).toContain("Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.");
+    expect(french).not.toContain("Prochaine facturation");
   });
 
   it("marks what is not available yet as coming soon, with no button", async () => {

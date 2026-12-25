@@ -75,9 +75,9 @@ Deploy to Vercel and visit: `https://quill-ai-xi.vercel.app/login`
 
 ### Google Sign-In Button
 ```tsx
-import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import { SocialSignInButton } from '@/components/auth/SocialSignInButton';
 
-<GoogleSignInButton redirectPath="/agent" />
+<SocialSignInButton provider="google" redirectPath="/agent" />
 ```
 
 ### User Profile Component

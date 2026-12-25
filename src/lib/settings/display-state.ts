@@ -13,6 +13,14 @@ export function canManageBilling(entitlement: EntitlementForDisplay): boolean {
 }
 
 /**
+ * The next billing date, the payment method and the billing email, only for a plan paid in Stripe.
+ * The free trial of Pro has no card and is never charged.
+ */
+export function showsBillingDetails(entitlement: EntitlementForDisplay): boolean {
+  return canManageBilling(entitlement) && (entitlement?.plan === "pro" || entitlement?.plan === "team");
+}
+
+/**
  * "Cancel Subscription" only for a paid plan that has a Stripe subscription. A Free account, a
  * trial without a card or an already canceled plan has nothing to cancel.
  */
