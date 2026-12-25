@@ -58,7 +58,7 @@ function parseNextRunAt(cronExpression: string, timezone: string, after: Date): 
  * The first time a 5-field cron expression fires after a given moment, in the workflow's
  * timezone. cron-parser can fail on a valid schedule (around a half-hour clock change, for
  * instance). The error is then logged and the result is `after` itself, one millisecond past
- * its minute: isScheduleDate tells it from a real date, so the daily check picks the
+ * its minute: isScheduleDate tells it from a real date, so the hourly check picks the
  * workflow up, runs nothing, and looks for the date again.
  */
 export function computeNextRunAt(cronExpression: string, timezone = "UTC", after = new Date()): Date {

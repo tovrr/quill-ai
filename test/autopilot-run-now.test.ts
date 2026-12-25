@@ -115,6 +115,19 @@ describe("POST /api/autopilot/workflows/[id]/run: the workflow really runs", () 
     expect(workflowUpdate()).toEqual({ lastRunStatus: "success", lastRunAt: expect.any(Date) });
   });
 
+  it.each([
+    ["token", () => mocks.checkTokenBudget.mockResolvedValue({ allowed: true, unverified: true })],
+    ["dollar", () => mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation: null, unverified: true })],
+  ])("still runs when the %s budget cannot be checked: its owner is there", async (_name, breakBudget) => {
+    breakBudget();
+
+    const res = await runNow();
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ run: { status: "success" } });
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call the model when a budget is used up, and records a failure", async () => {
     mocks.checkTokenBudget.mockResolvedValueOnce({ allowed: false, reason: "daily limit" });
     await runNow();

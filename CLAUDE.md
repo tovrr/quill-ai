@@ -27,7 +27,7 @@ Read the existing files in this repo for the pattern in use before writing new c
   own pull request: the owner merges.
 - One pull request, one concern. No opportunistic refactor of unrelated code.
 - The app is hosted on Vercel and `main` is the release branch: treat a merge as a production
-  release. `vercel.json` schedules `/api/autopilot/cron` daily.
+  release. `vercel.json` schedules `/api/autopilot/cron` every hour.
 - An agent does not deploy, does not run the manual Vercel workflows
   (`.github/workflows/*vercel*.yml`), and does not run `npm run db:push` or a migration against
   a real database. Those are the owner's.

@@ -6,8 +6,7 @@ import { inEnglish, type Message, type Translate } from "@/lib/i18n/translate";
  * Autopilot has no tool and no access to the user's data (see tool-policy.ts), so each prompt
  * must work with writing alone, and must not lead the model to invent facts about the user.
  *
- * Due workflows are looked for once a day around midnight UTC, so the schedules name a day and
- * stay at midnight instead of promising an hour.
+ * The descriptions name a day, not an hour: every schedule stays at midnight in the user's timezone.
  */
 export type WorkflowExample = { name: Message; description: Message; prompt: Message; cronExpression: string };
 

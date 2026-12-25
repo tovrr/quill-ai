@@ -91,6 +91,15 @@ describe("SocialSignInButton", () => {
   it("is not a submit button, so Enter in the login form signs in with the e-mail", () => {
     expect(renderToStaticMarkup(createElement(SocialSignInButton, { provider: "google" }))).toMatch(/<button[^>]*type="button"/);
   });
+
+  it("has the same shape for both providers, whatever the length of the name", () => {
+    const classes = (["google", "github"] as const).map((provider) => {
+      const html = renderToStaticMarkup(createElement(SocialSignInButton, { provider }));
+      return [html.match(/<button[^>]*class="([^"]*)"/)?.[1], html.match(/<svg[^>]*class="([^"]*)"/)?.[1]];
+    });
+    expect(classes[0]).toEqual(classes[1]);
+    expect(classes[0][0]?.split(" ")).toContain("w-full");
+  });
 });
 
 describe("loginErrorText", () => {

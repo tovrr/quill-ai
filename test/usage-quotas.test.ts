@@ -88,9 +88,11 @@ describe("token budgets", () => {
     expect(check.reason).toMatch(/^Monthly token limit reached/);
   });
 
-  it("lets the request through when the database cannot be read", async () => {
+  it("lets the request through when the database cannot be read, and says it was not checked", async () => {
     mocks.fail = new Error("down");
-    expect((await checkTokenBudget("user-1", "free", 1_000)).allowed).toBe(true);
+    expect(await checkTokenBudget("user-1", "free", 1_000)).toMatchObject({ allowed: true, unverified: true });
+    mocks.fail = null;
+    expect(await checkTokenBudget("user-1", "free", 1_000)).not.toHaveProperty("unverified");
   });
 });
 
