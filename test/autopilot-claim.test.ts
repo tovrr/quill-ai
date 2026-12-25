@@ -14,7 +14,7 @@ vi.mock("@/db", () => ({
   ),
 }));
 
-import { claimDueAutopilotWorkflow } from "@/lib/data/db-helpers";
+import { claimDueAutopilotWorkflow, unclaimAutopilotWorkflow } from "@/lib/data/db-helpers";
 
 const NOW = new Date("2027-01-04T09:00:05Z");
 const NEXT = new Date("2027-01-05T09:00:00Z");
@@ -37,5 +37,16 @@ describe("claimDueAutopilotWorkflow", () => {
   it("answers null when no row is left to claim", async () => {
     sent.rows = [];
     expect(await claimDueAutopilotWorkflow("wf-1", "owner-1", NOW, NEXT)).toBeNull();
+  });
+});
+
+describe("unclaimAutopilotWorkflow", () => {
+  it("gives the date back in one statement, only while the claim still stands", async () => {
+    await unclaimAutopilotWorkflow("wf-1", "owner-1", NEXT, NOW);
+    expect(sent.queries).toHaveLength(1);
+    const { sql, params } = sent.queries[0];
+    const where = sql.slice(sql.indexOf(" where "));
+    expect(where).toMatch(/"id" = \$\d+ and .*"userId" = \$\d+ and .*"nextRunAt" = \$\d+/);
+    expect(params).toEqual([NOW.toISOString(), expect.any(String), "wf-1", "owner-1", NEXT.toISOString()]);
   });
 });

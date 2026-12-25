@@ -542,6 +542,23 @@ export async function claimDueAutopilotWorkflow(workflowId: string, userId: stri
   return row ?? null;
 }
 
+/**
+ * Gives a claimed date back, so that the workflow is due again at the next pass. Only while the
+ * claim still stands: a schedule its owner changed since is left alone.
+ */
+export async function unclaimAutopilotWorkflow(workflowId: string, userId: string, claimed: Date, dueAt: Date) {
+  await db
+    .update(autopilotWorkflows)
+    .set({ nextRunAt: dueAt, updatedAt: new Date() })
+    .where(
+      and(
+        eq(autopilotWorkflows.id, workflowId),
+        eq(autopilotWorkflows.userId, userId),
+        eq(autopilotWorkflows.nextRunAt, claimed),
+      ),
+    );
+}
+
 export async function deleteAutopilotWorkflowByUserId(workflowId: string, userId: string) {
   const rows = await db
     .delete(autopilotWorkflows)

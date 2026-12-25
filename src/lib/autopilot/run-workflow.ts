@@ -8,7 +8,8 @@
  *
  * Two barriers sit in front of the model. An active workflow runs only under the tool
  * policy its owner approved (otherwise the run is `refused`, with 0 model and 0 tool
- * calls). A workflow in observe mode runs as a dry run: it records what it would do and
+ * calls). A scheduled run whose budget cannot be checked calls no model and is `deferred`: nobody
+ * watches it, unlike the chat, which lets the request through. A workflow in observe mode runs as a dry run: it records what it would do and
  * executes no tool. Loop guards bound the steps of a run that has tools.
  */
 
@@ -16,6 +17,7 @@ import { generateText, stepCountIs } from "ai";
 import { resolveModelForMode } from "@/lib/chat/model-selection";
 import { checkTokenBudget } from "@/lib/chat/token-budgets";
 import {
+  EXPECTED_OUTPUT_TOKENS,
   estimateCallCostUsd,
   releaseBudget,
   reserveDollarBudget,
@@ -98,6 +100,8 @@ export type WorkflowRunResult = {
   summary: string;
   chatId?: string;
   reasonCode?: RunReasonCode;
+  /** Nothing was called, because the budget could not be checked: the cron leaves the run due. */
+  deferred?: true;
   /** The tool calls the model made; in observe mode, the ones it would make. */
   toolCalls?: RecordedToolCall[];
 };
@@ -122,7 +126,7 @@ async function reserveBudgets(
   tier: "free" | "pro",
   prompt: string,
   model: { provider: string; modelId: string },
-): Promise<{ refusal: string } | { refusal: null; reservation: BudgetReservation | null }> {
+): Promise<{ refusal: string } | { refusal: null; reservation: BudgetReservation | null; unverified: boolean }> {
   const budget = await checkTokenBudget(userId, tier, estimateTokens(prompt));
   if (!budget.allowed) return { refusal: `Token budget exhausted: ${budget.reason ?? "limit reached"}` };
   const costBudget = await reserveDollarBudget(
@@ -132,11 +136,15 @@ async function reserveBudgets(
       provider: model.provider,
       model: model.modelId,
       mode: "fast",
-      inputTokens: Math.ceil(prompt.length / 4),
+      inputTokens: estimateInputTokens(prompt),
     }),
   );
   return costBudget.allowed
-    ? { refusal: null, reservation: costBudget.reservation }
+    ? {
+        refusal: null,
+        reservation: costBudget.reservation,
+        unverified: Boolean(budget.unverified || costBudget.unverified),
+      }
     : { refusal: `Usage limit reached: ${costBudget.reason ?? "limit reached"}` };
 }
 
@@ -144,10 +152,34 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+type StepUsage = { inputTokens?: number; outputTokens?: number };
+
+/**
+ * What a call that gave no answer is counted at: the real usage of the steps it finished, plus,
+ * when the timeout cut it, the expected usage of the step in progress. That step sends again the
+ * context of the one before it. Null when there is nothing to count.
+ */
+function unansweredCallUsage(steps: StepUsage[], prompt: string, timedOut: boolean) {
+  if (!timedOut && steps.length === 0) return null;
+  const last = steps.at(-1);
+  const inputs = steps.map((step) => step.inputTokens ?? 0);
+  const outputs = steps.map((step) => step.outputTokens ?? 0);
+  if (timedOut) {
+    inputs.push(Math.max(estimateInputTokens(prompt), (last?.inputTokens ?? 0) + (last?.outputTokens ?? 0)));
+    outputs.push(EXPECTED_OUTPUT_TOKENS.fast);
+  }
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  return { inputTokens: sum(inputs), outputTokens: sum(outputs), ...(timedOut ? { estimated: true } : {}) };
+}
+
+function estimateInputTokens(prompt: string): number {
+  return Math.ceil(prompt.length / 4);
+}
+
 // Same shape as the chat route's estimate for the fast mode: prompt size plus an
 // expected answer, kept within a bounded range.
 function estimateTokens(prompt: string): number {
-  return Math.max(800, Math.min(12_000, Math.ceil(prompt.length / 4) + 800));
+  return Math.max(800, Math.min(12_000, estimateInputTokens(prompt) + 800));
 }
 
 // The workflow row carries no e-mail, so a paid plan granted only through
@@ -166,7 +198,10 @@ export async function runWorkflow(
   const mode = workflow.mode ?? "active";
   const observe = mode === "observe";
   const toolCalls: RecordedToolCall[] = [];
+  const unattended = route === "/api/autopilot/cron";
   let reservation: BudgetReservation | null = null;
+  /** Saves the cost of a call that gave no answer; false when it cost nothing. Set while a call is running. */
+  const openCall: { record: ((timedOut: boolean) => Promise<boolean>) | null } = { record: null };
 
   try {
     // An active workflow acts for its owner, so it runs only under the tool policy the
@@ -179,11 +214,32 @@ export async function runWorkflow(
     const budget = await reserveBudgets(userId, tier, workflow.prompt, resolved);
     if (budget.refusal !== null) return failed(budget.refusal, mode);
     reservation = budget.reservation;
+    if (unattended && budget.unverified) {
+      await releaseBudget(reservation);
+      return { ...failed("The budget could not be checked.", mode), deferred: true };
+    }
 
     const tools = buildAutopilotTools({ userId, tier, workflowId: workflow.id }, { observe, calls: toolCalls }, policy);
     const abortSignal = AbortSignal.timeout(WORKFLOW_MODEL_TIMEOUT_MS);
     const callModel = async () => {
       const guard = createLoopGuard({ label: "autopilot" });
+      const finishedSteps: StepUsage[] = [];
+      openCall.record = async (timedOut) => {
+        const usage = unansweredCallUsage(finishedSteps, workflow.prompt, timedOut);
+        if (!usage) return false;
+        await recordModelUsage({
+          userId,
+          route,
+          feature: "chat",
+          mode: "fast",
+          budgetTier: tier,
+          provider: resolved.provider,
+          model: resolved.modelId,
+          usage,
+          reservation,
+        });
+        return true;
+      };
       const result = await generateText({
         model: resolved.model,
         system:
@@ -193,10 +249,18 @@ export async function runWorkflow(
           `Current date and time (UTC): ${new Date().toISOString()}.`,
         prompt: workflow.prompt,
         ...(tools
-          ? { tools, stopWhen: [stepCountIs(AUTOPILOT_MAX_STEPS), guard.stopWhen], onStepFinish: guard.onStepFinish }
+          ? {
+              tools,
+              stopWhen: [stepCountIs(AUTOPILOT_MAX_STEPS), guard.stopWhen],
+              onStepFinish: (step) => {
+                finishedSteps.push(step.usage);
+                guard.onStepFinish(step);
+              },
+            }
           : {}),
         abortSignal,
       });
+      openCall.record = null;
       const stopReason = guard.stopReason();
       const cut = stopReason
         ? null
@@ -242,6 +306,10 @@ export async function runWorkflow(
         return failed(retryBudget.refusal, mode, { reasonCode: INCOMPLETE_REASON_CODE.error });
       }
       reservation = retryBudget.reservation;
+      if (unattended && retryBudget.unverified) {
+        await releaseBudget(reservation);
+        return failed(autopilotIncompleteText(outcome.cut, false), mode, { reasonCode: INCOMPLETE_REASON_CODE.error });
+      }
       outcome = await callModel();
     }
 
@@ -311,9 +379,11 @@ export async function runWorkflow(
       ...(toolCalls.length ? { toolCalls } : {}),
     };
   } catch (err) {
-    await releaseBudget(reservation);
+    // The provider may bill a call that gave no answer: its finished steps, and the one the timeout cut.
+    const timedOut = isTimeoutOrAbort(err);
+    if (!(await openCall.record?.(timedOut))) await releaseBudget(reservation);
     return failed(
-      isTimeoutOrAbort(err) ? `The model did not answer within ${WORKFLOW_MODEL_TIMEOUT_MS / 1000} s.` : errorText(err),
+      timedOut ? `The model did not answer within ${WORKFLOW_MODEL_TIMEOUT_MS / 1000} s.` : errorText(err),
       mode,
       { toolCalls },
     );
