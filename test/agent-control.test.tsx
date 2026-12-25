@@ -147,6 +147,15 @@ describe("POST /api/agent/check", () => {
     expect(refusalReason({ ...row, source: "chat" })).toBeNull();
   });
 
+  it("leaves the log of a stop to the agent that reports it, and to no other refusal", async () => {
+    mocks.control.mockResolvedValue({ rules: {}, stoppedAt: new Date() });
+    expect(await (await check(json({ agent: "claude-code", tool: "Edit", reportsStop: true }))).json()).toEqual({ decision: "stopped" });
+    expect(mocks.recordAction).not.toHaveBeenCalled();
+    mocks.control.mockResolvedValue({ rules: { push: "never" }, stoppedAt: null });
+    await check(json({ ...push, reportsStop: true }));
+    expect(mocks.recordAction).toHaveBeenCalledOnce();
+  });
+
   it("refuses an unknown key, and a risk without its command", async () => {
     expect((await check(json({ ...push, lines: [] }))).status).toBe(422);
     mocks.findKey.mockResolvedValue(null);

@@ -51,9 +51,13 @@ async function main() {
     agent: action.agent,
     tool: action.tool,
     sessionId: action.sessionId,
-    ...(risks.length > 0 && { risks, lines, folder: place.folder }),
+    ...(risks.length > 0 ? { risks, lines, folder: place.folder } : { reportsStop: true }),
   });
-  if (decision === "stopped") stop();
+  if (decision === "stopped") {
+    stop();
+    // The check named the tool alone: the log also needs what was refused. The refusal stands without it.
+    if (risks.length === 0) await callNirlo("/api/agent/actions", key, { ...action, status: "denied" }).catch(() => {});
+  }
   else if (decision === "refused") answer("deny", FORBIDDEN);
   else if (decision === "limit") answer("deny", LIMIT);
   // `unchanged`: Nirlo masked nothing in the lines it shows. The sandbox option is not in them.

@@ -56,6 +56,11 @@ describe("POST /api/agent/actions", () => {
     expect(mocks.set).toHaveBeenCalledTimes(1);
   });
 
+  it("logs the action a stopped agent was refused", async () => {
+    expect((await send({ ...action, status: "denied" })).status).toBe(201);
+    expect(mocks.recordAction).toHaveBeenCalledWith(expect.objectContaining({ status: "denied", argsMasked: { command: "git status" } }));
+  });
+
   it("does not write the last use again within five minutes", async () => {
     mocks.findKey.mockResolvedValue({ id: "k1", userId: "u1", lastUsedAt: new Date() });
     expect((await send(action)).status).toBe(201);

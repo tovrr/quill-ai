@@ -77,6 +77,20 @@ describe("the check before an action of Claude Code", () => {
     expect((await run()).out).toMatchObject({ continue: false, hookSpecificOutput: { permissionDecision: "deny" } });
   });
 
+  it("tells what a stopped agent wanted to do only once it is refused", async () => {
+    checkAnswer = { body: { decision: "stopped" } };
+    await run({}, { command: "ls src" });
+    const sender = { key: "Bearer qak_test", agent: "claude-code", tool: "Bash", sessionId: "s1" };
+    expect(checked).toEqual([
+      { ...sender, reportsStop: true },
+      { ...sender, status: "denied", command: "ls src" },
+    ]);
+
+    checked = [];
+    await run();
+    expect(checked).toHaveLength(1);
+  });
+
   it("refuses what the rules never allow", async () => {
     checkAnswer = { body: { decision: "refused" } };
     expect((await run()).out).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });

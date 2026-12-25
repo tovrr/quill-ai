@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     decision = "limit";
   }
 
-  if (decision !== "pass") {
+  if (decision !== "pass" && !(decision === "stopped" && check.reportsStop)) {
     // The same daily limit as the finished actions: a refused agent that insists cannot fill the log.
     const limit = await checkRateLimit({ key: `agent-actions:${key.userId}`, max: EXTERNAL_ACTIONS_PER_DAY, windowMs: DAY_MS });
     if (limit.allowed) {
