@@ -66,6 +66,7 @@ const TRANSLATED = [
   "components/agent/TaskInput.tsx",
   "components/agent/ToolApprovalCard.tsx",
   "components/agent/WebSearchOfferCard.tsx",
+  "components/approvals/AgentApprovals.tsx",
   "components/approvals/ApprovalDetail.tsx",
   "components/auth/AuthCard.tsx",
   "components/auth/ForgotPasswordForm.tsx",

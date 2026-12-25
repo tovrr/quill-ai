@@ -1,6 +1,7 @@
 /** The actions an agent outside Nirlo reports to /api/agent/actions (today: the Claude Code plugin). */
 
 import { z } from "zod";
+import { AGENT_RISKS } from "@/lib/agent/control";
 import type { NewActionRow } from "@/lib/agent/action-log";
 
 /** Actions logged per user and per day; the ones after are refused. Keeps the log table small. */
@@ -8,6 +9,8 @@ export const EXTERNAL_ACTIONS_PER_DAY = 1000;
 
 /** A report is a few short texts: anything larger is not one. */
 export const MAX_REPORT_LENGTH = 8_000;
+/** Ten lines of 500 characters, each of them escaped in JSON. */
+export const MAX_CHECK_LENGTH = 40_000;
 
 const detail = z.string().min(1).max(500).optional();
 
@@ -22,6 +25,18 @@ export const externalActionSchema = z.object({
   file: detail,
   url: detail,
 });
+
+/** An action the agent asks about before it runs. Sent by integrations/claude-code/scripts/guard.mjs. */
+export const agentCheckSchema = z
+  .object({
+    agent: z.literal("claude-code"),
+    tool: externalActionSchema.shape.tool,
+    sessionId: externalActionSchema.shape.sessionId,
+    risks: z.array(z.enum(AGENT_RISKS)).max(AGENT_RISKS.length).default([]),
+    lines: z.array(z.string().min(1).max(500)).max(10).default([]),
+  })
+  // Nobody can approve what is not shown.
+  .refine((check) => check.risks.length === 0 || check.lines.length > 0);
 
 export type ExternalAction = z.infer<typeof externalActionSchema>;
 
@@ -43,7 +58,7 @@ export function externalActionRow(userId: string, action: ExternalAction): NewAc
 /** The command, file or address of an agent's action, shown under its name in the journal. */
 export function externalActionDetail(row: { source: string; argsMasked: unknown }): string | null {
   if (row.source !== "claude-code" || !row.argsMasked || typeof row.argsMasked !== "object") return null;
-  const { command, file, url } = row.argsMasked as Record<string, unknown>;
-  const shown = command ?? file ?? url;
+  const { command, file, url, lines } = row.argsMasked as Record<string, unknown>;
+  const shown = command ?? file ?? url ?? (Array.isArray(lines) ? lines.join(" … ") : null);
   return typeof shown === "string" ? shown : null;
 }

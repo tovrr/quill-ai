@@ -43,7 +43,7 @@ import {
 } from "@/lib/chat/request-utils";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
-import { isFileRefusal, prepareAttachments, refusedFilesText, withoutModelFiles } from "@/lib/chat/attachments";
+import { fileRefusalText, prepareAttachments, withoutModelFiles } from "@/lib/chat/attachments";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
@@ -783,8 +783,7 @@ export async function POST(req: Request) {
     let fileRefusal: string | null = null;
     let stepDone = false;
     const noteFileRefusal = (error: unknown) => {
-      if (stepDone || !readsFiles || modelFiles.length === 0 || !isFileRefusal(error)) return;
-      fileRefusal = refusedFilesText(attachments.newFiles.length > 0 ? attachments.newFiles : attachments.olderFiles);
+      if (!stepDone && readsFiles) fileRefusal ??= fileRefusalText(error, attachments.unreadFiles);
     };
 
     if (usesTwoPassBuilder) {
