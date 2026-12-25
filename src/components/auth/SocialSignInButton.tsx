@@ -12,7 +12,6 @@ import { ArrowPathIcon } from "@heroicons/react/24/outline";
 interface SocialSignInButtonProps {
   provider: SocialProvider;
   size?: "default" | "sm";
-  className?: string;
   redirectPath?: string;
   /** Called with true when a sign-in could not start, with false when a new one is tried. */
   onFailedChange?: (failed: boolean) => void;
@@ -21,7 +20,6 @@ interface SocialSignInButtonProps {
 export function SocialSignInButton({
   provider,
   size = "default",
-  className,
   redirectPath = "/",
   onFailedChange,
 }: SocialSignInButtonProps) {
@@ -49,14 +47,14 @@ export function SocialSignInButton({
       type="button"
       size={size}
       variant="outline"
-      className={`flex items-center gap-2.5 ${className}`}
+      className="relative w-full"
       onClick={handleSignIn}
       disabled={isLoading}
     >
       {isLoading ? (
-        <ArrowPathIcon className="h-4 w-4 animate-spin" />
+        <ArrowPathIcon className="absolute left-4 h-4 w-4 animate-spin" />
       ) : (
-        <Logo className="h-4 w-4 shrink-0" />
+        <Logo className="absolute left-4 h-4 w-4" />
       )}
       <span>{provider === "google" ? t("Continue with Google") : t("Continue with GitHub")}</span>
     </Button>

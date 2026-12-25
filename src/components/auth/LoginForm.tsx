@@ -190,7 +190,7 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
                   <span className="bg-quill-bg px-2 text-quill-muted">{t("Or continue with")}</span>
                 </div>
               </div>
-              <div className="mt-4 flex flex-wrap gap-3">
+              <div className="mt-4 flex flex-col gap-3">
                 {(githubEnabled ? (["google", "github"] as const) : (["google"] as const)).map((provider) => (
                   <SocialSignInButton
                     key={provider}
