@@ -10,7 +10,7 @@ async function main() {
   let text = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) text += chunk;
-  const action = describeAction(JSON.parse(text));
+  const action = describeAction(JSON.parse(text), process.env.CLAUDE_PROJECT_DIR);
   if (!action) return;
   const response = await fetch(actionsUrl(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL), {
     method: "POST",

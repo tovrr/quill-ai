@@ -18,7 +18,7 @@ export function AgentKeys({ keys }: { keys: AgentKey[] }) {
   const t = useT();
   const router = useRouter();
   const [label, setLabel] = useState("");
-  const [newKey, setNewKey] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<{ value: string; older: string[] } | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -36,7 +36,7 @@ export function AgentKeys({ keys }: { keys: AgentKey[] }) {
         body: JSON.stringify({ label: label.trim() }),
       });
       if (response.ok) {
-        setNewKey(((await response.json()) as { key: string }).key);
+        setNewKey({ value: ((await response.json()) as { key: string }).key, older: keys.map((key) => key.id) });
         setLabel("");
         router.refresh();
       } else {
@@ -54,7 +54,8 @@ export function AgentKeys({ keys }: { keys: AgentKey[] }) {
     setProblem(null);
     const response = await fetch(`/api/user/api-key?id=${encodeURIComponent(key.id)}`, { method: "DELETE" }).catch(() => null);
     if (response?.ok) {
-      setNewKey(null);
+      // Another key may be waiting to be copied: only the new one takes its text away.
+      if (!newKey?.older.includes(key.id)) setNewKey(null);
       router.refresh();
     } else {
       setProblem("revoke");
@@ -102,8 +103,8 @@ export function AgentKeys({ keys }: { keys: AgentKey[] }) {
         <div role="status" className="mt-3 rounded-lg border border-quill-border bg-quill-bg p-3">
           <p className="text-sm">{t("Copy this key now. It is shown only once.")}</p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <code className="min-w-0 flex-1 break-all text-xs">{newKey}</code>
-            <Button type="button" variant="outline" size="sm" onClick={async () => setCopied(await copyText(newKey))}>
+            <code className="min-w-0 flex-1 break-all text-xs">{newKey.value}</code>
+            <Button type="button" variant="outline" size="sm" onClick={async () => setCopied(await copyText(newKey.value))}>
               {copied ? t("Copied") : t("Copy")}
             </Button>
           </div>

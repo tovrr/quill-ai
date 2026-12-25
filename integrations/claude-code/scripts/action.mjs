@@ -15,8 +15,8 @@ function firstLine(command) {
 }
 
 /** The path inside the project; outside of it the file name alone, as a full path names the user. */
-function shortPath(file, cwd) {
-  const relative = isText(cwd) ? path.relative(cwd, file) : "";
+function shortPath(file, project) {
+  const relative = isText(project) ? path.relative(project, file) : "";
   const outside = !relative || relative.startsWith("..") || path.isAbsolute(relative);
   return (outside ? path.basename(file) : relative).slice(0, MAX_DETAIL);
 }
@@ -31,8 +31,11 @@ function shortUrl(address) {
   }
 }
 
-/** What Nirlo receives about an action, or null when there is nothing to report. */
-export function describeAction(event) {
+/**
+ * What Nirlo receives about an action, or null when there is nothing to report. `project` is the
+ * folder Claude Code was started in: the current one can be deeper.
+ */
+export function describeAction(event, project = event?.cwd) {
   if (!event || !isText(event.tool_name)) return null;
   const input = event.tool_input ?? {};
   const file = input.file_path ?? input.notebook_path;
@@ -44,7 +47,7 @@ export function describeAction(event) {
   if (isText(event.session_id)) action.sessionId = event.session_id;
   if (Number.isFinite(event.duration_ms)) action.durationMs = Math.round(event.duration_ms);
   if (["Bash", "PowerShell"].includes(event.tool_name) && isText(input.command)) action.command = firstLine(input.command);
-  if (["Write", "Edit", "NotebookEdit"].includes(event.tool_name) && isText(file)) action.file = shortPath(file, event.cwd);
+  if (["Write", "Edit", "NotebookEdit"].includes(event.tool_name) && isText(file)) action.file = shortPath(file, project);
   if (event.tool_name === "WebFetch" && isText(input.url)) action.url = shortUrl(input.url);
   return action;
 }

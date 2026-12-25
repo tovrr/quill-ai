@@ -36,6 +36,11 @@ describe("what the Claude Code plugin sends", () => {
     expect(externalActionSchema.safeParse(action).success).toBe(true);
   });
 
+  it("names a file from the project, also when the current folder is deeper", () => {
+    const edit = event("Edit", { file_path: "/home/ana/shop/api/a.ts" }, { cwd: "/home/ana/shop/web" });
+    expect(describeAction(edit, "/home/ana/shop")).toMatchObject({ file: path.join("api", "a.ts") });
+  });
+
   it("marks a failed action, and never sends its error", () => {
     const action = describeAction(event("Bash", { command: "false" }, { hook_event_name: "PostToolUseFailure", error: "SECRET" }));
     expect(action).toMatchObject({ status: "failed", command: "false" });

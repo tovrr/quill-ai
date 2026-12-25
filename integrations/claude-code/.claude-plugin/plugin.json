@@ -2,7 +2,7 @@
   "name": "nirlo",
   "displayName": "Nirlo",
   "version": "1.0.0",
-  "description": "Shows what Claude Code does in your Nirlo activity log. File contents are never sent.",
+  "description": "Shows what Claude Code does in your Nirlo activity log: the tools, the first line of commands, the file names and the web addresses.",
   "author": { "name": "Nirlo", "url": "https://nirlo.app" },
   "homepage": "https://nirlo.app/docs/connect-claude-code",
   "repository": "https://github.com/tovrr/quill-ai",

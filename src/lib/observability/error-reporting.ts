@@ -79,9 +79,9 @@ const REDACTIONS: Array<[RegExp, string]> = [
   [/\b([a-z][a-z0-9+.-]{0,30}):\/\/[^\s/?#]{0,512}@/gi, "$1://[credentials]@"],
   // e-mail addresses
   [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}/g, "[email]"],
-  // bearer and basic credentials, and common key prefixes (sk_, whsec_, ghp_, ghr_, gsk_, npg_, …)
+  // bearer and basic credentials, and common key prefixes (sk_, whsec_, ghp_, ghr_, gsk_, npg_, qak_, …)
   [/\b(Bearer|Basic)\s{1,8}[A-Za-z0-9._~+/=-]{1,2048}/gi, "$1 [redacted]"],
-  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|ghu|ghr|gsk|npg|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
+  [/\b(?:github_pat|sk|pk|rk|whsec|ghp|gho|ghs|ghu|ghr|gsk|npg|qak|xox[abprs])[-_][A-Za-z0-9_-]{8,256}/g, "[secret]"],
   // Google OAuth access tokens and client secrets, AWS access key ids (long-term and temporary)
   [/\bya29\.[A-Za-z0-9._-]{8,2048}/g, "[secret]"],
   [/\bGOCSPX-[A-Za-z0-9_-]{8,256}/g, "[secret]"],
@@ -93,13 +93,19 @@ const REDACTIONS: Array<[RegExp, string]> = [
     /\b([A-Za-z0-9_]{0,40}?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret))(\s{0,8}[=:]\s{0,8})("[^"]{0,512}"|'[^']{0,512}'|[^\s&,;]{1,512})/gi,
     "$1$2[redacted]",
   ],
+  // the same names as command options (--token …, --db-password …), and curl's -u name:password
+  [
+    /(\s--?[A-Za-z0-9-]{0,40}?(?:password|passwd|secret|token|api-?key|access-?key|auth))\s{1,8}("[^"]{0,512}"|'[^']{0,512}'|[^\s-]\S{0,511})/gi,
+    "$1 [redacted]",
+  ],
+  [/(\s(?:-u|--user)\s{0,8})(?!\d+:\d+\s)("[^":]{1,256}:[^"]{1,512}"|'[^':]{1,256}:[^']{1,512}'|[^\s:"']{1,256}:\S{1,512})/g, "$1[redacted]"],
   // query strings in URLs
   [/(https?:\/\/[^\s?#]{1,2048})\?[^\s#]{0,4096}/gi, "$1?[query]"],
   // long opaque tokens (JWTs, hex or base64 blobs)
   // (bounded by MAX_SCAN_LENGTH, so a payload of any length is caught)
   [/\beyJ[A-Za-z0-9_-]{2,2000}\.[A-Za-z0-9_-]{2,2000}(?:\.[A-Za-z0-9_-]{0,2000})?/g, "[token]"],
   [/\b[A-Za-z0-9_-]{20,2000}\.[A-Za-z0-9_-]{20,2000}\.[A-Za-z0-9_-]{10,2000}\b/g, "[token]"],
-  [/\b[A-Fa-f0-9]{32,2000}\b/g, "[hex]"],
+  [/(?<![A-Za-z0-9])[A-Fa-f0-9]{32,2000}(?![A-Za-z0-9])/g, "[hex]"],
 ];
 
 /** Only this much of a message is scanned; the rest is dropped before any pattern runs. */
