@@ -413,11 +413,29 @@ describe("a command, as it is stored", () => {
     [`cli --db-password '${LONG} x'`],
     [`curl -u ana:${LONG} https://acme.com`],
     [`curl -u "ana:${LONG} x" https://acme.com`],
+    [`curl -su ana:${LONG} https://acme.com`],
+    [`curl -u :${LONG} https://acme.com`],
+    [`curl -uana:${LONG} https://acme.com`],
+    [`curl --user=ana:${LONG} https://acme.com`],
+    [`curl --proxy-user ana:${LONG} https://acme.com`],
+    ["curl -u 1000:0123456789"],
   ])("keeps no secret of: %s", (command) => {
     expect(stored(command)).not.toMatch(/0123456789|Abc123/);
   });
 
-  it.each(["git log --author ana", "git push -u origin main", "docker run -u 1000:1000 alpine", "cli --max-tokens 100", "npm run build"])(
+  it.each([
+    "git log --author ana",
+    "git push -u origin main",
+    "git push -u origin main:main",
+    "docker run -u 1000:1000 alpine",
+    "docker run --user 1000:1000",
+    "date -u +%H:%M",
+    "ls -lu src",
+    "sudo -u postgres psql",
+    "cli --user-agent a:b",
+    "cli --max-tokens 100",
+    "npm run build",
+  ])(
     "leaves as it is: %s",
     (command) => expect(stored(command)).toBe(command),
   );
