@@ -1,3 +1,7 @@
+import type { UIMessage } from "ai";
+import { findIncompleteReason } from "@/lib/agent/incomplete-answer";
+import { hasRenderableAssistantContent } from "@/lib/ai/assistant-message-utils";
+
 /** What the page knows about the answer to the last question it sent. */
 export type AnswerTurn = {
   /** When the question was sent; null once its answer is no longer waited for. */
@@ -24,6 +28,18 @@ export function answerEnded(turn: AnswerTurn): AnswerTurn {
 /** Stopping an answer can end its request with an error, which is not one for the user. */
 export function isErrorShown(turn: AnswerTurn): boolean {
   return !turn.stopped;
+}
+
+/**
+ * True for an answer that was really received to its end: not stopped, failed, cut on the way, or
+ * ended by a limit of the model. The server can end a cut answer with "stop": its notice tells.
+ */
+export function isWholeAnswer(
+  end: { isAbort: boolean; isError: boolean; isDisconnect: boolean; finishReason?: string },
+  message: UIMessage,
+): boolean {
+  if (end.isAbort || end.isError || end.isDisconnect || end.finishReason !== "stop") return false;
+  return hasRenderableAssistantContent(message) && !findIncompleteReason(message);
 }
 
 /**

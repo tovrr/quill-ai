@@ -4,7 +4,6 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import {
-  BEE_FRAME_MS,
   BEE_HEIGHT,
   BEE_STILL_FRAME,
   BEE_WIDTH,
@@ -12,10 +11,9 @@ import {
   beeSeason,
   type BeeMood,
 } from "@/lib/mascot/bee-art";
+import { startBeeFrames } from "@/lib/mascot/animation";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-/** The bee settles after this long with nothing to do, so an open tab does not keep the device busy. */
-const REST_AFTER_MS = 20_000;
 const TYPING_MS = 1_500;
 const PET_MS = 1_800;
 
@@ -78,13 +76,7 @@ function LiveBee({ mood, draft }: Omit<NirloBeeProps, "enabled">) {
 
   useEffect(() => {
     if (reducedMotion) return;
-    const startedAt = Date.now();
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      if (shown === "idle" && Date.now() - startedAt > REST_AFTER_MS) clearInterval(timer);
-      else setFrame((current) => current + 1);
-    }, BEE_FRAME_MS);
-    return () => clearInterval(timer);
+    return startBeeFrames(shown, () => setFrame((current) => current + 1));
   }, [shown, reducedMotion]);
 
   return (

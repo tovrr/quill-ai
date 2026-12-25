@@ -72,7 +72,7 @@ import {
 import { beeMood } from "@/lib/mascot/bee-art";
 import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
-import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, questionSent } from "@/lib/chat/answer-turn";
+import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent } from "@/lib/chat/answer-turn";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
@@ -300,8 +300,13 @@ export default function AgentPage() {
   const [killer, setKiller] = useState<Killer | null>(null);
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
-  /** The last answer arrived: not stopped, empty or lost on the way. */
+  /** A whole answer or an image just arrived: the bee dances for a moment. Never for a saved one. */
   const [answerArrived, setAnswerArrived] = useState(false);
+  useEffect(() => {
+    if (!answerArrived) return;
+    const timer = setTimeout(() => setAnswerArrived(false), 3000);
+    return () => clearTimeout(timer);
+  }, [answerArrived]);
   const [selectedMode, setSelectedMode] = useState<Mode>("auto");
   // Always use 'auto' builder target for no/low-code users
   const builderTarget: BuilderTarget = "auto";
@@ -616,6 +621,7 @@ export default function AgentPage() {
     // (network, server time limit): what was received must not look like a whole answer. An
     // error the server sent itself came with its own text.
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
+      setAnswerArrived(isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message));
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
@@ -696,6 +702,7 @@ export default function AgentPage() {
   const sendMessageTracked = useCallback(
     (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean }) => {
       setPageError(null);
+      setAnswerArrived(false);
       answerTurnRef.current = questionSent(Date.now());
       streamTelemetryRef.current = {
         startedAt: performance.now(),
@@ -1037,7 +1044,6 @@ export default function AgentPage() {
           answerTurnRef.current,
           last && { role: last.role, hasContent: hasRenderableAssistantContent(last) },
         );
-        setAnswerArrived(outcome === "keep" && !answerTurnRef.current.stopped);
         answerTurnRef.current = answerEnded(answerTurnRef.current);
 
         if (outcome === "say-not-received") {
@@ -1361,6 +1367,7 @@ export default function AgentPage() {
     async (prompt: string) => {
       trackUiEvent("composer_generate_image", { promptLength: prompt.length });
       setPageError(null);
+      setAnswerArrived(false);
       setIsGeneratingImage(true);
       setActiveTaskTitle(prompt.trim().slice(0, 80) || t("Generate image"));
       setStatusStepCount(1);
@@ -1389,6 +1396,7 @@ export default function AgentPage() {
           },
         ]);
         if (data.warning) setPageError(data.warning);
+        setAnswerArrived(true);
         setAgentStatus("done");
         setTimeout(() => setAgentStatus("idle"), 3000);
       } catch (err) {
@@ -1690,7 +1698,7 @@ export default function AgentPage() {
         <CanvasLayout
           messagesRef={messagesContainerRef}
           onMessagesScroll={handleMessagesScroll}
-          messagesClassName="px-3 md:px-6 py-3 md:py-4"
+          messagesClassName={`px-3 md:px-6 py-3 md:py-4 ${isHome ? "relative" : ""}`}
           messages={
             <>
               {isHome && <ChatHomeTitle agent={activeKiller} />}
@@ -1866,7 +1874,7 @@ export default function AgentPage() {
                       waitsForApproval: !isLoading && hasPendingApproval(messages),
                       approved: wasJustApproved(messages),
                       working: isLoading || isGeneratingImage,
-                      ended: agentStatus === "done" && answerArrived,
+                      ended: answerArrived,
                     }),
                     // The Canvas needs the height.
                     enabled: uiSettings.showMascot && !canvasMode,
