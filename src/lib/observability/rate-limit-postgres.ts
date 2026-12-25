@@ -136,7 +136,7 @@ export async function deletePostgresCounter(key: string): Promise<boolean> {
 
 /**
  * Deletes counters whose window ended more than a day ago. Returns the number of rows deleted,
- * or null when the delete failed. Never throws: the daily cron carries on.
+ * or null when the delete failed. Never throws: the cron carries on.
  */
 export async function purgeExpiredRateLimitCounters(now: Date = new Date()): Promise<number | null> {
   try {

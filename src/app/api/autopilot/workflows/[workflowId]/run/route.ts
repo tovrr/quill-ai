@@ -4,20 +4,14 @@ import { headers as nextHeaders } from "next/headers";
 import { createAutopilotRun, getAutopilotWorkflowById, updateAutopilotWorkflowByUserId } from "@/lib/data/db-helpers";
 import { describeErrorForLog, isMissingAutopilotColumn } from "@/lib/autopilot/errors";
 import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE } from "@/lib/autopilot/run-now";
+import { releaseRunSlot, takeRunSlot } from "@/lib/autopilot/run-slot";
 import { runWorkflow, type WorkflowRow } from "@/lib/autopilot/run-workflow";
 import { guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
-import { checkRateLimit, releaseRateLimit } from "@/lib/observability/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 /** One run: WORKFLOW_MODEL_TIMEOUT_MS (50 s) for the model, with room for the database. */
 export const maxDuration = 90;
-
-/**
- * Longer than maxDuration, so that a run in progress never loses its slot. A slot that was not
- * given back (instance stopped) frees itself after this long.
- */
-const RUN_SLOT_MS = 120_000;
 
 interface Params {
   params: Promise<{ workflowId: string }>;
@@ -49,10 +43,8 @@ async function runNow(_: Request, { params }: Params) {
     return NextResponse.json({ error: "Workflow is paused" }, { status: 400 });
   }
 
-  // One run of a workflow at a time: a double click, or a second tab, must not call and
-  // bill the model twice.
-  const slotKey = `autopilot:running:workflow:${workflowId}`;
-  const slot = await checkRateLimit({ key: slotKey, max: 1, windowMs: RUN_SLOT_MS });
+  // One run of a workflow at a time, shared with the cron (see run-slot.ts).
+  const slot = await takeRunSlot(workflowId);
   if (!slot.allowed) {
     return NextResponse.json(
       { error: RUN_IN_PROGRESS_MESSAGE },
@@ -63,7 +55,7 @@ async function runNow(_: Request, { params }: Params) {
   try {
     return await runAndRecord(workflow);
   } finally {
-    await releaseRateLimit(slotKey);
+    await releaseRunSlot(workflowId);
   }
 }
 

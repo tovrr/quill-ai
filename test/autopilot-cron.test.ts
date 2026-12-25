@@ -33,6 +33,8 @@ const mocks = vi.hoisted(() => ({
   purgeOldAgentActions: vi.fn(),
   purgeOldAgentRequests: vi.fn(),
   purgeExpiredRateLimitCounters: vi.fn(),
+  checkRateLimit: vi.fn(),
+  releaseRateLimit: vi.fn(),
 }));
 
 // asc()/desc() return a marker the db mock below can sort by. Everything else in
@@ -99,7 +101,14 @@ vi.mock("@/lib/data/agent-control", () => ({ purgeOldAgentRequests: mocks.purgeO
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
 }));
+vi.mock("@/lib/observability/rate-limit", () => ({
+  checkRateLimit: mocks.checkRateLimit,
+  releaseRateLimit: mocks.releaseRateLimit,
+}));
 vi.mock("@/lib/data/db-helpers", () => ({
+  // The claim is the first update of a workflow; null means that another pass took it.
+  claimDueAutopilotWorkflow: (id: string, userId: string, _now: Date, nextRunAt: Date | null) =>
+    mocks.updateAutopilotWorkflowByUserId(id, userId, { nextRunAt }),
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
   createAutopilotRun: mocks.createAutopilotRun,
@@ -162,6 +171,8 @@ beforeEach(() => {
   mocks.saveMessage.mockResolvedValue({ id: "msg-1" });
   mocks.createAutopilotRun.mockResolvedValue({ id: "run-1" });
   mocks.updateAutopilotWorkflowByUserId.mockResolvedValue({ id: "wf" });
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true });
+  mocks.releaseRateLimit.mockResolvedValue(undefined);
   mocks.recordModelUsage.mockResolvedValue(undefined);
   mocks.purgeOldAgentActions.mockResolvedValue(0);
   mocks.purgeOldAgentRequests.mockResolvedValue(0);
@@ -650,6 +661,38 @@ describe("autopilot cron: model timeout", () => {
     const loop = new Error("loop") as Error & { cause?: unknown };
     loop.cause = loop;
     expect(await summaryAfter(loop)).toBe("loop");
+  });
+});
+
+describe("autopilot cron: never two runs at once", () => {
+  const run = () => GET(cronRequest("GET", `Bearer ${SECRET}`));
+
+  it("does not run a workflow that another pass claimed first", async () => {
+    mocks.dueRows = [workflow(1), workflow(2)];
+    mocks.updateAutopilotWorkflowByUserId.mockResolvedValueOnce(null);
+    expect(await (await run()).json()).toMatchObject({ ran: 1, skipped: 1, results: [{ id: "wf-1", status: "skipped" }, { id: "wf-2" }] });
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a workflow due, unclaimed, while its owner is running it by hand", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false });
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ key: "autopilot:running:workflow:wf-1", max: 1 }));
+    expect(mocks.updateAutopilotWorkflowByUserId).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    // The slot belongs to the run in progress.
+    expect(mocks.releaseRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("gives the slot back after a run, and when the claim fails", async () => {
+    mocks.dueRows = [workflow(1)];
+    await run();
+    expect(mocks.releaseRateLimit).toHaveBeenCalledWith("autopilot:running:workflow:wf-1");
+    mocks.updateAutopilotWorkflowByUserId.mockRejectedValue(new Error("db read-only"));
+    await run();
+    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
   });
 });
 
