@@ -52,6 +52,7 @@ interface CommandLink {
   label: Message;
   href: string;
   icon: IconComponent;
+  comingSoon?: boolean;
 }
 
 const PINNED_KEY = "quill-pinned-chats";
@@ -75,7 +76,7 @@ const MORE_LINKS: CommandLink[] = [
   { id: "missions", label: "Mission Inbox", href: "/missions", icon: InboxStackIcon },
   { id: "artifacts", label: "Artifact History", href: "/artifacts", icon: ArchiveBoxIcon },
   { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon },
-  { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon },
+  { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon, comingSoon: true },
   { id: "docs", label: "Docs", href: "/docs", icon: BookOpenIcon },
   { id: "pricing", label: "Pricing", href: "/pricing", icon: RectangleGroupIcon },
 ];
@@ -511,6 +512,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                         >
                           <Icon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
                           {t(item.label)}
+                          {item.comingSoon && <span className="ml-auto text-xs text-quill-muted">{t("Coming soon")}</span>}
                         </DropdownMenuItem>
                       );
                     })}

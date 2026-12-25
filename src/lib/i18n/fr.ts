@@ -210,6 +210,10 @@ export const FR = {
   "Think and Pro modes, with up to {n} messages a day.": "Modes Réflexion et Pro, jusqu’à {n} messages par jour.",
   "Think and Pro modes, with higher daily limits.": "Modes Réflexion et Pro, avec des limites par jour plus élevées.",
 
+  // Skills
+  "Skills are coming soon": "Les skills arrivent bientôt",
+  "You will write a rule once, then choose which agents follow it.": "Vous écrirez une règle une fois, puis vous choisirez quels agents la suivent.",
+
   // Settings: agent activity
   "Agent activity": "Activité des agents",
   "What your agents did for you: tool calls in chats and Autopilot, actions of Claude Code, approvals and account changes. Read only.": "Ce que vos agents ont fait pour vous\u00a0: outils utilisés dans les chats et Autopilot, actions de Claude Code, approbations et changements du compte. Lecture seule.",

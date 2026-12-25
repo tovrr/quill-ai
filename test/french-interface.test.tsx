@@ -50,6 +50,7 @@ const TRANSLATED = [
   "app/reset-password/page.tsx",
   "app/settings/page.tsx",
   "app/share/[token]/page.tsx",
+  "app/skills/page.tsx",
   "components/agent/AgentStatusBar.tsx",
   "components/agent/CanvasLayout.tsx",
   "components/agent/CanvasDocument.tsx",
