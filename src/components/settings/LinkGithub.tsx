@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { GithubLogo } from "@/components/ui/GithubLogo";
-import { LINK_FAILED, redirectToLinkGithub } from "@/lib/auth/link-github";
-import { onPageRestored, runSocialSignIn } from "@/lib/auth/social-sign-in";
+import { runLinkGithub } from "@/lib/auth/link-github";
+import { onPageRestored } from "@/lib/auth/social-sign-in";
 import type { Message } from "@/lib/i18n/translate";
 
 interface LinkGithubProps {
@@ -24,14 +24,6 @@ export function LinkGithub({ linked, inAndroidApp, refusal }: LinkGithubProps) {
 
   useEffect(() => onPageRestored(window, () => setBusy(false)), []);
 
-  const link = () =>
-    runSocialSignIn({
-      provider: "github",
-      start: () => redirectToLinkGithub().then(() => "leaving" as const),
-      setSpinning: setBusy,
-      onFailedChange: (failed) => setProblem(failed ? LINK_FAILED : null),
-    });
-
   return (
     <div>
       <h3 className="text-lg font-semibold mb-2">{t("Sign in with GitHub")}</h3>
@@ -43,7 +35,7 @@ export function LinkGithub({ linked, inAndroidApp, refusal }: LinkGithubProps) {
             : t("Link a GitHub account with the same email address, and you can also use it to sign in.")}
       </p>
       {!linked && !inAndroidApp && (
-        <Button type="button" variant="outline" className="mt-3" onClick={link} disabled={busy}>
+        <Button type="button" variant="outline" className="mt-3" onClick={() => runLinkGithub({ setBusy, setProblem })} disabled={busy}>
           <GithubLogo className="h-4 w-4" />
           {t("Link GitHub")}
         </Button>

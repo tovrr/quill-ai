@@ -34,3 +34,22 @@ export async function redirectToLinkGithub(): Promise<void> {
   if (error) throw new Error(error.message || `Link refused (${error.status})`);
   if (!data?.url) throw new Error("No GitHub page returned");
 }
+
+/** One press of the button. It stays busy while the browser leaves for GitHub, and says so when it could not. */
+export async function runLinkGithub({
+  setBusy,
+  setProblem,
+}: {
+  setBusy: (busy: boolean) => void;
+  setProblem: (problem: Message | null) => void;
+}): Promise<void> {
+  setBusy(true);
+  setProblem(null);
+  try {
+    await redirectToLinkGithub();
+  } catch (error) {
+    console.error("Linking GitHub failed:", error instanceof Error ? error.message : "Unknown error");
+    setBusy(false);
+    setProblem(LINK_FAILED);
+  }
+}
