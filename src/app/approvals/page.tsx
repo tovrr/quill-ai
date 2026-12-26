@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { ApprovalDetail, scheduleText, type ApprovalRun } from "@/components/approvals/ApprovalDetail";
-import { AgentList, AgentRequests, useAgents } from "@/components/approvals/AgentApprovals";
+import { AgentList, AgentRequests, NothingWaiting, useAgents } from "@/components/approvals/AgentApprovals";
 import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
-import { Miella } from "@/components/ui/Miella";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
@@ -123,16 +122,7 @@ export default function ApprovalsPage() {
             ) : workflows === null ? (
               <p className="px-1 text-sm text-quill-muted">{t("Loading…")}</p>
             ) : blocked.length + dryRuns.length === 0 ? (
-              agents?.requests.length ? null : (
-              <div className="flex flex-col items-center px-1 pt-6 text-center">
-                <Miella mood="happy" className="h-24 w-24" />
-                <p className="mt-4 text-base font-medium">{t("Nothing is waiting for you.")}</p>
-                <p className="mt-1 text-sm">{t("Miella is guarding the door.")}</p>
-                <p className="mt-1 text-sm text-quill-muted">
-                  {t("Actions of Claude Code and Autopilot workflows that need your approval appear here.")}
-                </p>
-              </div>
-              )
+              <NothingWaiting agents={agents} failed={agentsFailed} />
             ) : (
               groups
                 .filter((group) => group.items.length > 0)
@@ -176,14 +166,11 @@ export default function ApprovalsPage() {
                 ))
             )}
 
-            {agents ? (
-              <AgentList state={agents} refresh={refreshAgents} notify={setNotice} />
-            ) : (
-              agentsFailed && (
-                <p className="px-1 text-sm text-quill-muted">
-                  {t("Your agents are not available right now. Please try again later.")}
-                </p>
-              )
+            {agents && <AgentList state={agents} refresh={refreshAgents} notify={setNotice} />}
+            {agentsFailed && (
+              <p className="px-1 text-sm text-quill-muted">
+                {t("Your agents are not available right now. Please try again later.")}
+              </p>
             )}
 
             <Link

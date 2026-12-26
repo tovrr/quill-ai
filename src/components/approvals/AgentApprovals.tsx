@@ -98,6 +98,23 @@ export function AgentRequests({ requests, refresh, notify }: { requests: Waiting
   );
 }
 
+/** The empty page. It says that nothing waits only once the agents are known: not while they load, nor after a failure. */
+export function NothingWaiting({ agents, failed }: { agents: AgentsState | null; failed: boolean }) {
+  const t = useT();
+  if (failed || agents?.requests.length) return null;
+  if (!agents) return <p className="px-1 text-sm text-quill-muted">{t("Loading…")}</p>;
+  return (
+    <div className="flex flex-col items-center px-1 pt-6 text-center">
+      <Miella mood="happy" className="h-24 w-24" />
+      <p className="mt-4 text-base font-medium">{t("Nothing is waiting for you.")}</p>
+      <p className="mt-1 text-sm">{t("Miella is guarding the door.")}</p>
+      <p className="mt-1 text-sm text-quill-muted">
+        {t("Actions of Claude Code and Autopilot workflows that need your approval appear here.")}
+      </p>
+    </div>
+  );
+}
+
 export function AgentRequestCard({
   request,
   busy,

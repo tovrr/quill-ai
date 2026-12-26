@@ -26,7 +26,8 @@ function formatInput(input: unknown): string | null {
 /**
  * A tool call that waits for the user. `state` is the tool part's state:
  * `approval-requested` shows the buttons, `approval-responded` the answer while the turn
- * goes on, `output-denied` a refused call.
+ * goes on, `output-denied` a refused call. The honey look follows the buttons: a request in an
+ * older message can no longer be answered, so it stays plain.
  */
 export function ToolApprovalCard({
   toolName,
@@ -61,18 +62,18 @@ export function ToolApprovalCard({
   return (
     <div
       className={`w-full rounded-2xl border px-4 py-3 text-xs animate-fade-in ${
-        waiting ? "border-quill-honey bg-quill-honey-soft" : "border-quill-border bg-quill-surface-2"
+        canAnswer ? "border-quill-honey bg-quill-honey-soft" : "border-quill-border bg-quill-surface-2"
       }`}
       role="group"
       aria-label={t("Approval for {tool}", { tool: toolName })}
     >
       <div className="flex items-center gap-3">
-        {waiting && <Miella mood="waiting" />}
+        {canAnswer && <Miella mood="waiting" />}
         <div className="min-w-0">
           <p className="break-words text-[12px] font-semibold text-quill-text">
             {t("Nirlo wants to use")} <span className="font-mono">{toolName}</span>
           </p>
-          <p className={`mt-1 text-[11px] leading-relaxed ${waiting ? "text-quill-text" : "text-quill-muted"}`}>
+          <p className={`mt-1 text-[11px] leading-relaxed ${canAnswer ? "text-quill-text" : "text-quill-muted"}`}>
             {waiting
               ? t("This tool needs your approval before it runs.")
               : outcome === "denied"

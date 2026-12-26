@@ -3,12 +3,14 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ToolApprovalCard } from "@/components/agent/ToolApprovalCard";
-import { AgentRequestCard } from "@/components/approvals/AgentApprovals";
+import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
+import { AgentRequestCard, NothingWaiting } from "@/components/approvals/AgentApprovals";
+import { ApprovalDetail } from "@/components/approvals/ApprovalDetail";
 import { ApprovalCard } from "@/components/autopilot/ApprovalCard";
 import { AgentBee, Miella } from "@/components/ui/Miella";
+import type { AgentsState } from "@/lib/agent/control";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
-import { agentBeeLayers, miellaLayers } from "@/lib/mascot/miella-art";
+import { agentBeeLayers, miellaLayers, SOURCE_BEES } from "@/lib/mascot/miella-art";
 
 const css = readFileSync(join(__dirname, "../src/app/globals.css"), "utf8");
 const [lightCss, darkCss] = css.split("\n.dark {") as [string, string];
@@ -54,9 +56,20 @@ describe("Miella", () => {
     expect(renderToStaticMarkup(createElement(AgentBee, { color: "blue" }))).toContain('aria-hidden="true"');
   });
 
-  it("stands on a chat approval only while it waits", () => {
+  it("marks the agents in the activity log, not the person's own changes", () => {
+    expect(SOURCE_BEES).toEqual({ chat: "blue", autopilot: "violet", "claude-code": "green" });
+  });
+
+  it("stands on a chat approval only while it can be answered", () => {
+    const onRespond: ToolApprovalResponder = () => {};
     const card = (state: string) =>
-      renderToStaticMarkup(createElement(ToolApprovalCard, { toolName: "send_email", state, approvalId: "a" }));
+      renderToStaticMarkup(createElement(ToolApprovalCard, { toolName: "send_email", state, approvalId: "a", onRespond }));
+    const old = renderToStaticMarkup(
+      createElement(ToolApprovalCard, { toolName: "send_email", state: "approval-requested", approvalId: "a" }),
+    );
+    expect(old).not.toContain("quill-honey");
+    expect(old).not.toContain("<svg");
+    expect(old).not.toContain("<button");
     expect(card("approval-requested")).toContain("bg-quill-honey-soft");
     expect(card("approval-requested")).toContain("<svg");
     expect(card("approval-responded")).not.toContain("quill-honey");
@@ -86,5 +99,26 @@ describe("Miella", () => {
       renderToStaticMarkup(createElement(ApprovalCard, { workflow, kind, busyId: null, onApprove: () => {} }));
     expect(card("policy")).toContain("bg-quill-honey-soft");
     expect(card("dry-run")).not.toContain("quill-honey");
+    const detail = (kind: ApprovalKind) =>
+      renderToStaticMarkup(
+        createElement(ApprovalDetail, {
+          workflow, kind, text: "Approve", action: "Approve", runs: null, saving: false, disabled: false, onApprove: () => {},
+        }),
+      );
+    expect(detail("policy")).toContain("bg-quill-honey-soft");
+    expect(detail("dry-run")).not.toContain("quill-honey");
+  });
+
+  it("says that nothing waits only once the agents are loaded", () => {
+    const empty = { agents: [], requests: [] } as unknown as AgentsState;
+    const busy = { agents: [], requests: [{}] } as unknown as AgentsState;
+    const page = (agents: AgentsState | null, failed: boolean) =>
+      renderToStaticMarkup(createElement(NothingWaiting, { agents, failed }));
+    expect(page(empty, false)).toContain("Miella is guarding the door.");
+    expect(page(null, false)).toContain("Loading…");
+    for (const other of [page(null, false), page(null, true), page(empty, true), page(busy, false)]) {
+      expect(other).not.toContain("Nothing is waiting");
+      expect(other).not.toContain("<svg");
+    }
   });
 });

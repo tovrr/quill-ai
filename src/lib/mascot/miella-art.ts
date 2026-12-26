@@ -87,6 +87,13 @@ const AGENT_COLORS: Record<AgentBeeColor, Record<string, string>> = {
   green: { f: "#3cc79a", F: "#22926e" },
 };
 
+/** The bee of each source in the activity log. An account change is the person's own act: no bee. */
+export const SOURCE_BEES: Partial<Record<string, AgentBeeColor>> = {
+  chat: "blue",
+  autopilot: "violet",
+  "claude-code": "green",
+};
+
 /** One SVG path per colour: sharp at any size, and no image file. */
 function spriteLayers(rows: readonly string[], colors: Record<string, string>): SpriteLayer[] {
   const paths = new Map<string, string>();

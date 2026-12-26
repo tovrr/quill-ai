@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { headers as nextHeaders } from "next/headers";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { AgentBee } from "@/components/ui/Miella";
-import type { AgentBeeColor } from "@/lib/mascot/miella-art";
+import { SOURCE_BEES } from "@/lib/mascot/miella-art";
 import { Button } from "@/components/ui/button";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -90,13 +90,6 @@ const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], Message> = {
   autopilot: "Autopilot",
   audit: "Account",
   "claude-code": "Claude Code",
-};
-
-/** One small bee per agent. An account change is the person's own act: no bee. */
-const SOURCE_BEES: Partial<Record<ActionLogRow["source"], AgentBeeColor>> = {
-  chat: "blue",
-  autopilot: "violet",
-  "claude-code": "green",
 };
 
 function planLabel(plan: string, t: Translate): string {
