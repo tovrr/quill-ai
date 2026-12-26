@@ -128,10 +128,9 @@ export function PricingView({ locale }: { locale: Locale }) {
 
           {/* Team */}
           <div
-            className="flex flex-col p-6 rounded-2xl border border-[var(--color-quill-yellow)]/30 bg-quill-surface-2"
-            style={{ boxShadow: "0 0 40px rgba(245,158,11,0.04)" }}
+            className="flex flex-col p-6 rounded-2xl border border-quill-border bg-quill-surface-2"
           >
-            <p className="text-xs font-semibold uppercase tracking-widest text-quill-yellow mb-3">{PLANS.TEAM.name}</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-quill-muted mb-3">{PLANS.TEAM.name}</p>
             <div className="flex items-end gap-1 mb-1">
               <span className="text-4xl font-black text-quill-text">{t("${price}", { price: PLANS.TEAM.price })}</span>
               <span className="text-sm text-quill-muted mb-1">{t("/mo")}</span>
@@ -146,7 +145,7 @@ export function PricingView({ locale }: { locale: Locale }) {
             <ul className="space-y-3">
               {PLANS.TEAM.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
-                  <Check color="var(--color-quill-yellow)" />
+                  <Check color="var(--color-quill-muted)" />
                   {t(f)}
                 </li>
               ))}

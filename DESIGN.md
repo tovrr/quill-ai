@@ -56,6 +56,9 @@ them. An inline script in `src/app/layout.tsx` adds `.dark` before the first pai
 | `quill-muted` | `#5c5c5c` | `#838387` | labels, meta, secondary text |
 | `quill-green` | `#16a34a` | `#34d399` | success, complete |
 | `quill-yellow` | `#ca8a04` | `#fbbf24` | warning, pending |
+| `quill-honey` | `#fbbf24` | `#fbbf24` | border or fill: a decision waits for the person |
+| `quill-honey-soft` | `#fdf0cc` | `#2e2614` | background of a request for approval |
+| `quill-honey-text` | `#8a5a00` | `#fbbf24` | honey text or dot on a normal surface |
 | `quill-red` | `#dc2626` | `#ef4444` | error, destructive |
 
 `globals.css` also defines glow, glass, overlay, info/special and canvas-preview tokens; read it for
@@ -67,6 +70,10 @@ the full list rather than copying values here.
   fails on a hex colour class (such as `bg-[#123456]`) in `src/app` or `src/components`.
 - Accent color (`quill-accent`) is reserved for: primary buttons, active nav items, streaming indicators, AI "working" states.
 - Use `quill-accent-glow` as a subtle background on AI-generated content to signal provenance.
+- **Honey means one thing: "this waits for your decision".** Never use it for a warning, a plan, a refusal or decoration.
+  Miella (`src/components/ui/Miella.tsx`), the guard bee, stands next to such a request; the small bees are the agents.
+  Neither appears on error, payment or security pages. The assistant itself is still called Nirlo.
+- `quill-yellow` is for warning bars and borders. As text on a light surface it is too pale (2.8:1).
 - `quill-muted` for timestamps, labels, metadata — anything secondary to the content.
 
 ---

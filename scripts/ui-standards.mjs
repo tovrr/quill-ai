@@ -15,6 +15,7 @@ const SVG_ALLOWLIST = new Set([
   "src/components/ui/GithubLogo.tsx",
   "src/lib/social-image.tsx",
   "src/components/agent/NirloBee.tsx",
+  "src/components/ui/Miella.tsx",
 ]);
 
 const RAW_PRIMITIVE_ALLOWLIST = new Set([

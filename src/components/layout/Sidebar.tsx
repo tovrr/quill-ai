@@ -486,7 +486,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                       <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={active ? 2 : 1.6} aria-hidden="true" />
                       <span className="flex-1">{t(label)}</span>
                       {href === "/approvals" && approvalWaiting && (
-                        <span className="h-2 w-2 rounded-full bg-quill-accent">
+                        <span className="h-2 w-2 rounded-full bg-quill-honey-text">
                           <span className="sr-only">{t("Waiting for you")}</span>
                         </span>
                       )}

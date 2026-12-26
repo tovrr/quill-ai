@@ -302,7 +302,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                     <div className="p-3 rounded-xl bg-quill-surface border border-quill-border space-y-2 text-sm text-quill-muted">
                       <div className="flex items-center justify-between">
                         <span>{t("Web search")}</span>
-                        <span className={usageData.webSearchState === "available" ? "text-quill-green" : "text-quill-yellow"}>
+                        <span className={usageData.webSearchState === "available" ? "text-quill-green" : "text-quill-muted"}>
                           {usageData.webSearchState === "available" ? t("Available") : t("Coming soon")}
                         </span>
                       </div>
