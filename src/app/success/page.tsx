@@ -99,7 +99,7 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
           </div>
 
           <h1 className="text-2xl font-bold text-quill-text mb-2">
-            {state.confirmed ? t("Welcome to {plan}!", { plan: state.planName }) : t("Checkout received")}
+            {state.confirmed ? t("Welcome to {plan}!", { plan: state.planName }) : t("Checking your payment")}
           </h1>
 
           <p className="text-quill-muted mb-8">{state.message}</p>
@@ -137,7 +137,9 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
           </div>
         </div>
 
-        <p className="text-xs text-quill-muted mt-12">{t("Your billing confirmation has been sent to your email address.")}</p>
+        {state.confirmed && (
+          <p className="text-xs text-quill-muted mt-12">{t("Your billing confirmation has been sent to your email address.")}</p>
+        )}
       </div>
     </div>
   );
