@@ -5,12 +5,13 @@ import {
   MOBILE_AUTH_STATE_COOKIE,
   buildMobileAppLinkPath,
   decodeStateCookie,
+  mobileAuthError,
 } from "@/lib/mobile-auth";
 import { mobileAuthPage } from "@/lib/mobile-auth-page";
 import { sealMobileAuthCode } from "@/lib/mobile-auth-seal";
 
 /**
- * Step 4 of the Android Google sign-in (see src/lib/mobile-auth.ts). Google and better-auth
+ * Step 4 of the Android sign-in (see src/lib/mobile-auth.ts). Google or GitHub and better-auth
  * have signed the user in *in the system browser*; this page mints a one-time token for that
  * session, seals it with the app's PKCE challenge into a code, and redirects the browser to the
  * App Link `/app/auth/callback` on this host with the code and the app's state. Android hands
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
   if (!kept) {
     return mobileAuthPage({
       title: "This sign-in has expired",
-      body: "Go back to the Nirlo app and tap “Continue with Google” again.",
+      body: "Go back to the Nirlo app and try to sign in again.",
       status: 400,
     });
   }
@@ -30,12 +31,12 @@ export async function GET(req: NextRequest) {
   const { state, challenge } = kept;
   let appLink: string;
   if (req.nextUrl.searchParams.has("error")) {
-    appLink = buildMobileAppLinkPath({ state, error: "google" });
+    appLink = buildMobileAppLinkPath({ state, error: mobileAuthError(req.nextUrl.searchParams.get("error")) });
   } else {
     try {
-      // Only a session this sign-in just created: Google sign-in through better-auth always
+      // Only a session this sign-in just created: a social sign-in through better-auth always
       // makes a new session, so an older one means Chrome was already signed in and this page
-      // was reached without going through Google. It is not handed to the app.
+      // was reached without going through the provider. It is not handed to the app.
       if (!(await hasFreshSession(req))) throw new Error("stale_session");
       const result = (await auth.api.generateOneTimeToken({ headers: req.headers })) as { token?: unknown };
       appLink =
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
   }
 
   // A redirect, not a page: Android opens a verified App Link on a navigation that started from
-  // the user's tap in Google, and a redirect keeps that navigation going.
+  // the user's tap at the provider, and a redirect keeps that navigation going.
   // The Location is relative, so the browser stays on the host it already uses (no host header
   // to trust here).
   const res = new NextResponse(null, {

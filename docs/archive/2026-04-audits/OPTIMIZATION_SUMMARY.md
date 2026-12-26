@@ -1,5 +1,7 @@
 # ✅ Gemini Cost Optimization - Implementation Complete
 
+> `scripts/daily-cost-report.js`, cited below, was removed in December 2026 (#272).
+
 **Date:** April 20, 2026  
 **Status:** ✅ All optimizations implemented
 

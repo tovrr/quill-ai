@@ -140,6 +140,18 @@ describe("chat route: attached PDF", () => {
     expect(saveMessage).toHaveBeenCalledTimes(1);
   });
 
+  it("does not blame a file that the model already answered about", async () => {
+    failWith(400, "INVALID_ARGUMENT", "The document has no pages.");
+    const res = await post(
+      request("thinking", undefined, undefined, [
+        { id: "a1", role: "assistant", parts: [{ type: "text", text: "Five points" }] },
+        { id: "u2", role: "user", parts: [{ type: "text", text: "And the second page?" }] },
+      ]),
+    );
+    expect(res.text).toContain("a technical problem interrupted it");
+    expect(res.text).not.toContain(REFUSED);
+  });
+
   it("does not refuse a later question without a file on a model that reads text only", async () => {
     vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
     vi.stubEnv("OPENROUTER_API_KEY", "k");

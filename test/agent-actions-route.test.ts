@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   rows: [] as unknown[],
   reads: 0,
+  filters: [] as unknown[],
   dbError: null as Error | null,
   query: { where: undefined as unknown, limit: undefined as unknown, ordered: false },
   afterTasks: [] as Array<() => unknown>,
@@ -25,6 +26,7 @@ vi.mock("@/db", () => ({
       from: () => ({
         where: (where: unknown) => {
           mocks.query.where = where;
+          mocks.filters.push(where);
           return {
             orderBy: () => {
               mocks.query.ordered = true;
@@ -44,6 +46,8 @@ vi.mock("@/db", () => ({
   },
 }));
 
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 import { GET } from "@/app/api/me/agent-actions/route";
 import { databaseActionLogStore } from "@/lib/agent/action-log";
 import { logAuditEvent } from "@/lib/data/audit-log";
@@ -75,6 +79,7 @@ beforeEach(() => {
   mocks.getSession.mockReset();
   mocks.rows = [];
   mocks.reads = 0;
+  mocks.filters = [];
   mocks.dbError = null;
   mocks.query = { where: undefined, limit: undefined, ordered: false };
   mocks.afterTasks = [];
@@ -119,6 +124,17 @@ describe("listAgentActions", () => {
     expect(mocks.query.ordered).toBe(true);
     expect(mocks.query.limit).toBe(20);
     expect(mocks.query.where).toBeDefined();
+  });
+
+  it("reads the other actions first, then those of Claude Code, both for this user only", async () => {
+    await listAgentActions("user-1", 50);
+    const queries = mocks.filters.map((filter) => new PgDialect().sqlToQuery(filter as SQL));
+    expect(queries.map((query) => query.params)).toEqual([
+      ["user-1", "claude-code"],
+      ["user-1", "claude-code"],
+    ]);
+    expect(queries[0].sql).toMatch(/"userId" = \$1 and .*"source" <> \$2/);
+    expect(queries[1].sql).toMatch(/"userId" = \$1 and .*"source" = \$2/);
   });
 
   it("returns null and logs only the error name when the read fails", async () => {

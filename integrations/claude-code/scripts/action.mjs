@@ -52,10 +52,37 @@ export function describeAction(event, project = event?.cwd) {
   return action;
 }
 
-/** The address to send to. The key goes with it, so plain http is for this computer only. */
-export function actionsUrl(server) {
-  const url = new URL("/api/agent/actions", isText(server) ? server : DEFAULT_SERVER);
+/** The address of a Nirlo route. The key goes with it, so plain http is for this computer only. */
+export function nirloUrl(server, route) {
+  const url = new URL(route, isText(server) ? server : DEFAULT_SERVER);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new Error("The Nirlo address must start with https://");
   return url;
+}
+
+/** The action Claude Code gives to a hook, as JSON on stdin. */
+export async function readEvent() {
+  let text = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) text += chunk;
+  return JSON.parse(text);
+}
+
+/** The key typed in the plugin's options, or null when there is none yet. */
+export function nirloKey() {
+  const key = process.env.CLAUDE_PLUGIN_OPTION_API_KEY;
+  return isText(key) ? key.trim() : null;
+}
+
+/** Calls Nirlo with the key: a GET, or a POST when there is a body. Throws when it does not answer well. */
+export async function callNirlo(route, key, body) {
+  const response = await fetch(nirloUrl(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL, route), {
+    method: body ? "POST" : "GET",
+    headers: { authorization: `Bearer ${key}`, ...(body && { "content-type": "application/json" }) },
+    body: body && JSON.stringify(body),
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`Nirlo answered ${response.status}`);
+  return response.json();
 }

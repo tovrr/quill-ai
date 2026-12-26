@@ -5,6 +5,7 @@ import {
   logApiStart,
   withRequestHeaders,
 } from "@/lib/observability/logging";
+import { allowCspReport, MAX_REPORT_BYTES, MAX_VIOLATIONS_PER_REPORT, readTextCapped } from "@/lib/observability/csp-report-limits";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,10 @@ function toSafeString(value: unknown, maxLen = 300): string | undefined {
   return value.length > maxLen ? `${value.slice(0, maxLen)}...` : value;
 }
 
+function toSafeNumber(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
+}
+
 function summarizeViolation(report: ReportObject): ReportObject {
   return {
     documentUri: toSafeString(report["document-uri"]),
@@ -27,9 +32,9 @@ function summarizeViolation(report: ReportObject): ReportObject {
     violatedDirective: toSafeString(report["violated-directive"]),
     blockedUri: toSafeString(report["blocked-uri"]),
     sourceFile: toSafeString(report["source-file"]),
-    lineNumber: report["line-number"],
-    columnNumber: report["column-number"],
-    statusCode: report["status-code"],
+    lineNumber: toSafeNumber(report["line-number"]),
+    columnNumber: toSafeNumber(report["column-number"]),
+    statusCode: toSafeNumber(report["status-code"]),
   };
 }
 
@@ -58,10 +63,20 @@ function extractViolationSummaries(payload: unknown): ReportObject[] {
 
 export async function POST(req: Request) {
   const context = createApiRequestContext(req, "/api/csp-report");
+  // Before any log line: a refused report must not write to the logs.
+  if (!allowCspReport(context.ip)) {
+    await req.body?.cancel().catch(() => {});
+    return withRequestHeaders(new NextResponse(null, { status: 429, headers: { "Retry-After": "60" } }), context.requestId);
+  }
   logApiStart(context);
 
   try {
-    const rawBody = await req.text();
+    const rawBody = await readTextCapped(req, MAX_REPORT_BYTES);
+    if (rawBody === null) {
+      const tooLarge = NextResponse.json({ error: "Report too large" }, { status: 413 });
+      logApiCompletion(context, { status: 413, error: "report_too_large" });
+      return withRequestHeaders(tooLarge, context.requestId);
+    }
     if (!rawBody) {
       const emptyRes = NextResponse.json({ ok: true, received: 0 }, { status: 202 });
       logApiCompletion(context, { status: 202 });
@@ -87,7 +102,7 @@ export async function POST(req: Request) {
           requestId: context.requestId,
           ip: context.ip,
           count: violations.length,
-          violations,
+          violations: violations.slice(0, MAX_VIOLATIONS_PER_REPORT),
         })
       );
     }

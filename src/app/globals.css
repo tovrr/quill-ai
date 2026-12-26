@@ -22,6 +22,10 @@
   --color-quill-muted: #5c5c5c;
   --color-quill-green: #16a34a;
   --color-quill-yellow: #ca8a04;
+  /* Honey means one thing: a decision waits for the person. */
+  --color-quill-honey: #fbbf24;
+  --color-quill-honey-soft: #fdf0cc;
+  --color-quill-honey-text: #8a5a00;
   --color-quill-red: #dc2626;
   --color-quill-orange: #ef4444;
   /* Semantic non-accent colors — for "info" / "highlighted" indicators in
@@ -88,6 +92,8 @@
   --color-quill-muted: #838387;
   --color-quill-green: #34d399;
   --color-quill-yellow: #fbbf24;
+  --color-quill-honey-soft: #2e2614;
+  --color-quill-honey-text: #fbbf24;
   --color-quill-red: #ef4444;
   --color-quill-orange: #f87171;
   --color-quill-glass: rgba(14, 16, 21, 0.85);

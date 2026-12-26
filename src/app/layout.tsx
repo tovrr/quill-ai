@@ -154,7 +154,7 @@ export default async function RootLayout({
         <DeviceAwareness />
         <NativeSignInListener />
         <LocaleProvider messages={messages}>
-          <Providers>{children}</Providers>
+          <Providers nonce={nonce}>{children}</Providers>
         </LocaleProvider>
         <UsageAnalytics />
       </body>

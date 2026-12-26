@@ -15,7 +15,8 @@
  */
 
 import type { ModelMessage, ToolSet } from "ai";
-import { redactErrorMessage } from "@/lib/observability/error-reporting";
+import { maskCommand } from "@/lib/agent/command-secrets";
+import { redactCommand, redactErrorMessage } from "@/lib/observability/error-reporting";
 
 export type ActionSource = "chat" | "autopilot" | "audit" | "claude-code";
 export type ActionStatus = "requested" | "approved" | "denied" | "executed" | "failed";
@@ -151,7 +152,10 @@ export function isSecretKey(key: string): boolean {
 }
 
 function maskString(value: string): string {
-  const masked = redactErrorMessage(value);
+  return cutString(redactErrorMessage(value));
+}
+
+function cutString(masked: string): string {
   return masked.length > MAX_ARG_STRING_LENGTH ? `${masked.slice(0, MAX_ARG_STRING_LENGTH - 1)}…` : masked;
 }
 
@@ -174,12 +178,18 @@ export function maskArgs(value: unknown, depth = 0): unknown {
     const out: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>);
     for (const [key, item] of entries.slice(0, MAX_ITEMS)) {
-      out[key] = isSecretKey(key) ? "[redacted]" : maskArgs(item, depth + 1);
+      if (isSecretKey(key)) out[key] = "[redacted]";
+      else out[key] = key === "command" && typeof item === "string" ? cutString(maskWholeCommand(item)) : maskArgs(item, depth + 1);
     }
     if (entries.length > MAX_ITEMS) out["[truncated]"] = `[+${entries.length - MAX_ITEMS} more]`;
     return out;
   }
   return null;
+}
+
+/** A command with its secrets masked, whole: its owner reads it before they approve it. */
+export function maskWholeCommand(command: string): string {
+  return redactCommand(maskCommand(command, isSecretKey));
 }
 
 /** A stored error: its masked message, or its name when it has none. */
@@ -223,11 +233,18 @@ export const databaseActionLogStore: ActionLogStore = {
   },
 };
 
+/** The arguments of a row. The lines an agent outside Nirlo asked about are commands. */
+function maskRowArgs({ source, argsMasked }: NewActionRow): unknown {
+  const lines = source === "claude-code" && (argsMasked as { lines?: unknown } | null | undefined)?.lines;
+  if (!Array.isArray(lines)) return maskArgs(argsMasked);
+  return { lines: lines.slice(0, MAX_ITEMS).map((line) => cutString(maskWholeCommand(String(line)))) };
+}
+
 /** Inserts a row and returns its id; null when nothing was written. Never throws. */
 export async function recordAction(row: NewActionRow, store: ActionLogStore = databaseActionLogStore): Promise<string | null> {
   if (!row.userId || row.userId === GUEST_USER_ID) return null;
   try {
-    return await store.insert({ ...row, argsMasked: maskArgs(row.argsMasked), error: row.error ?? null });
+    return await store.insert({ ...row, argsMasked: maskRowArgs(row), error: row.error ?? null });
   } catch (error) {
     reportWriteFailure(error);
     return null;

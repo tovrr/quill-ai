@@ -60,7 +60,7 @@ interface TaskInputProps {
   initialAttachedFile?: File | null;
   sendOnEnter?: boolean;
   /** What the bee on the box does; left out, there is no bee. */
-  mascot?: { mood: ComponentProps<typeof NirloBee>["mood"]; enabled: boolean };
+  mascot?: Omit<ComponentProps<typeof NirloBee>, "draft">;
 }
 
 export const MODES: { id: Mode; label: Message; desc: Message }[] = [
@@ -455,7 +455,7 @@ export function TaskInput({
 
   return (
     <>
-      {mascot && <NirloBee mood={mascot.mood} enabled={mascot.enabled} draft={value} />}
+      {mascot && <NirloBee {...mascot} draft={value} />}
       {box}
     </>
   );

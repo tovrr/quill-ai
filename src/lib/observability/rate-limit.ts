@@ -21,6 +21,8 @@ type RateLimitResult = {
   limit: number;
   remaining: number;
   retryAfterSeconds: number;
+  /** True when no counter could answer: refused by default, not because the limit is reached. */
+  unavailable?: true;
 };
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -95,6 +97,7 @@ function failClosedRateLimit(input: CheckRateLimitInput): RateLimitResult {
     limit: input.max,
     remaining: 0,
     retryAfterSeconds: Math.max(1, Math.ceil(input.windowMs / 1000)),
+    unavailable: true,
   };
 }
 

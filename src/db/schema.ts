@@ -574,7 +574,7 @@ export const agentActionLogs = pgTable(
 //
 // Shared counters for the rate limits (searches per day, requests per minute) when Upstash is
 // not configured: every server instance counts in the same row. One row per counter key; a
-// row whose window has ended is reused, and old rows are deleted by the daily cron.
+// row whose window has ended is reused, and old rows are deleted by the hourly cron.
 // Migration: src/db/migrations/2026-12-19-rate-limit-counter.sql
 export const rateLimitCounters = pgTable(
   "rate_limit_counter",
@@ -735,6 +735,47 @@ export const userApiKeys = pgTable(
   (table) => [
     index("user_api_key_user_id_idx").on(table.userId),
     index("user_api_key_hash_idx").on(table.keyHash),
+  ],
+);
+
+// ─── Control of outside agents ────────────────────────────────────────────────
+//
+// An agent outside Nirlo (today: the Claude Code plugin) is one agent key. Its row in
+// "agent_control" is made at its first check, and holds its rules and whether it is stopped.
+// Migration: src/db/migrations/2026-12-25-agent-control.sql
+export const agentControls = pgTable("agent_control", {
+  keyId: text("keyId")
+    .primaryKey()
+    .references(() => userApiKeys.id, { onDelete: "cascade" }),
+  // Only the rules its owner changed: the others follow DEFAULT_RULES (src/lib/agent/control.ts).
+  rules: jsonb("rules").$type<Record<string, string>>().default({}).notNull(),
+  stoppedAt: timestamp("stoppedAt"),
+});
+
+// An action that waits, or waited, for its owner's approval. The command is stored masked.
+export const agentRequests = pgTable(
+  "agent_request",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    keyId: text("keyId")
+      .notNull()
+      .references(() => userApiKeys.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: varchar("sessionId"),
+    tool: varchar("tool").notNull(),
+    risks: jsonb("risks").$type<string[]>().notNull(),
+    lines: jsonb("lines").$type<string[]>().notNull(),
+    status: varchar("status", { enum: ["pending", "approved", "denied", "expired"] }).notNull(),
+    createdAt: timestamp("createdAt").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+  },
+  (table) => [
+    index("agent_request_user_status_idx").on(table.userId, table.status),
+    index("agent_request_key_idx").on(table.keyId),
   ],
 );
 

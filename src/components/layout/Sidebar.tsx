@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import { MOBILE_TABS } from "@/components/layout/MobileTabBar";
+import { loadAgents } from "@/lib/agent/agents-client";
 import { pendingApprovals, type ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
 import {
   AdjustmentsHorizontalIcon,
@@ -52,6 +53,7 @@ interface CommandLink {
   label: Message;
   href: string;
   icon: IconComponent;
+  comingSoon?: boolean;
 }
 
 const PINNED_KEY = "quill-pinned-chats";
@@ -74,8 +76,8 @@ const NAV_LINKS = MOBILE_TABS.filter((tab) => tab.href !== "/settings");
 const MORE_LINKS: CommandLink[] = [
   { id: "missions", label: "Mission Inbox", href: "/missions", icon: InboxStackIcon },
   { id: "artifacts", label: "Artifact History", href: "/artifacts", icon: ArchiveBoxIcon },
-  { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon },
-  { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon },
+  { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon, comingSoon: true },
+  { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon, comingSoon: true },
   { id: "docs", label: "Docs", href: "/docs", icon: BookOpenIcon },
   { id: "pricing", label: "Pricing", href: "/pricing", icon: RectangleGroupIcon },
 ];
@@ -128,9 +130,14 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
             .catch(() => {});
           fetch("/api/autopilot/workflows", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : { workflows: [] }))
-            .then((body: { workflows: ApprovalWorkflow[] }) =>
-              setLoadedWaiting(pendingApprovals(body.workflows).blocked.length > 0),
-            )
+            .then((body: { workflows: ApprovalWorkflow[] }) => {
+              if (pendingApprovals(body.workflows).blocked.length > 0) setLoadedWaiting(true);
+            })
+            .catch(() => {});
+          loadAgents()
+            .then(({ requests }) => {
+              if (requests.length > 0) setLoadedWaiting(true);
+            })
             .catch(() => {});
         } else {
           setSessionStatus("unauthenticated");
@@ -480,7 +487,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                       <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={active ? 2 : 1.6} aria-hidden="true" />
                       <span className="flex-1">{t(label)}</span>
                       {href === "/approvals" && approvalWaiting && (
-                        <span className="h-2 w-2 rounded-full bg-quill-accent">
+                        <span className="h-2 w-2 rounded-full bg-quill-honey-text">
                           <span className="sr-only">{t("Waiting for you")}</span>
                         </span>
                       )}
@@ -511,6 +518,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                         >
                           <Icon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
                           {t(item.label)}
+                          {item.comingSoon && <span className="ml-auto text-xs text-quill-muted">{t("Coming soon")}</span>}
                         </DropdownMenuItem>
                       );
                     })}
