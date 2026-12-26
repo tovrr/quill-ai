@@ -41,7 +41,7 @@ export const IMAGE_NOT_KEPT_TEXT = "This image was shown once but could not be s
 export const IMAGE_TOO_LARGE_TEXT =
   "This image is too large to be saved or shown. Please try again with a simpler description.";
 
-const MAX_CAPTION_CHARS = 300;
+export const MAX_CAPTION_CHARS = 300;
 const CHAT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 export function newGeneratedImageRowId(): string {

@@ -25,7 +25,8 @@ import {
   saveAppSettings,
 } from "@/lib/ui-settings";
 import { initialSettingsView, settingsViewAfterBack, type SettingsSection } from "@/lib/settings/window-view";
-import { usePlanText, useT } from "@/components/LocaleProvider";
+import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
+import { sitePath } from "@/lib/i18n/site-path";
 import type { Message } from "@/lib/i18n/translate";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -119,6 +120,7 @@ type UsageData = {
 export function SettingsModal({ open, onClose, initialSection }: SettingsModalProps) {
   const t = useT();
   const planText = usePlanText();
+  const locale = useLocale();
   const router = useRouter();
   const [view, setView] = useState(() => initialSettingsView(initialSection));
   const { section, detail: phoneDetail } = view;
@@ -368,7 +370,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                         : t("Think and Pro modes, with higher daily limits.")}
                     </p>
                     <Button
-                      onClick={() => router.push("/pricing")}
+                      onClick={() => router.push(sitePath(locale, "/pricing"))}
                       type="button"
                       className="h-auto rounded-xl bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:bg-quill-accent-2"
                     >

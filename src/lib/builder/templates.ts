@@ -15,6 +15,8 @@
  * - Responsive design patterns
  */
 
+import type { Message } from "@/lib/i18n/translate";
+
 export type TemplateCategory =
   | "landing"
   | "dashboard"
@@ -35,8 +37,8 @@ export type TemplateSection = {
 
 export type Template = {
   id: string;
-  name: string;
-  description: string;
+  name: Message;
+  description: Message;
   category: TemplateCategory;
   thumbnail: string;
   tags: string[];
@@ -397,8 +399,8 @@ export function getPopularTemplates(limit = 10): Template[] {
 /**
  * Get template categories with counts
  */
-export function getTemplateCategories(): { category: TemplateCategory; count: number; label: string }[] {
-  const categoryLabels: Record<TemplateCategory, string> = {
+export function getTemplateCategories(): { category: TemplateCategory; count: number; label: Message }[] {
+  const categoryLabels: Record<TemplateCategory, Message> = {
     landing: "Landing Pages",
     dashboard: "Dashboards",
     marketing: "Marketing",

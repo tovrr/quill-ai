@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect } from "react";
+import { saveLocale } from "@/lib/i18n/save-locale";
 import { sitePath, type SitePage } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
 
@@ -18,12 +18,21 @@ export function SiteLanguage({ locale }: { locale: Locale }) {
   return null;
 }
 
-/** The same page in the other language. */
+/**
+ * The same page in the other language, which becomes the language of the app too. A plain link: the
+ * root layout, which gives the app its texts, is only read again when the page loads.
+ */
 export function LanguageLink({ locale, page }: { locale: Locale; page: SitePage }) {
   const other = locale === "fr" ? "en" : "fr";
   return (
-    <Link href={sitePath(other, page)} hrefLang={other} lang={other} className="hover:text-quill-text transition-colors">
+    <a
+      href={sitePath(other, page)}
+      hrefLang={other}
+      lang={other}
+      onClick={() => saveLocale(other)}
+      className="hover:text-quill-text transition-colors"
+    >
       {other === "fr" ? "Français" : "English"}
-    </Link>
+    </a>
   );
 }

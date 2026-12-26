@@ -28,17 +28,20 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDateLocale, useSystemText, useT } from "@/components/LocaleProvider";
 import { ConnectGooglePanel } from "@/components/workspace/ConnectGooglePanel";
 import { authClient } from "@/lib/auth/client";
+import type { Message, Translate } from "@/lib/i18n/translate";
 import type { GoogleReconnectReason } from "@/lib/integrations/google-scopes";
 
 export const dynamic = "force-dynamic";
 
 export default function WorkspacePage() {
+  const t = useT();
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen bg-quill-bg text-quill-muted items-center justify-center text-sm">Loading…</div>
+        <div className="flex h-screen bg-quill-bg text-quill-muted items-center justify-center text-sm">{t("Loading…")}</div>
       }
     >
       <WorkspaceContent />
@@ -91,17 +94,17 @@ type ModalState =
   | { type: "rename"; fileId: string; currentName: string }
   | null;
 
-function formatModifiedTime(t: string) {
-  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+function formatModifiedTime(time: string, locale: string | undefined) {
+  return new Date(time).toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function formatEventTime(event: CalendarEvent) {
+function formatEventTime(event: CalendarEvent, locale: string | undefined) {
   const dt = event.start.dateTime ?? event.start.date;
   if (!dt) return "";
   if (event.start.date && !event.start.dateTime) {
-    return new Date(event.start.date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return new Date(event.start.date).toLocaleDateString(locale, { month: "short", day: "numeric" });
   }
-  return new Date(dt).toLocaleString(undefined, {
+  return new Date(dt).toLocaleString(locale, {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -109,26 +112,35 @@ function formatEventTime(event: CalendarEvent) {
   });
 }
 
-function snapshotLabel(s: Snapshot): string {
-  const kind = s.resourceType === "google-doc" ? "Doc" : "Folder";
-  const name = s.afterPayload?.name ?? s.beforePayload?.name ?? s.resourceId.slice(0, 8);
-  switch (s.operation) {
-    case "create":
-      return `Created ${kind}: ${name}`;
-    case "update":
-      return `Edited ${kind}: ${name}`;
-    case "rename":
-      return `Renamed ${kind}: ${s.beforePayload?.name ?? "?"} → ${s.afterPayload?.name ?? "?"}`;
-    case "move":
-      return `Moved ${kind}: ${name}`;
-    case "delete":
-      return `Deleted ${kind}: ${name}`;
-    default:
-      return `${s.operation} ${kind}: ${name}`;
-  }
+const SNAPSHOT_TEXT: Record<Snapshot["resourceType"], Record<Snapshot["operation"], Message>> = {
+  "google-doc": {
+    create: "Created Doc: {name}",
+    update: "Edited Doc: {name}",
+    rename: "Renamed Doc: {before} → {after}",
+    move: "Moved Doc: {name}",
+    delete: "Deleted Doc: {name}",
+  },
+  "drive-file": {
+    create: "Created Folder: {name}",
+    update: "Edited Folder: {name}",
+    rename: "Renamed Folder: {before} → {after}",
+    move: "Moved Folder: {name}",
+    delete: "Deleted Folder: {name}",
+  },
+};
+
+function snapshotLabel(s: Snapshot, t: Translate): string {
+  return t(SNAPSHOT_TEXT[s.resourceType][s.operation], {
+    name: s.afterPayload?.name ?? s.beforePayload?.name ?? s.resourceId.slice(0, 8),
+    before: s.beforePayload?.name ?? "?",
+    after: s.afterPayload?.name ?? "?",
+  });
 }
 
 function WorkspaceContent() {
+  const t = useT();
+  const systemText = useSystemText();
+  const locale = useDateLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -163,9 +175,9 @@ function WorkspaceContent() {
   useEffect(() => {
     const connected = searchParams.get("connected");
     const error = searchParams.get("error");
-    if (connected === "1") showToast("Google account connected successfully!");
-    if (error) showToast(`Connection failed: ${error.replace(/_/g, " ")}`);
-  }, [searchParams]);
+    if (connected === "1") showToast(t("Google account connected successfully!"));
+    if (error) showToast(t("Connection failed: {error}", { error: error.replace(/_/g, " ") }));
+  }, [searchParams, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,28 +191,33 @@ function WorkspaceContent() {
     };
   }, []);
 
+  /** What the server says about a failure, or its status. */
+  function failure(error: string | undefined, status: number) {
+    return error ? systemText(error) : status;
+  }
+
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   }
 
   const loadTab = useCallback(
-    async (t: Tab, q = "") => {
+    async (target: Tab, q = "") => {
       if (!status?.connected) return;
       setLoading(true);
       try {
         let url = "";
-        if (t === "docs") url = `/api/google/docs?pageSize=30${q ? `&query=${encodeURIComponent(q)}` : ""}`;
-        if (t === "drive") url = `/api/google/drive?pageSize=30${q ? `&query=${encodeURIComponent(q)}` : ""}`;
-        if (t === "calendar") url = `/api/google/calendar/events?maxResults=20`;
+        if (target === "docs") url = `/api/google/docs?pageSize=30${q ? `&query=${encodeURIComponent(q)}` : ""}`;
+        if (target === "drive") url = `/api/google/drive?pageSize=30${q ? `&query=${encodeURIComponent(q)}` : ""}`;
+        if (target === "calendar") url = `/api/google/calendar/events?maxResults=20`;
 
         const res = await fetch(url);
         if (!res.ok) return;
         const data = await res.json();
 
-        if (t === "docs") setDocs(data.files ?? []);
-        if (t === "drive") setDriveFiles(data.files ?? []);
-        if (t === "calendar") setEvents(data.items ?? []);
+        if (target === "docs") setDocs(data.files ?? []);
+        if (target === "drive") setDriveFiles(data.files ?? []);
+        if (target === "calendar") setEvents(data.items ?? []);
       } finally {
         setLoading(false);
       }
@@ -235,12 +252,12 @@ function WorkspaceContent() {
   }, [snapshotsOpen, status?.connected, loadSnapshots]);
 
   async function handleDisconnect() {
-    if (!confirm("Disconnect your Google account?")) return;
+    if (!confirm(t("Disconnect your Google account?"))) return;
     setDisconnecting(true);
     await fetch("/api/google/docs", { method: "DELETE" });
     setStatus({ connected: false });
     setDisconnecting(false);
-    showToast("Google account disconnected");
+    showToast(t("Google account disconnected"));
   }
 
   // ── Docs write actions ───────────────────────────────────────────────────────
@@ -256,10 +273,10 @@ function WorkspaceContent() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(`Failed to create document: ${err.error ?? res.status}`);
+        showToast(t("Failed to create document: {error}", { error: failure(err.error, res.status) }));
         return;
       }
-      showToast(`Document "${modalTitle.trim()}" created`);
+      showToast(t("Document \"{name}\" created", { name: modalTitle.trim() }));
       setModal(null);
       setModalTitle("");
       setModalText("");
@@ -286,7 +303,7 @@ function WorkspaceContent() {
         });
         setModalText(data.text ?? "");
       } else {
-        showToast("Could not load document content");
+        showToast(t("Could not load document content"));
         setModal(null);
       }
     } finally {
@@ -304,15 +321,17 @@ function WorkspaceContent() {
       });
       if (res.status === 409) {
         const err = (await res.json().catch(() => ({}))) as { currentRevisionId?: string };
-        showToast(`Conflict: document edited elsewhere (revision ${err.currentRevisionId ?? "?"}). Reload to retry.`);
+        showToast(
+          t("Conflict: document edited elsewhere (revision {id}). Reload to retry.", { id: err.currentRevisionId ?? "?" }),
+        );
         return;
       }
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(`Failed to save: ${err.error ?? res.status}`);
+        showToast(t("Failed to save: {error}", { error: failure(err.error, res.status) }));
         return;
       }
-      showToast("Document saved");
+      showToast(t("Document saved"));
       setModal(null);
       setModalText("");
       await loadTab("docs");
@@ -323,14 +342,14 @@ function WorkspaceContent() {
   }
 
   async function handleDeleteDoc(file: DriveFile) {
-    if (!confirm(`Delete "${file.name}"? This cannot be undone easily.`)) return;
+    if (!confirm(t("Delete \"{name}\"? This cannot be undone easily.", { name: file.name }))) return;
     const res = await fetch(`/api/google/docs/write?documentId=${encodeURIComponent(file.id)}`, { method: "DELETE" });
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as { error?: string };
-      showToast(`Failed to delete: ${err.error ?? res.status}`);
+      showToast(t("Failed to delete: {error}", { error: failure(err.error, res.status) }));
       return;
     }
-    showToast(`Deleted "${file.name}"`);
+    showToast(t("Deleted \"{name}\"", { name: file.name }));
     setDocs((prev) => prev.filter((d) => d.id !== file.id));
     if (snapshotsOpen) await loadSnapshots();
   }
@@ -348,10 +367,10 @@ function WorkspaceContent() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(`Failed to create folder: ${err.error ?? res.status}`);
+        showToast(t("Failed to create folder: {error}", { error: failure(err.error, res.status) }));
         return;
       }
-      showToast(`Folder "${modalTitle.trim()}" created`);
+      showToast(t("Folder \"{name}\" created", { name: modalTitle.trim() }));
       setModal(null);
       setModalTitle("");
       await loadTab("drive");
@@ -371,15 +390,15 @@ function WorkspaceContent() {
         body: JSON.stringify({ fileId, name: newName.trim() }),
       });
       if (res.status === 409) {
-        showToast("Conflict: file was modified elsewhere. Refresh and retry.");
+        showToast(t("Conflict: file was modified elsewhere. Refresh and retry."));
         return;
       }
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(`Failed to rename: ${err.error ?? res.status}`);
+        showToast(t("Failed to rename: {error}", { error: failure(err.error, res.status) }));
         return;
       }
-      showToast(`Renamed to "${newName.trim()}"`);
+      showToast(t("Renamed to \"{name}\"", { name: newName.trim() }));
       setModal(null);
       setModalTitle("");
       await loadTab("drive");
@@ -390,14 +409,14 @@ function WorkspaceContent() {
   }
 
   async function handleDeleteFile(file: DriveFile) {
-    if (!confirm(`Delete "${file.name}"?`)) return;
+    if (!confirm(t("Delete \"{name}\"?", { name: file.name }))) return;
     const res = await fetch(`/api/google/drive/write?fileId=${encodeURIComponent(file.id)}`, { method: "DELETE" });
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as { error?: string };
-      showToast(`Failed to delete: ${err.error ?? res.status}`);
+      showToast(t("Failed to delete: {error}", { error: failure(err.error, res.status) }));
       return;
     }
-    showToast(`Deleted "${file.name}"`);
+    showToast(t("Deleted \"{name}\"", { name: file.name }));
     setDriveFiles((prev) => prev.filter((f) => f.id !== file.id));
     if (snapshotsOpen) await loadSnapshots();
   }
@@ -405,16 +424,16 @@ function WorkspaceContent() {
   // ── Rollback ─────────────────────────────────────────────────────────────────
 
   async function handleRollback(snapshotId: string) {
-    if (!confirm("Roll back this change?")) return;
+    if (!confirm(t("Roll back this change?"))) return;
     setRollingBack(snapshotId);
     try {
       const res = await fetch(`/api/google/workspace/snapshots/${snapshotId}/rollback`, { method: "POST" });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(`Rollback failed: ${err.error ?? res.status}`);
+        showToast(t("Rollback failed: {error}", { error: failure(err.error, res.status) }));
         return;
       }
-      showToast("Rollback successful");
+      showToast(t("Rollback successful"));
       await loadTab(tab);
       await loadSnapshots();
     } finally {
@@ -437,9 +456,9 @@ function WorkspaceContent() {
   }
 
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "docs", label: "Docs", icon: <DocumentTextIcon className="h-4 w-4" /> },
+    { id: "docs", label: t("Docs|google"), icon: <DocumentTextIcon className="h-4 w-4" /> },
     { id: "drive", label: "Drive", icon: <FolderIcon className="h-4 w-4" /> },
-    { id: "calendar", label: "Calendar", icon: <CalendarIcon className="h-4 w-4" /> },
+    { id: "calendar", label: t("Calendar"), icon: <CalendarIcon className="h-4 w-4" /> },
   ];
 
   return (
@@ -474,7 +493,7 @@ function WorkspaceContent() {
           </Link>
           <div className="flex-1 min-w-0">
             <h1 className="text-sm font-semibold truncate">Google Workspace</h1>
-            <p className="text-xs text-quill-muted truncate">Docs, Drive, and Calendar</p>
+            <p className="text-xs text-quill-muted truncate">{t("Docs, Drive, and Calendar")}</p>
           </div>
           <AccountMenu compact="below-lg" />
         </div>
@@ -482,7 +501,7 @@ function WorkspaceContent() {
         {/* Content */}
         <div className="flex-1 overflow-y-auto">
           {status === null ? (
-            <div className="p-8 text-center text-quill-muted text-sm">Loading…</div>
+            <div className="p-8 text-center text-quill-muted text-sm">{t("Loading…")}</div>
           ) : !status.connected ? (
             <ConnectGooglePanel
               reconnect={status.reconnect}
@@ -508,27 +527,27 @@ function WorkspaceContent() {
                   className="h-auto items-center gap-1 p-0 text-xs text-quill-muted hover:bg-transparent hover:text-red-400 disabled:opacity-50"
                 >
                   <XMarkIcon className="h-3.5 w-3.5" />
-                  {disconnecting ? "Disconnecting…" : "Disconnect"}
+                  {disconnecting ? t("Disconnecting…") : t("Disconnect")}
                 </Button>
               </div>
 
               {/* Tabs + action button */}
               <div className="flex items-center gap-1 px-4 pt-3 pb-0 border-b border-quill-border">
                 <div className="flex gap-1 flex-1">
-                  {TABS.map((t) => (
+                  {TABS.map((item) => (
                     <Button
-                      key={t.id}
+                      key={item.id}
                       type="button"
                       variant="ghost"
-                      onClick={() => setTab(t.id)}
+                      onClick={() => setTab(item.id)}
                       className={`h-auto items-center justify-start gap-1.5 rounded-t-lg px-3 py-2 text-sm ${
-                        tab === t.id
+                        tab === item.id
                           ? "border-b-2 border-quill-accent text-quill-text font-medium"
                           : "text-quill-muted hover:text-quill-text"
                       }`}
                     >
-                      {t.icon}
-                      {t.label}
+                      {item.icon}
+                      {item.label}
                     </Button>
                   ))}
                 </div>
@@ -539,7 +558,7 @@ function WorkspaceContent() {
                     className="mb-1 h-auto items-center gap-1 rounded-lg bg-quill-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
                   >
                     <PlusIcon className="h-3.5 w-3.5" />
-                    New Doc
+                    {t("New Doc")}
                   </Button>
                 )}
                 {tab === "drive" && (
@@ -549,7 +568,7 @@ function WorkspaceContent() {
                     className="mb-1 h-auto items-center gap-1 rounded-lg bg-quill-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
                   >
                     <PlusIcon className="h-3.5 w-3.5" />
-                    New Folder
+                    {t("New Folder")}
                   </Button>
                 )}
               </div>
@@ -566,7 +585,7 @@ function WorkspaceContent() {
                         if (e.key === "Enter") loadTab(tab, query);
                       }}
                       className="w-full rounded-lg border-quill-border bg-quill-bg pl-9 pr-3 py-2 text-sm"
-                      placeholder={`Search ${tab === "docs" ? "documents" : "files"}…`}
+                      placeholder={tab === "docs" ? t("Search documents…") : t("Search files…")}
                     />
                   </div>
                 </div>
@@ -575,10 +594,10 @@ function WorkspaceContent() {
               {/* File list */}
               <div className="flex-1 overflow-y-auto px-4 py-2">
                 {loading ? (
-                  <p className="text-sm text-quill-muted py-4">Loading…</p>
+                  <p className="text-sm text-quill-muted py-4">{t("Loading…")}</p>
                 ) : tab === "calendar" ? (
                   events.length === 0 ? (
-                    <p className="text-sm text-quill-muted py-4">No upcoming events</p>
+                    <p className="text-sm text-quill-muted py-4">{t("No upcoming events")}</p>
                   ) : (
                     <ul className="space-y-2">
                       {events.map((ev) => (
@@ -589,7 +608,7 @@ function WorkspaceContent() {
                           <CalendarIcon className="h-4 w-4 text-quill-muted mt-0.5 shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium truncate">{ev.summary}</p>
-                            <p className="text-xs text-quill-muted mt-0.5">{formatEventTime(ev)}</p>
+                            <p className="text-xs text-quill-muted mt-0.5">{formatEventTime(ev, locale)}</p>
                             {ev.location && <p className="text-xs text-quill-muted truncate">{ev.location}</p>}
                           </div>
                           {ev.htmlLink && (
@@ -608,7 +627,11 @@ function WorkspaceContent() {
                   )
                 ) : tab === "docs" ? (
                   docs.length === 0 ? (
-                    <p className="text-sm text-quill-muted py-4">{query ? "No documents found" : "No documents yet. Documents you create in Nirlo appear here."}</p>
+                    <p className="text-sm text-quill-muted py-4">
+                      {query
+                        ? t("No documents found")
+                        : t("No documents yet. Documents you create in Nirlo appear here.")}
+                    </p>
                   ) : (
                     <ul className="space-y-1">
                       {docs.map((f) => (
@@ -619,14 +642,14 @@ function WorkspaceContent() {
                           <DocumentTextIcon className="h-4 w-4 text-quill-muted shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm truncate">{f.name}</p>
-                            <p className="text-xs text-quill-muted">{formatModifiedTime(f.modifiedTime)}</p>
+                            <p className="text-xs text-quill-muted">{formatModifiedTime(f.modifiedTime, locale)}</p>
                           </div>
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Button
                               type="button"
                               variant="ghost"
                               onClick={() => handleOpenEditDoc(f)}
-                              aria-label="Edit content"
+                              aria-label={t("Edit content")}
                               className="h-6 w-6 rounded p-0 text-quill-muted hover:bg-quill-border hover:text-quill-text"
                             >
                               <PencilIcon className="h-3.5 w-3.5" />
@@ -635,7 +658,7 @@ function WorkspaceContent() {
                               type="button"
                               variant="ghost"
                               onClick={() => handleDeleteDoc(f)}
-                              aria-label="Delete document"
+                              aria-label={t("Delete document")}
                               className="h-6 w-6 rounded p-0 text-quill-muted hover:bg-quill-border hover:text-red-400"
                             >
                               <TrashIcon className="h-3.5 w-3.5" />
@@ -656,7 +679,9 @@ function WorkspaceContent() {
                     </ul>
                   )
                 ) : driveFiles.length === 0 ? (
-                  <p className="text-sm text-quill-muted py-4">{query ? "No files found" : "No files yet. Only files created in Nirlo appear here."}</p>
+                  <p className="text-sm text-quill-muted py-4">
+                    {query ? t("No files found") : t("No files yet. Only files created in Nirlo appear here.")}
+                  </p>
                 ) : (
                   <ul className="space-y-1">
                     {driveFiles.map((f) => (
@@ -672,14 +697,14 @@ function WorkspaceContent() {
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="text-sm truncate">{f.name}</p>
-                          <p className="text-xs text-quill-muted">{formatModifiedTime(f.modifiedTime)}</p>
+                          <p className="text-xs text-quill-muted">{formatModifiedTime(f.modifiedTime, locale)}</p>
                         </div>
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <Button
                             type="button"
                             variant="ghost"
                             onClick={() => openModal({ type: "rename", fileId: f.id, currentName: f.name })}
-                            aria-label="Rename"
+                            aria-label={t("Rename")}
                             className="h-6 w-6 rounded p-0 text-quill-muted hover:bg-quill-border hover:text-quill-text"
                           >
                             <PencilIcon className="h-3.5 w-3.5" />
@@ -688,7 +713,7 @@ function WorkspaceContent() {
                             type="button"
                             variant="ghost"
                             onClick={() => handleDeleteFile(f)}
-                            aria-label="Delete"
+                            aria-label={t("Delete")}
                             className="h-6 w-6 rounded p-0 text-quill-muted hover:bg-quill-border hover:text-red-400"
                           >
                             <TrashIcon className="h-3.5 w-3.5" />
@@ -724,21 +749,21 @@ function WorkspaceContent() {
                     <ChevronRightIcon className="h-3.5 w-3.5" />
                   )}
                   <ClockIcon className="h-3.5 w-3.5" />
-                  Recent Changes
+                  {t("Recent Changes")}
                 </Button>
                 {snapshotsOpen && (
                   <div className="px-4 pb-3 max-h-48 overflow-y-auto">
                     {snapshotsLoading ? (
-                      <p className="text-xs text-quill-muted py-2">Loading…</p>
+                      <p className="text-xs text-quill-muted py-2">{t("Loading…")}</p>
                     ) : snapshots.length === 0 ? (
-                      <p className="text-xs text-quill-muted py-2">No recent changes</p>
+                      <p className="text-xs text-quill-muted py-2">{t("No recent changes")}</p>
                     ) : (
                       <ul className="space-y-1">
                         {snapshots.map((s) => (
                           <li key={s.id} className="flex items-center gap-2 text-xs py-1">
-                            <span className="flex-1 text-quill-muted truncate">{snapshotLabel(s)}</span>
+                            <span className="flex-1 text-quill-muted truncate">{snapshotLabel(s, t)}</span>
                             <span className="text-quill-muted shrink-0">
-                              {new Date(s.createdAt).toLocaleString(undefined, {
+                              {new Date(s.createdAt).toLocaleString(locale, {
                                 month: "short",
                                 day: "numeric",
                                 hour: "2-digit",
@@ -750,11 +775,11 @@ function WorkspaceContent() {
                               type="button"
                               variant="ghost"
                               disabled={rollingBack === s.id}
-                              aria-label="Rollback this change"
+                              aria-label={t("Rollback this change")}
                               className="h-auto shrink-0 items-center gap-0.5 rounded bg-quill-surface px-1.5 py-0.5 text-quill-muted hover:bg-quill-border hover:text-quill-text disabled:opacity-50"
                             >
                               <ArrowUturnLeftIcon className="h-3 w-3" />
-                              {rollingBack === s.id ? "…" : "Undo"}
+                              {rollingBack === s.id ? "…" : t("Undo")}
                             </Button>
                           </li>
                         ))}
@@ -778,8 +803,8 @@ function WorkspaceContent() {
           >
             {modal.type === "new-doc" && (
               <>
-                <h2 className="text-sm font-semibold mb-4">New Document</h2>
-                <label className="block text-xs text-quill-muted mb-1">Title</label>
+                <h2 className="text-sm font-semibold mb-4">{t("New Document")}</h2>
+                <label className="block text-xs text-quill-muted mb-1">{t("Title")}</label>
                 <Input
                   autoFocus
                   value={modalTitle}
@@ -788,15 +813,15 @@ function WorkspaceContent() {
                     if (e.key === "Enter" && !e.shiftKey) handleCreateDoc();
                   }}
                   className="mb-3 w-full rounded-lg border-quill-border bg-quill-surface px-3 py-2 text-sm"
-                  placeholder="Document title"
+                  placeholder={t("Document title")}
                 />
-                <label className="block text-xs text-quill-muted mb-1">Initial content (optional)</label>
+                <label className="block text-xs text-quill-muted mb-1">{t("Initial content (optional)")}</label>
                 <Textarea
                   value={modalText}
                   onChange={(e) => setModalText(e.target.value)}
                   rows={4}
                   className="w-full resize-none rounded-lg border-quill-border bg-quill-surface px-3 py-2 text-sm"
-                  placeholder="Start writing…"
+                  placeholder={t("Start writing…")}
                 />
                 <div className="flex justify-end gap-2 mt-4">
                   <Button
@@ -805,7 +830,7 @@ function WorkspaceContent() {
                     onClick={closeModal}
                     className="h-auto rounded-lg px-4 py-2 text-sm text-quill-muted hover:bg-transparent hover:text-quill-text"
                   >
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                   <Button
                     onClick={handleCreateDoc}
@@ -813,7 +838,7 @@ function WorkspaceContent() {
                     disabled={modalLoading || !modalTitle.trim()}
                     className="h-auto rounded-lg bg-quill-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {modalLoading ? "Creating…" : "Create"}
+                    {modalLoading ? t("Creating…") : t("Create")}
                   </Button>
                 </div>
               </>
@@ -821,10 +846,10 @@ function WorkspaceContent() {
 
             {modal.type === "edit-doc" && (
               <>
-                <h2 className="text-sm font-semibold mb-1">Edit Document</h2>
+                <h2 className="text-sm font-semibold mb-1">{t("Edit Document")}</h2>
                 <p className="text-xs text-quill-muted mb-4 truncate">{modal.fileName}</p>
                 {modalLoading && !modalText ? (
-                  <p className="text-sm text-quill-muted py-6 text-center">Loading content…</p>
+                  <p className="text-sm text-quill-muted py-6 text-center">{t("Loading content…")}</p>
                 ) : (
                   <Textarea
                     autoFocus
@@ -832,7 +857,7 @@ function WorkspaceContent() {
                     onChange={(e) => setModalText(e.target.value)}
                     rows={10}
                     className="w-full resize-none rounded-lg border-quill-border bg-quill-surface px-3 py-2 font-mono text-sm"
-                    placeholder="Document content…"
+                    placeholder={t("Document content…")}
                   />
                 )}
                 <div className="flex justify-end gap-2 mt-4">
@@ -842,7 +867,7 @@ function WorkspaceContent() {
                     onClick={closeModal}
                     className="h-auto rounded-lg px-4 py-2 text-sm text-quill-muted hover:bg-transparent hover:text-quill-text"
                   >
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                   <Button
                     onClick={() => handleSaveEditDoc(modal.fileId, modal.revisionId)}
@@ -850,7 +875,7 @@ function WorkspaceContent() {
                     disabled={modalLoading}
                     className="h-auto rounded-lg bg-quill-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {modalLoading ? "Saving…" : "Save"}
+                    {modalLoading ? t("Saving…") : t("Save")}
                   </Button>
                 </div>
               </>
@@ -858,8 +883,8 @@ function WorkspaceContent() {
 
             {modal.type === "new-folder" && (
               <>
-                <h2 className="text-sm font-semibold mb-4">New Folder</h2>
-                <label className="block text-xs text-quill-muted mb-1">Folder name</label>
+                <h2 className="text-sm font-semibold mb-4">{t("New Folder")}</h2>
+                <label className="block text-xs text-quill-muted mb-1">{t("Folder name")}</label>
                 <Input
                   autoFocus
                   value={modalTitle}
@@ -868,7 +893,7 @@ function WorkspaceContent() {
                     if (e.key === "Enter") handleCreateFolder();
                   }}
                   className="w-full rounded-lg border-quill-border bg-quill-surface px-3 py-2 text-sm"
-                  placeholder="Folder name"
+                  placeholder={t("Folder name")}
                 />
                 <div className="flex justify-end gap-2 mt-4">
                   <Button
@@ -877,7 +902,7 @@ function WorkspaceContent() {
                     onClick={closeModal}
                     className="h-auto rounded-lg px-4 py-2 text-sm text-quill-muted hover:bg-transparent hover:text-quill-text"
                   >
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                   <Button
                     onClick={handleCreateFolder}
@@ -885,7 +910,7 @@ function WorkspaceContent() {
                     disabled={modalLoading || !modalTitle.trim()}
                     className="h-auto rounded-lg bg-quill-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {modalLoading ? "Creating…" : "Create"}
+                    {modalLoading ? t("Creating…") : t("Create")}
                   </Button>
                 </div>
               </>
@@ -893,8 +918,8 @@ function WorkspaceContent() {
 
             {modal.type === "rename" && (
               <>
-                <h2 className="text-sm font-semibold mb-4">Rename</h2>
-                <label className="block text-xs text-quill-muted mb-1">New name</label>
+                <h2 className="text-sm font-semibold mb-4">{t("Rename")}</h2>
+                <label className="block text-xs text-quill-muted mb-1">{t("New name")}</label>
                 <Input
                   autoFocus
                   value={modalTitle}
@@ -903,7 +928,7 @@ function WorkspaceContent() {
                     if (e.key === "Enter") handleRenameFile(modal.fileId, modalTitle);
                   }}
                   className="w-full rounded-lg border-quill-border bg-quill-surface px-3 py-2 text-sm"
-                  placeholder="New name"
+                  placeholder={t("New name")}
                 />
                 <div className="flex justify-end gap-2 mt-4">
                   <Button
@@ -912,7 +937,7 @@ function WorkspaceContent() {
                     onClick={closeModal}
                     className="h-auto rounded-lg px-4 py-2 text-sm text-quill-muted hover:bg-transparent hover:text-quill-text"
                   >
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                   <Button
                     onClick={() => handleRenameFile(modal.fileId, modalTitle)}
@@ -920,7 +945,7 @@ function WorkspaceContent() {
                     disabled={modalLoading || !modalTitle.trim()}
                     className="h-auto rounded-lg bg-quill-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {modalLoading ? "Renaming…" : "Rename"}
+                    {modalLoading ? t("Renaming…") : t("Rename")}
                   </Button>
                 </div>
               </>

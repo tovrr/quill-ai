@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   ANSWER_LANGUAGES,
@@ -13,10 +14,12 @@ import { Button } from "@/components/ui/button";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { saveLocale } from "@/lib/i18n/save-locale";
+import type { Locale } from "@/lib/i18n/translate";
 import { themeOptions } from "@/lib/theme";
 import type { AppSettings } from "@/lib/ui-settings";
 import { isUsageAnalyticsOn, setUsageAnalytics, subscribeToUsageAnalytics } from "@/lib/usage-analytics";
-import { useT } from "@/components/LocaleProvider";
+import { useLocale, useT } from "@/components/LocaleProvider";
 
 // The preferences kept in this browser. The settings page and the settings window both show them.
 
@@ -82,13 +85,40 @@ interface PanelProps {
   update: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
 }
 
+const APP_LANGUAGES: { value: Locale; label: string }[] = [
+  { value: "en", label: "English" },
+  { value: "fr", label: "Français" },
+];
+
+/** Kept in a cookie, because the server writes the page in the right language at once. */
+function AppLanguageRow() {
+  const t = useT();
+  const locale = useLocale();
+  const router = useRouter();
+  return (
+    <Row label={t("App language")} hint={t("Menus, buttons and messages. Applies right away.")}>
+      <SettingSelect
+        label={t("App language")}
+        value={locale}
+        onChange={(value) => {
+          saveLocale(value as Locale);
+          router.refresh();
+        }}
+        options={APP_LANGUAGES}
+      />
+    </Row>
+  );
+}
+
 export function GeneralPanel({ settings, update }: PanelProps) {
   const t = useT();
   return (
     <div>
+      <AppLanguageRow />
+
       <Row
         label={t("Answer language")}
-        hint={t("Automatic follows the language you write in. Menus and buttons stay in English.")}
+        hint={t("Automatic follows the language you write in.")}
       >
         <SettingSelect
           label={t("Answer language")}

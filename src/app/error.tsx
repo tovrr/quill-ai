@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { QuillLogo } from "@/components/ui/QuillLogo";
-import { useT } from "@/components/LocaleProvider";
+import { useLocale, useT } from "@/components/LocaleProvider";
+import { sitePath } from "@/lib/i18n/site-path";
 import { Button } from "@/components/ui/button";
 
 export default function GlobalError({
@@ -14,6 +15,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   const t = useT();
+  const locale = useLocale();
 
   useEffect(() => {
     // Log to an error reporting service in production
@@ -48,7 +50,7 @@ export default function GlobalError({
             {t("Try again")}
           </Button>
           <Link
-            href="/"
+            href={sitePath(locale, "/")}
             className="px-5 py-2.5 rounded-xl border border-quill-border hover:border-quill-border-2 text-quill-muted hover:text-quill-text text-sm font-medium transition-all"
           >
             {t("Go home")}

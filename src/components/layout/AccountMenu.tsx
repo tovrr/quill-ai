@@ -11,7 +11,8 @@ import { authClient } from "@/lib/auth/client";
 import { signOutToLogin } from "@/lib/auth/sign-out";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
-import { usePlanText, useT } from "@/components/LocaleProvider";
+import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
+import { sitePath } from "@/lib/i18n/site-path";
 
 type SessionData = {
   user: { id: string; name: string; email: string; image?: string | null } | null;
@@ -25,6 +26,7 @@ interface AccountMenuProps {
 export function AccountMenu({ compact = false }: AccountMenuProps) {
   const t = useT();
   const planText = usePlanText();
+  const locale = useLocale();
   const router = useRouter();
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
@@ -128,7 +130,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                 <Button
                   onClick={() => {
                     setDropdownOpen(false);
-                    router.push("/pricing");
+                    router.push(sitePath(locale, "/pricing"));
                   }}
                   variant="ghost"
                   size="sm"

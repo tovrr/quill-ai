@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { getTranslator } from "@/lib/i18n/server";
+import { sitePath } from "@/lib/i18n/site-path";
 
 export default async function NotFound() {
-  const { t } = await getTranslator();
+  const { locale, t } = await getTranslator();
   return (
     <div className="min-h-screen bg-quill-bg flex items-center justify-center px-4">
       <div className="flex flex-col items-center gap-6 text-center max-w-md">
@@ -27,7 +28,7 @@ export default async function NotFound() {
             {t("Open Nirlo")}
           </Link>
           <Link
-            href="/"
+            href={sitePath(locale, "/")}
             className="px-5 py-2.5 rounded-xl border border-quill-border hover:border-quill-border-2 text-quill-muted hover:text-quill-text text-sm font-medium transition-all"
           >
             {t("Go home")}
