@@ -32,6 +32,7 @@ import { readApiError } from "@/lib/autopilot/api-error";
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
+import { NETWORK_ERROR_MESSAGE, sendWorkflowStatus } from "@/lib/autopilot/status-change";
 import { describeCron, parseWorkflowRequest, UNNAMED_WORKFLOW } from "@/lib/autopilot/natural-language";
 import type { Message, Translate } from "@/lib/i18n/translate";
 
@@ -97,7 +98,6 @@ function formatUpcomingTime(dateString: string | null, t: Translate): string {
 
 type Toast = { message: string; tone: "success" | "error" };
 
-const NETWORK_ERROR_MESSAGE = "Network error. Please try again.";
 
 type FormState = {
   name: string;
@@ -259,25 +259,11 @@ export default function AutopilotPage() {
 
   async function handleTogglePause(workflow: Workflow) {
     setActioningId(workflow.id);
-    try {
-      const nextStatus = workflow.status === "active" ? "paused" : "active";
-      const res = await fetch(`/api/autopilot/workflows/${workflow.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      if (res.ok) {
-        setWorkflows((prev) =>
-          prev.map((w) => (w.id === workflow.id ? { ...w, status: nextStatus } : w))
-        );
-      } else {
-        showToast(await readApiError(res, t('Could not update "{name}". Please try again.', { name: workflow.name })), "error");
-      }
-    } catch {
-      showToast(NETWORK_ERROR_MESSAGE, "error");
-    } finally {
-      setActioningId(null);
-    }
+    const nextStatus = workflow.status === "active" ? "paused" : "active";
+    const error = await sendWorkflowStatus(workflow, nextStatus, t);
+    if (error) showToast(error, "error");
+    else setWorkflows((prev) => prev.map((w) => (w.id === workflow.id ? { ...w, status: nextStatus } : w)));
+    setActioningId(null);
   }
 
   // Switching a dry run to active is the owner's approval: the server stores the tool

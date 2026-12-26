@@ -1,5 +1,7 @@
 # Gemini Cost Optimization Guide
 
+> `scripts/daily-cost-report.js`, cited below, was removed in December 2026 (#272).
+
 **Last Updated:** April 2026  
 **Status:** ✅ Active - Saving $500+/month vs Apex GPU
 
