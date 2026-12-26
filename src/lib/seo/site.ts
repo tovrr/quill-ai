@@ -52,6 +52,36 @@ export function frenchMetadata(input: { page: SitePage; title: string; shareTitl
   };
 }
 
+/** Metadata of an English public page: its own address, and its own title when the link is shared. */
+export function englishMetadata(input: { path: (typeof PUBLIC_PAGES)[number]; title: string; description: string }): Metadata {
+  const { path, title, description } = input;
+  const page = TRANSLATED_PAGES.find((translated) => translated === path);
+  const url = siteUrl("https://nirlo.app", path);
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url,
+      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Nirlo social preview" }],
+    },
+    twitter: { card: "summary_large_image", title, description, images: ["/twitter-image"] },
+    alternates: page ? siteAlternates("en", page) : { canonical: url },
+  };
+}
+
+/**
+ * App screens that anyone can open but that hold nothing to find in a search. They stay crawlable,
+ * because a crawler has to read the page to see that it must not be indexed.
+ */
+const UNLISTED_PAGES = ["/login", "/forgot-password", "/reset-password", "/templates", "/skills", "/mcp", "/runtimes"];
+
+export function isUnlistedPage(pathname: string): boolean {
+  return UNLISTED_PAGES.includes(pathname);
+}
+
 /** Areas that hold user data or need a session: never indexed. */
 export const PRIVATE_PATHS = [
   "/api/",
