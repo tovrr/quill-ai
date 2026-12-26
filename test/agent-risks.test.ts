@@ -78,6 +78,14 @@ describe("the commands that need care", () => {
     [">|log git push", "push"],
     ["{fd}>log rm x", "delete"],
     ["{fd}> log rm x", "delete"],
+    ["sudo -u bob {fd}>log rm x", "delete"],
+    ['git -C "my dir">log push', "push"],
+    ['npm -w "my dir">log publish', "deploy"],
+    ['gh -R "my dir">log pr merge', "deploy"],
+    ['sudo -u "my dir">log rm x', "delete"],
+    ['env -C "my dir">/dev/null rm x', "delete"],
+    ['git -C "$(pwd)">log push', "push"],
+    ["git -C ${DIR}>log push", "push"],
     ["> my\\ log rm x", "delete"],
     ["echo a \\>| rm x", "delete"],
     ["pnpm -w deploy", "deploy"],
@@ -173,6 +181,9 @@ describe("the commands that need care", () => {
 
   it("reads PowerShell too, and no other tool", () => {
     expect(risks('Remove-Item "C:\\a b\\"; git push', "PowerShell")).toBe("delete push");
+    expect(risks("> C:\\logs\\ rm x", "PowerShell")).toBe("delete");
+    expect(risks("ls >| rm x", "PowerShell")).toBe("delete");
+    expect(risks("git push>C:\\logs\\a.txt", "PowerShell")).toBe("push");
     expect(risks("git push", "mcp__crm__run")).toBe("");
   });
 
