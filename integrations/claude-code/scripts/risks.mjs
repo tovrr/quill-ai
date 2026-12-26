@@ -289,8 +289,11 @@ const QUOTE = "\u0001";
  * ways, as a backslash can keep the next space in the name (`> my\ log rm x`) or end a Windows folder.
  */
 const REDIRECTIONS = [/(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g, /(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g];
+/** `A=\> git push` writes nowhere: after a backslash, the sign can be a character of the word. */
+const ESCAPED_SIGN = /\\[^\s\\<>]*[<>]/;
+const REAL_REDIRECTION = /(?:(?<=^|\s)\d+)?(?<!\\)[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g;
 /** `{fd}>log rm x` keeps the number of the open file in `fd`. */
-const NAMED_REDIRECTION = /(?<=^|[\s;&|(])\{\w+\}(?=[<>])/gm;
+const NAMED_REDIRECTION = /(?<=^|[\s;&|("'`])\{\w+\}(?=[<>])/gm;
 
 const blank = (text, filler = " ") => text.replace(/[^\n]/g, filler);
 
@@ -379,6 +382,7 @@ export function findRisks(tool, command) {
   for (const clean of new Set(texts.flatMap((text) => [commandsOnly(text, powershell, false), commandsOnly(text, powershell, true)]))) {
     for (const part of clean.matchAll(/[^;&|(){}\n`]+/g)) {
       const commands = new Set(REDIRECTIONS.map((redirection) => part[0].replace(redirection, " ")));
+      if (ESCAPED_SIGN.test(part[0])) commands.add(part[0]).add(part[0].replace(REAL_REDIRECTION, " "));
       const readings = [...commands].map((text) => text.split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean));
       if (readings.flat().some((word) => DATABASE_CLIENTS.has(toolName(word)))) {
         // The orders are in quotes, or in the lines after `<<`.
