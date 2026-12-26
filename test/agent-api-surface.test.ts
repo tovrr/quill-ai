@@ -34,6 +34,9 @@ it("the Hermes guide gives a setup that Hermes reads", () => {
       '      Authorization: "Bearer ${NIRLO_API_KEY}"',
     ].join("\n"),
   );
+  // Hermes renamed its reload commands between versions; a new session works in all of them.
+  expect(setup).toContain("start a new Hermes session");
+  expect(setup).not.toMatch(/\/reload/);
   // Commands that Hermes does not have, and the former product name.
   expect(setup).not.toMatch(/hermes skill |hermes reload|acp_registry|Quill/);
 });

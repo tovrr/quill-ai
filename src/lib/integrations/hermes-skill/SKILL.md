@@ -9,7 +9,7 @@ license: MIT
 
 Send a short summary of finished work to the user's Mission Inbox on https://nirlo.app/missions, with the tools of the `nirlo` MCP server.
 
-If these tools are missing, tell the user to follow the Nirlo setup guide for Hermes. Do not ask for the key.
+If `send_session` is missing, tell the user to follow the Nirlo setup guide for Hermes. Do not ask for the key. The other tools are optional: the user may have left them out on purpose.
 
 ## When to send a summary
 

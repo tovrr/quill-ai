@@ -39,6 +39,8 @@ With this setting, Hermes can also read the titles of your Nirlo chats and the s
       include: [send_session]
 ```
 
+This limit is in Hermes only: the key itself can still read these titles and summaries.
+
 ### 3. Check the connection
 
 ```bash
@@ -53,7 +55,7 @@ You should see `Connected` and the list of Nirlo tools.
 hermes skills install https://raw.githubusercontent.com/tovrr/quill-ai/main/src/lib/integrations/hermes-skill/SKILL.md
 ```
 
-Then start a new Hermes session. In a session that is already open, type `/reload-mcp`.
+Then start a new Hermes session: it loads the connection and the skill. A session that is already open does not have them yet.
 
 ## If something goes wrong
 
