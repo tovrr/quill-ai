@@ -84,7 +84,7 @@ export function HomeView({ locale }: { locale: Locale }) {
             </Link>
           </p>
           <p className="mt-4 max-w-xl text-balance text-xs leading-relaxed text-quill-muted">
-            {t("What Claude Code sends to Nirlo: the tools it uses, whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands, file paths and web addresses.")}
+            {t("What Claude Code sends to Nirlo: the tools it uses, whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands and their folder, file paths and web addresses.")}
           </p>
           <div className="mt-10 w-full max-w-4xl sm:mt-14">
             <ActivityPreview locale={locale} />

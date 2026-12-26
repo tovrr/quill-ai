@@ -35,7 +35,7 @@ describe("home: what the visitor sees of the product", () => {
   });
 
   it("lists what Claude Code sends, and keeps a sign-in link for phones", () => {
-    expect(html).toContain("whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands, file paths and web addresses.");
+    expect(html).toContain("whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands and their folder, file paths and web addresses.");
     expect(html).toMatch(/sm:hidden[^>]*>Already have an account\?.*?<a[^>]*href="\/login"/);
   });
 
