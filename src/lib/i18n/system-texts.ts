@@ -110,6 +110,8 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "The model returned an empty response.",
   "The model did not answer within {n} s.",
   "This workflow is already running. Wait for it to finish.",
+  "Nirlo could not start this workflow right now. Try again in a minute.",
+  "You can have up to {n} active workflows. Pause or delete one to start another.",
   "The workflow ran, but its result could not be saved to the run history. Check your chats before you run it again.",
   "Could not update \"{name}\". Please try again.",
   "Network error. Please try again.",

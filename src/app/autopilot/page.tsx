@@ -270,7 +270,11 @@ export default function AutopilotPage() {
         setWorkflows((prev) =>
           prev.map((w) => (w.id === workflow.id ? { ...w, status: nextStatus } : w))
         );
+      } else {
+        showToast(await readApiError(res, t('Could not update "{name}". Please try again.', { name: workflow.name })), "error");
       }
+    } catch {
+      showToast(NETWORK_ERROR_MESSAGE, "error");
     } finally {
       setActioningId(null);
     }

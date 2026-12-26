@@ -20,7 +20,7 @@ import {
   verifications,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, inArray, like, lte, notLike, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, inArray, like, lt, lte, notLike, or, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
@@ -466,50 +466,101 @@ export async function getAutopilotWorkflowById(workflowId: string) {
   });
 }
 
-export async function createAutopilotWorkflow(input: {
-  userId: string;
+type AutopilotWorkflowUpdates = Partial<{
   name: string;
   prompt: string;
   cronExpression: string;
   timezone: string;
-  /** "observe" (dry run) for a new workflow, until its owner activates it. */
   mode: "observe" | "active";
-  /** The tool-policy hash the owner approves by creating the workflow. */
   policyHash: string;
-}) {
+  lastRunAt: Date | null;
+  nextRunAt: Date | null;
+  lastRunStatus: "success" | "failed" | "refused" | null;
+}>;
+
+/** One writer at a time for the active workflows of an account, until the transaction ends. */
+function lockActiveAutopilotWorkflows(userId: string) {
+  return db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`autopilot:active:${userId}`}, 0))`);
+}
+
+/** Writes a workflow as active, if it already is or if its owner has fewer than `maxActive`. */
+function activateWithinLimit(workflowId: string, userId: string, updates: AutopilotWorkflowUpdates, maxActive: number) {
+  const activeCount = db.$count(
+    autopilotWorkflows,
+    and(eq(autopilotWorkflows.userId, userId), eq(autopilotWorkflows.status, "active")),
+  );
+  return db
+    .update(autopilotWorkflows)
+    .set({ ...updates, status: "active", updatedAt: new Date() })
+    .where(
+      and(
+        eq(autopilotWorkflows.id, workflowId),
+        eq(autopilotWorkflows.userId, userId),
+        or(eq(autopilotWorkflows.status, "active"), lt(activeCount, maxActive)),
+      ),
+    )
+    .returning();
+}
+
+/** Null when the owner already has `maxActive` active workflows: nothing is created. */
+export async function createAutopilotWorkflow(
+  input: {
+    userId: string;
+    name: string;
+    prompt: string;
+    cronExpression: string;
+    timezone: string;
+    /** "observe" (dry run) for a new workflow, until its owner activates it. */
+    mode: "observe" | "active";
+    /** The tool-policy hash the owner approves by creating the workflow. */
+    policyHash: string;
+  },
+  maxActive: number,
+) {
+  const id = crypto.randomUUID();
   const nextRunAt = computeNextRunAt(input.cronExpression, input.timezone);
-  const [row] = await db
-    .insert(autopilotWorkflows)
-    .values({
+  // One transaction: the row goes in paused, becomes active within the limit, and goes away otherwise.
+  const [, , [row]] = await db.batch([
+    lockActiveAutopilotWorkflows(input.userId),
+    db.insert(autopilotWorkflows).values({
+      id,
       userId: input.userId,
       name: input.name,
       prompt: input.prompt,
       cronExpression: input.cronExpression,
       timezone: input.timezone,
+      status: "paused",
       mode: input.mode,
       policyHash: input.policyHash,
       nextRunAt,
-    })
-    .returning();
+    }),
+    activateWithinLimit(id, input.userId, {}, maxActive),
+    db.delete(autopilotWorkflows).where(and(eq(autopilotWorkflows.id, id), eq(autopilotWorkflows.status, "paused"))),
+  ]);
 
-  return row;
+  return row ?? null;
 }
 
+/** Sets the workflow active, with the other updates. Null when the limit refuses it, or when there is no such workflow. */
+export async function activateAutopilotWorkflowByUserId(
+  workflowId: string,
+  userId: string,
+  updates: AutopilotWorkflowUpdates,
+  maxActive: number,
+) {
+  const [, [row]] = await db.batch([
+    lockActiveAutopilotWorkflows(userId),
+    activateWithinLimit(workflowId, userId, updates, maxActive),
+  ]);
+
+  return row ?? null;
+}
+
+/** Does not check the limit on active workflows: to set one active, use activateAutopilotWorkflowByUserId. */
 export async function updateAutopilotWorkflowByUserId(
   workflowId: string,
   userId: string,
-  updates: Partial<{
-    name: string;
-    prompt: string;
-    cronExpression: string;
-    timezone: string;
-    status: "active" | "paused";
-    mode: "observe" | "active";
-    policyHash: string;
-    lastRunAt: Date | null;
-    nextRunAt: Date | null;
-    lastRunStatus: "success" | "failed" | "refused" | null;
-  }>,
+  updates: AutopilotWorkflowUpdates & { status?: "paused" },
 ) {
   const [row] = await db
     .update(autopilotWorkflows)

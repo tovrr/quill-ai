@@ -47,8 +47,9 @@ vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 
 import { POST } from "@/app/api/autopilot/workflows/[workflowId]/run/route";
 import { GET as listRuns } from "@/app/api/autopilot/runs/route";
+import * as runSlot from "@/lib/autopilot/run-slot";
 import { NO_TOOLS_POLICY_HASH } from "@/lib/autopilot/tool-policy";
-import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, runNowToast } from "@/lib/autopilot/run-now";
+import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, RUN_UNAVAILABLE_MESSAGE, runNowToast } from "@/lib/autopilot/run-now";
 import { AUTOPILOT_MIGRATION_FILE } from "@/lib/autopilot/schema-guard";
 import { missingColumnError, postgresError } from "./helpers/db-errors";
 
@@ -174,6 +175,26 @@ describe("POST /api/autopilot/workflows/[id]/run: one run at a time", () => {
     expect((await first).status).toBe(201);
     expect(mocks.generateText).toHaveBeenCalledTimes(1);
     expect(mocks.createAutopilotRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("a counter that cannot answer is not shown as a run in progress", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const slot = vi.spyOn(runSlot, "takeRunSlot").mockResolvedValue({
+      allowed: false,
+      limit: 1,
+      remaining: 0,
+      retryAfterSeconds: 120,
+      unavailable: true,
+    });
+
+    const res = await runNow();
+    slot.mockRestore();
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: RUN_UNAVAILABLE_MESSAGE });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(error.mock.calls.flat().join("\n")).toContain("autopilot.run_now.run_slot_unavailable");
+    error.mockRestore();
   });
 
   it("two requests at the same instant start one run", async () => {

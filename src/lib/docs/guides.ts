@@ -128,8 +128,8 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Good to know",
         points: [
-          "Nirlo looks for due workflows every hour, on the hour. A workflow set for 9:00 starts shortly after 9:00. One set for 9:30 starts at the 10:00 check.",
-          "When many workflows are due, some wait for the next hourly check.",
+          "Nirlo looks for due workflows every hour, on the hour (UTC). A workflow starts at the first check after its time, so it can start up to an hour late.",
+          "When many workflows are due, each account gets one turn before any account gets a second. The others wait for the next hourly check.",
           "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
