@@ -3,11 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "better-auth";
 import "better-auth/adapters/memory";
 import "better-auth/plugins/one-time-token";
+import { resetOutcome } from "@/lib/auth/password-forms";
 
 // The real settings of src/lib/auth/server.ts, on a database in memory.
 type Row = Record<string, unknown>;
 const store = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
 const sendPasswordReset = vi.hoisted(() => vi.fn());
+// The deletions that fail, in order: false lets one pass.
+const failures = vi.hoisted(() => ({ apiKey: [] as boolean[], verification: [] as boolean[] }));
+const mayFail = vi.hoisted(() => (table: "apiKey" | "verification", userId: string) => {
+  if (failures[table].shift()) throw new Error(`Failed query: delete from "${table}" params: ${userId}`);
+});
 
 vi.mock("better-auth/adapters/drizzle", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");
@@ -17,10 +23,12 @@ vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({
   deleteApiKeysOfUser: async (userId: string) => {
+    mayFail("apiKey", userId);
     store.tables.apiKey = store.tables.apiKey.filter((row) => row.userId !== userId);
   },
-  deleteVerificationsOfUser: async (userId: string) => {
-    store.tables.verification = store.tables.verification.filter((row) => row.value !== userId);
+  deleteVerificationsOfUser: async (userId: string, keptId?: string) => {
+    mayFail("verification", userId);
+    store.tables.verification = store.tables.verification.filter((row) => row.value !== userId || row.id === keptId);
   },
 }));
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
@@ -42,6 +50,7 @@ async function askForLink(auth: Awaited<ReturnType<typeof loadAuth>>): Promise<s
 
 beforeEach(() => {
   for (const table of ["user", "session", "account", "verification", "apiKey"]) store.tables[table] = [];
+  Object.assign(failures, { apiKey: [], verification: [] });
   sendPasswordReset.mockReset().mockResolvedValue(undefined);
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubEnv("BETTER_AUTH_URL", "https://nirlo.app");
@@ -129,6 +138,65 @@ describe("the password reset settings", () => {
     expect(rows("apiKey")).toHaveLength(3);
     await auth.api.resetPassword({ body: { newPassword: "new-password", token } });
     expect(rows("apiKey").map((row) => row.id)).toEqual(["k3"]);
+  });
+
+  it.each(["apiKey", "verification"] as const)("change nothing when the %s rows cannot be deleted, and work on a second try", async (table) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const auth = await loadAuth();
+    const { user } = await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    rows("apiKey").push({ id: "k1", userId: user.id });
+    const token = await askForLink(auth);
+    const reset = () =>
+      auth.handler(
+        new Request("https://nirlo.app/api/auth/reset-password", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://nirlo.app" },
+          body: JSON.stringify({ newPassword: "new-password", token }),
+        }),
+      );
+    failures[table] = [true];
+    const refused = await reset();
+    const logged = JSON.stringify(log.mock.calls);
+    log.mockRestore();
+    expect(refused.status).toBe(500);
+    expect(resetOutcome(JSON.parse((await refused.text()) || "{}") ?? {})).toEqual({
+      state: "idle",
+      error: "Something went wrong. Check your connection and try again.",
+    });
+    expect(logged).toContain("/api/auth/reset-password");
+    for (const secret of [user.id, email, token]) expect(logged).not.toContain(secret);
+    expect(rows("session")).toHaveLength(1);
+    await auth.api.signInEmail({ body: { email, password: "old-password" } });
+
+    expect((await reset()).status).toBe(200);
+    expect([rows("apiKey"), rows("verification"), rows("session")]).toEqual([[], [], []]);
+    await auth.api.signInEmail({ body: { email, password: "new-password" } });
+  });
+
+  it("stay done when only the second deletion fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const auth = await loadAuth();
+    const { user } = await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    rows("apiKey").push({ id: "k1", userId: user.id });
+    failures.apiKey = [false, true];
+    await auth.api.resetPassword({ body: { newPassword: "new-password", token: await askForLink(auth) } });
+    expect(rows("apiKey")).toHaveLength(0);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
+  it.each([
+    ["an unknown link", "new-password", "unknown", 0],
+    ["a password that is too short", "short", null, 0],
+    ["an expired link", "new-password", null, -1000],
+  ])("delete no key for %s", async (_name, newPassword, wrongToken, expiresIn) => {
+    const auth = await loadAuth();
+    const { user } = await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    rows("apiKey").push({ id: "k1", userId: user.id });
+    const token = wrongToken ?? (await askForLink(auth));
+    if (expiresIn) rows("verification")[0].expiresAt = new Date(Date.now() + expiresIn);
+    await expect(auth.api.resetPassword({ body: { newPassword, token } })).rejects.toThrow();
+    expect(rows("apiKey")).toHaveLength(1);
   });
 
   it("add a password to an account made with Google, which keeps its Google sign-in", async () => {
