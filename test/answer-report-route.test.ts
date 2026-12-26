@@ -1,0 +1,122 @@
+import { getTableConfig } from "drizzle-orm/pg-core";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  checkRateLimit: vi.fn(),
+  values: vi.fn(),
+  where: vi.fn(),
+  returning: vi.fn(),
+  scheduleErrorReport: vi.fn(),
+}));
+vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
+vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: mocks.checkRateLimit }));
+vi.mock("@/lib/observability/logging", async (original) => ({
+  ...(await original<object>()),
+  scheduleErrorReport: mocks.scheduleErrorReport,
+}));
+vi.mock("@/db", () => ({
+  db: {
+    insert: () => ({ values: mocks.values }),
+    delete: () => ({
+      where: (condition: unknown) => {
+        mocks.where(condition);
+        return { returning: mocks.returning };
+      },
+    }),
+  },
+}));
+
+import { POST } from "@/app/api/answer-report/route";
+import PrivacyPage from "@/app/privacy/page";
+import { answerReports } from "@/db/schema";
+import { ANSWER_REPORT_RETENTION_DAYS, REPORTED_ANSWER_MAX_CHARS } from "@/lib/chat/answer-report";
+import { answerReportsCutoff, purgeOldAnswerReports } from "@/lib/data/answer-reports";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const post = (body: unknown) =>
+  POST(
+    new Request("http://localhost/api/answer-report", {
+      method: "POST",
+      headers: { "x-forwarded-for": "203.0.113.7" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+  );
+const report = { reason: "misleading", answer: "A false claim." };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.getSession.mockResolvedValue({ user: { id: "u1" } });
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true });
+  mocks.values.mockResolvedValue(undefined);
+});
+
+describe("POST /api/answer-report", () => {
+  it("saves the answer, the reason and the account, and nothing else that is sent", async () => {
+    expect((await post({ ...report, userId: "someone-else", chat: "the rest" })).status).toBe(201);
+    expect(mocks.values).toHaveBeenCalledWith({ ...report, userId: "u1", createdAt: expect.any(Date) });
+  });
+
+  it("works without an account, limited by address", async () => {
+    mocks.getSession.mockResolvedValue(null);
+    expect((await post(report)).status).toBe(201);
+    expect(mocks.values).toHaveBeenCalledWith(expect.objectContaining({ userId: null }));
+    expect(mocks.checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ key: "report:ip:203.0.113.7" }));
+  });
+
+  it.each([
+    ["unknown reason", { ...report, reason: "boring" }],
+    ["empty answer", { ...report, answer: "  " }],
+    ["answer too long", { ...report, answer: "a".repeat(REPORTED_ANSWER_MAX_CHARS + 1) }],
+    ["not JSON", "{"],
+  ])("refuses a bad report: %s", async (_name, body) => {
+    expect((await post(body)).status).toBe(400);
+    expect(mocks.values).not.toHaveBeenCalled();
+  });
+
+  it("refuses too many reports", async () => {
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 60 });
+    expect((await post(report)).status).toBe(429);
+    expect(mocks.values).not.toHaveBeenCalled();
+  });
+
+  it("says so when the report is not saved, without the answer in the error", async () => {
+    mocks.values.mockRejectedValue(new Error(`Failed query, params: ${report.answer}`));
+    expect((await post(report)).status).toBe(503);
+    expect(String(mocks.scheduleErrorReport.mock.calls[0][0].error)).not.toContain(report.answer);
+  });
+
+  it("does not save a signed-in user's report as a guest's when the session check fails", async () => {
+    mocks.getSession.mockRejectedValue(new Error("database down"));
+    expect((await post(report)).status).toBe(503);
+    expect(mocks.values).not.toHaveBeenCalled();
+  });
+});
+
+describe("how long a report is kept", () => {
+  it("is what the privacy page says", () => {
+    expect(ANSWER_REPORT_RETENTION_DAYS).toBe(90);
+    expect(renderToStaticMarkup(PrivacyPage())).toContain("Reports are deleted with your account, and after 90 days at most.");
+    const [key] = getTableConfig(answerReports).foreignKeys;
+    expect(key.onDelete).toBe("cascade");
+  });
+
+  it("purges older reports and never throws", async () => {
+    const now = new Date("2026-12-26T12:00:00.000Z");
+    expect(answerReportsCutoff(now).toISOString()).toBe("2026-09-27T12:00:00.000Z");
+    mocks.returning.mockResolvedValue([{ id: "a" }]);
+    await expect(purgeOldAnswerReports(now)).resolves.toBe(1);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.returning.mockRejectedValue(new Error("secret-xyz"));
+    await expect(purgeOldAnswerReports(now)).resolves.toBeNull();
+    expect(String(warn.mock.calls[0][0])).not.toContain("secret-xyz");
+  });
+
+  it("has a script that creates the columns and indexes of the schema", () => {
+    const script = readFileSync("src/db/migrations/2026-12-26-answer-report.sql", "utf8");
+    const { columns, indexes } = getTableConfig(answerReports);
+    for (const column of columns) expect(script).toContain(`"${column.name}" ${column.getSQLType()}`);
+    for (const index of indexes) expect(script).toContain(`"${index.config.name}"`);
+  });
+});

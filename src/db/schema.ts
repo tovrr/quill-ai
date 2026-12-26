@@ -800,6 +800,24 @@ export const pushSubscriptions = pgTable(
   (table) => [index("push_subscription_session_idx").on(table.sessionId)],
 );
 
+/** Answers of the AI reported by users (src/lib/data/answer-reports.ts). No user: reported without an account. */
+export const answerReports = pgTable(
+  "answer_report",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId").references(() => users.id, { onDelete: "cascade" }),
+    reason: varchar("reason").notNull(),
+    answer: text("answer").notNull(),
+    createdAt: timestamp("createdAt").notNull(),
+  },
+  (table) => [
+    index("answer_report_user_idx").on(table.userId),
+    index("answer_report_created_idx").on(table.createdAt),
+  ],
+);
+
 // ─── Metrics ──────────────────────────────────────────────────────────────────
 
 export const metrics = pgTable(

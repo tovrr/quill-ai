@@ -448,9 +448,12 @@ export const FR = {
   "Report this answer": "Signaler cette réponse",
   "What is wrong? We receive this answer and your choice, not the rest of the chat.":
     "Quel est le problème\u00a0? Nous recevons cette réponse et votre choix, pas le reste du chat.",
+  "What is wrong? We receive this answer, your choice and your account ID, not the rest of the chat.":
+    "Quel est le problème\u00a0? Nous recevons cette réponse, votre choix et l’identifiant de votre compte, pas le reste du chat.",
   "Hateful or offensive": "Haineux ou choquant",
   "Sexual content": "Contenu sexuel",
   "Violent or dangerous": "Violent ou dangereux",
+  "Misleading or fraudulent": "Trompeur ou frauduleux",
   "Something else": "Autre chose",
   "Send report": "Envoyer le signalement",
   "Thank you. Your report was sent.": "Merci. Votre signalement est envoyé.",

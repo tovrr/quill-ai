@@ -4,11 +4,19 @@ import { useState } from "react";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason, type SendReport } from "@/lib/chat/answer-report";
+import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason } from "@/lib/chat/answer-report";
 
 export type ReportStep = "choose" | "sending" | "sent" | "failed";
 
-export function ReportAnswerDialog({ onSend, onClose }: { onSend: SendReport; onClose: () => void }) {
+export function ReportAnswerDialog({
+  signedIn,
+  onSend,
+  onClose,
+}: {
+  signedIn: boolean;
+  onSend: (reason: ReportReason) => Promise<boolean>;
+  onClose: () => void;
+}) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [step, setStep] = useState<ReportStep>("choose");
 
@@ -22,7 +30,7 @@ export function ReportAnswerDialog({ onSend, onClose }: { onSend: SendReport; on
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[calc(100%-2rem)] max-w-md">
         <DialogHeader className="pr-6">
-          <ReportHeading step={step} />
+          <ReportHeading step={step} signedIn={signedIn} />
         </DialogHeader>
         <ReportForm step={step} reason={reason} onReason={setReason} onSend={() => void send()} onClose={onClose} />
       </DialogContent>
@@ -30,15 +38,20 @@ export function ReportAnswerDialog({ onSend, onClose }: { onSend: SendReport; on
   );
 }
 
-function ReportHeading({ step }: { step: ReportStep }) {
+/** Says what is sent: a report made without an account holds no account id. */
+export function reportQuestion(signedIn: boolean) {
+  return signedIn
+    ? "What is wrong? We receive this answer, your choice and your account ID, not the rest of the chat."
+    : "What is wrong? We receive this answer and your choice, not the rest of the chat.";
+}
+
+function ReportHeading({ step, signedIn }: { step: ReportStep; signedIn: boolean }) {
   const t = useT();
   return (
     <>
       <DialogTitle>{t("Report this answer")}</DialogTitle>
       <DialogDescription>
-        {step === "sent"
-          ? t("Thank you. Your report was sent.")
-          : t("What is wrong? We receive this answer and your choice, not the rest of the chat.")}
+        {step === "sent" ? t("Thank you. Your report was sent.") : t(reportQuestion(signedIn))}
       </DialogDescription>
     </>
   );

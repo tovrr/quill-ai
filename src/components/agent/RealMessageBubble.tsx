@@ -546,6 +546,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   isStreaming = false,
   onToolApprovalResponse,
   onReport,
+  signedIn = false,
 }: {
   message: UIMessage;
   onOpenCanvasFromMessage?: (content: string) => void;
@@ -562,6 +563,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   onToolApprovalResponse?: ToolApprovalResponder;
   /** Reports the answer. Without it, there is no report button. */
   onReport?: SendReport;
+  /** The report window says that the account id is sent. */
+  signedIn?: boolean;
 }) {
   const t = useT();
   const [reporting, setReporting] = useState(false);
@@ -913,7 +916,13 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                 </MessageAction>
               )}
             </MessageActions>
-            {reporting && onReport && <ReportAnswerDialog onSend={onReport} onClose={() => setReporting(false)} />}
+            {reporting && onReport && (
+              <ReportAnswerDialog
+                signedIn={signedIn}
+                onSend={(reason) => onReport(assistantPlainText, reason)}
+                onClose={() => setReporting(false)}
+              />
+            )}
             {copied && (
               <span
                 className="absolute -top-7 right-2 rounded-md border border-[rgba(52,211,153,0.25)] bg-quill-glow-green-10 px-2 py-0.5 text-[10px] font-medium text-quill-green whitespace-nowrap pointer-events-none"
