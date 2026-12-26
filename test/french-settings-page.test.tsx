@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
-const { cookie, google, mcp, entitlement, retrieve } = vi.hoisted(() => ({
+const { cookie, google, mcp, entitlement, retrieve, request } = vi.hoisted(() => ({
+  request: { userAgent: "", providers: ["google"] },
   mcp: { servers: [] as { status: string }[] },
   retrieve: vi.fn(),
   entitlement: { current: {} as Record<string, unknown>, source: "db", canUsePaidModes: true, fails: false },
@@ -13,7 +14,7 @@ const { cookie, google, mcp, entitlement, retrieve } = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers(),
+  headers: async () => new Headers({ "user-agent": request.userAgent }),
   cookies: async () => ({ get: () => (cookie.value ? { value: cookie.value } : undefined) }),
 }));
 vi.mock("next/navigation", () => ({
@@ -25,6 +26,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/server", () => ({
   auth: {
     api: {
+      listUserAccounts: async () => request.providers.map((providerId) => ({ providerId })),
       getSession: async () => ({
         user: { id: "u1", name: "Test", email: "test@example.com", createdAt: "2026-03-05T12:00:00Z" },
       }),
@@ -64,8 +66,8 @@ vi.mock("@/lib/data/agent-actions", () => ({
 
 import SettingsPage, { generateMetadata } from "@/app/settings/page";
 
-async function renderPage() {
-  const page = await SettingsPage();
+async function renderPage(search: Record<string, string> = {}) {
+  const page = await SettingsPage({ searchParams: Promise.resolve(search) });
   return renderToStaticMarkup(<LocaleProvider messages={cookie.value === "fr" ? FR : null}>{page}</LocaleProvider>);
 }
 
@@ -77,7 +79,10 @@ function row(html: string, name: string) {
   return html.slice(start, next === -1 ? undefined : next);
 }
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
+  request.userAgent = "";
+  request.providers = ["google"];
   cookie.value = undefined;
   google.connection = undefined;
   mcp.servers = [{ status: "connected" }, { status: "error" }];
@@ -274,5 +279,21 @@ describe("/settings", () => {
     const current = row(await renderPage(), "Google Account");
     expect(old).toContain("Not configured");
     expect(current).not.toContain("Not configured");
+  });
+
+  it("offers to link GitHub only when sign-in with GitHub is on", async () => {
+    expect(await renderPage()).not.toContain("Sign in with GitHub");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_ID", "id");
+    vi.stubEnv("GITHUB_LOGIN_CLIENT_SECRET", "secret");
+    cookie.value = "fr";
+    const refused = await renderPage({ link: "github", error: "email_does_not_match" });
+    expect(refused).toContain("Relier GitHub</button>");
+    expect(refused).toContain("Ce compte GitHub utilise une autre adresse e-mail.");
+    request.userAgent = "Mozilla/5.0 QuillAndroid/1.0";
+    const inApp = await renderPage();
+    expect(inApp).not.toContain("Relier GitHub</button>");
+    expect(inApp).toContain("ouvrez nirlo.app dans votre navigateur");
+    request.providers = ["google", "github"];
+    expect(await renderPage()).toContain("GitHub est relié.");
   });
 });

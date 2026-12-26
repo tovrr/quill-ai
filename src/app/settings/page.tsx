@@ -10,6 +10,9 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { auth } from "@/lib/auth/server";
+import { isGithubSignInEnabled } from "@/lib/auth/github-sign-in";
+import { linkErrorText } from "@/lib/auth/link-github";
+import { ANDROID_APP_USER_AGENT } from "@/lib/mobile-app";
 import { db } from "@/db";
 import { githubConnections, userApiKeys } from "@/db/schema";
 import {
@@ -29,6 +32,7 @@ import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
+import { LinkGithub } from "@/components/settings/LinkGithub";
 import { SignOutButton } from "@/components/settings/SignOutButton";
 import { UsageMeter } from "@/components/settings/UsageMeter";
 import { eq } from "drizzle-orm";
@@ -155,8 +159,13 @@ function IntegrationRow({
   );
 }
 
-export default async function SettingsPage() {
-  const sessionData = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const requestHeaders = await nextHeaders();
+  const sessionData = await auth.api.getSession({ headers: requestHeaders }).catch(() => null);
   if (!sessionData?.user?.id) {
     redirect("/login?callbackUrl=/settings");
   }
@@ -211,6 +220,15 @@ export default async function SettingsPage() {
       () => loadEntitlement.then((resolved) => resolved.source === "env" && resolved.canUsePaidModes),
       false,
     ),
+    // Null hides the row: sign-in with GitHub is off, or the read failed.
+    loadSettingsSection(
+      "sign-in-methods",
+      async () =>
+        isGithubSignInEnabled()
+          ? (await auth.api.listUserAccounts({ headers: requestHeaders })).some((account) => account.providerId === "github")
+          : null,
+      null,
+    ),
   ]);
   const [
     { value: entitlement, failed: planRowFailed },
@@ -224,6 +242,7 @@ export default async function SettingsPage() {
     { value: messagesToday },
     { value: webSearches },
     { value: isAccessGiven },
+    { value: githubLinked },
   ] = sections;
   const someSectionFailed = anySectionFailed(sections);
 
@@ -455,6 +474,14 @@ export default async function SettingsPage() {
                   {t("{plan} plan {status}", { plan: planLabel(activePlan, t), status: statusText })}
                 </p>
               </div>
+
+              {githubLinked !== null && (
+                <LinkGithub
+                  linked={githubLinked}
+                  inAndroidApp={requestHeaders.get("user-agent")?.includes(ANDROID_APP_USER_AGENT) ?? false}
+                  refusal={linkErrorText(await searchParams)}
+                />
+              )}
 
               <SignOutButton />
               <DeleteAccount />

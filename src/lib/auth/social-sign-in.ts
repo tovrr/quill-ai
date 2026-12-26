@@ -10,7 +10,7 @@ const FAILED = {
 
 /** Refusals of GitHub sign-in that need another action than trying again, by code of Better Auth. */
 const GITHUB_REFUSALS: Record<string, string> = {
-  account_not_linked: "An account already uses this email address. Sign in the way you did before, with your password or with Google.",
+  account_not_linked: "An account already uses this email address. Sign in the way you did before, with your password or with Google, then link GitHub in Settings.",
   email_not_verified: "GitHub gave us no confirmed email address. Confirm your address on GitHub, then try again.",
   email_not_found: "GitHub gave us no confirmed email address. Confirm your address on GitHub, then try again.",
 };
