@@ -8,6 +8,7 @@ import {
   ClipboardDocumentIcon,
   DocumentTextIcon,
   ExclamationCircleIcon,
+  FlagIcon,
   PaperClipIcon,
 } from "@heroicons/react/24/outline";
 import type { UIMessage } from "ai";
@@ -30,9 +31,11 @@ import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
+import { ReportAnswerDialog } from "@/components/agent/ReportAnswer";
 import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
 import { imageNotSharedText } from "@/lib/chat/shared-message";
+import type { SendReport } from "@/lib/chat/answer-report";
 import { copyText } from "@/lib/clipboard";
 import { canvasSource } from "@/components/agent/canvas-utils";
 import { useAnswerText, useSystemText, useT } from "@/components/LocaleProvider";
@@ -542,6 +545,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   compact = false,
   isStreaming = false,
   onToolApprovalResponse,
+  onReport,
 }: {
   message: UIMessage;
   onOpenCanvasFromMessage?: (content: string) => void;
@@ -556,8 +560,11 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   isStreaming?: boolean;
   /** Set on the latest assistant message only: answers its tool approval requests. */
   onToolApprovalResponse?: ToolApprovalResponder;
+  /** Reports the answer. Without it, there is no report button. */
+  onReport?: SendReport;
 }) {
   const t = useT();
+  const [reporting, setReporting] = useState(false);
   const systemText = useSystemText();
   const answerText = useAnswerText();
   const [copied, setCopied] = useState(false);
@@ -894,7 +901,19 @@ export const RealMessageBubble = memo(function RealMessageBubble({
                   <ClipboardDocumentIcon className={actionIconClass} aria-hidden="true" />
                 )}
               </MessageAction>
+              {/* Report */}
+              {onReport && (
+                <MessageAction
+                  tooltip={t("Report this answer")}
+                  label={t("Report this answer")}
+                  onClick={() => setReporting(true)}
+                  className={`${actionButtonBaseClass} text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2`}
+                >
+                  <FlagIcon className={actionIconClass} aria-hidden="true" />
+                </MessageAction>
+              )}
             </MessageActions>
+            {reporting && onReport && <ReportAnswerDialog onSend={onReport} onClose={() => setReporting(false)} />}
             {copied && (
               <span
                 className="absolute -top-7 right-2 rounded-md border border-[rgba(52,211,153,0.25)] bg-quill-glow-green-10 px-2 py-0.5 text-[10px] font-medium text-quill-green whitespace-nowrap pointer-events-none"
