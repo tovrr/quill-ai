@@ -14,6 +14,7 @@ import {
   messages,
   toolApprovalUses,
   modelUsageEvents,
+  userApiKeys,
   userEntitlements,
   userSkills,
   users,
@@ -385,6 +386,11 @@ export async function deleteUserById(userId: string) {
  */
 export async function deleteVerificationsOfUser(userId: string): Promise<void> {
   await db.delete(verifications).where(eq(verifications.value, userId));
+}
+
+/** Every agent key of this user (Settings), with the rules and the requests of its agent. What used them needs a new one. */
+export async function deleteApiKeysOfUser(userId: string): Promise<void> {
+  await db.delete(userApiKeys).where(eq(userApiKeys.userId, userId));
 }
 
 export async function getUserEntitlementByUserId(userId: string) {

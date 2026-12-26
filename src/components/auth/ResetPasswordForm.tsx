@@ -19,6 +19,11 @@ export function ResetResult({ state }: { state: "done" | "expired" }) {
       <p role={done ? "status" : "alert"} className="text-sm text-quill-text">
         {done ? t("Your password is changed. You can sign in.") : t("This link has expired or was already used. Ask for a new one.")}
       </p>
+      {done && (
+        <p className="text-sm text-quill-muted">
+          {t("If you had agent keys, they no longer work. Create new ones in Settings. Nirlo no longer controls the agents that used them, even those you had stopped. Stop them on your computer if needed.")}
+        </p>
+      )}
       <Link href={done ? "/login" : "/forgot-password"} className={LINK}>
         {done ? t("Sign in") : t("Ask for a new link")}
       </Link>

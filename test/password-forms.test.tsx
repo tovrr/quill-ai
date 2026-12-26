@@ -47,6 +47,7 @@ describe("a new password", () => {
     const html = renderToStaticMarkup(<LocaleProvider messages={FR}><ResetResult state={state} /></LocaleProvider>);
     expect(html).toContain(text);
     expect(html).toContain(`href="${href}"`);
+    expect(html.includes("Nirlo ne contrôle plus les agents")).toBe(state === "done");
   });
 });
 

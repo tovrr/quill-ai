@@ -810,6 +810,8 @@ export const FR = {
   "Save the password": "Enregistrer le mot de passe",
   "The two passwords are different.": "Les deux mots de passe sont différents.",
   "Your password is changed. You can sign in.": "Votre mot de passe est changé. Vous pouvez vous connecter.",
+  "If you had agent keys, they no longer work. Create new ones in Settings. Nirlo no longer controls the agents that used them, even those you had stopped. Stop them on your computer if needed.":
+    "Si vous aviez des clés d’agents, elles ne marchent plus. Créez-en de nouvelles dans les réglages. Nirlo ne contrôle plus les agents qui les utilisaient, même ceux que vous aviez arrêtés. Arrêtez-les sur votre ordinateur si besoin.",
   "This link has expired or was already used. Ask for a new one.": "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.",
   "Ask for a new link": "Demander un nouveau lien",
 
