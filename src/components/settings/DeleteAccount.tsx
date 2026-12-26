@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { deleteAccount } from "@/lib/account/delete-account";
 import { DELETE_CONFIRMATION, type DeletionProblem } from "@/lib/account/deletion-messages";
 import { signOutToLogin } from "@/lib/auth/sign-out";
-import { useT } from "@/components/LocaleProvider";
+import { useLocale, useT } from "@/components/LocaleProvider";
 
 export function DeletionProblemNotice({ problem }: { problem: DeletionProblem }) {
   const t = useT();
@@ -35,6 +35,7 @@ export function DeletionProblemNotice({ problem }: { problem: DeletionProblem })
 
 export function DeleteAccount({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const t = useT();
+  const locale = useLocale();
   const [open, setOpen] = useState(initiallyOpen);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,7 @@ export function DeleteAccount({ initiallyOpen = false }: { initiallyOpen?: boole
   const remove = async () => {
     setBusy(true);
     setProblem(null);
-    setProblem(await deleteAccount());
+    setProblem(await deleteAccount(locale));
     setBusy(false);
   };
 

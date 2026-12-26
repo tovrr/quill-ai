@@ -15,7 +15,7 @@
  * - Responsive design patterns
  */
 
-import type { Message } from "@/lib/i18n/translate";
+import { inEnglish, type Message, type Translate } from "@/lib/i18n/translate";
 
 export type TemplateCategory =
   | "landing"
@@ -376,16 +376,20 @@ export function getTemplateById(id: string): Template | undefined {
   return templates.find((t) => t.id === id);
 }
 
+/** Accents, the shape of an apostrophe and the kind of space do not matter in a search. */
+function searchable(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/’/g, "'").toLowerCase();
+}
+
 /**
- * Search templates by keyword
+ * Search templates by keyword, in English and in the language of `translate`
  */
-export function searchTemplates(query: string): Template[] {
-  const lowerQuery = query.toLowerCase();
-  return templates.filter(
-    (t) =>
-      t.name.toLowerCase().includes(lowerQuery) ||
-      t.description.toLowerCase().includes(lowerQuery) ||
-      t.tags.some((tag) => tag.toLowerCase().includes(lowerQuery))
+export function searchTemplates(query: string, translate: Translate = inEnglish): Template[] {
+  const wanted = searchable(query);
+  return templates.filter((t) =>
+    [t.name, t.description, translate(t.name), translate(t.description), ...t.tags].some((text) =>
+      searchable(text).includes(wanted),
+    ),
   );
 }
 
