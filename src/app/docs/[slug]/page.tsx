@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { findGuide, GUIDES } from "@/lib/docs/guides";
@@ -32,6 +33,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function GuidePage({ params }: Params) {
   const guide = findGuide((await params).slug);
   if (!guide) notFound();
+
+  const link = guide.link && (
+    <Link href={guide.link.href} className="py-2 font-medium text-quill-accent hover:underline">
+      {guide.link.label} →
+    </Link>
+  );
 
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text">
@@ -85,11 +92,7 @@ export default async function GuidePage({ params }: Params) {
         </div>
 
         <div className="mt-12 flex flex-col gap-4 border-t border-quill-border pt-6 text-sm sm:flex-row sm:items-center sm:justify-between">
-          {guide.link && (
-            <Link href={guide.link.href} className="py-2 font-medium text-quill-accent hover:underline">
-              {guide.link.label} →
-            </Link>
-          )}
+          {guide.link?.href === "/pricing" ? <WebsiteOnly>{link}</WebsiteOnly> : link}
           <a href="mailto:support@nirlo.app" className="py-2 text-quill-muted hover:text-quill-text">
             Contact support
           </a>

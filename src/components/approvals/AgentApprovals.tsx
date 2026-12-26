@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import { useDateLocale, useLocale, useT } from "@/components/LocaleProvider";
 import { sitePath } from "@/lib/i18n/site-path";
 import { Button } from "@/components/ui/button";
@@ -203,9 +204,11 @@ export function ProNote() {
   return (
     <p className="px-1 text-sm">
       {t("Approving actions and stopping an agent are part of Pro. On Free, Claude Code follows its own permissions, and its actions stay in your activity log.")}{" "}
-      <Link href={sitePath(locale, "/pricing")} className="underline underline-offset-4">
-        {t("See plans")}
-      </Link>
+      <WebsiteOnly>
+        <Link href={sitePath(locale, "/pricing")} className="underline underline-offset-4">
+          {t("See plans")}
+        </Link>
+      </WebsiteOnly>
     </p>
   );
 }

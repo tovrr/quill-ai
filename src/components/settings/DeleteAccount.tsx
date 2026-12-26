@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { deleteAccount } from "@/lib/account/delete-account";
@@ -15,9 +16,11 @@ export function DeletionProblemNotice({ problem }: { problem: DeletionProblem })
       <p>{t(problem.text)}</p>
       {problem.action === "billing" && (
         // A plain link: this route redirects to Stripe.
-        <a href="/api/stripe/portal" className="inline-block underline underline-offset-2">
-          {t("Manage subscription")}
-        </a>
+        <WebsiteOnly inApp={<p>{t("Manage your subscription on the Nirlo website.")}</p>}>
+          <a href="/api/stripe/portal" className="inline-block underline underline-offset-2">
+            {t("Manage subscription")}
+          </a>
+        </WebsiteOnly>
       )}
       {problem.action === "sign-in" && (
         <Button

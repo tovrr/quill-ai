@@ -9,3 +9,13 @@ export const ANDROID_APP_USER_AGENT = "QuillAndroid/";
 export function viewportFitFor(userAgent: string | null): "auto" | "cover" {
   return userAgent?.includes(ANDROID_APP_USER_AGENT) ? "auto" : "cover";
 }
+
+/** Google Play forbids purchases, and links that lead to one, outside its own billing system. */
+export function isAndroidApp(userAgent: string | null): boolean {
+  return Boolean(userAgent?.includes(ANDROID_APP_USER_AGENT));
+}
+
+/** The price pages, which the Android app never opens (src/proxy.ts). */
+export function isPricePage(pathname: string): boolean {
+  return pathname === "/pricing" || pathname === "/fr/pricing";
+}

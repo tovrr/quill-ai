@@ -11,6 +11,7 @@ import { authClient } from "@/lib/auth/client";
 import { signOutToLogin } from "@/lib/auth/sign-out";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { useAndroidApp } from "@/components/AndroidApp";
 import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
 import { sitePath } from "@/lib/i18n/site-path";
 
@@ -25,6 +26,7 @@ interface AccountMenuProps {
 
 export function AccountMenu({ compact = false }: AccountMenuProps) {
   const t = useT();
+  const inAndroidApp = useAndroidApp();
   const planText = usePlanText();
   const locale = useLocale();
   const router = useRouter();
@@ -126,7 +128,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                   style={{ width: `${usagePercent}%`, background: "linear-gradient(to right, #EF4444, #F87171)" }}
                 />
               </div>
-              {planLabel === "Free" && (
+              {planLabel === "Free" && !inAndroidApp && (
                 <Button
                   onClick={() => {
                     setDropdownOpen(false);

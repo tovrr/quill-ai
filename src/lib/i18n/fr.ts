@@ -1069,5 +1069,6 @@ export const FR = {
   "Your new features": "Vos nouvelles fonctions",
   "Start Building with Nirlo": "Commencer avec Nirlo",
   "Manage Subscription": "Gérer l’abonnement",
+  "Manage your subscription on the Nirlo website.": "Gérez votre abonnement sur le site de Nirlo.",
   "Your billing confirmation has been sent to your email address.": "La confirmation a été envoyée à votre adresse e-mail.",
 } as const;

@@ -38,6 +38,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAndroidApp } from "@/components/AndroidApp";
 import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Message } from "@/lib/i18n/translate";
@@ -92,6 +93,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const t = useT();
   const locale = useLocale();
   const planText = usePlanText();
+  const inAndroidApp = useAndroidApp();
   const pathname = usePathname();
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
@@ -510,7 +512,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56 border-quill-border bg-quill-surface">
-                    {MORE_LINKS.map((item) => {
+                    {MORE_LINKS.filter((item) => !(inAndroidApp && item.id === "pricing")).map((item) => {
                       const Icon = item.icon;
                       return (
                         <DropdownMenuItem

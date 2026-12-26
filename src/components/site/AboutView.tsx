@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import {
   ArrowDownIcon,
@@ -360,13 +361,15 @@ export function AboutView({ locale }: { locale: Locale }) {
           </div>
 
           <div className="mt-10 sm:mt-12 text-center">
-            <Link
-              href={sitePath(locale, "/pricing")}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-2xl border border-quill-border hover:border-quill-border-2 text-quill-text-2 hover:text-quill-text font-medium text-base transition-all"
-            >
-              {t("See Pricing")}
-              <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <WebsiteOnly>
+              <Link
+                href={sitePath(locale, "/pricing")}
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-2xl border border-quill-border hover:border-quill-border-2 text-quill-text-2 hover:text-quill-text font-medium text-base transition-all"
+              >
+                {t("See Pricing")}
+                <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </WebsiteOnly>
           </div>
         </div>
       </section>
@@ -422,7 +425,9 @@ export function AboutView({ locale }: { locale: Locale }) {
           </div>
           <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
           <div className="flex flex-wrap justify-center gap-x-5 text-xs text-quill-muted">
-            <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">{t("Pricing")}</Link>
+            <WebsiteOnly>
+              <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">{t("Pricing")}</Link>
+            </WebsiteOnly>
             <Link href="/docs" className="hover:text-quill-text transition-colors">{t("Docs")}</Link>
             <Link href="/privacy" className="hover:text-quill-text transition-colors">{t("Privacy")}</Link>
             <Link href="/terms" className="hover:text-quill-text transition-colors">{t("Terms")}</Link>
