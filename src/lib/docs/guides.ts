@@ -154,7 +154,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "Tool calls in your chats: web search, code runs and knowledge base searches.",
           "Your answers when a tool or Claude Code asks for approval, and the actions Nirlo refused.",
-          "Account changes, such as connecting GitHub or adding an MCP server.",
+          "Account changes, such as connecting GitHub or removing an MCP server.",
           "Actions of Claude Code on your computer, if you connect it.",
         ],
       },
