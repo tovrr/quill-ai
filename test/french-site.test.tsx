@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import AboutPage, { metadata as aboutMetadata } from "@/app/about/page";
+import DeleteAccountPage, { metadata as deleteAccountMetadata } from "@/app/delete-account/page";
 import FrenchAboutPage, { metadata as frenchAboutMetadata } from "@/app/fr/about/page";
+import FrenchDeleteAccountPage, { metadata as frenchDeleteAccountMetadata } from "@/app/fr/delete-account/page";
 import FrenchHomePage, { metadata as frenchHomeMetadata } from "@/app/fr/page";
 import FrenchPricingPage, { metadata as frenchPricingMetadata } from "@/app/fr/pricing/page";
 import HomePage, { metadata as homeMetadata } from "@/app/page";
@@ -27,6 +29,7 @@ const PAGES = [
   { en: "/", fr: "/fr", English: HomePage, French: FrenchHomePage, metadata: homeMetadata, frenchMetadata: frenchHomeMetadata },
   { en: "/about", fr: "/fr/about", English: AboutPage, French: FrenchAboutPage, metadata: aboutMetadata, frenchMetadata: frenchAboutMetadata },
   { en: "/pricing", fr: "/fr/pricing", English: PricingPage, French: FrenchPricingPage, metadata: pricingMetadata, frenchMetadata: frenchPricingMetadata },
+  { en: "/delete-account", fr: "/fr/delete-account", English: DeleteAccountPage, French: FrenchDeleteAccountPage, metadata: deleteAccountMetadata, frenchMetadata: frenchDeleteAccountMetadata },
 ];
 const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
 /** The same word in both languages. */
@@ -57,7 +60,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "© 2026 Nirlo", ...KILLERS.map(({ name }) => name)];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "© 2026 Nirlo", ...KILLERS.map(({ name }) => name)];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 

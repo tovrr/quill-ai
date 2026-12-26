@@ -186,4 +186,26 @@ export const SITE_FR = {
   "Can I customize output behavior?": "Puis-je personnaliser les réponses\u00a0?",
   "Yes. Pick a preset or write your own instructions, and Nirlo applies them to your chats.":
     "Oui. Choisissez un profil ou écrivez vos propres consignes, et Nirlo les applique à vos chats.",
+  // Account deletion page
+  "Delete your Nirlo account": "Supprimer votre compte Nirlo",
+  "Delete it yourself on this website, or ask us by email. You do not need the app.":
+    "Supprimez-le vous-même sur ce site, ou demandez-le-nous par e-mail. Vous n’avez pas besoin de l’appli.",
+  "Delete it yourself": "Le supprimer vous-même",
+  "Sign in on this website.": "Connectez-vous sur ce site.",
+  "Open Settings, then Account.": "Ouvrez Réglages, puis Compte.",
+  "Choose Delete account, then type DELETE to confirm.":
+    "Choisissez Supprimer le compte, puis tapez DELETE pour confirmer.",
+  "Open my account settings": "Ouvrir les réglages de mon compte",
+  "Ask us by email": "Nous le demander par e-mail",
+  "If you cannot sign in, write to us from the email address of your account and ask us to delete it. We may ask you to confirm that the account is yours.":
+    "Si vous ne pouvez pas vous connecter, écrivez-nous depuis l’adresse e-mail de votre compte et demandez-nous de le supprimer. Nous pouvons vous demander de confirmer que le compte est bien le vôtre.",
+  "If you have a subscription": "Si vous avez un abonnement",
+  "If your subscription still renews, cancel it first in Settings, under Plan and usage. Write to us if you need help.":
+    "Si votre abonnement se renouvelle encore, résiliez-le d’abord dans Réglages, sous Offre et utilisation. Écrivez-nous si vous avez besoin d’aide.",
+  "What is deleted": "Ce qui est supprimé",
+  "Your profile, chats, files, images, knowledge base, workflows and connections are deleted from our database right away. This cannot be undone.":
+    "Votre profil, vos chats, fichiers, images, base de connaissances, workflows et connexions sont supprimés de notre base tout de suite. C’est définitif.",
+  "What is kept": "Ce qui est conservé",
+  "Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.":
+    "Les statistiques d’utilisation, comme le modèle, les tokens et le coût, sont conservées sans lien avec vous. Les sauvegardes et les journaux techniques expirent selon leur propre calendrier. Stripe conserve les données de paiement comme la loi l’exige.",
 } as const;
