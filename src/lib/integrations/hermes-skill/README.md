@@ -61,6 +61,6 @@ Then start a new Hermes session. In a session that is already open, type `/reloa
 |--------------|------------|
 | `hermes mcp test nirlo` stops after 30 seconds | The key is usually wrong or revoked. Check `NIRLO_API_KEY` in `~/.hermes/.env`, or create a new key |
 | `No MCP servers configured` | `mcp_servers` must hold `nirlo:` as in step 2, not a list that starts with `- name:` |
-| The connection works, but nothing appears | Ask Hermes to "send a summary of this session to Nirlo", then reload the Mission Inbox |
+| The connection works, but nothing appears | In the Mission Inbox, choose **Hermes Agent** in the filter. If the list is still empty, ask Hermes to "send a summary of this session to Nirlo", then reload the page |
 
 To disconnect Hermes, revoke the key in **Settings → Connections → Agent keys**.
