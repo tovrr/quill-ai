@@ -17,7 +17,6 @@ export function heroText(locale: Locale, message: HeroMessage, values?: Readonly
 }
 
 export const PLACEHOLDERS: readonly HeroMessage[] = [
-  "Research top AI startups from Q1 2026 and write a report...",
   "Build a Next.js landing page with Tailwind and animations...",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...",
   "Analyze my Q4 sales data and find growth opportunities...",
@@ -39,12 +38,13 @@ export function suggestionToAccept(input: {
 }
 
 // One-click starters under the input. Each fills the box so the user can edit before sending;
-// Auto mode then picks the right model for it.
+// Auto mode then picks the right model for it. None asks for a web search: most visitors have no
+// account, and web search needs one.
 export const STARTER_PROMPTS: { label: HeroMessage; prompt: HeroMessage }[] = [
-  { label: "Research", prompt: "Research the top 5 AI coding assistants in 2026 and compare them in a table." },
   { label: "Build a page", prompt: "Build a landing page for a coffee subscription startup with Tailwind." },
   { label: "Write", prompt: "Write 3 short cold email variants for a B2B SaaS targeting CTOs." },
   { label: "Analyze", prompt: "Analyze the pros and cons of moving our app from REST to GraphQL." },
+  { label: "Plan", prompt: "Plan the first week of a new client project, with one goal for each day." },
 ];
 
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";
@@ -318,7 +318,7 @@ export function HeroInput({ locale = "en" }: { locale?: Locale }) {
       <div className="mt-2 min-h-9 text-center">
         <p className="text-[11px] text-quill-muted">
           <span className="keyboard-hint">{t("Press Tab to accept suggestion, Enter to send. ")}</span>
-          {t("No sign-in required")}
+          {t("No account needed. Web search needs a free account.")}
         </p>
         <p aria-live="polite" className="mt-1 min-h-4 text-[11px] text-quill-accent-2">
           {handoffError ?? ""}

@@ -101,12 +101,12 @@ it("gives Next.js 14 no TypeScript config", async () => {
   expect(Object.keys(files).sort()).toEqual(["next.config.mjs", "next.config.original.mjs", "package.json"]);
 });
 
-it("frames only the site itself and E2B sandboxes, in both policies", async () => {
+it("frames only the site itself and E2B sandboxes, and sends one policy only", async () => {
   const directive = (policy: string | null | undefined) =>
     policy?.split("; ").find((part) => part.startsWith("frame-src"));
   const expected = "frame-src 'self' https://*.e2b.app";
 
   expect(directive(proxy(new NextRequest("https://nirlo.app/agent")).headers.get("Content-Security-Policy"))).toBe(expected);
   const [{ headers }] = await nextConfig.headers!();
-  expect(directive(headers.find((h) => h.key === "Content-Security-Policy-Report-Only")?.value)).toBe(expected);
+  expect(headers.filter((h) => h.key.startsWith("Content-Security-Policy"))).toEqual([]);
 });

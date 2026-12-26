@@ -5,10 +5,10 @@ vi.mock("@/lib/auth/client", () => ({ authClient: { signIn: { social } } }));
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
-import { onPageRestored, redirectToGoogle, runGoogleSignIn } from "@/lib/auth/google-sign-in";
+import { SocialSignInButton } from "@/components/auth/SocialSignInButton";
+import { githubErrorPath, loginErrorText, onPageRestored, redirectToProvider, runSocialSignIn } from "@/lib/auth/social-sign-in";
 
-describe("redirectToGoogle", () => {
+describe("redirectToProvider", () => {
   beforeEach(() => vi.stubGlobal("window", { location: { origin: "https://nirlo.app" } }));
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -17,28 +17,38 @@ describe("redirectToGoogle", () => {
 
   it("asks to come back to the page the user wanted", async () => {
     social.mockResolvedValue({ data: { url: "https://accounts.google.com/x", redirect: true }, error: null });
-    await expect(redirectToGoogle("/agent")).resolves.toBeUndefined();
+    await expect(redirectToProvider("google", "/agent")).resolves.toBeUndefined();
     expect(social).toHaveBeenCalledWith({ provider: "google", callbackURL: "https://nirlo.app/agent" });
+  });
+
+  it("comes back to the sign-in page, with the page wanted, when GitHub refuses", async () => {
+    social.mockResolvedValue({ data: { url: "https://github.com/x", redirect: true }, error: null });
+    await redirectToProvider("github", "/agent?chat=1");
+    expect(social).toHaveBeenCalledWith({
+      provider: "github",
+      callbackURL: "https://nirlo.app/agent?chat=1",
+      errorCallbackURL: "https://nirlo.app/login?provider=github&callbackUrl=%2Fagent%3Fchat%3D1",
+    });
   });
 
   it("fails when the server refuses, which Better Auth returns without throwing", async () => {
     social.mockResolvedValue({ data: null, error: { status: 403, message: "Invalid origin" } });
-    await expect(redirectToGoogle("/agent")).rejects.toThrow("Invalid origin");
+    await expect(redirectToProvider("google", "/agent")).rejects.toThrow("Invalid origin");
     social.mockResolvedValue({ data: null, error: { status: 500 } });
-    await expect(redirectToGoogle("/agent")).rejects.toThrow("500");
+    await expect(redirectToProvider("google", "/agent")).rejects.toThrow("500");
   });
 
   it("fails when no Google page comes back", async () => {
     social.mockResolvedValue({ data: null, error: null });
-    await expect(redirectToGoogle("/agent")).rejects.toThrow();
+    await expect(redirectToProvider("google", "/agent")).rejects.toThrow();
   });
 });
 
-describe("runGoogleSignIn", () => {
+describe("runSocialSignIn", () => {
   const press = async (start: () => Promise<"leaving" | "elsewhere">) => {
     const setSpinning = vi.fn();
     const onFailedChange = vi.fn();
-    await runGoogleSignIn({ start, setSpinning, onFailedChange });
+    await runSocialSignIn({ provider: "google", start, setSpinning, onFailedChange });
     return { spinning: setSpinning.mock.calls.flat(), failed: onFailedChange.mock.calls.flat() };
   };
 
@@ -77,8 +87,36 @@ describe("onPageRestored", () => {
   });
 });
 
-describe("GoogleSignInButton", () => {
+describe("SocialSignInButton", () => {
   it("is not a submit button, so Enter in the login form signs in with the e-mail", () => {
-    expect(renderToStaticMarkup(createElement(GoogleSignInButton))).toMatch(/<button[^>]*type="button"/);
+    expect(renderToStaticMarkup(createElement(SocialSignInButton, { provider: "google" }))).toMatch(/<button[^>]*type="button"/);
+  });
+
+  it("has the same shape for both providers, whatever the length of the name", () => {
+    const classes = (["google", "github"] as const).map((provider) => {
+      const html = renderToStaticMarkup(createElement(SocialSignInButton, { provider }));
+      return [html.match(/<button[^>]*class="([^"]*)"/)?.[1], html.match(/<svg[^>]*class="([^"]*)"/)?.[1]];
+    });
+    expect(classes[0]).toEqual(classes[1]);
+    expect(classes[0][0]?.split(" ")).toContain("w-full");
+  });
+});
+
+describe("loginErrorText", () => {
+  const text = (query: string) => loginErrorText(new URLSearchParams(query));
+
+  it("explains a refusal of GitHub with our own texts only", () => {
+    expect(text(githubErrorPath("/agent", "account_not_linked").split("?")[1])).toMatch(/^An account already uses this email/);
+    for (const code of ["email_not_verified", "email_not_found"]) {
+      expect(text(`provider=github&error=${code}`)).toMatch(/^GitHub gave us no confirmed email/);
+    }
+    for (const code of ["access_denied", "constructor", "Call+this+number"]) {
+      expect(text(`provider=github&error=${code}&error_description=x`)).toBe("GitHub sign-in did not finish. Please try again.");
+    }
+  });
+
+  it("keeps the Google text of the Android app, and says nothing without an error", () => {
+    expect(text("error=google_app")).toBe("Google sign-in did not finish. Please try again.");
+    for (const query of ["", "provider=github", "error=other"]) expect(text(query)).toBe("");
   });
 });

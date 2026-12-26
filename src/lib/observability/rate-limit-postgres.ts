@@ -99,7 +99,7 @@ export function deleteCounterQuery(key: string) {
   return db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key)).returning({ key: rateLimitCounters.key });
 }
 
-/** Counters whose window ended before this time are deleted by the daily purge. */
+/** Counters whose window ended before this time are deleted by the hourly purge. */
 export function rateLimitPurgeCutoff(now: Date): Date {
   return new Date(now.getTime() - 86_400_000);
 }
@@ -136,7 +136,7 @@ export async function deletePostgresCounter(key: string): Promise<boolean> {
 
 /**
  * Deletes counters whose window ended more than a day ago. Returns the number of rows deleted,
- * or null when the delete failed. Never throws: the daily cron carries on.
+ * or null when the delete failed. Never throws: the cron carries on.
  */
 export async function purgeExpiredRateLimitCounters(now: Date = new Date()): Promise<number | null> {
   try {

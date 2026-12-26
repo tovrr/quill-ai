@@ -22,6 +22,13 @@ const MIXED = [
 // "Hunter" stands for the secret in every command: a made-up value, short on purpose, so that only
 // its place in the command gives it away.
 const SECRETS = [
+  `ssh h "curl -H \\"Authorization: token Hunter\\" x"`,
+  `curl -H "Cookie: a=Hunter; b=Hunter" x`,
+  `curl -H 'Cookie: a='"Hunter" x`,
+  "curl -H Cookie:\\ a=Hunter x",
+  `curl -H "Cookie: a='b' Hunter" x`,
+  `bash -c "curl -H 'Cookie: a=b; c=Hunter' x"`,
+  `git commit -m "it's Text: don't Hunter"`,
   `psql -c "ALTER USER ana PASSWORD 'Hunter'"`,
   `psql -c "ALTER USER ana WITH ENCRYPTED PASSWORD 'Hunter x'; SELECT 1"`,
   `psql -c "ALTER ROLE ana PASSWORD E'it''s Hunter'"`,

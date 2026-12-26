@@ -15,27 +15,35 @@ export const SITE_FR = {
   "Secure control center for AI agents.": "Poste de contrôle sécurisé pour agents IA.",
 
   // Home
-  "Your secure control center for AI agents": "Votre poste de contrôle sécurisé pour agents IA",
   "Already have an account?": "Vous avez déjà un compte\u00a0?",
   "Learn more": "En savoir plus",
-  "See what your agents do. Decide what they can do.": "Voyez ce que font vos agents. Décidez de ce qu’ils peuvent faire.",
-  "Nothing runs unseen.": "Rien ne tourne à votre insu.",
-  "New Autopilot workflows start as a dry run. You approve them before they go live.":
-    "Un nouveau workflow Autopilot commence par un essai à blanc. Vous l’approuvez avant sa mise en route.",
-  "Every tool call is logged.": "Chaque appel d’outil est enregistré.",
+  "See what your AI agents do.": "Voyez ce que font vos agents IA.",
+  "Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action. Schedule recurring tasks that run for real only after you approve them.":
+    "Connectez Claude Code et voyez ses commandes, le nom des fichiers qu’il modifie et les pages web qu’il ouvre, dans un seul journal. Avec Pro, approuvez les commandes risquées que Nirlo reconnaît, ou arrêtez-le avant sa prochaine action. Programmez des tâches qui ne s’exécutent vraiment qu’après votre accord.",
+  "Connect Claude Code": "Connecter Claude Code",
+  "Try the chat, no account needed": "Essayer le chat sans compte",
+  "What Claude Code sends to Nirlo: the tools it uses, whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands, file paths and web addresses.":
+    "Ce que Claude Code envoie à Nirlo\u00a0: les outils utilisés, leur état et leur durée, un identifiant de session, la première ligne des commandes, les lignes des commandes risquées, les chemins des fichiers et les adresses web.",
+  "Example": "Exemple",
+  "One log for your agents.": "Un seul journal pour vos agents.",
   "See what ran, when, and whether it worked. Download it as CSV.":
-    "Voyez ce qui a tourné, quand, et si cela a marché. Téléchargez le tout en CSV.",
-  "Usage has a limit.": "L’utilisation a une limite.",
+    "Voyez ce qui a tourné, quand, et si cela a marché. Téléchargez-le en CSV.",
+  "Approve first. Keep usage in check.": "Approuvez d’abord. Gardez l’utilisation sous contrôle.",
+  "You approve first.": "Vous approuvez d’abord.",
+  "New Autopilot workflows start as a dry run, until you turn them on.":
+    "Un nouveau workflow Autopilot reste en essai à blanc tant que vous ne l’activez pas.",
+  "Weekly client update": "Point hebdomadaire clients",
+  "Draft a short weekly update for our clients: progress, next steps, open questions.":
+    "Rédige un court point hebdomadaire pour nos clients\u00a0: avancement, prochaines étapes, questions ouvertes.",
+  "Your Nirlo usage has a limit.": "Votre utilisation de Nirlo a une limite.",
   "Each plan has a monthly cap, and you can follow it in Settings.":
     "Chaque offre a un plafond mensuel, que vous suivez dans les Réglages.",
-  "Approvals: an Autopilot workflow in dry run, with the buttons Review and Turn on":
-    "Approbations\u00a0: un workflow Autopilot en essai à blanc, avec les boutons Review et Turn on",
-  "Agent activity: three tool calls with their time and status, and a Download CSV button":
-    "Activité des agents\u00a0: trois appels d’outils avec leur heure et leur état, et un bouton de téléchargement CSV",
-  "Plan usage: the share of the monthly limit used, and today's messages":
-    "Utilisation de l’offre\u00a0: la part utilisée de la limite mensuelle et les messages du jour",
+  "Or start with a chat.": "Ou commencez par un chat.",
+  "Write, build a page or think a question through. Nirlo picks the model.":
+    "Écrivez, créez une page ou creusez une question. Nirlo choisit le modèle.",
 
   // About
+  "Your secure control center for AI agents": "Votre poste de contrôle sécurisé pour agents IA",
   "Features": "Fonctions",
   "Agents": "Agents",
   "How it works": "Comment ça marche",

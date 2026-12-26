@@ -122,17 +122,20 @@ export function buildRateLimitHeaders(input: {
   return headers;
 }
 
+/** Request headers that end up in the logs are cut to this length. */
+const MAX_LOGGED_HEADER_CHARS = 100;
+
 export function getClientIp(req: Request): string {
   const forwardedFor = req.headers.get("x-forwarded-for");
   if (forwardedFor) {
-    return forwardedFor.split(",")[0]?.trim() || "unknown";
+    return forwardedFor.split(",")[0]?.trim().slice(0, MAX_LOGGED_HEADER_CHARS) || "unknown";
   }
 
-  return req.headers.get("x-real-ip") ?? "unknown";
+  return req.headers.get("x-real-ip")?.slice(0, MAX_LOGGED_HEADER_CHARS) ?? "unknown";
 }
 
 export function getRequestId(req: Request): string {
-  return req.headers.get("x-request-id") ?? crypto.randomUUID();
+  return req.headers.get("x-request-id")?.slice(0, MAX_LOGGED_HEADER_CHARS) ?? crypto.randomUUID();
 }
 
 export function createApiRequestContext(req: Request, route: string): ApiRequestContext {

@@ -9,7 +9,7 @@ import crypto from "crypto";
  * 1. Generate a per-request CSP nonce and attach it to the response CSP header
  *    so client-component pages (login, agent, etc.) can hydrate. Without this,
  *    Next.js 16's RSC bootstrap <script> tags are blocked by the strict
- *    `script-src 'self'` policy in next.config.ts and the page stays blank.
+ *    `script-src 'self'` policy and the page stays blank.
  * 2. Expose the same nonce to server components via `x-nonce` request header,
  *    so layout.tsx can put it on its own inline <script> tags.
  *
@@ -64,8 +64,11 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-// Run on every non-static path so the CSP + nonce are applied app-wide.
-// API routes are excluded — they return JSON and don't need CSP script-src.
+// Run on every path that can answer with a page, 404 page included, so the CSP + nonce are applied
+// app-wide. Static files are listed by exact name: an unknown name must still get the policy.
+// API routes are excluded: they return JSON, also for an unknown path (src/app/api/[[...path]]).
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon-.*\\.png|manifest.webmanifest|.*\\.svg).*)"],
+  matcher: [
+    "/((?!api(?:/|$)|_next/static/|_next/image(?:/|$)|favicon\\.ico$|favicon\\.svg$|icon-(?:maskable-)?(?:192|512)\\.png$|manifest\\.webmanifest$).*)",
+  ],
 };

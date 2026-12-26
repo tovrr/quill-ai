@@ -6,6 +6,9 @@ import { inEnglish, type Translate } from "@/lib/i18n/translate";
 
 export const RUN_IN_PROGRESS_MESSAGE = "This workflow is already running. Wait for it to finish.";
 
+/** The counter behind the run slot could not answer: nothing was run (see run-slot.ts). */
+export const RUN_UNAVAILABLE_MESSAGE = "Nirlo could not start this workflow right now. Try again in a minute.";
+
 export const RUN_NOT_RECORDED_MESSAGE =
   "The workflow ran, but its result could not be saved to the run history. Check your chats before you run it again.";
 

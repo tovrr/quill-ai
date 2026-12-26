@@ -36,7 +36,7 @@ describe("home page keyboard hints", () => {
     const text = onTouch.replace(/<[^>]*>/g, " ");
     expect(text).not.toMatch(/\bTab\b|\bEnter\b/);
     expect(text).toContain("Accept");
-    expect(text).toContain("No sign-in required");
+    expect(text).toContain("No account needed. Web search needs a free account.");
   });
 
   it("relies on a CSS rule that hides the hints on touch devices", () => {

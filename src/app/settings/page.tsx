@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers as nextHeaders } from "next/headers";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { AgentBee } from "@/components/ui/Miella";
+import { SOURCE_BEES } from "@/lib/mascot/miella-art";
 import { Button } from "@/components/ui/button";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -23,6 +25,7 @@ import { SettingsIndex } from "@/components/settings/SettingsIndex";
 import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { SettingsNav, SettingsSection } from "@/components/settings/SettingsSection";
 import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
@@ -30,13 +33,16 @@ import { SignOutButton } from "@/components/settings/SignOutButton";
 import { UsageMeter } from "@/components/settings/UsageMeter";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
+import { subscriptionRenews } from "@/lib/stripe/subscription-renewal";
 import { PLANS } from "@/lib/stripe/types";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
 import {
   canManageBilling as canOpenBillingPortal,
   hasCancelableSubscription,
+  hasNothingToPay,
   hasPaidSubscriptionEnded,
   isGithubShownConnected,
+  showsBillingDetails,
 } from "@/lib/settings/display-state";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
@@ -45,6 +51,7 @@ import { getWebSearchQuotaUsage } from "@/lib/chat/web-search-quota";
 import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { listAgentActions } from "@/lib/data/agent-actions";
 import type { ActionLogRow } from "@/lib/agent/action-log";
+import { refusalReason } from "@/lib/agent/control";
 import { externalActionDetail } from "@/lib/agent/external-actions";
 import { getTranslator } from "@/lib/i18n/server";
 import { dateLocale, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
@@ -84,15 +91,6 @@ const ACTION_SOURCE_LABELS: Record<ActionLogRow["source"], Message> = {
   audit: "Account",
   "claude-code": "Claude Code",
 };
-
-function formatDateTime(value: Date, locale: Locale): string {
-  return value.toLocaleString(dateLocale(locale), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function planLabel(plan: string, t: Translate): string {
   if (plan === "team") return PLANS.TEAM.name;
@@ -165,12 +163,19 @@ export default async function SettingsPage() {
   const { locale, t } = await getTranslator();
   const userId = sessionData.user.id;
 
-  const loadAccess = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" }).then(
-    (resolved) => resolved.canUsePaidModes,
+  const loadEntitlement = resolveUserEntitlements({ userId, email: sessionData.user.email ?? "" });
+  const loadAccess = loadEntitlement.then((resolved) => resolved.canUsePaidModes);
+
+  const loadPlanRow = loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined);
+  // Asked in Stripe for an active paid plan only. No answer from Stripe is not a failed section.
+  const loadRenewal = loadPlanRow.then(({ value: row }) =>
+    row?.stripeSubscriptionId && row.status === "active" && hasCancelableSubscription(row)
+      ? subscriptionRenews(row.stripeSubscriptionId)
+      : false,
   );
 
   const sections = await Promise.all([
-    loadSettingsSection("entitlement", () => getUserEntitlementByUserId(userId), undefined),
+    loadPlanRow,
     loadSettingsSection("google", () => getGoogleConnectionByUserId(userId), undefined),
     // Only whether the connection still works: the page never needs the decrypted token.
     loadSettingsSection(
@@ -198,9 +203,16 @@ export default async function SettingsPage() {
         isWebSearchConfigured() ? getWebSearchQuotaUsage({ userId, hasPaidAccess: await loadAccess }) : null,
       null,
     ),
+    // Given by the settings of the server (PAID_USER_IDS, PAID_USER_EMAILS): no trial, no payment.
+    // "env" without paid modes means that the plan could not be read, not that access was given.
+    loadSettingsSection(
+      "given-access",
+      () => loadEntitlement.then((resolved) => resolved.source === "env" && resolved.canUsePaidModes),
+      false,
+    ),
   ]);
   const [
-    { value: entitlement },
+    { value: entitlement, failed: planRowFailed },
     { value: googleConnection },
     { value: githubConnection },
     { value: mcpServers },
@@ -210,12 +222,17 @@ export default async function SettingsPage() {
     { value: canUsePaidModes },
     { value: messagesToday },
     { value: webSearches },
+    { value: isAccessGiven },
   ] = sections;
   const someSectionFailed = anySectionFailed(sections);
 
-  const activePlan = entitlement?.plan ?? "free";
+  const isRenewing = await loadRenewal;
+
+  // Without its row, an account may still have a subscription: Pro is shown, "nothing to pay" is not.
+  const hasGivenPro = isAccessGiven && (planRowFailed || hasNothingToPay(entitlement));
+  const activePlan = hasGivenPro ? "pro" : (entitlement?.plan ?? "free");
   const activeStatus = entitlement?.status ?? "active";
-  const billingDate = entitlement?.paidEndsAt ?? entitlement?.trialEndsAt ?? null;
+  const isTrial = activePlan === "trial";
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
   const canManageBilling = canOpenBillingPortal(entitlement);
   const showCancelSubscription = hasCancelableSubscription(entitlement);
@@ -235,7 +252,15 @@ export default async function SettingsPage() {
   // A value the map does not know, for example an older row, is shown as it is.
   const statusText = isSubscriptionStatus(activeStatus) ? t(activeStatus) : activeStatus;
   const sourceText = (source: ActionLogRow["source"]) => (ACTION_SOURCE_LABELS[source] ? t(ACTION_SOURCE_LABELS[source]) : source);
+  const sourceBee = (source: ActionLogRow["source"]) => {
+    const color = SOURCE_BEES[source];
+    return color ? <AgentBee color={color} /> : null;
+  };
   const actionStatusText = (status: ActionLogRow["status"]) => (ACTION_STATUS_LABELS[status] ? t(ACTION_STATUS_LABELS[status]) : status);
+  const refusalText = (row: ActionLogRow) => {
+    const reason = refusalReason(row);
+    return reason && t(reason);
+  };
 
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text md:flex md:h-dvh md:overflow-hidden">
@@ -269,25 +294,27 @@ export default async function SettingsPage() {
                     <div>
                       <p className="font-semibold">{t("{plan} plan", { plan: planLabel(activePlan, t) })}</p>
                       <p className="mt-0.5 text-sm text-quill-muted">
-                        {paidSubscriptionEnded
-                          ? t("Subscription ended. Your account is on the Free plan.")
-                          : activePlan === "trial"
-                            ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
-                            : isFreePlan
-                              ? t("Higher limits with Pro.")
-                              : t("${price}/month", {
-                                  price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
-                                })}
+                        {hasGivenPro
+                          ? !planRowFailed && t("Pro access given by Nirlo, nothing to pay.")
+                          : paidSubscriptionEnded
+                            ? t("Subscription ended. Your account is on the Free plan.")
+                            : isTrial
+                              ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
+                              : isFreePlan
+                                ? t("Higher limits with Pro.")
+                                : t("${price}/month", {
+                                    price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                  })}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {!isFreePlan && (
+                      {!isFreePlan && !hasGivenPro && (
                         <span
                           className={`px-2 py-1 text-xs rounded-full ${
                             activeStatus === "active"
                               ? "bg-[var(--color-quill-green)]/15 text-quill-green"
                               : activeStatus === "past_due"
-                                ? "bg-quill-yellow/15 text-quill-yellow"
+                                ? "bg-quill-yellow/15 text-quill-text"
                                 : "bg-quill-surface-2 text-quill-muted"
                           }`}
                         >
@@ -299,7 +326,7 @@ export default async function SettingsPage() {
                           <Link href="/api/stripe/portal">{t("Manage")}</Link>
                         </Button>
                       ) : (
-                        isFreePlan && (
+                        (isFreePlan || isTrial) && (
                           <Button
                             asChild
                             className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
@@ -311,12 +338,18 @@ export default async function SettingsPage() {
                     </div>
                   </div>
 
-                  {!isFreePlan && (
+                  {isTrial && (
+                    <p className="mt-4 border-t border-quill-border pt-4 text-sm text-quill-muted">
+                      {t("No card, no charge: when the trial ends, your account moves to the Free plan.")}
+                    </p>
+                  )}
+
+                  {!hasGivenPro && showsBillingDetails(entitlement) && (
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">
                       {!paidSubscriptionEnded && (
                         <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">{t("Next billing date")}</span>
-                          <span className="text-sm">{formatDate(billingDate, locale)}</span>
+                          <span className="text-sm text-quill-muted">{t(isRenewing ? "Next billing date" : "Current period ends")}</span>
+                          <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
                       <div className="flex justify-between">
@@ -448,8 +481,12 @@ export default async function SettingsPage() {
                           {externalActionDetail(row) && (
                             <p className="mt-0.5 break-all font-mono text-xs text-quill-muted">{externalActionDetail(row)}</p>
                           )}
-                          <p className="mt-0.5 text-xs text-quill-muted">
-                            {sourceText(row.source)} · {formatDateTime(row.createdAt, locale)}
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-quill-muted">
+                            {sourceBee(row.source)}
+                            <span className="min-w-0">
+                              {sourceText(row.source)} · <LocalDateTime iso={row.createdAt.toISOString()} />
+                              {refusalText(row) && ` · ${refusalText(row)}`}
+                            </span>
                           </p>
                         </div>
                         <span
@@ -485,8 +522,13 @@ export default async function SettingsPage() {
                       <tbody>
                         {agentActions.map((row) => (
                           <tr key={row.id} className="border-b border-quill-border last:border-0">
-                            <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(row.createdAt, locale)}</td>
-                            <td className="py-2 pr-4">{sourceText(row.source)}</td>
+                            <td className="py-2 pr-4 whitespace-nowrap"><LocalDateTime iso={row.createdAt.toISOString()} /></td>
+                            <td className="py-2 pr-4">
+                              <span className="flex items-center gap-2 whitespace-nowrap">
+                                {sourceBee(row.source)}
+                                {sourceText(row.source)}
+                              </span>
+                            </td>
                             <td className="py-2 pr-4 font-mono text-xs">
                               {row.action}
                               {externalActionDetail(row) && (
@@ -497,6 +539,7 @@ export default async function SettingsPage() {
                               className={`py-2 pr-4 ${row.status === "failed" || row.status === "denied" ? "text-quill-red" : ""}`}
                             >
                               {actionStatusText(row.status)}
+                              {refusalText(row) && <span className="mt-0.5 block text-xs text-quill-muted">{refusalText(row)}</span>}
                             </td>
                             <td className="py-2 text-right whitespace-nowrap">
                               {row.durationMs == null ? "—" : `${(row.durationMs / 1000).toFixed(1)} s`}
@@ -625,8 +668,8 @@ export default async function SettingsPage() {
                     keys={apiKeys.map(({ id, label, createdAt, lastUsedAt }) => ({
                       id,
                       label,
-                      created: formatDate(createdAt, locale),
-                      lastUsed: lastUsedAt ? formatDateTime(lastUsedAt, locale) : null,
+                      created: createdAt?.toISOString() ?? null,
+                      lastUsed: lastUsedAt?.toISOString() ?? null,
                     }))}
                   />
                   <IntegrationRow

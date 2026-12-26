@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ClockIcon } from "@heroicons/react/24/outline";
 import { useDateLocale, useRunText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
+import { Miella } from "@/components/ui/Miella";
 import { ClampedText } from "@/components/ui/clamped-text";
 import { describeCron } from "@/lib/autopilot/natural-language";
 import type { ApprovalKind, ApprovalWorkflow } from "@/lib/autopilot/pending-approvals";
@@ -19,7 +20,7 @@ export type ApprovalRun = {
 const RUN_STATUS: Record<ApprovalRun["status"], { label: Message; className: string }> = {
   success: { label: "Success", className: "" },
   failed: { label: "Failed", className: "text-quill-red" },
-  refused: { label: "Refused", className: "text-quill-yellow" },
+  refused: { label: "Refused", className: "text-quill-muted" },
 };
 
 export function scheduleText(workflow: Pick<ApprovalWorkflow, "cronExpression">, t: Translate = inEnglish): string {
@@ -63,25 +64,27 @@ export function ApprovalDetail({
   const nextRun = workflow.nextRunAt ? formatDateTime(workflow.nextRunAt, locale) : "—";
   return (
     <article className="mx-auto w-full max-w-3xl px-10 py-8">
-      <p className="flex items-center gap-2 text-[13px] text-quill-muted">
-        <ClockIcon className="h-4 w-4" aria-hidden="true" />
-        Autopilot
-      </p>
-      <h2 className="mt-2 break-words text-2xl font-semibold tracking-tight">{workflow.name}</h2>
-      <p className="mt-2 text-[15px]">{t(text)}</p>
-      <div className="mt-5 flex items-center gap-4">
-        <Button
-          type="button"
-          disabled={disabled}
-          onClick={onApprove}
-          aria-label={t('{action} "{name}"', { action: t(action), name: workflow.name })}
-          className="h-10 rounded-xl bg-quill-text px-5 font-semibold text-quill-bg hover:bg-quill-text/90"
-        >
-          {saving ? t("Saving…") : t(action)}
-        </Button>
-        <Link href="/settings#agent-activity" className="text-sm underline underline-offset-4">
-          {t("See agent activity")}
-        </Link>
+      <div className={kind === "policy" ? "rounded-2xl border border-quill-honey bg-quill-honey-soft p-5" : ""}>
+        <p className={`flex items-center gap-2 text-[13px] ${kind === "policy" ? "text-quill-text" : "text-quill-muted"}`}>
+          {kind === "policy" ? <Miella mood="waiting" /> : <ClockIcon className="h-4 w-4" aria-hidden="true" />}
+          Autopilot
+        </p>
+        <h2 className="mt-2 break-words text-2xl font-semibold tracking-tight">{workflow.name}</h2>
+        <p className="mt-2 text-[15px]">{t(text)}</p>
+        <div className="mt-5 flex items-center gap-4">
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={onApprove}
+            aria-label={t('{action} "{name}"', { action: t(action), name: workflow.name })}
+            className="h-10 rounded-xl bg-quill-text px-5 font-semibold text-quill-bg hover:bg-quill-text/90"
+          >
+            {saving ? t("Saving…") : t(action)}
+          </Button>
+          <Link href="/settings#agent-activity" className="text-sm underline underline-offset-4">
+            {t("See agent activity")}
+          </Link>
+        </div>
       </div>
 
       <dl className="mt-7 grid grid-cols-2 gap-6 border-y border-quill-border py-4 text-sm">
