@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 25, 2026"
+      lastUpdated="December 26, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
             "E2B: when Nirlo runs code for you, the code and the files it needs are sent to an E2B cloud sandbox.",
             "Google: if you connect it, Nirlo reads your calendar events and only the Drive files and documents it created. GitHub: if you connect it, Nirlo reads the repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
-            "MCP servers: if you add one, Nirlo sends it the data needed for the tools you use. Its own terms apply.",
+            "MCP servers: Nirlo does not use them yet. If you saved one before, we keep its address and its access until you remove it or delete your account.",
             "Claude Code: if you connect it, the Nirlo plugin on your computer sends us the name of each tool it uses, whether it worked, how long it took, an identifier of the session, the first line of each command, the path of each changed file and the address of each web page. Before a command that sends code, deletes files or data, or puts something online, it also sends us the lines that do it and the folder it runs in, so that you can approve them. It does not send your files or your conversation, but the first line of a command can contain part of them. We delete these actions after 90 days.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
