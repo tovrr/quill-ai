@@ -1042,11 +1042,11 @@ export const FR = {
   "Technical documentation site with search, navigation, and code examples.": "Site de documentation technique avec recherche, navigation et exemples de code.",
 
   // Page shown after a payment
-  "Success — Nirlo": "Paiement — Nirlo",
-  "Thank you for upgrading your Nirlo plan.": "Merci d’avoir changé d’offre Nirlo.",
+  "Payment — Nirlo": "Paiement — Nirlo",
+  "The status of your Nirlo payment.": "L’état de votre paiement Nirlo.",
   "Welcome to {plan}!": "Bienvenue dans l’offre {plan}\u00a0!",
   "Your {plan} subscription is now active.": "Votre abonnement {plan} est actif.",
-  "Checkout received": "Paiement reçu",
+  "Checking your payment": "Vérification du paiement",
   "Your payment is processing. It can take a moment for billing status to refresh.": "Votre paiement est en cours. La mise à jour peut prendre un instant.",
   "Your payment is being finalized. If this page was opened manually, check Plan and usage in Settings for the latest status.": "Votre paiement est en cours de validation. Si vous avez ouvert cette page vous-même, vérifiez Offre et utilisation dans les Réglages.",
   "We could not verify this checkout session yet. Visit Settings to confirm subscription status.": "Nous n’avons pas encore pu vérifier ce paiement. Ouvrez les Réglages pour voir l’état de votre abonnement.",

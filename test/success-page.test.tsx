@@ -71,4 +71,33 @@ describe("page shown after a payment", () => {
     expect(html).toContain("Your payment is processing.");
     expect(html).not.toContain("Your new features");
   });
+
+  it("has a tab title and a description that announce nothing", async () => {
+    expect(await generateMetadata()).toEqual({ title: "Payment — Nirlo", description: "The status of your Nirlo payment." });
+    cookie.value = "fr";
+    expect(await generateMetadata()).toEqual({ title: "Paiement — Nirlo", description: "L’état de votre paiement Nirlo." });
+  });
+
+  it("announces a payment and its e-mail only once the payment is confirmed", async () => {
+    vi.stubEnv("STRIPE_PRICE_ID_PRO", "price_pro");
+    const email = { en: "Your billing confirmation has been sent", fr: "La confirmation a été envoyée" };
+    const title = { en: "Checking your payment", fr: "Vérification du paiement" };
+    for (const locale of ["en", "fr"] as const) {
+      cookie.value = locale;
+      retrieve.mockResolvedValue(checkout("price_pro"));
+      const paid = await render("cs_test");
+      expect(paid).toContain(email[locale]);
+      expect(paid).not.toContain(title[locale]);
+
+      retrieve.mockResolvedValue({ ...checkout("price_pro"), payment_status: "unpaid" });
+      const pending = await render("cs_test");
+      retrieve.mockResolvedValue(checkout("price_other"));
+      const unknownPrice = await render("cs_test");
+      retrieve.mockRejectedValue(new Error("unavailable"));
+      for (const html of [pending, unknownPrice, await render("cs_test"), await render()]) {
+        expect(html).toContain(title[locale]);
+        expect(html).not.toContain(email[locale]);
+      }
+    }
+  });
 });
