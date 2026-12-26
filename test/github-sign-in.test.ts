@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "better-auth";
 import "better-auth/adapters/memory";
 import "better-auth/plugins/one-time-token";
+import { LINKED_PATH, LINK_REFUSED_PATH, linkErrorText } from "@/lib/auth/link-github";
 
 // The real settings of src/lib/auth/server.ts, on a database in memory, with a GitHub made up here.
 type Row = Record<string, unknown>;
@@ -112,6 +113,7 @@ describe("GitHub sign-in", () => {
   it("asks GitHub for the identity only, and comes back to our address", async () => {
     const { githubUrl } = await signInWithGithub(await loadAuth());
     expect(githubUrl.origin + githubUrl.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(githubUrl.searchParams.get("prompt")).toBe("select_account");
     expect(githubUrl.searchParams.get("scope")).toBe("read:user user:email");
     expect(githubUrl.searchParams.get("redirect_uri")).toBe(`${SITE}/api/auth/callback/github`);
   });
@@ -169,6 +171,70 @@ describe("GitHub sign-in", () => {
     expect(signedIn).toBe(false);
     expect(rows("account")).toHaveLength(1);
     expect(rows("session")).toHaveLength(0);
+  });
+
+  describe("linked from the settings", () => {
+    /** Signs up with a password (address not confirmed here), then links GitHub from the settings. */
+    async function linkGithub({ signedIn = true } = {}) {
+      const auth = await loadAuth();
+      const signUp = await auth.api.signUpEmail({ body: { email, name: "Ana", password: "a-password" }, asResponse: true });
+      const cookies = (response: Response) => response.headers.getSetCookie().map((value) => value.split(";")[0]);
+      const session = signedIn ? cookies(signUp) : [];
+      const started = await auth.handler(
+        new Request(`${SITE}/api/auth/link-social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: SITE, cookie: session.join("; ") },
+          body: JSON.stringify({
+            provider: "github",
+            callbackURL: `${SITE}${LINKED_PATH}`,
+            errorCallbackURL: `${SITE}${LINK_REFUSED_PATH}`,
+          }),
+        }),
+      );
+      if (!started.ok) return { auth, status: started.status, page: null };
+      const { url } = (await started.json()) as { url: string };
+      const back = await auth.handler(
+        new Request(`${SITE}/api/auth/callback/github?code=abc&state=${new URL(url).searchParams.get("state")}`, {
+          headers: { cookie: [...session, ...cookies(started)].join("; ") },
+        }),
+      );
+      return { auth, status: started.status, page: new URL(back.headers.get("location")!, SITE) };
+    }
+    const providers = () => rows("account").map((row) => row.providerId);
+
+    it("then signs in to the same account, and saves no access", async () => {
+      const { auth, page } = await linkGithub();
+      expect(page!.href).toBe(`${SITE}${LINKED_PATH}`);
+      expect(providers()).toEqual(["credential", "github"]);
+      expect((await signInWithGithub(auth)).signedIn).toBe(true);
+      expect(rows("user")).toHaveLength(1);
+      expect(JSON.stringify(store.tables)).not.toContain(TOKEN);
+    });
+
+    it.each([
+      ["another address", { email: "other@example.com", primary: true, verified: true }, /^This GitHub account uses another/],
+      ["an address GitHub has not confirmed", { email, primary: true, verified: false }, /confirmed on GitHub/],
+    ])("refuses %s, and says why in the settings", async (_case, address, text) => {
+      addresses = [address];
+      const { page } = await linkGithub();
+      expect(page!.pathname + page!.hash).toBe("/settings#account");
+      expect(linkErrorText(Object.fromEntries(page!.searchParams))).toMatch(text);
+      expect(providers()).toEqual(["credential"]);
+    });
+
+    it("refuses a GitHub account that belongs to someone else", async () => {
+      const now = new Date();
+      rows("user").push({ id: "u2", name: "Bo", email: "bo@example.com", emailVerified: true, createdAt: now, updatedAt: now });
+      rows("account").push({ id: "a2", userId: "u2", providerId: "github", accountId: "42", createdAt: now, updatedAt: now });
+      const { page } = await linkGithub();
+      expect(linkErrorText(Object.fromEntries(page!.searchParams))).toMatch(/another Nirlo account/);
+      expect(rows("account").find((row) => row.providerId === "github")!.userId).toBe("u2");
+    });
+
+    it("needs a session", async () => {
+      expect((await linkGithub({ signedIn: false })).status).toBe(401);
+      expect(providers()).toEqual(["credential"]);
+    });
   });
 
   it("leaves the sign-up with an email address and a password as it is", async () => {

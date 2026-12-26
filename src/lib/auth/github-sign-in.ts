@@ -39,7 +39,8 @@ export function githubSignInSettings() {
   const github = credentials();
   if (!github) return { providers: {}, user: {}, databaseHooks: undefined };
   return {
-    providers: { github },
+    // GitHub shows its list of accounts each time: many people have more than one.
+    providers: { github: { ...github, prompt: "select_account" as const } },
     user: { validateUserInfo: requireConfirmedAddress },
     databaseHooks: { account: { create: { before: dropGithubTokens }, update: { before: dropGithubTokens } } },
   };
