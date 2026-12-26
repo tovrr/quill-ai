@@ -405,9 +405,11 @@ export function AboutView({ locale }: { locale: Locale }) {
           <h2 className="text-3xl sm:text-5xl font-bold tracking-tight mb-5 sm:mb-6">
             {t("Start free today")}
           </h2>
-          <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
-            {t("Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.")}
-          </p>
+          <WebsiteOnly>
+            <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
+              {t("Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.")}
+            </p>
+          </WebsiteOnly>
           <Link
             href="/login"
             className="inline-flex items-center gap-2.5 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-quill-accent hover:bg-quill-accent-2 text-white font-semibold text-base sm:text-lg transition-all shadow-2xl shadow-[rgba(239,68,68,0.4)] active:scale-95"

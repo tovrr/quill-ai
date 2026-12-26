@@ -363,7 +363,7 @@ export default async function SettingsPage({
                     </div>
                   </div>
 
-                  {canManageBilling && (
+                  {showsBillingDetails(entitlement) && (
                     <WebsiteOnly
                       inApp={
                         <p className="mt-4 border-t border-quill-border pt-4 text-sm text-quill-muted">

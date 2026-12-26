@@ -19,3 +19,20 @@ export function isAndroidApp(userAgent: string | null): boolean {
 export function isPricePage(pathname: string): boolean {
   return pathname === "/pricing" || pathname === "/fr/pricing";
 }
+
+/** Server texts that end by asking to upgrade, and what the Android app says instead. */
+const UPGRADE_TEXTS: readonly [RegExp, string][] = [
+  [/(Monthly usage limit reached\.) Upgrade to Pro .+$/, "$1 It resets on the 1st of next month (UTC)."],
+  [/(Daily token limit reached \([^()]*\)\.) Upgrade to Pro .+$/, "$1 Try again tomorrow."],
+  [/(Think and Pro are paid modes\.) Upgrade .+$/, "$1"],
+];
+const ERROR_START = /^((I hit an error while responding|Usage limit reached|Token budget exhausted): )?$/;
+
+/** An error of the server, without its call to pay. Any other text, such as an answer, is unchanged. */
+export function withoutUpgrade(text: string): string {
+  for (const [pattern, replacement] of UPGRADE_TEXTS) {
+    const match = pattern.exec(text);
+    if (match && ERROR_START.test(text.slice(0, match.index))) return text.replace(pattern, replacement);
+  }
+  return text;
+}
