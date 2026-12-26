@@ -57,7 +57,7 @@ Small items, taken when one of the PRs above touches the same file:
 
 - #132 review notes on the Autopilot sentence parser (verbs after "morning", description).
 - Production audit leftovers: horizontal scroll from `hero-glow` on mobile, spacing of the
-  Pricing cards, report-only CSP console noise.
+  Pricing cards.
 - The theme toggle only shows on `/` and `/about`.
 
 ## Mobile app (decided 2026-12-15)

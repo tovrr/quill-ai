@@ -64,8 +64,11 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-// Run on every non-static path so the CSP + nonce are applied app-wide.
-// API routes are excluded — they return JSON and don't need CSP script-src.
+// Run on every path that can answer with a page, 404 page included, so the CSP + nonce are applied
+// app-wide. Static files are listed by exact name: an unknown name must still get the policy.
+// API routes are excluded: they return JSON, also for an unknown path (src/app/api/[[...path]]).
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon-.*\\.png|manifest.webmanifest|.*\\.svg).*)"],
+  matcher: [
+    "/((?!api(?:/|$)|_next/static|_next/image|favicon\\.ico$|favicon\\.svg$|icon-(?:maskable-)?(?:192|512)\\.png$|manifest\\.webmanifest$).*)",
+  ],
 };
