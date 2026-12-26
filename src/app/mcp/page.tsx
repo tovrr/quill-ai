@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { WrenchScrewdriverIcon } from "@heroicons/react/24/outline";
 import { ComingSoonPage } from "@/components/layout/ComingSoonPage";
 import { useT } from "@/components/LocaleProvider";
-import { SavedMcpServers, type SavedMcpServer } from "@/components/settings/SavedMcpServers";
+import { SavedMcpServers } from "@/components/settings/SavedMcpServers";
+import { loadSavedServers, type SavedServersResult } from "@/lib/extensions/saved-mcp-servers";
 
 /**
  * The chat does not use the tools of MCP servers yet, so the page adds and connects none.
@@ -12,14 +13,21 @@ import { SavedMcpServers, type SavedMcpServer } from "@/components/settings/Save
  */
 export default function McpPage() {
   const t = useT();
-  const [servers, setServers] = useState<SavedMcpServer[]>([]);
+  const [result, setResult] = useState<SavedServersResult | null>(null);
 
-  useEffect(() => {
-    fetch("/api/mcp/servers")
-      .then((res) => (res.ok ? res.json() : { servers: [] }))
-      .then((body: { servers?: SavedMcpServer[] }) => setServers(body.servers ?? []))
-      .catch(() => {});
+  const load = useCallback(() => {
+    void loadSavedServers().then(setResult);
   }, []);
+
+  useEffect(load, [load]);
+
+  function forget(id: string) {
+    setResult((current) =>
+      current?.status === "loaded"
+        ? { ...current, servers: current.servers.filter((server) => server.id !== id) }
+        : current,
+    );
+  }
 
   return (
     <ComingSoonPage
@@ -28,10 +36,7 @@ export default function McpPage() {
       heading={t("The MCP catalog is coming soon")}
       text={t("You will connect MCP servers here to give Nirlo new tools.")}
     >
-      <SavedMcpServers
-        servers={servers}
-        onRemoved={(id) => setServers((current) => current.filter((server) => server.id !== id))}
-      />
+      <SavedMcpServers result={result} onRetry={load} onRemoved={forget} />
     </ComingSoonPage>
   );
 }

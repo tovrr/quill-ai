@@ -1,41 +1,58 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
-
-export interface SavedMcpServer {
-  id: string;
-  name: string;
-  url: string;
-}
+import { removeSavedServer, type SavedMcpServer, type SavedServersResult } from "@/lib/extensions/saved-mcp-servers";
 
 interface SavedMcpServersProps {
-  servers: SavedMcpServer[];
+  /** `null` while the servers load. */
+  result: SavedServersResult | null;
+  onRetry: () => void;
   onRemoved: (id: string) => void;
 }
 
-export function SavedMcpServers({ servers, onRemoved }: SavedMcpServersProps) {
+export function SavedMcpServers({ result, onRetry, onRemoved }: SavedMcpServersProps) {
+  const t = useT();
+  if (!result) return null;
+
+  if (result.status === "signed-out") {
+    return (
+      <Link href="/login?callbackUrl=/mcp" className="text-sm text-quill-muted underline hover:text-quill-text">
+        {t("Sign in")}
+      </Link>
+    );
+  }
+
+  if (result.status === "failed") {
+    return (
+      <div role="alert" className="mt-3 flex flex-col items-center gap-3">
+        <p className="max-w-sm text-sm text-quill-red">
+          {t("Something went wrong. Check your connection and try again.")}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          {t("Try again")}
+        </Button>
+      </div>
+    );
+  }
+
+  return result.servers.length > 0 ? <ServerList servers={result.servers} onRemoved={onRemoved} /> : null;
+}
+
+function ServerList({ servers, onRemoved }: { servers: SavedMcpServer[]; onRemoved: (id: string) => void }) {
   const t = useT();
   const [removing, setRemoving] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
-  if (servers.length === 0) return null;
-
   async function remove(id: string) {
-    if (!confirm(t("Remove this MCP server?"))) return;
     setRemoving(id);
     setFailed(false);
-    try {
-      const res = await fetch(`/api/mcp/servers/${id}`, { method: "DELETE" });
-      // 404: already removed, from another tab for example.
-      if (res.ok || res.status === 404) onRemoved(id);
-      else setFailed(true);
-    } catch {
-      setFailed(true);
-    } finally {
-      setRemoving(null);
-    }
+    const outcome = await removeSavedServer(id, () => confirm(t("Remove this MCP server?")));
+    setRemoving(null);
+    if (outcome === "removed") onRemoved(id);
+    if (outcome === "failed") setFailed(true);
   }
 
   return (
