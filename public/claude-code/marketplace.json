@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "nirlo",
-      "description": "Shows what Claude Code does in Nirlo: the tools, the first line of commands, the file names and the web addresses. Lets you approve its risky actions or stop it.",
+      "description": "Shows in Nirlo what Claude Code does: the tools, the first line of commands, the file paths and the web addresses. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.",
       "homepage": "https://nirlo.app/docs/connect-claude-code",
       "source": {
         "source": "git-subdir",
