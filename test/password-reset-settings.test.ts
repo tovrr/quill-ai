@@ -16,6 +16,9 @@ vi.mock("better-auth/adapters/drizzle", async () => {
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({
+  deleteApiKeysOfUser: async (userId: string) => {
+    store.tables.apiKey = store.tables.apiKey.filter((row) => row.userId !== userId);
+  },
   deleteVerificationsOfUser: async (userId: string) => {
     store.tables.verification = store.tables.verification.filter((row) => row.value !== userId);
   },
@@ -38,7 +41,7 @@ async function askForLink(auth: Awaited<ReturnType<typeof loadAuth>>): Promise<s
 }
 
 beforeEach(() => {
-  for (const table of ["user", "session", "account", "verification"]) store.tables[table] = [];
+  for (const table of ["user", "session", "account", "verification", "apiKey"]) store.tables[table] = [];
   sendPasswordReset.mockReset().mockResolvedValue(undefined);
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubEnv("BETTER_AUTH_URL", "https://nirlo.app");
@@ -116,6 +119,16 @@ describe("the password reset settings", () => {
     }
     await expect(auth.api.signInEmail({ body: { email, password: "old-password" } })).rejects.toThrow();
     expect((await auth.api.signInEmail({ body: { email, password: "new-password" } })).user.email).toBe(email);
+  });
+
+  it("end the API keys of the account, and no other", async () => {
+    const auth = await loadAuth();
+    const { user } = await auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+    rows("apiKey").push({ id: "k1", userId: user.id }, { id: "k2", userId: user.id }, { id: "k3", userId: "other" });
+    const token = await askForLink(auth);
+    expect(rows("apiKey")).toHaveLength(3);
+    await auth.api.resetPassword({ body: { newPassword: "new-password", token } });
+    expect(rows("apiKey").map((row) => row.id)).toEqual(["k3"]);
   });
 
   it("add a password to an account made with Google, which keeps its Google sign-in", async () => {
