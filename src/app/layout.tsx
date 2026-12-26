@@ -6,7 +6,7 @@ import { Providers } from "@/components/Providers";
 import { UsageAnalytics } from "@/components/UsageAnalytics";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
 import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
-import { getLocaleMessages } from "@/lib/i18n/server";
+import { getLocaleMessages, getTranslator } from "@/lib/i18n/server";
 import { viewportFitFor } from "@/lib/mobile-app";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -69,8 +69,7 @@ const baseViewport: Viewport = {
 };
 
 // ── App metadata + PWA ────────────────────────────────────────────────────────
-export const metadata: Metadata = {
-  title: "Nirlo — Secure Control Center for AI Agents",
+const METADATA: Metadata = {
   description:
     "Nirlo is a secure control center for AI agents: approvals, an activity log, model routing and usage limits in one place.",
   keywords: ["AI agent control center", "AI agents", "AI governance", "LLM routing", "AI cost control", "Nirlo"],
@@ -123,6 +122,11 @@ export const metadata: Metadata = {
     apple: "/apple-touch-icon.png",
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getTranslator();
+  return { ...METADATA, title: t("Nirlo — Secure Control Center for AI Agents") };
+}
 
 export default async function RootLayout({
   children,

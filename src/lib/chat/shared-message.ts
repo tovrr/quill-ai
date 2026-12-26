@@ -1,4 +1,5 @@
 import type { BuilderArtifactType } from "@/lib/builder/artifacts";
+import { MAX_CAPTION_CHARS } from "@/lib/chat/generated-images";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 
 export type SharedMessage =
@@ -14,7 +15,8 @@ export const FILE_NOT_SHARED_TEXT = "[File not shared]";
 const NO_TEXT_CONTENT = "[non-text content]";
 
 export function imageNotSharedText(caption: string): string {
-  return caption.trim() ? `[Image not shared: ${caption.trim()}]` : "[Image not shared]";
+  const short = caption.trim().slice(0, MAX_CAPTION_CHARS);
+  return short ? `[Image not shared: ${short}]` : "[Image not shared]";
 }
 
 /** A title made from a message without text is the start of its JSON: it says nothing to a reader. */

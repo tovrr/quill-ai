@@ -26,7 +26,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useT } from "@/components/LocaleProvider";
+import { useLocale, useT } from "@/components/LocaleProvider";
+import { sitePath } from "@/lib/i18n/site-path";
 import type { Message } from "@/lib/i18n/translate";
 
 export type Mode = "auto" | "fast" | "thinking" | "advanced";
@@ -109,6 +110,7 @@ export function TaskInput({
   mascot,
 }: TaskInputProps) {
   const t = useT();
+  const locale = useLocale();
   const router = useRouter();
   const [value, setValue] = useState("");
   const [imageMode, setImageMode] = useState(false);
@@ -375,7 +377,7 @@ export function TaskInput({
                 {searchesExhausted ? t(WEB_SEARCH_OFFER_TEXT.noneLeft) : searchesLeftLabel}
               </span>
               {searchesExhausted && webSearchCanUpgrade && (
-                <Link href="/pricing" className="text-quill-text underline underline-offset-2">
+                <Link href={sitePath(locale, "/pricing")} className="text-quill-text underline underline-offset-2">
                   {t(WEB_SEARCH_OFFER_TEXT.upgrade)}
                 </Link>
               )}
@@ -402,7 +404,7 @@ export function TaskInput({
               return (
                 <DropdownMenuItem
                   key={m.id}
-                  onClick={() => (isEnabled ? onModeChange(m.id) : router.push("/pricing"))}
+                  onClick={() => (isEnabled ? onModeChange(m.id) : router.push(sitePath(locale, "/pricing")))}
                   className={MENU_ITEM_CLASS}
                 >
                   <span className="flex flex-1 flex-col">

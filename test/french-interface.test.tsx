@@ -15,6 +15,8 @@ import { BUILDER_INCOMPLETE_TEXT, CHAT_INCOMPLETE_TEXT, withNoticePart } from "@
 import { ASSISTANT_PENDING_TEXT, NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT } from "@/lib/ai/assistant-message-utils";
 import { conversationLoadErrorText } from "@/lib/chat/open-conversation";
 import { FR } from "@/lib/i18n/fr";
+import { ArtifactPreview } from "@/components/artifacts/ArtifactPreview";
+import { ConnectGooglePanel } from "@/components/workspace/ConnectGooglePanel";
 import { ApprovalDetail } from "@/components/approvals/ApprovalDetail";
 import { ApprovalCard } from "@/components/autopilot/ApprovalCard";
 import { WorkflowExamples } from "@/components/autopilot/WorkflowExamples";
@@ -41,6 +43,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/agent", useRouter: () =
 const TRANSLATED = [
   "app/agent/page.tsx",
   "app/approvals/page.tsx",
+  "app/artifacts/page.tsx",
   "app/autopilot/page.tsx",
   "app/error.tsx",
   "app/forgot-password/page.tsx",
@@ -52,6 +55,9 @@ const TRANSLATED = [
   "app/settings/page.tsx",
   "app/share/[token]/page.tsx",
   "app/skills/page.tsx",
+  "app/success/page.tsx",
+  "app/templates/page.tsx",
+  "app/workspace/page.tsx",
   "components/agent/AgentStatusBar.tsx",
   "components/agent/CanvasLayout.tsx",
   "components/agent/CanvasDocument.tsx",
@@ -61,6 +67,7 @@ const TRANSLATED = [
   "components/agent/ChatHome.tsx",
   "components/agent/GithubPublishDialog.tsx",
   "components/agent/IncompleteAnswerNotice.tsx",
+  "components/agent/MarkdownTableView.tsx",
   "components/agent/NirloBee.tsx",
   "components/agent/RealMessageBubble.tsx",
   "components/agent/ShareChat.tsx",
@@ -70,6 +77,7 @@ const TRANSLATED = [
   "components/agent/WebSearchOfferCard.tsx",
   "components/approvals/AgentApprovals.tsx",
   "components/approvals/ApprovalDetail.tsx",
+  "components/artifacts/ArtifactPreview.tsx",
   "components/auth/AuthCard.tsx",
   "components/auth/ForgotPasswordForm.tsx",
   "components/auth/LoginForm.tsx",
@@ -95,10 +103,12 @@ const TRANSLATED = [
   "components/settings/SettingsSection.tsx",
   "components/settings/SignOutButton.tsx",
   "components/settings/UsageMeter.tsx",
+  "components/templates/TemplateGallery.tsx",
   "components/ui/SettingsModal.tsx",
   "components/ui/clamped-text.tsx",
   "components/ui/dialog.tsx",
   "components/ui/sheet.tsx",
+  "components/workspace/ConnectGooglePanel.tsx",
 ];
 
 /** Never shown as they are: errors caught where they are thrown, a plan name (`usePlanText`), a code language. */
@@ -108,6 +118,7 @@ const NOT_SHOWN = new Set([
   "Failed to save title",
   "Paid access",
   "code",
+  "Unknown price",
 ]);
 
 /** Answers to a malformed request, which the app's own screens never send, and texts only the model reads. */
@@ -138,12 +149,12 @@ const STILL_ENGLISH = new Set([
 const LOOP_STOP_REASONS: LoopStopReason[] = ["empty_steps", "repeated_steps", "tool_failures"];
 
 /** The same in every language. */
-const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0", "Autopilot", "you@example.com", "America/New_York"]);
+const NAMES = new Set(["Free", "Telegram", "Discord", "Slack", "Notion", "Linear", "Nirlo v1.0.0", "Google Workspace", "Autopilot", "you@example.com", "America/New_York"]);
 const TEXT_ATTRIBUTES = new Set(["placeholder", "title", "aria-label", "label", "tooltip", "hint", "alt", "name", "description", "cta"]);
 
-/** `setError(…)` keeps a text that is shown later; `toast(…)` and `toast.error(…)` show it as it is. */
+/** `setError(…)` keeps a text that is shown later; `toast(…)`, `toast.error(…)` and `confirm(…)` show it as it is. */
 const KEEPS_TEXT = /^set\w*(Error|Message|Notice|Text|Label)$/;
-const SHOWS_TEXT = /^toast(\.\w+)?$/;
+const SHOWS_TEXT = /^(toast(\.\w+)?|showToast|setToast|confirm)$/;
 
 /** The texts an expression can give, as they are written: the calls (`t(…)`) and variables are left out. */
 function textsOf(node: ts.Node | undefined): string[] {
@@ -195,7 +206,7 @@ function rawTexts(source: string): string[] {
     if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) textsOf(node.expression).forEach(add);
     if (ts.isCallExpression(node)) {
       const name = node.expression.getText();
-      if (SHOWS_TEXT.test(name)) node.arguments.flatMap(textsOf).forEach(add);
+      if (SHOWS_TEXT.test(name)) node.arguments.slice(0, 1).flatMap(textsOf).forEach(add);
       if (KEEPS_TEXT.test(name)) node.arguments.flatMap(textsOf).forEach(addError);
     }
     if (ts.isNewExpression(node) && node.expression.getText() === "Error") node.arguments?.flatMap(textsOf).forEach(addError);
@@ -235,6 +246,7 @@ describe("French texts", () => {
     ["a setter with a fallback", 'setSaveError(err instanceof Error ? err.message : "It broke")', ["It broke"]],
     ["a toast", 'toast({ title: "It broke", variant: "destructive" })', ["It broke"]],
     ["a toast method", 'toast.error("It broke")', ["It broke"]],
+    ["a question", "if (!confirm(`Delete ${name}?`)) return", ["Delete 0?"]],
     ["an error", "throw new Error(data.error ?? `It broke (${status})`)", ["It broke (0)"]],
     ["nothing, for a translated text", '<p title={t("No")} className={on ? "flex gap-2" : "grid"}>{on && t("Yes")}</p>', []],
     ["a known error, in a toast", 'toast({ title: "Unauthorized" }); systemText(error)', ["Unauthorized"]],
@@ -547,6 +559,20 @@ describe("Autopilot in French", () => {
 });
 
 describe("the other pages in French", () => {
+  it("translates the workspace before Google is connected", () => {
+    const panel = (reconnect?: "old-access" | "drive-missing") =>
+      inFrench(<ConnectGooglePanel reconnect={reconnect} disconnecting={false} onDisconnect={() => {}} />);
+    expect(panel()).toContain(">Connecter Google Workspace<");
+    expect(panel("old-access")).toContain("Nirlo ne demande plus à lire tout votre Drive.");
+    expect(panel("drive-missing")).toContain("Nirlo n’a pas reçu l’accès aux fichiers Drive");
+  });
+
+  it("translates the preview of a past creation, its date included", () => {
+    const version = { id: "v1", title: "Bakery", artifactType: "react-app" as const, chatId: "c1", createdAt: "2026-12-22T10:00:00Z", payload: {} };
+    const html = inFrench(<ArtifactPreview version={version} onClose={() => {}} />);
+    for (const text of ["App React · 22 déc. 2026", "Ouvrir le chat", 'aria-label="Fermer l’aperçu"']) expect(html).toContain(text);
+  });
+
   it("translates the sign-in page and the errors of a wrong password or a known e-mail", () => {
     const html = inFrench(<LoginPage />);
     for (const text of ["Bienvenue sur Nirlo", "Continuer avec Google", "Continuer avec l’e-mail", ">Mot de passe<"]) expect(html).toContain(text);
@@ -584,7 +610,7 @@ describe("the other pages in French", () => {
       ).replaceAll("&amp;", "&");
     expect(shared(FR)).toContain("Look: [Fichier non partagé] [Image non partagée] [Image non partagée\u00a0: a $& cat]");
     expect(shared(null)).toContain(text);
-    expect(sharedMediaText(FR, `[Image not shared: ${"a".repeat(300)}]`)).toMatch(/^\[Image non partagée/);
+    for (const length of [300, 500]) expect(sharedMediaText(FR, imageNotSharedText("a".repeat(length)))).toBe(`[Image non partagée\u00a0: ${"a".repeat(300)}]`);
   });
 });
 

@@ -263,6 +263,8 @@ describe("in the browser", () => {
     expect(await deleteAccount()).toBeNull();
     expect(clear).toHaveBeenCalledTimes(2);
     expect(assign).toHaveBeenCalledWith("/");
+    await deleteAccount("fr");
+    expect(assign).toHaveBeenLastCalledWith("/fr");
   });
 
   it("keeps this browser as it is and says why when the deletion is refused", async () => {

@@ -46,6 +46,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
     const texts = new Set<string>([...Object.keys(SITE_FR), ...Object.keys(HERO_FR), ...Object.keys(CHECKOUT_FR)].map((text) => text.trim()));
     expect(shown(french).filter((text) => texts.has(text) && !SAME.has(text))).toEqual([]);
     expect(french).toContain('lang="fr"');
+    expect(french).not.toContain("encore en anglais");
   });
 
   it("says the same thing as the English page, block by block", () => {
@@ -61,9 +62,9 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   });
 
   it("keeps the visitor in the language, and links the two pages to each other", () => {
-    const languageLink = (html: string) => /<a hrefLang="(\w+)" lang="\1"[^>]*href="([^"]+)"/.exec(html)?.slice(1);
-    expect(languageLink(french)).toEqual(["en", en]);
-    expect(languageLink(english)).toEqual(["fr", fr]);
+    const languageLink = (html: string) => /<a href="([^"]+)" hrefLang="(\w+)" lang="\2"/.exec(html)?.slice(1);
+    expect(languageLink(french)).toEqual([en, "en"]);
+    expect(languageLink(english)).toEqual([fr, "fr"]);
     const links = [...french.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((link) => !link.includes('hrefLang="en"'));
     expect(links.filter((link) => /href="\/(about|pricing)?"/.test(link))).toEqual([]);
   });

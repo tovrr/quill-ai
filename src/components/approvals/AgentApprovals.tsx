@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useDateLocale, useT } from "@/components/LocaleProvider";
+import { useDateLocale, useLocale, useT } from "@/components/LocaleProvider";
+import { sitePath } from "@/lib/i18n/site-path";
 import { Button } from "@/components/ui/button";
 import { Miella } from "@/components/ui/Miella";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -197,10 +198,11 @@ export function AgentList({ state, refresh, notify }: { state: AgentsState; refr
 
 export function ProNote() {
   const t = useT();
+  const locale = useLocale();
   return (
     <p className="px-1 text-sm">
       {t("Approving actions and stopping an agent are part of Pro. On Free, Claude Code follows its own permissions, and its actions stay in your activity log.")}{" "}
-      <Link href="/pricing" className="underline underline-offset-4">
+      <Link href={sitePath(locale, "/pricing")} className="underline underline-offset-4">
         {t("See plans")}
       </Link>
     </p>

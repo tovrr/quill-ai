@@ -112,7 +112,6 @@ export function HomeView({ locale }: { locale: Locale }) {
           </p>
           <div className="relative mt-6 flex w-full max-w-2xl flex-col items-center gap-3 sm:mt-8">
             <HeroInput locale={locale} />
-            {locale === "fr" && <p className="text-xs text-quill-muted">L’application est encore en anglais.</p>}
             <p className="text-center text-xs text-quill-muted">
               {t("Already have an account?")}{" "}
               <Link href="/login" className="text-quill-accent hover:text-quill-accent-2 transition-colors">

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getTemplates, getTemplateById, searchTemplates, getPopularTemplates, getTemplateCategories, generateBuilderPrompt } from "@/lib/builder/templates";
+import { getTranslator } from "@/lib/i18n/server";
 
 type TemplateQuery = {
   category?: string;
@@ -57,7 +58,8 @@ export async function GET(request: NextRequest) {
 
     // Search templates
     if (query.search) {
-      const templates = searchTemplates(query.search);
+      const { t } = await getTranslator();
+      const templates = searchTemplates(query.search, t);
       return Response.json({
         query: query.search,
         results: templates.length,

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { findGuide, GUIDES } from "@/lib/docs/guides";
 
@@ -34,6 +35,7 @@ export default async function GuidePage({ params }: Params) {
 
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text">
+      <SiteLanguage locale="en" />
       <nav className="flex h-14 items-center justify-between border-b border-quill-border px-4 sm:px-6">
         <Link href="/" aria-label="Nirlo home">
           <NirloWordmark height={24} />
