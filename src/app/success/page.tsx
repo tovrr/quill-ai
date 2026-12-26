@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CheckIcon, ClockIcon } from "@heroicons/react/24/outline";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { getTranslator } from "@/lib/i18n/server";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
@@ -9,7 +10,8 @@ import { getPlanFromStripePriceId, PLANS } from "@/lib/stripe/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getTranslator();
-  return { title: t("Success — Nirlo"), description: t("Thank you for upgrading your Nirlo plan.") };
+  // Neutral: the title is the same whether the payment is confirmed or not.
+  return { title: t("Payment — Nirlo"), description: t("The status of your Nirlo payment.") };
 }
 
 type SearchParams = {
@@ -88,14 +90,11 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
               state.confirmed ? "bg-[var(--color-quill-green)]/20" : "bg-quill-yellow/20"
             }`}
           >
-            <svg
-              className={`w-8 h-8 ${state.confirmed ? "text-quill-green" : "text-quill-yellow"}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
+            {state.confirmed ? (
+              <CheckIcon className="h-8 w-8 text-quill-green" aria-hidden="true" />
+            ) : (
+              <ClockIcon className="h-8 w-8 text-quill-yellow" aria-hidden="true" />
+            )}
           </div>
 
           <h1 className="text-2xl font-bold text-quill-text mb-2">
