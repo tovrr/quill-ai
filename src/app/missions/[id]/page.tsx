@@ -36,7 +36,7 @@ export default function MissionDetailPage() {
           <AccountMenu compact="below-lg" />
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-none px-4 py-4">
           {!mission ? (
             <div className="rounded-xl border border-quill-border bg-quill-surface p-6 text-center">
               <ExclamationTriangleIcon className="mx-auto h-7 w-7 text-quill-muted" aria-hidden="true" />

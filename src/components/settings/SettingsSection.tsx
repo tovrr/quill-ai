@@ -11,7 +11,7 @@ import {
   SwatchIcon,
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
-import { DEFAULT_SECTION, sectionFromHash, type SettingsSectionId } from "@/lib/settings/sections";
+import { DEFAULT_SECTION, sectionFromHash, SETTINGS_TOP_ID, type SettingsSectionId } from "@/lib/settings/sections";
 import { useT } from "@/components/LocaleProvider";
 import type { Message } from "@/lib/i18n/translate";
 
@@ -53,6 +53,16 @@ export function keepHashOnRefresh(): () => void {
   return subscribeToHash(() => window.history.replaceState(null, "", window.location.href));
 }
 
+/**
+ * The page scrolls inside an element. After a reload or a step back, a browser puts back the scroll of
+ * a whole page only: go to the section of the address, or to the top. Returns the way to stop.
+ */
+export function followHash(): () => void {
+  const show = () => document.getElementById(window.location.hash.slice(1) || SETTINGS_TOP_ID)?.scrollIntoView();
+  if (window.location.hash) show();
+  return subscribeToHash(show);
+}
+
 /** The section named by the address, so a link such as /settings#agent-activity opens it. */
 function useCurrentSection(): SettingsSectionId {
   return useSyncExternalStore(
@@ -67,6 +77,7 @@ export function SettingsNav() {
   const t = useT();
   const current = useCurrentSection();
   useEffect(keepHashOnRefresh, []);
+  useEffect(followHash, []);
   return (
     <div className="hidden w-62 shrink-0 overflow-y-auto border-r border-quill-border px-3 py-6 md:block">
       <h1 className="mb-5 px-3 text-2xl font-semibold tracking-tight">{t("Settings")}</h1>

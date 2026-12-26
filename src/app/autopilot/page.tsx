@@ -439,7 +439,7 @@ export default function AutopilotPage() {
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto overscroll-none p-4 sm:p-6">
           {/* New workflow form */}
           {showNewForm && (
             <div className="mb-6 rounded-xl border border-quill-border bg-quill-surface p-4">

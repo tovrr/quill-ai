@@ -165,7 +165,7 @@ export default function MissionsPage() {
         </div>
 
         {/* Mission list */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-none">
           {loading ? (
             <ul className="divide-y divide-quill-border">
               {Array.from({ length: 6 }).map((_, i) => (
