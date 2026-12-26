@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -173,5 +173,20 @@ describe("settings on a phone", () => {
     expect(settingsViewAfterBack({ section: "account", detail: true })).toEqual({ section: "account", detail: false });
     expect(initialSettingsView("privacy")).toEqual({ section: "privacy", detail: true });
     expect(settingsViewAfterBack({ section: "privacy", detail: true }, "privacy")).toBe("close");
+  });
+});
+
+describe("the bottom bar stays still in the Android app", () => {
+  // Android stretches a page that scrolls as a whole, fixed elements included.
+  const screens = globSync("src/{app,components}/**/*.tsx").filter((file) => readFileSync(file, "utf8").includes("<MobileTabBar"));
+
+  it("is a row under an area that scrolls, on every screen that shows it", () => {
+    expect(screens.length).toBeGreaterThanOrEqual(10);
+    for (const file of screens) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).toContain("<MobileTabBar />");
+      expect(source, file).toMatch(/h-dvh|h-\[100dvh\]|agent-screen/);
+      if (!file.includes("agent/page")) expect(source, file).toContain("overscroll-none");
+    }
   });
 });

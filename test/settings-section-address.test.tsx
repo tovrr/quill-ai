@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
-import { keepHashOnRefresh, SettingsNav } from "@/components/settings/SettingsSection";
+import { followHash, keepHashOnRefresh, SettingsNav } from "@/components/settings/SettingsSection";
 
 // A server render runs no effect: this keeps the ones the page asks for.
 const effects = vi.hoisted((): unknown[] => []);
@@ -19,6 +19,7 @@ it("starts with the list of sections", () => {
     </LocaleProvider>,
   );
   expect(effects).toContain(keepHashOnRefresh);
+  expect(effects).toContain(followHash);
 });
 
 it("gives the router the address of each section opened by a click, until it is stopped", () => {
@@ -37,4 +38,30 @@ it("gives the router the address of each section opened by a click, until it is 
   stop();
   page.dispatchEvent(new Event("hashchange"));
   expect(replaceState).toHaveBeenCalledTimes(1);
+});
+
+it("shows the section of the address after a reload, and the top once the address has none", () => {
+  const shown: string[] = [];
+  const location = { hash: "#account" };
+  const page = Object.assign(new EventTarget(), { location });
+  vi.stubGlobal("window", page);
+  vi.stubGlobal("document", { getElementById: (id: string) => ({ scrollIntoView: () => shown.push(id) }) });
+
+  const stop = followHash();
+  expect(shown).toEqual(["account"]);
+  location.hash = "";
+  page.dispatchEvent(new Event("hashchange"));
+  expect(shown).toEqual(["account", "settings-top"]);
+
+  stop();
+  page.dispatchEvent(new Event("hashchange"));
+  expect(shown).toHaveLength(2);
+});
+
+it("leaves a page without a section in its address where it is", () => {
+  const getElementById = vi.fn();
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { hash: "" } }));
+  vi.stubGlobal("document", { getElementById });
+  followHash()();
+  expect(getElementById).not.toHaveBeenCalled();
 });

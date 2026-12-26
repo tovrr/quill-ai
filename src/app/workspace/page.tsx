@@ -499,7 +499,7 @@ function WorkspaceContent() {
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overscroll-none">
           {status === null ? (
             <div className="p-8 text-center text-quill-muted text-sm">{t("Loading…")}</div>
           ) : !status.connected ? (

@@ -154,7 +154,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
         />
       </head>
-      <body className={`${inter.variable} ${sora.variable} antialiased font-sans`}>
+      <body className={`${inter.variable} ${sora.variable} antialiased overscroll-none font-sans`}>
         <DeviceAwareness />
         <NativeSignInListener />
         <LocaleProvider messages={messages}>

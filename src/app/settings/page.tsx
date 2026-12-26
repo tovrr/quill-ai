@@ -27,6 +27,7 @@ import { anySectionFailed, loadSection } from "@/lib/settings/load-section";
 import { SettingsIndex } from "@/components/settings/SettingsIndex";
 import { SettingsLoadNotice } from "@/components/settings/SettingsLoadNotice";
 import { SettingsNav, SettingsSection } from "@/components/settings/SettingsSection";
+import { SETTINGS_TOP_ID } from "@/lib/settings/sections";
 import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
 import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
@@ -283,25 +284,26 @@ export default async function SettingsPage({
   };
 
   return (
-    <div className="min-h-screen bg-quill-bg text-quill-text md:flex md:h-dvh md:overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden bg-quill-bg text-quill-text md:flex-row">
       <DesktopSidebar />
       <SettingsNav />
 
-      {/* Header: phones only, the sidebar replaces it */}
-      <nav className="md:hidden border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
-        <Link href="/agent" className="flex items-center gap-2.5">
-          <NirloWordmark height={24} />
-        </Link>
-        <div className="flex items-center gap-3">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/agent">{t("Back to Nirlo")}</Link>
-          </Button>
-          <AccountMenu compact />
-        </div>
-      </nav>
+      {/* The page scrolls inside this element, never as a whole: the Android app stretches a whole page, bottom bar included. */}
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-none">
+        {/* Header: phones only, the sidebar replaces it */}
+        <nav id={SETTINGS_TOP_ID} className="md:hidden border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between">
+          <Link href="/agent" className="flex items-center gap-2.5">
+            <NirloWordmark height={24} />
+          </Link>
+          <div className="flex items-center gap-3">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/agent">{t("Back to Nirlo")}</Link>
+            </Button>
+            <AccountMenu compact />
+          </div>
+        </nav>
 
-      <main className="min-w-0 flex-1 md:overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-4 pt-8 pb-28 sm:px-6 md:max-w-190 md:py-8">
+        <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:max-w-190">
           <SettingsLoadNotice show={someSectionFailed} />
           <SettingsIndex plan={planLabel(activePlan, t)} usagePercent={budgetStatus?.percent ?? null} />
 
@@ -713,7 +715,7 @@ export default async function SettingsPage({
           </SettingsSection>
         </div>
       </main>
-      <MobileTabBar className="fixed inset-x-0 bottom-0 z-30" />
+      <MobileTabBar />
     </div>
   );
 }

@@ -58,7 +58,7 @@ export function ComingSoonPage({ title, icon: Icon, heading, text, children }: C
           <AccountMenu compact="below-lg" />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-none">
           <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center">
             <Icon className="h-10 w-10 text-quill-muted" aria-hidden="true" />
             <h2 className="text-base font-medium">{heading}</h2>

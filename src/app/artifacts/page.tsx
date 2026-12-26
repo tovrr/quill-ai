@@ -151,7 +151,7 @@ export default function ArtifactsPage() {
         <div className="flex flex-1 overflow-hidden">
           {/* List panel */}
           <div
-            className={`w-full shrink-0 overflow-y-auto border-r border-quill-border lg:block lg:w-80 ${
+            className={`w-full shrink-0 overflow-y-auto overscroll-none border-r border-quill-border lg:block lg:w-80 ${
               selected ? "hidden" : ""
             }`}
           >
