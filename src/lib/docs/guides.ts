@@ -130,6 +130,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "Nirlo looks for due workflows every hour, on the hour (UTC). A workflow starts at the first check after its time, so it can start up to an hour late.",
           "When many workflows are due, each account gets one turn before any account gets a second. The others wait for the next hourly check.",
+          "You can have up to 3 active workflows on Free and 10 on Pro. Dry runs count too.",
           "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
@@ -154,7 +155,7 @@ export const GUIDES: readonly Guide[] = [
         points: [
           "Tool calls in your chats: web search, code runs and knowledge base searches.",
           "Your answers when a tool or Claude Code asks for approval, and the actions Nirlo refused.",
-          "Account changes, such as connecting GitHub or adding an MCP server.",
+          "Account changes, such as connecting GitHub or removing an MCP server.",
           "Actions of Claude Code on your computer, if you connect it.",
         ],
       },
