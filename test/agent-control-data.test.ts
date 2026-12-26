@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({ where: [] as unknown[], order: [] as unknown[]
 vi.mock("@/db", () => {
   const query: Record<string, unknown> = {};
   query.orderBy = (order: unknown) => (mocks.order.push(order), query);
+  query.values = (values: unknown) => (mocks.set.push(values), query);
   for (const step of ["select", "from", "leftJoin", "innerJoin", "limit", "returning", "update", "insert", "delete"]) query[step] = () => query;
   query.set = (values: unknown) => (mocks.set.push(values), query);
   query.where = (condition: unknown) => (mocks.where.push(condition), query);
@@ -17,6 +18,7 @@ vi.mock("@/db", () => {
 
 import {
   answerAgentRequest,
+  createAgentRequest,
   expireAgentRequest,
   hasWaitingRequest,
   listAgentsState,
@@ -42,6 +44,20 @@ it("an answer is for the owner's own request, while it waits and before it expir
   expect(await answerAgentRequest("r1", "u1", true)).toBeNull();
   expect(conditions()).toEqual([`("id" = r1 and "userId" = u1 and "status" = pending and "expiresAt" > ${at})`]);
   expect(mocks.set).toEqual([{ status: "approved" }]);
+});
+
+it("the folder is stored with the lines, and read back, also from a row without it", async () => {
+  const request = { keyId: "k1", userId: "u1", sessionId: null, tool: "Bash", risks: ["delete"], lines: ["rm -rf *"] };
+  mocks.rows.push([{ id: "r1" }], [{ id: "r2" }]);
+  await createAgentRequest({ ...request, folder: "~/shop" });
+  await createAgentRequest({ ...request, folder: null });
+  const stored = mocks.set as { lines: unknown }[];
+  expect(stored.map(({ lines }) => lines)).toEqual([{ folder: "~/shop", lines: ["rm -rf *"] }, ["rm -rf *"]]);
+  expect(stored[0]).not.toHaveProperty("folder");
+  mocks.rows.push([stored[0]], [stored[1]], [], [{ request: { ...stored[0], expiresAt: NOW }, agentName: "a" }]);
+  expect(await answerAgentRequest("r1", "u1", true)).toMatchObject({ folder: "~/shop", lines: ["rm -rf *"] });
+  expect(await answerAgentRequest("r2", "u1", true)).toMatchObject({ folder: null, lines: ["rm -rf *"] });
+  expect((await listAgentsState("u1")).requests[0]).toMatchObject({ folder: "~/shop", lines: ["rm -rf *"] });
 });
 
 it("an agent reads the requests of its own key only", async () => {

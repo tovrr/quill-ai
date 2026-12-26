@@ -116,6 +116,16 @@ describe("POST /api/agent/check", () => {
     }
   });
 
+  it("saves the folder, and does not count it as seen when a part is masked", async () => {
+    const ask = async (folder?: string) => ((await (await check(json({ ...push, folder }))).json()) as { unchanged: boolean }).unchanged;
+    expect(await ask("~/shop")).toBe(true);
+    expect(mocks.create.mock.lastCall?.[0].folder).toBe("~/shop");
+    expect(await ask("~/ana@example.com")).toBe(false);
+    expect(mocks.create.mock.lastCall?.[0].folder).toBe("~/[email]");
+    expect(await ask()).toBe(true);
+    expect(mocks.create.mock.lastCall?.[0].folder).toBeNull();
+  });
+
   it("accepts the largest check the plugin sends", async () => {
     const lines = Array.from({ length: 10 }, () => '"'.repeat(500));
     expect((await check(json({ ...push, lines }))).status).toBe(200);
@@ -135,6 +145,15 @@ describe("POST /api/agent/check", () => {
     expect(refusalReason(row)).toBe("Daily limit of approvals reached");
     expect(refusalReason({ ...row, error: null })).toBeNull();
     expect(refusalReason({ ...row, source: "chat" })).toBeNull();
+  });
+
+  it("leaves the log of a stop to the agent that reports it, and to no other refusal", async () => {
+    mocks.control.mockResolvedValue({ rules: {}, stoppedAt: new Date() });
+    expect(await (await check(json({ agent: "claude-code", tool: "Edit", reportsStop: true }))).json()).toEqual({ decision: "stopped" });
+    expect(mocks.recordAction).not.toHaveBeenCalled();
+    mocks.control.mockResolvedValue({ rules: { push: "never" }, stoppedAt: null });
+    await check(json({ ...push, reportsStop: true }));
+    expect(mocks.recordAction).toHaveBeenCalledOnce();
   });
 
   it("refuses an unknown key, and a risk without its command", async () => {
@@ -245,9 +264,9 @@ describe("the owner's answer and changes", () => {
 
 describe("the cards of the Approvals page", () => {
   it("show the command with its two answers", () => {
-    const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const, "delete" as const], lines: ["rm <a>", "git push"], expiresAt: row.expiresAt.toISOString() };
+    const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const, "delete" as const], lines: ["rm <a>", "git push"], folder: "~/shop", expiresAt: row.expiresAt.toISOString() };
     const html = renderToStaticMarkup(<AgentRequestCard request={request} busy={false} onAnswer={() => {}} />);
-    for (const text of ["My laptop", "Send code (git push) + Delete files or data", "rm &lt;a&gt;\ngit push", "Deny", "Approve"]) expect(html).toContain(text);
+    for (const text of ["My laptop", "Send code (git push) + Delete files or data", "rm &lt;a&gt;\ngit push", "In the folder ~/shop", "Deny", "Approve"]) expect(html).toContain(text);
   });
 
   it("offer Stop to an agent that works, and Resume to one that is stopped", () => {
@@ -261,7 +280,7 @@ describe("the cards of the Approvals page", () => {
 
   it("without Pro, show the offer and only what releases an agent", () => {
     const agent = { id: "k1", name: "My laptop", lastUsedAt: null, stopped: false, rules: agentRules({}) };
-    const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const], lines: ["git push"], expiresAt: row.expiresAt.toISOString() };
+    const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const], lines: ["git push"], folder: "~/shop", expiresAt: row.expiresAt.toISOString() };
     const list = (stopped: boolean, waiting: boolean, canControl = false) =>
       renderToStaticMarkup(
         <AgentList state={{ agents: [{ ...agent, stopped }], requests: waiting ? [request] : [], canControl }} refresh={async () => {}} notify={() => {}} />,

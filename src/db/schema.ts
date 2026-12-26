@@ -768,7 +768,8 @@ export const agentRequests = pgTable(
     sessionId: varchar("sessionId"),
     tool: varchar("tool").notNull(),
     risks: jsonb("risks").$type<string[]>().notNull(),
-    lines: jsonb("lines").$type<string[]>().notNull(),
+    // An array on its own when the agent did not tell the folder.
+    lines: jsonb("lines").$type<string[] | { folder: string; lines: string[] }>().notNull(),
     status: varchar("status", { enum: ["pending", "approved", "denied", "expired"] }).notNull(),
     createdAt: timestamp("createdAt").notNull(),
     expiresAt: timestamp("expiresAt").notNull(),

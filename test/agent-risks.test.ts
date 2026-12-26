@@ -63,6 +63,31 @@ describe("the commands that need care", () => {
     ["env -uFOOT git push", "push"],
     ["timeout -sKILL 60 git push", "push"],
     ["xargs -0n1 rm", "delete"],
+    ["git push>/dev/null", "push"],
+    [">log git push", "push"],
+    ["> log git push", "push"],
+    ["git push>/dev/null 2>&1", "push"],
+    ["2>/dev/null rm y", "delete"],
+    ["2> log rm y", "delete"],
+    ["&>/dev/null git push", "push"],
+    [">&2 git push", "push"],
+    ["vercel>log --prod", "deploy"],
+    ["<list xargs rm", "delete"],
+    ["npm publish>>log", "deploy"],
+    [">| log rm x", "delete"],
+    [">|log git push", "push"],
+    ["{fd}>log rm x", "delete"],
+    ["{fd}> log rm x", "delete"],
+    ["sudo -u bob {fd}>log rm x", "delete"],
+    ['git -C "my dir">log push', "push"],
+    ['npm -w "my dir">log publish', "deploy"],
+    ['gh -R "my dir">log pr merge', "deploy"],
+    ['sudo -u "my dir">log rm x', "delete"],
+    ['env -C "my dir">/dev/null rm x', "delete"],
+    ['git -C "$(pwd)">log push', "push"],
+    ["git -C ${DIR}>log push", "push"],
+    ["> my\\ log rm x", "delete"],
+    ["echo a \\>| rm x", "delete"],
     ["pnpm -w deploy", "deploy"],
     ["pnpm -w publish", "deploy"],
     ["pnpm -w exec vercel", "deploy"],
@@ -122,6 +147,12 @@ describe("the commands that need care", () => {
     "npm --prefix deploy run build",
     "sudo -u rm ls",
     "sudo -urm ls",
+    "ls > rm",
+    "ls >rm",
+    "ls >| rm",
+    "ls > my\\ rm",
+    "git push --dry-run>/dev/null",
+    "vercel env pull>log",
     "npm -w deploy test",
     "npm run -w deploy build",
     "pnpm -Fdeploy build",
@@ -150,6 +181,9 @@ describe("the commands that need care", () => {
 
   it("reads PowerShell too, and no other tool", () => {
     expect(risks('Remove-Item "C:\\a b\\"; git push', "PowerShell")).toBe("delete push");
+    expect(risks("> C:\\logs\\ rm x", "PowerShell")).toBe("delete");
+    expect(risks("ls >| rm x", "PowerShell")).toBe("delete");
+    expect(risks("git push>C:\\logs\\a.txt", "PowerShell")).toBe("push");
     expect(risks("git push", "mcp__crm__run")).toBe("");
   });
 
@@ -164,7 +198,7 @@ describe("the commands that need care", () => {
 
   it("reads a hostile command quickly", () => {
     const long = (piece: string, end = "") => piece.repeat(Math.ceil(60_000 / piece.length)) + end;
-    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", 'a="b" '];
+    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", ">", "> ", "1>a ", "1", 'a="b" '];
     for (const piece of pieces) {
       for (const command of [long(piece), `aws x delete${long(piece, "/")}`, `cat <<${long(piece)}`, `psql ${long(piece)}`, `docker ${long(piece)}`]) {
         // The time of the processor, which a busy machine changes little. It takes less than 0.4 s: a

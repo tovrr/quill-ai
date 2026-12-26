@@ -55,6 +55,8 @@ export type WaitingRequest = {
   tool: string;
   risks: AgentRisk[];
   lines: string[];
+  /** Where the command runs, when the agent told it. */
+  folder: string | null;
   expiresAt: string;
 };
 export type AgentsState = {
