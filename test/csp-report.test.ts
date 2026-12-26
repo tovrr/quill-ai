@@ -39,6 +39,17 @@ describe("/api/csp-report", () => {
     expect(logged).not.toContain("xxxxx");
   });
 
+  it("cuts the request id and the address it logs", async () => {
+    const long = "y".repeat(5000);
+    const headers = { "x-request-id": long, "x-forwarded-for": long };
+    const res = await POST(new Request("http://localhost/api/csp-report", { method: "POST", body: JSON.stringify(violation), headers }));
+    expect(res.headers.get("x-request-id")).toHaveLength(100);
+    const lines = [console.warn, console.log, console.info].flatMap((fn) => vi.mocked(fn).mock.calls.flat().map(String));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.join("\n")).toContain("y".repeat(100));
+    expect(lines.join("\n")).not.toContain("y".repeat(101));
+  });
+
   it("refuses a body over the size limit", async () => {
     expect((await send("x".repeat(MAX_REPORT_BYTES + 1))).status).toBe(413);
   });

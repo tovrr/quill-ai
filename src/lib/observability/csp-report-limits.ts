@@ -1,6 +1,7 @@
 /**
  * Limits of /api/csp-report, which browsers call without a session. The counters stay in the
  * memory of the server instance on purpose: a report must not cost a database write.
+ * So they hold per instance: with several instances, the total can be higher.
  */
 export const MAX_REPORT_BYTES = 16 * 1024;
 export const MAX_VIOLATIONS_PER_REPORT = 10;

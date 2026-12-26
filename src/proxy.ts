@@ -69,6 +69,6 @@ export function proxy(request: NextRequest) {
 // API routes are excluded: they return JSON, also for an unknown path (src/app/api/[[...path]]).
 export const config = {
   matcher: [
-    "/((?!api(?:/|$)|_next/static|_next/image|favicon\\.ico$|favicon\\.svg$|icon-(?:maskable-)?(?:192|512)\\.png$|manifest\\.webmanifest$).*)",
+    "/((?!api(?:/|$)|_next/static/|_next/image(?:/|$)|favicon\\.ico$|favicon\\.svg$|icon-(?:maskable-)?(?:192|512)\\.png$|manifest\\.webmanifest$).*)",
   ],
 };

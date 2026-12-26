@@ -312,7 +312,7 @@ Do not add these in the first 17 days. They are scope creep:
 - ❌ Stripe Customer Portal (the Stripe subscription flow already works; not in scope)
 - ❌ macOS .dmg / Linux AppImage (Windows is the explicit ask)
 - ❌ Tauri auto-update in v1.0 (release workflow first, updater in 1.1)
-- ❌ Observability dashboards beyond `daily-cost-report.js`
+- ❌ Observability dashboards beyond `daily-cost-report.js` (removed in December 2026, #272)
 
 ---
 
