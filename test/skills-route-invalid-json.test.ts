@@ -4,6 +4,12 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth/server", () => ({
   auth: { api: { getSession: async () => ({ user: { id: "user-test" } }) } },
 }));
+// These routes are closed while the pages say "coming soon" (test/extensions-closed.test.ts).
+// Their checks must still hold on the day they open.
+vi.mock("@/lib/extensions/availability", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/extensions/availability")>()),
+  EXTENSIONS_OPEN: { mcp: true, skills: true },
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({ getUserSkills: vi.fn(), installUserSkill: vi.fn() }));
 vi.mock("@/lib/data/audit-log", () => ({ logAuditEvent: vi.fn() }));
