@@ -75,7 +75,7 @@ export function HomeView({ locale }: { locale: Locale }) {
               {t("Try the chat, no account needed")}
             </a>
           </div>
-          {locale === "fr" && <p className="mt-4 text-xs text-quill-muted">Le guide de connexion est en anglais.</p>}
+          {locale === "fr" && <p className="mt-4 text-xs text-quill-muted">Le guide pour connecter Claude Code est en anglais.</p>}
           {/* On phones the bar has no room for this link. */}
           <p className="mt-4 text-sm text-quill-muted sm:hidden">
             {t("Already have an account?")}{" "}

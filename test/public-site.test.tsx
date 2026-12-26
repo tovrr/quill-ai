@@ -34,6 +34,17 @@ describe("home: what the visitor sees of the product", () => {
     expect(html).not.toMatch(/risky actions/);
   });
 
+  it("lists what Claude Code sends, and keeps a sign-in link for phones", () => {
+    expect(html).toContain("whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands, file paths and web addresses.");
+    expect(html).toMatch(/sm:hidden[^>]*>Already have an account\?.*?<a[^>]*href="\/login"/);
+  });
+
+  it("says on the French page only that the Claude Code guide is in English", () => {
+    const note = "Le guide pour connecter Claude Code est en anglais.";
+    expect(renderToStaticMarkup(<HomeView locale="fr" />)).toContain(note);
+    expect(html).not.toContain(note);
+  });
+
   it("marks every sample screen as an example", () => {
     expect(html.match(/>Example</g)).toHaveLength(3);
   });

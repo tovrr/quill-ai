@@ -128,8 +128,8 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Good to know",
         points: [
-          "Nirlo looks for due workflows once a day, around midnight UTC. A workflow set for 9:00 runs at the next check, not at 9:00.",
-          "When many workflows are due, some wait for the next daily check.",
+          "Nirlo looks for due workflows every hour, on the hour (UTC). A workflow starts at the first check after its time, so it can start up to an hour late.",
+          "When many workflows are due, each account gets one turn before any account gets a second. The others wait for the next hourly check.",
           "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
@@ -184,7 +184,7 @@ export const GUIDES: readonly Guide[] = [
   {
     slug: "connect-claude-code",
     title: "Connect Claude Code to Nirlo",
-    desc: "See what Claude Code does on your computer, approve its risky actions and stop it from Nirlo.",
+    desc: "See what Claude Code does on your computer. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.",
     category: "Control",
     blocks: [
       {
