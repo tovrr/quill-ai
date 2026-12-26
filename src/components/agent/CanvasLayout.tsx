@@ -84,7 +84,7 @@ export function CanvasLayout({
       <div
         ref={messagesRef}
         onScroll={onMessagesScroll}
-        className={`agent-messages col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto ${coveredClass} ${messagesClassName}`}
+        className={`agent-messages col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-none ${coveredClass} ${messagesClassName}`}
       >
         {messages}
       </div>

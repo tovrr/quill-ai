@@ -131,7 +131,8 @@ export function redactErrorMessage(message: string): string {
 
 /** The same for a command, not cut to the length of a message: its owner reads all of it. */
 export function redactCommand(command: string): string {
-  return redactText(command, maskQuotedText);
+  // On several lines, a header can stand in a text without quotes (`<<EOF`): the rest is hidden.
+  return redactText(command, command.includes("\n") ? hideProse : maskQuotedText);
 }
 
 const hideProse = (text: string) => PROSE_REDACTIONS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);

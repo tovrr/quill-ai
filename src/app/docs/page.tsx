@@ -1,14 +1,15 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { DocsExplorer, type DocsSection } from "@/components/docs/DocsExplorer";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { GUIDES, type Guide } from "@/lib/docs/guides";
+import { englishMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
+export const metadata = englishMetadata({
+  path: "/docs",
   title: "Documentation — Nirlo",
   description: "Short guides to Nirlo: your first task, Autopilot, agent activity, plans and usage limits.",
-};
+});
 
 const CATEGORIES: { category: Guide["category"]; color: string }[] = [
   { category: "Getting Started", color: "#EF4444" },

@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import { LegalLayout } from "@/components/legal/LegalLayout";
+import { englishMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
+export const metadata = englishMetadata({
+  path: "/terms",
   title: "Terms of Service — Nirlo",
   description: "The terms and conditions governing your use of Nirlo.",
-};
+});
 
 export default function TermsPage() {
   return (

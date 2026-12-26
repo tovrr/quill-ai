@@ -81,7 +81,7 @@ export function AgentRequests({ requests, refresh, notify }: { requests: Waiting
       outcome === "failed"
         ? { text: t("Your answer could not be saved. Please try again."), error: true }
         : outcome === "closed"
-          ? { text: t("Too late: this action no longer waits. Nothing ran."), error: true }
+          ? { text: t("This request has already been handled or has expired."), error: true }
           : { text: approved ? t("Approved. The agent goes on.") : t("Denied. The action does not run."), error: false },
     );
     await refresh();
@@ -138,6 +138,7 @@ export function AgentRequestCard({
       <pre className="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-quill-border bg-quill-bg p-3 font-mono text-[13px]">
         {request.lines.join("\n")}
       </pre>
+      {request.folder && <p className="mt-2 break-all text-sm">{t("In the folder {folder}", { folder: request.folder })}</p>}
       <p className="mt-3 text-sm">{t("Denied automatically at {time} if you do not answer.", { time: until })}</p>
       <div className="mt-3 flex gap-2.5">
         <Button

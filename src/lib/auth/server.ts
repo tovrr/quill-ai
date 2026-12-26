@@ -6,8 +6,8 @@ import * as schema from "@/db/schema";
 import { beforeAccountDeletion } from "@/lib/account/deletion";
 import { githubSignInSettings } from "@/lib/auth/github-sign-in";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
+import { afterPasswordReset, beforePasswordReset } from "@/lib/auth/password-reset-cleanup";
 import { resolveAuthSecret } from "@/lib/auth/secret";
-import { deleteVerificationsOfUser } from "@/lib/data/db-helpers";
 import { isEmailConfigured } from "@/lib/email/send";
 
 const secret = resolveAuthSecret();
@@ -97,9 +97,9 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
     // Whoever knew the old password is signed out everywhere.
     revokeSessionsOnPasswordReset: true,
-    // Nothing is left of the requests of this account.
-    onPasswordReset: ({ user }) => deleteVerificationsOfUser(user.id),
+    onPasswordReset: afterPasswordReset,
   },
+  hooks: { before: beforePasswordReset },
   verification: {
     // A copy of the table gives no working link.
     storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },

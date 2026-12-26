@@ -10,7 +10,14 @@ import {
 } from "@/lib/agent/control";
 import { agentActionsCutoff } from "@/lib/data/agent-actions";
 
-export type AgentRequestRow = typeof agentRequests.$inferSelect;
+type StoredRequest = typeof agentRequests.$inferSelect;
+export type AgentRequestRow = Omit<StoredRequest, "lines"> & { lines: string[]; folder: string | null };
+
+/** The lines and the folder are stored together, in one column. */
+function readRow(row: StoredRequest): AgentRequestRow {
+  const { folder, lines } = Array.isArray(row.lines) ? { folder: null, lines: row.lines } : row.lines;
+  return { ...row, folder, lines };
+}
 
 /** The agent's rules. Its row is made at the first check, which is what lists it on the Approvals page. */
 export async function getAgentControl(keyId: string) {
@@ -21,12 +28,12 @@ export async function getAgentControl(keyId: string) {
 }
 
 export async function createAgentRequest(
-  request: Pick<AgentRequestRow, "keyId" | "userId" | "sessionId" | "tool" | "risks" | "lines">,
+  { folder, lines, ...request }: Pick<AgentRequestRow, "keyId" | "userId" | "sessionId" | "tool" | "risks" | "lines" | "folder">,
 ): Promise<string> {
   const createdAt = new Date();
   const [row] = await db
     .insert(agentRequests)
-    .values({ ...request, status: "pending", createdAt, expiresAt: new Date(createdAt.getTime() + REQUEST_WAIT_MS) })
+    .values({ ...request, lines: folder ? { folder, lines } : lines, status: "pending", createdAt, expiresAt: new Date(createdAt.getTime() + REQUEST_WAIT_MS) })
     .returning({ id: agentRequests.id });
   return row.id;
 }
@@ -39,7 +46,7 @@ export async function readAgentRequest(id: string, keyId: string) {
     .leftJoin(agentControls, eq(agentControls.keyId, agentRequests.keyId))
     .where(and(eq(agentRequests.id, id), eq(agentRequests.keyId, keyId)))
     .limit(1);
-  return row ? { ...row.request, stopped: row.stoppedAt !== null } : null;
+  return row ? { ...readRow(row.request), stopped: row.stoppedAt !== null } : null;
 }
 
 /** Closes a request nobody answered in time. False when it was closed already. */
@@ -66,7 +73,7 @@ export async function answerAgentRequest(id: string, userId: string, approved: b
       ),
     )
     .returning();
-  return row ?? null;
+  return row ? readRow(row) : null;
 }
 
 /** True while an action of this agent waits for its owner. */
@@ -119,7 +126,8 @@ export async function listAgentsState(userId: string): Promise<Omit<AgentsState,
       agentName,
       tool: request.tool,
       risks: request.risks as AgentRisk[],
-      lines: request.lines,
+      lines: readRow(request).lines,
+      folder: readRow(request).folder,
       expiresAt: request.expiresAt.toISOString(),
     })),
   };

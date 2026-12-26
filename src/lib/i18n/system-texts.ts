@@ -124,7 +124,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Invalid payload",
   "Google sign-in did not finish. Please try again.",
   "GitHub sign-in did not finish. Please try again.",
-  "An account already uses this email address. Sign in the way you did before, with your password or with Google.",
+  "An account already uses this email address. Sign in the way you did before, with your password or with Google, then link GitHub in Settings.",
   "GitHub gave us no confirmed email address. Confirm your address on GitHub, then try again.",
   "Registration failed. Please try again.",
   "Sign in failed. Please check your credentials and try again.",

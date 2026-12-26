@@ -14,13 +14,14 @@ import {
   messages,
   toolApprovalUses,
   modelUsageEvents,
+  userApiKeys,
   userEntitlements,
   userSkills,
   users,
   verifications,
 } from "@/db/schema";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, inArray, like, lt, lte, notLike, or, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, inArray, like, lt, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
@@ -381,10 +382,18 @@ export async function deleteUserById(userId: string) {
 
 /**
  * The email requests of this user. Better Auth keeps the user id as their value; the other rows of
- * the table (Google sign-in, one-time tokens of the Android app) hold something else.
+ * the table (Google sign-in, one-time tokens of the Android app) hold something else. `keptId` is the
+ * request being answered.
  */
-export async function deleteVerificationsOfUser(userId: string): Promise<void> {
-  await db.delete(verifications).where(eq(verifications.value, userId));
+export async function deleteVerificationsOfUser(userId: string, keptId?: string): Promise<void> {
+  await db
+    .delete(verifications)
+    .where(and(eq(verifications.value, userId), keptId ? ne(verifications.id, keptId) : undefined));
+}
+
+/** Every agent key of this user (Settings), with the rules and the requests of its agent. What used them needs a new one. */
+export async function deleteApiKeysOfUser(userId: string): Promise<void> {
+  await db.delete(userApiKeys).where(eq(userApiKeys.userId, userId));
 }
 
 export async function getUserEntitlementByUserId(userId: string) {

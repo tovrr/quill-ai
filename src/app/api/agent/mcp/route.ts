@@ -5,7 +5,7 @@
  * Auth:     Authorization: Bearer <api_key>   (generated via /api/user/api-key)
  *
  * Compatible with:
- *   - Hermes Agent  → add to config: mcp_servers: [{name: "quill", url: "https://<host>/api/agent/mcp", auth: "<key>"}]
+ *   - Hermes Agent  → src/lib/integrations/hermes-skill/README.md
  *   - OpenClaw      → add MCP server in Settings → MCPs with this URL + Bearer token
  *   - Any MCP client (Claude Desktop, Cursor, etc.)
  *

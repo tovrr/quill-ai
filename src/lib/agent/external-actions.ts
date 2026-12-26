@@ -18,7 +18,7 @@ const detail = z.string().min(1).max(500).optional();
 export const externalActionSchema = z.object({
   agent: z.literal("claude-code"),
   tool: z.string().regex(/^[\w.:-]{1,200}$/),
-  status: z.enum(["executed", "failed"]),
+  status: z.enum(["executed", "failed", "denied"]),
   sessionId: z.string().regex(/^[\w-]{1,100}$/).optional(),
   durationMs: z.number().int().min(0).max(2_147_483_647).optional(),
   command: detail,
@@ -34,6 +34,9 @@ export const agentCheckSchema = z
     sessionId: externalActionSchema.shape.sessionId,
     risks: z.array(z.enum(AGENT_RISKS)).max(AGENT_RISKS.length).default([]),
     lines: z.array(z.string().min(1).max(500)).max(10).default([]),
+    folder: detail,
+    /** The agent reports an action refused by a stop to /api/agent/actions itself, with its details. */
+    reportsStop: z.boolean().optional(),
   })
   // Nobody can approve what is not shown.
   .refine((check) => check.risks.length === 0 || check.lines.length > 0);

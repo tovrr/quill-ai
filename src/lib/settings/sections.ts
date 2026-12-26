@@ -18,3 +18,6 @@ export function sectionFromHash(hash: string): SettingsSectionId {
   const id = hash.replace(/^#/, "");
   return SETTINGS_SECTIONS.find((section) => section === id) ?? DEFAULT_SECTION;
 }
+
+/** The id of the first thing on the page on phones. */
+export const SETTINGS_TOP_ID = "settings-top";

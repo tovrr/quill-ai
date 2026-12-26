@@ -22,8 +22,8 @@ export const SITE_FR = {
     "Connectez Claude Code et voyez ses commandes, le nom des fichiers qu’il modifie et les pages web qu’il ouvre, dans un seul journal. Avec Pro, approuvez les commandes risquées que Nirlo reconnaît, ou arrêtez-le avant sa prochaine action. Programmez des tâches qui ne s’exécutent vraiment qu’après votre accord.",
   "Connect Claude Code": "Connecter Claude Code",
   "Try the chat, no account needed": "Essayer le chat sans compte",
-  "What Claude Code sends to Nirlo: the tools it uses, whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands, file paths and web addresses.":
-    "Ce que Claude Code envoie à Nirlo\u00a0: les outils utilisés, leur état et leur durée, un identifiant de session, la première ligne des commandes, les lignes des commandes risquées, les chemins des fichiers et les adresses web.",
+  "What Claude Code sends to Nirlo: the tools it uses, whether they worked and how long they took, a session identifier, the first line of commands, the lines of risky commands and their folder, file paths and web addresses.":
+    "Ce que Claude Code envoie à Nirlo\u00a0: les outils utilisés, leur état et leur durée, un identifiant de session, la première ligne des commandes, les lignes des commandes risquées et leur dossier, les chemins des fichiers et les adresses web.",
   "Example": "Exemple",
   "One log for your agents.": "Un seul journal pour vos agents.",
   "See what ran, when, and whether it worked. Download it as CSV.":

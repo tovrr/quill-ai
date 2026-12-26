@@ -284,6 +284,17 @@ const RUNS_HEREDOC = new RegExp(`${SHELL}\\b|\\bssh\\s`, "i");
 /** Stands for the quotes of one word, and is taken out once the words are split. */
 const QUOTE = "\u0001";
 
+/**
+ * Where the output goes, or the input comes from: `git push>/dev/null`, `2> log rm x`. Read both
+ * ways, as a backslash can keep the next space in the name (`> my\ log rm x`) or end a Windows folder.
+ */
+const REDIRECTIONS = [/(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g, /(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g];
+/** `A=\> git push` writes nowhere: after a backslash, the sign can be a character of the word. */
+const ESCAPED_SIGN = /\\[^\s\\<>]*[<>]/;
+const REAL_REDIRECTION = /(?:(?<=^|\s)\d+)?(?<!\\)[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g;
+/** `{fd}>log rm x` keeps the number of the open file in `fd`. */
+const NAMED_REDIRECTION = /(?<=^|[\s;&|("'`])\{\w+\}(?=[<>])/gm;
+
 const blank = (text, filler = " ") => text.replace(/[^\n]/g, filler);
 
 /**
@@ -334,6 +345,8 @@ function commandsOnly(command, powershell, outer) {
   });
   const oneWord = (text) => "_".repeat(text.length);
   let read = words.replace(/\$?\{[^{}\s]*\}/g, oneWord);
+  // `>|` writes to a file, it is not a pipe.
+  if (!powershell) read = read.replace(/(?<!\\)>\|/g, ">>");
   if (!outer) return read;
   for (let depth = 0; depth < 5; depth++) read = read.replace(/\$\([^()]*\)/g, oneWord);
   return powershell ? read : read.replace(/`[^`\n]*`/g, oneWord);
@@ -363,11 +376,15 @@ export function findRisks(tool, command) {
   const places = new Map();
   const powershell = tool === "PowerShell";
   // Same length as the source, so a position found in one is the same place in the other. Read twice:
-  // with what `$(…)` runs, then with `$(…)` as one word of the command around it.
-  for (const clean of new Set([commandsOnly(source, powershell, false), commandsOnly(source, powershell, true)])) {
+  // with what `$(…)` runs, then with `$(…)` as one word of the command around it. And again without
+  // `{fd}` in front of a redirection: a reading more can only find more.
+  const texts = powershell ? [source] : [source, source.replace(NAMED_REDIRECTION, (name) => blank(name))];
+  for (const clean of new Set(texts.flatMap((text) => [commandsOnly(text, powershell, false), commandsOnly(text, powershell, true)]))) {
     for (const part of clean.matchAll(/[^;&|(){}\n`]+/g)) {
-      const words = part[0].split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean);
-      if (words.some((word) => DATABASE_CLIENTS.has(toolName(word)))) {
+      const commands = new Set(REDIRECTIONS.map((redirection) => part[0].replace(redirection, " ")));
+      if (ESCAPED_SIGN.test(part[0])) commands.add(part[0]).add(part[0].replace(REAL_REDIRECTION, " "));
+      const readings = [...commands].map((text) => text.split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean));
+      if (readings.flat().some((word) => DATABASE_CLIENTS.has(toolName(word)))) {
         // The orders are in quotes, or in the lines after `<<`.
         const text = part[0].includes("<<") ? source.slice(part.index) : source.slice(part.index, part.index + part[0].length);
         const order = ERASES_DATA.exec(text);
@@ -376,7 +393,7 @@ export function findRisks(tool, command) {
           places.set(part.index + order.index, lineAround(source, part.index + order.index));
         }
       }
-      const found = risksOfWords(words);
+      const found = readings.flatMap((words) => risksOfWords(words));
       if (found.length === 0) continue;
       for (const risk of found) risks.add(risk);
       const start = part.index + part[0].search(/\S/);

@@ -141,6 +141,19 @@ export const FR = {
   // Settings: account
   "Email": "E-mail",
   "Account created": "Compte créé le",
+  "Sign in with GitHub": "Se connecter avec GitHub",
+  "GitHub is linked. You can use it to sign in to Nirlo.": "GitHub est relié. Vous pouvez l’utiliser pour vous connecter à Nirlo.",
+  "Link a GitHub account with the same email address, and you can also use it to sign in.":
+    "Reliez un compte GitHub qui a la même adresse e-mail, et vous pourrez aussi l’utiliser pour vous connecter.",
+  "To link GitHub, open nirlo.app in your browser, then Settings, Account.":
+    "Pour relier GitHub, ouvrez nirlo.app dans votre navigateur, puis Réglages, Compte.",
+  "Link GitHub": "Relier GitHub",
+  "GitHub could not be linked. Please try again.": "GitHub n’a pas pu être relié. Veuillez réessayer.",
+  "GitHub could not be linked. Check that your email address is confirmed on GitHub, then try again.":
+    "GitHub n’a pas pu être relié. Vérifiez que votre adresse e-mail est confirmée sur GitHub, puis réessayez.",
+  "This GitHub account uses another email address. Choose the one whose main address is that of your Nirlo account.":
+    "Ce compte GitHub utilise une autre adresse e-mail. Choisissez celui dont l’adresse principale est celle de votre compte Nirlo.",
+  "This GitHub account is already linked to another Nirlo account.": "Ce compte GitHub est déjà relié à un autre compte Nirlo.",
   "Subscription status": "État de l’abonnement",
   "Sign in again": "Se reconnecter",
   "Delete account": "Supprimer le compte",
@@ -285,7 +298,7 @@ export const FR = {
   "Never used": "Jamais utilisée",
   "Revoke": "Révoquer",
   "Revoke {name}": "Révoquer {name}",
-  "Revoke the key \"{name}\"? The agents that use it will be disconnected from Nirlo.": "Révoquer la clé «\u00a0{name}\u00a0»\u00a0? Les agents qui l’utilisent seront déconnectés de Nirlo.",
+  "Revoke the key \"{name}\"? The agents that use it will be disconnected from Nirlo: they go on with their own permissions, even if you stopped them here.": "Révoquer la clé «\u00a0{name}\u00a0»\u00a0? Les agents qui l’utilisent seront déconnectés de Nirlo\u00a0: ils continueront avec leurs propres autorisations, même si vous les avez arrêtés ici.",
   "You can have up to {n} keys. Revoke one first.": "Vous pouvez avoir jusqu’à {n} clés. Révoquez-en une d’abord.",
   "The key could not be created. Please try again.": "La clé n’a pas pu être créée. Veuillez réessayer.",
   "The key could not be revoked. Please try again.": "La clé n’a pas pu être révoquée. Veuillez réessayer.",
@@ -733,10 +746,11 @@ export const FR = {
   "Send code (git push)": "Envoyer du code (git push)",
   "Delete files or data": "Supprimer des fichiers ou des données",
   "Put online": "Mettre en ligne",
+  "In the folder {folder}": "Dans le dossier {folder}",
   "Denied automatically at {time} if you do not answer.": "Sans réponse, refusé automatiquement à {time}.",
   "Approved. The agent goes on.": "Approuvé. L’agent continue.",
   "Denied. The action does not run.": "Refusé. L’action ne se lance pas.",
-  "Too late: this action no longer waits. Nothing ran.": "Trop tard\u00a0: cette action n’attend plus. Rien n’a été lancé.",
+  "This request has already been handled or has expired.": "Cette demande est déjà traitée ou expirée.",
   "Your answer could not be saved. Please try again.": "Votre réponse n’a pas pu être enregistrée. Veuillez réessayer.",
   "Your agents": "Vos agents",
   "Approving actions and stopping an agent are part of Pro. On Free, Claude Code follows its own permissions, and its actions stay in your activity log.": "Approuver les actions et arrêter un agent font partie de Pro. Avec Free, Claude Code suit ses propres autorisations, et ses actions restent dans votre journal d’activité.",
@@ -810,6 +824,8 @@ export const FR = {
   "Save the password": "Enregistrer le mot de passe",
   "The two passwords are different.": "Les deux mots de passe sont différents.",
   "Your password is changed. You can sign in.": "Votre mot de passe est changé. Vous pouvez vous connecter.",
+  "If you had agent keys, they no longer work. Create new ones in Settings. Nirlo no longer controls the agents that used them, even those you had stopped. Stop them on your computer if needed.":
+    "Si vous aviez des clés d’agents, elles ne marchent plus. Créez-en de nouvelles dans les réglages. Nirlo ne contrôle plus les agents qui les utilisaient, même ceux que vous aviez arrêtés. Arrêtez-les sur votre ordinateur si besoin.",
   "This link has expired or was already used. Ask for a new one.": "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.",
   "Ask for a new link": "Demander un nouveau lien",
 
@@ -880,8 +896,8 @@ export const FR = {
   "Invalid payload": "Un des champs n’est pas valable",
   "Google sign-in did not finish. Please try again.": "La connexion avec Google n’a pas abouti. Veuillez réessayer.",
   "GitHub sign-in did not finish. Please try again.": "La connexion avec GitHub n’a pas abouti. Veuillez réessayer.",
-  "An account already uses this email address. Sign in the way you did before, with your password or with Google.":
-    "Un compte utilise déjà cette adresse e-mail. Connectez-vous comme avant, avec votre mot de passe ou avec Google.",
+  "An account already uses this email address. Sign in the way you did before, with your password or with Google, then link GitHub in Settings.":
+    "Un compte utilise déjà cette adresse e-mail. Connectez-vous comme avant, avec votre mot de passe ou avec Google, puis reliez GitHub dans les réglages.",
   "GitHub gave us no confirmed email address. Confirm your address on GitHub, then try again.":
     "GitHub ne nous a transmis aucune adresse e-mail confirmée. Confirmez votre adresse sur GitHub, puis réessayez.",
   "Registration failed. Please try again.": "L’inscription a échoué. Veuillez réessayer.",

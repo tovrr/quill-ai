@@ -99,15 +99,19 @@ describe("sendEmail", () => {
   });
 });
 
-describe("deleteVerificationsOfUser", () => {
-  it("only touches the rows whose value is the user id", async () => {
+describe("what a new password clears", () => {
+  it.each([
+    ["deleteVerificationsOfUser", ["u1"], '"verification"."value" = $1'],
+    ["deleteVerificationsOfUser", ["u1", "v1"], '("verification"."value" = $1 and "verification"."id" <> $2)'],
+    ["deleteApiKeysOfUser", ["u1"], '"user_api_key"."userId" = $1'],
+  ] as const)("%s(%s) only touches the rows of the user", async (name, args, condition) => {
     vi.stubEnv("DATABASE_URL", "postgresql://user:pw@db.example.com/app");
     const { db } = await import("@/db");
-    const { deleteVerificationsOfUser } = await import("@/lib/data/db-helpers");
+    const helpers = await import("@/lib/data/db-helpers");
     const where = vi.fn();
     vi.spyOn(db, "delete").mockReturnValue({ where } as never);
-    await deleteVerificationsOfUser("u1");
+    await helpers[name](...(args as readonly [string]));
     const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0][0]);
-    expect([sql, params]).toEqual(['"verification"."value" = $1', ["u1"]]);
+    expect([sql, params]).toEqual([condition, [...args]]);
   });
 });
