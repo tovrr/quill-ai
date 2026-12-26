@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import { LegalLayout } from "@/components/legal/LegalLayout";
+import { englishMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
+export const metadata = englishMetadata({
+  path: "/privacy",
   title: "Privacy Policy — Nirlo",
   description: "How Nirlo collects, uses, and protects your personal data.",
-};
+});
 
 export default function PrivacyPage() {
   return (

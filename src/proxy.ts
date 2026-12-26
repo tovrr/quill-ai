@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import crypto from "crypto";
+import { isUnlistedPage } from "@/lib/seo/site";
 
 /**
  * Next.js 16 Proxy (replaces deprecated middleware.ts).
@@ -61,6 +62,7 @@ export function proxy(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+  if (isUnlistedPage(request.nextUrl.pathname)) response.headers.set("X-Robots-Tag", "noindex");
   return response;
 }
 

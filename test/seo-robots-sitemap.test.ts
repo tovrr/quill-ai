@@ -1,6 +1,11 @@
+import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import { metadata as docsMetadata } from "@/app/docs/page";
+import { metadata as pricingMetadata } from "@/app/pricing/page";
+import { PUBLIC_PAGES } from "@/lib/seo/site";
+import { proxy } from "@/proxy";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -29,5 +34,19 @@ describe("robots.txt and sitemap", () => {
     expect(urls).toContain("https://nirlo.app");
     expect(urls).toContain("https://nirlo.app/pricing");
     expect(urls.some((u) => u.includes("/settings") || u.includes("/api/"))).toBe(false);
+  });
+});
+
+describe("public pages in a search result and in a shared link", () => {
+  it("gives each page its own address and title", () => {
+    expect(docsMetadata.alternates).toEqual({ canonical: "https://nirlo.app/docs" });
+    expect(docsMetadata.openGraph).toMatchObject({ title: docsMetadata.title, url: "https://nirlo.app/docs" });
+    expect(pricingMetadata.openGraph).toMatchObject({ title: pricingMetadata.title, url: "https://nirlo.app/pricing" });
+  });
+
+  it("keeps the app screens without content out of the index, and only them", () => {
+    const robotsTag = (path: string) => proxy(new NextRequest(`https://nirlo.app${path}`)).headers.get("X-Robots-Tag");
+    for (const path of ["/login", "/templates", "/skills", "/mcp", "/runtimes"]) expect(robotsTag(path)).toBe("noindex");
+    for (const path of [...PUBLIC_PAGES, "/fr", "/fr/pricing", "/docs/connect-claude-code"]) expect(robotsTag(path)).toBeNull();
   });
 });
