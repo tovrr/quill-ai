@@ -81,7 +81,7 @@ export function AgentRequests({ requests, refresh, notify }: { requests: Waiting
       outcome === "failed"
         ? { text: t("Your answer could not be saved. Please try again."), error: true }
         : outcome === "closed"
-          ? { text: t("Too late: this action no longer waits. Nothing ran."), error: true }
+          ? { text: t("This request has already been handled or has expired."), error: true }
           : { text: approved ? t("Approved. The agent goes on.") : t("Denied. The action does not run."), error: false },
     );
     await refresh();

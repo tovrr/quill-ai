@@ -272,6 +272,11 @@ export const GUIDES: readonly Guide[] = [
         ],
       },
       {
+        heading: "Update the plugin",
+        text: ["To get the latest version, run these two lines in a terminal, then restart Claude Code:"],
+        code: "claude plugin marketplace update nirlo\nclaude plugin update nirlo@nirlo",
+      },
+      {
         heading: "Disconnect",
         text: [
           "Revoke the key in Nirlo: it stops working right away. Claude Code then goes on with its own permissions, even if you stopped it in Nirlo. To remove the plugin too, run this in a terminal:",

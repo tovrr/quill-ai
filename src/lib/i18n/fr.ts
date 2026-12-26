@@ -750,7 +750,7 @@ export const FR = {
   "Denied automatically at {time} if you do not answer.": "Sans réponse, refusé automatiquement à {time}.",
   "Approved. The agent goes on.": "Approuvé. L’agent continue.",
   "Denied. The action does not run.": "Refusé. L’action ne se lance pas.",
-  "Too late: this action no longer waits. Nothing ran.": "Trop tard\u00a0: cette action n’attend plus. Rien n’a été lancé.",
+  "This request has already been handled or has expired.": "Cette demande est déjà traitée ou expirée.",
   "Your answer could not be saved. Please try again.": "Votre réponse n’a pas pu être enregistrée. Veuillez réessayer.",
   "Your agents": "Vos agents",
   "Approving actions and stopping an agent are part of Pro. On Free, Claude Code follows its own permissions, and its actions stay in your activity log.": "Approuver les actions et arrêter un agent font partie de Pro. Avec Free, Claude Code suit ses propres autorisations, et ses actions restent dans votre journal d’activité.",
