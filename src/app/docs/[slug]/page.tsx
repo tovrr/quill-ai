@@ -60,35 +60,38 @@ export default async function GuidePage({ params }: Params) {
         <p className="mt-3 text-base text-quill-muted">{guide.desc}</p>
 
         <div className="mt-10 space-y-9 text-base leading-relaxed">
-          {guide.blocks.map((block) => (
-            <section key={block.heading}>
-              <h2 className="text-lg font-semibold">{block.heading}</h2>
-              {block.text?.map((paragraph) => (
-                <p key={paragraph} className="mt-2">
-                  {paragraph}
-                </p>
-              ))}
-              {block.code && (
-                <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-quill-border bg-quill-surface p-4 font-mono text-sm">
-                  <code>{block.code}</code>
-                </pre>
-              )}
-              {block.steps && (
-                <ol className="mt-2 list-decimal space-y-2 pl-5 marker:text-quill-muted">
-                  {block.steps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              )}
-              {block.points && (
-                <ul className="mt-2 list-disc space-y-2 pl-5 marker:text-quill-muted">
-                  {block.points.map((point) => (
-                    <li key={point}>{point}</li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
+          {guide.blocks.map((block) => {
+            const section = (
+              <section key={block.heading}>
+                <h2 className="text-lg font-semibold">{block.heading}</h2>
+                {block.text?.map((paragraph) => (
+                  <p key={paragraph} className="mt-2">
+                    {paragraph}
+                  </p>
+                ))}
+                {block.code && (
+                  <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-quill-border bg-quill-surface p-4 font-mono text-sm">
+                    <code>{block.code}</code>
+                  </pre>
+                )}
+                {block.steps && (
+                  <ol className="mt-2 list-decimal space-y-2 pl-5 marker:text-quill-muted">
+                    {block.steps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                )}
+                {block.points && (
+                  <ul className="mt-2 list-disc space-y-2 pl-5 marker:text-quill-muted">
+                    {block.points.map((point) => (
+                      <li key={point}>{point}</li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+            return block.websiteOnly ? <WebsiteOnly key={block.heading}>{section}</WebsiteOnly> : section;
+          })}
         </div>
 
         <div className="mt-12 flex flex-col gap-4 border-t border-quill-border pt-6 text-sm sm:flex-row sm:items-center sm:justify-between">

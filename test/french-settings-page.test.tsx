@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AndroidAppProvider } from "@/components/AndroidApp";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
@@ -66,9 +67,13 @@ vi.mock("@/lib/data/agent-actions", () => ({
 
 import SettingsPage, { generateMetadata } from "@/app/settings/page";
 
-async function renderPage(search: Record<string, string> = {}) {
+async function renderPage(search: Record<string, string> = {}, inApp = false) {
   const page = await SettingsPage({ searchParams: Promise.resolve(search) });
-  return renderToStaticMarkup(<LocaleProvider messages={cookie.value === "fr" ? FR : null}>{page}</LocaleProvider>);
+  return renderToStaticMarkup(
+    <AndroidAppProvider value={inApp}>
+      <LocaleProvider messages={cookie.value === "fr" ? FR : null}>{page}</LocaleProvider>
+    </AndroidAppProvider>,
+  );
 }
 
 /** The markup of one integration row: from its name to the next row. */
@@ -295,5 +300,28 @@ describe("/settings", () => {
     expect(inApp).toContain("ouvrez nirlo.app dans votre navigateur");
     request.providers = ["google", "github"];
     expect(await renderPage()).toContain("GitHub est relié.");
+  });
+});
+
+describe("/settings in the Android app (Google Play: no price, no purchase)", () => {
+  const PURCHASE = /\/pricing|\/api\/stripe|\/month|\/mois|[$€]\s?\d|\d\s?[$€]|Stripe portal|portail Stripe|Higher limits with Pro|See plans|Voir les offres|Cancel Subscription/;
+  const paid = { status: "active", paidEndsAt: new Date("2027-01-15T12:00:00Z"), stripeCustomerId: "cus_test", stripeSubscriptionId: "sub_test" };
+  const accounts: [string, Record<string, unknown>, boolean][] = [
+    ["free", { plan: "free", status: "active" }, false],
+    ["trial", { plan: "trial", status: "active", trialEndsAt: new Date("2027-01-15T12:00:00Z") }, true],
+    ["pro", { plan: "pro", ...paid }, true],
+    ["team", { plan: "team", ...paid }, true],
+    ["ended", { plan: "pro", ...paid, status: "canceled" }, false],
+  ];
+
+  it.each(accounts)("shows none of them to a %s account, in English and in French", async (_name, row, canUsePaidModes) => {
+    entitlement.current = row;
+    entitlement.canUsePaidModes = canUsePaidModes;
+    retrieve.mockResolvedValue({ status: "active", cancel_at_period_end: false, cancel_at: null });
+    for (const language of [undefined, "fr"]) {
+      cookie.value = language;
+      expect(await renderPage()).toMatch(PURCHASE);
+      expect((await renderPage({}, true)).match(PURCHASE)).toBeNull();
+    }
   });
 });

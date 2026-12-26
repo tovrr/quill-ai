@@ -323,11 +323,15 @@ export default async function SettingsPage({
                             ? t("Subscription ended. Your account is on the Free plan.")
                             : isTrial
                               ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
-                              : isFreePlan
-                                ? t("Higher limits with Pro.")
-                                : t("${price}/month", {
-                                    price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
-                                  })}
+                              : (
+                                  <WebsiteOnly>
+                                    {isFreePlan
+                                      ? t("Higher limits with Pro.")
+                                      : t("${price}/month", {
+                                          price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                        })}
+                                  </WebsiteOnly>
+                                )}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -389,10 +393,12 @@ export default async function SettingsPage({
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between">
-                        <span className="text-sm text-quill-muted">{t("Payment method")}</span>
-                        <span className="text-sm">{t("Managed in Stripe portal")}</span>
-                      </div>
+                      <WebsiteOnly>
+                        <div className="flex justify-between">
+                          <span className="text-sm text-quill-muted">{t("Payment method")}</span>
+                          <span className="text-sm">{t("Managed in Stripe portal")}</span>
+                        </div>
+                      </WebsiteOnly>
                       <div className="flex justify-between">
                         <span className="text-sm text-quill-muted">{t("Billing email")}</span>
                         <span className="text-sm">{sessionData.user.email ?? "—"}</span>

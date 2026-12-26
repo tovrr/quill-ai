@@ -94,17 +94,44 @@ describe("no purchase in the Android app (Google Play)", () => {
     expect(withoutUpgrade(answer)).toBe(answer);
   });
 
-  it("knows every file that links to a purchase", () => {
+  it("hides how to cancel in the guides", async () => {
+    const page = await GuidePage({ params: Promise.resolve({ slug: "plans-and-limits" }) });
+    expect(render(page, true)).not.toContain("Cancel from Settings");
+    expect(render(page, false)).toContain("Cancel from Settings");
+  });
+
+  // A new link fails here: hide it in the app (WebsiteOnly or useAndroidApp), then count it.
+  it("knows every link to a purchase", () => {
     const src = join(__dirname, "..", "src");
-    const files = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .map((file) => file.replaceAll("\\", "/"))
-      .filter((file) => file.endsWith(".tsx"));
-    for (const file of files) {
-      const code = readFileSync(join(src, file), "utf8");
-      if (!/"\/pricing"|\/api\/stripe\//.test(code)) continue;
-      // The price pages and their button: the app never opens them.
-      if (/^(app\/(fr\/)?pricing\/|components\/(site\/PricingView|pricing\/))/.test(file)) continue;
-      expect(code, file).toMatch(/WebsiteOnly|useAndroidApp/);
+    const found: Record<string, number> = {};
+    for (const name of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+      const file = name.replaceAll("\\", "/");
+      if (!/\.tsx?$/.test(file)) continue;
+      const links = readFileSync(join(src, file), "utf8").match(/["'`]\/(fr\/)?pricing\b|\/api\/stripe\//g);
+      if (links) found[file] = links.length;
     }
+    expect(found).toEqual({
+      "app/docs/[slug]/page.tsx": 1,
+      "app/fr/pricing/page.tsx": 1,
+      "app/pricing/page.tsx": 1,
+      "app/settings/page.tsx": 3,
+      "app/sitemap.ts": 2,
+      "app/templates/page.tsx": 1,
+      "components/agent/TaskInput.tsx": 2,
+      "components/approvals/AgentApprovals.tsx": 1,
+      "components/layout/AccountMenu.tsx": 1,
+      "components/layout/Sidebar.tsx": 2,
+      "components/pricing/CheckoutButton.tsx": 2,
+      "components/settings/DeleteAccount.tsx": 1,
+      "components/site/AboutView.tsx": 2,
+      "components/site/HomeView.tsx": 2,
+      "components/site/PricingView.tsx": 2,
+      "components/ui/SettingsModal.tsx": 1,
+      "lib/docs/guides.ts": 1,
+      "lib/i18n/site-path.ts": 1,
+      "lib/mobile-app.ts": 2,
+      "lib/seo/site.ts": 2,
+      "lib/stripe/subscription-state.ts": 1,
+    });
   });
 });
