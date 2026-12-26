@@ -1,7 +1,7 @@
 {
   "name": "nirlo",
   "displayName": "Nirlo",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Shows in Nirlo what Claude Code does: the tools, the first line of commands, the lines of risky commands and their folder, the file paths and the web addresses. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.",
   "author": { "name": "Nirlo", "url": "https://nirlo.app" },
   "homepage": "https://nirlo.app/docs/connect-claude-code",

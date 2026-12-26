@@ -79,6 +79,16 @@ describe("the commands that need care", () => {
     ["{fd}>log rm x", "delete"],
     ["{fd}> log rm x", "delete"],
     ["sudo -u bob {fd}>log rm x", "delete"],
+    ['bash -c "{fd}>log rm x"', "delete"],
+    ["bash -c '{fd}>log rm x'", "delete"],
+    ["ssh h '{fd}>log git push'", "push"],
+    ["eval '{fd}>log rm x'", "delete"],
+    ["echo `{fd}>log rm x`", "delete"],
+    ["A=\\> git push", "push"],
+    ["A=\\< git push>log", "push"],
+    ["sudo -p \\> rm -rf x", "delete"],
+    ["git -C \\2> push origin x", "push"],
+    ["sudo -p a\\>b rm x", "delete"],
     ['git -C "my dir">log push', "push"],
     ['npm -w "my dir">log publish', "deploy"],
     ['gh -R "my dir">log pr merge', "deploy"],
@@ -151,6 +161,8 @@ describe("the commands that need care", () => {
     "ls >rm",
     "ls >| rm",
     "ls > my\\ rm",
+    "echo \\> rm",
+    "git push --dry-run -o a\\>b>/dev/null",
     "git push --dry-run>/dev/null",
     "vercel env pull>log",
     "npm -w deploy test",
@@ -198,7 +210,7 @@ describe("the commands that need care", () => {
 
   it("reads a hostile command quickly", () => {
     const long = (piece: string, end = "") => piece.repeat(Math.ceil(60_000 / piece.length)) + end;
-    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", ">", "> ", "1>a ", "1", 'a="b" '];
+    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", ">", "> ", "1>a ", "1", "\\", "\\>", "\\> ", "\\a>b", "{a}>", 'a="b" '];
     for (const piece of pieces) {
       for (const command of [long(piece), `aws x delete${long(piece, "/")}`, `cat <<${long(piece)}`, `psql ${long(piece)}`, `docker ${long(piece)}`]) {
         // The time of the processor, which a busy machine changes little. It takes less than 0.4 s: a
