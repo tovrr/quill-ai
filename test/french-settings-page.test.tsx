@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
 
-const { cookie, google, entitlement, retrieve } = vi.hoisted(() => ({
+const { cookie, google, mcp, entitlement, retrieve } = vi.hoisted(() => ({
+  mcp: { servers: [] as { status: string }[] },
   retrieve: vi.fn(),
   entitlement: { current: {} as Record<string, unknown>, source: "db", canUsePaidModes: true, fails: false },
   cookie: { value: undefined as string | undefined },
@@ -44,7 +45,7 @@ vi.mock("@/db", () => ({
 vi.mock("@/lib/data/db-helpers", () => ({
   countUserMessagesToday: async () => 3,
   getGoogleConnectionByUserId: async () => google.connection,
-  getMcpServersByUserId: async () => [{ status: "connected" }, { status: "error" }],
+  getMcpServersByUserId: async () => mcp.servers,
   getUserEntitlementByUserId: async () => {
     if (entitlement.fails) throw new Error("database down");
     return entitlement.current;
@@ -79,6 +80,7 @@ function row(html: string, name: string) {
 beforeEach(() => {
   cookie.value = undefined;
   google.connection = undefined;
+  mcp.servers = [{ status: "connected" }, { status: "error" }];
   entitlement.source = "db";
   entitlement.canUsePaidModes = true;
   entitlement.fails = false;
@@ -101,7 +103,6 @@ describe("/settings", () => {
     }
     for (const text of ["Clés des agents", "Portable", "Jamais utilisée", "Dernière utilisation", "Claude Code", "git status"]) expect(html).toContain(text);
     expect(html).not.toContain("hash-not-shown");
-    expect(html).toContain("Connectés\u00a0: 1 sur 2 configurés");
     expect(html).not.toMatch(/\{\w+\}/);
     expect((await generateMetadata()).title).toBe("Réglages — Nirlo");
   });
@@ -244,6 +245,14 @@ describe("/settings", () => {
       expect(row(html, name)).toContain("Bientôt");
       expect(row(html, name)).not.toContain("<a ");
     }
+  });
+
+  it("marks MCP servers as coming soon, and still leads to the ones saved before", async () => {
+    const servers = row(await renderPage(), "MCP Servers");
+    expect(servers).toContain("Coming soon");
+    expect(servers).toContain('href="/mcp"');
+    mcp.servers = [];
+    expect(row(await renderPage(), "MCP Servers")).not.toContain("<a ");
   });
 
   it("says what the Google connection covers, in both languages", async () => {
