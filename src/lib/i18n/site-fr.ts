@@ -197,14 +197,14 @@ export const SITE_FR = {
     "Choisissez Supprimer le compte, puis tapez DELETE pour confirmer.",
   "Open my account settings": "Ouvrir les réglages de mon compte",
   "Ask us by email": "Nous le demander par e-mail",
-  "If you cannot sign in, write to us from the email address of your account and ask us to delete it. We may ask you to confirm that the account is yours.":
-    "Si vous ne pouvez pas vous connecter, écrivez-nous depuis l’adresse e-mail de votre compte et demandez-nous de le supprimer. Nous pouvons vous demander de confirmer que le compte est bien le vôtre.",
+  "If you cannot sign in, write to support@nirlo.app from the email address of your account and ask us to delete it. We may ask you to confirm that the account is yours. We answer within one month.":
+    "Si vous ne pouvez pas vous connecter, écrivez à support@nirlo.app depuis l’adresse e-mail de votre compte et demandez-nous de le supprimer. Nous pouvons vous demander de confirmer que le compte est bien le vôtre. Nous vous répondons sous un mois au plus.",
   "If you have a subscription": "Si vous avez un abonnement",
-  "If your subscription still renews, cancel it first in Settings, under Plan and usage. Write to us if you need help.":
-    "Si votre abonnement se renouvelle encore, résiliez-le d’abord dans Réglages, sous Offre et utilisation. Écrivez-nous si vous avez besoin d’aide.",
+  "If your subscription still renews, cancel it first on the Nirlo website, in Settings, under Plan and usage. If you then delete your account before the end of the period you paid for, you lose the time that is left. Write to us if you need help.":
+    "Si votre abonnement se renouvelle encore, résiliez-le d’abord sur le site de Nirlo, dans Réglages, sous Offre et utilisation. Si vous supprimez ensuite votre compte avant la fin de la période payée, vous perdez le temps restant. Écrivez-nous si vous avez besoin d’aide.",
   "What is deleted": "Ce qui est supprimé",
-  "Your profile, chats, files, images, knowledge base, workflows and connections are deleted from our database right away. This cannot be undone.":
-    "Votre profil, vos chats, fichiers, images, base de connaissances, workflows et connexions sont supprimés de notre base tout de suite. C’est définitif.",
+  "As soon as the account is deleted, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. This cannot be undone.":
+    "Dès que le compte est supprimé, votre profil, vos chats, fichiers, images, base de connaissances, workflows, connexions, clés d’agents et l’activité de vos agents sont supprimés de notre base. C’est définitif.",
   "What is kept": "Ce qui est conservé",
   "Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.":
     "Les statistiques d’utilisation, comme le modèle, les tokens et le coût, sont conservées sans lien avec vous. Les sauvegardes et les journaux techniques expirent selon leur propre calendrier. Stripe conserve les données de paiement comme la loi l’exige.",

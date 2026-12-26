@@ -58,7 +58,7 @@ export function DeleteAccountView({ locale }: { locale: Locale }) {
 
           <Part title={t("Ask us by email")}>
             <p>
-              {t("If you cannot sign in, write to us from the email address of your account and ask us to delete it. We may ask you to confirm that the account is yours.")}
+              {t("If you cannot sign in, write to support@nirlo.app from the email address of your account and ask us to delete it. We may ask you to confirm that the account is yours. We answer within one month.")}
             </p>
             <p>
               <a href="mailto:support@nirlo.app" className="text-quill-accent hover:underline">
@@ -69,13 +69,13 @@ export function DeleteAccountView({ locale }: { locale: Locale }) {
 
           <Part title={t("If you have a subscription")}>
             <p>
-              {t("If your subscription still renews, cancel it first in Settings, under Plan and usage. Write to us if you need help.")}
+              {t("If your subscription still renews, cancel it first on the Nirlo website, in Settings, under Plan and usage. If you then delete your account before the end of the period you paid for, you lose the time that is left. Write to us if you need help.")}
             </p>
           </Part>
 
           <Part title={t("What is deleted")}>
             <p>
-              {t("Your profile, chats, files, images, knowledge base, workflows and connections are deleted from our database right away. This cannot be undone.")}
+              {t("As soon as the account is deleted, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. This cannot be undone.")}
             </p>
           </Part>
 

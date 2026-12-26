@@ -36,6 +36,7 @@ import {
   POSTGRES_COUNTER_BACKOFF_MS,
   POSTGRES_COUNTER_TIMEOUT_MS,
   deleteCounterQuery,
+  deleteCountersOfUserQuery,
   deletePostgresCounter,
   incrementCounterQuery,
   incrementPostgresCounter,
@@ -146,5 +147,13 @@ describe("counter results and failures", () => {
     expect(await purgeExpiredRateLimitCounters()).toBe(2);
     failing.mode = "reject";
     expect(await purgeExpiredRateLimitCounters()).toBeNull();
+  });
+});
+
+describe("account deletion", () => {
+  it("deletes the counters whose key holds the user id, with the id as a parameter", () => {
+    const { sql, params } = deleteCountersOfUserQuery("user_%1").toSQL();
+    expect(sql).toContain(`delete from "rate_limit_counter" where strpos("rate_limit_counter"."key", $1) > 0`);
+    expect(params).toEqual(["user_%1"]);
   });
 });

@@ -29,7 +29,7 @@ describe("/delete-account, the address given to Google Play", () => {
     const privacy = text(<PrivacyPage />);
     const page = text(<DeleteAccountPage />);
     for (const fact of [
-      "chats, files, images, knowledge base, workflows and connections are deleted from our database right away",
+      "chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database",
       "Usage statistics, such as the model, tokens and cost, are kept without a link to you.",
       "Stripe keeps payment records as the law requires.",
     ]) {

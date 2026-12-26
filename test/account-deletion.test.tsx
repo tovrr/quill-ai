@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   openPages: vi.fn(),
   closePage: vi.fn(),
   deleteUserById: vi.fn(),
+  deleteVerifications: vi.fn(),
+  deleteCounters: vi.fn(),
+  reportError: vi.fn(),
   signOut: vi.fn(),
   deleteUser: vi.fn(),
 }));
@@ -20,6 +23,15 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/data/db-helpers", () => ({
   getUserEntitlementByUserId: mocks.entitlement,
   deleteUserById: mocks.deleteUserById,
+  deleteVerificationsOfUser: mocks.deleteVerifications,
+}));
+vi.mock("@/lib/observability/rate-limit-postgres", async (original) => ({
+  ...(await original<object>()),
+  deleteCountersOfUserQuery: mocks.deleteCounters,
+}));
+vi.mock("@/lib/observability/error-reporting", async (original) => ({
+  ...(await original<object>()),
+  reportServerError: mocks.reportError,
 }));
 vi.mock("@/lib/auth/client", () => ({ authClient: { signOut: mocks.signOut, deleteUser: mocks.deleteUser } }));
 vi.mock("@/lib/stripe/client", () => ({
@@ -87,6 +99,9 @@ beforeEach(() => {
   mocks.subscriptions.mockReset().mockResolvedValue({ data: [] });
   mocks.openPages.mockReset().mockResolvedValue({ data: [] });
   mocks.closePage.mockReset().mockResolvedValue({});
+  mocks.deleteVerifications.mockReset().mockResolvedValue(undefined);
+  mocks.deleteCounters.mockReset().mockResolvedValue(undefined);
+  mocks.reportError.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -106,6 +121,17 @@ describe("POST /api/auth/delete-user", () => {
     expect(store.user).toHaveLength(0);
     expect(store.session).toHaveLength(0);
     expect(store.account).toHaveLength(0);
+  });
+
+  it("then deletes the email requests and the limit counters, which have no foreign key", async () => {
+    const { store, cookie, deleteUser } = await signedUpUser();
+    const id = store.user[0].id;
+    mocks.deleteVerifications.mockRejectedValue(new Error("database down"));
+    expect((await deleteUser(cookie)).status).toBe(200);
+    expect(store.user).toHaveLength(0);
+    expect(mocks.deleteVerifications).toHaveBeenCalledWith(id);
+    expect(mocks.deleteCounters).toHaveBeenCalledWith(id);
+    expect(mocks.reportError).toHaveBeenCalledTimes(1);
   });
 
   it("asks to sign in again when the session is more than a day old", async () => {

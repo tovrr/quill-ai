@@ -99,6 +99,11 @@ export function deleteCounterQuery(key: string) {
   return db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key)).returning({ key: rateLimitCounters.key });
 }
 
+/** The counters and budget reservations of one user: their keys hold the user id, a random text. */
+export function deleteCountersOfUserQuery(userId: string) {
+  return db.delete(rateLimitCounters).where(sql`strpos(${rateLimitCounters.key}, ${userId}) > 0`);
+}
+
 /** Counters whose window ended before this time are deleted by the hourly purge. */
 export function rateLimitPurgeCutoff(now: Date): Date {
   return new Date(now.getTime() - 86_400_000);
