@@ -284,8 +284,12 @@ const RUNS_HEREDOC = new RegExp(`${SHELL}\\b|\\bssh\\s`, "i");
 /** Stands for the quotes of one word, and is taken out once the words are split. */
 const QUOTE = "\u0001";
 
-/** Where the output goes, or the input comes from: `git push>/dev/null`, `2> log rm x`. */
-const REDIRECTION = /(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g;
+/**
+ * Where the output goes, or the input comes from: `git push>/dev/null`, `2> log rm x`. `{fd}>` is
+ * underscores by then. A backslash keeps the next space in the name, but not in PowerShell.
+ */
+const REDIRECTION = /(?:(?<=^|\s)(?:\d+|_+))?[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g;
+const REDIRECTION_POWERSHELL = /(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g;
 
 const blank = (text, filler = " ") => text.replace(/[^\n]/g, filler);
 
@@ -337,6 +341,8 @@ function commandsOnly(command, powershell, outer) {
   });
   const oneWord = (text) => "_".repeat(text.length);
   let read = words.replace(/\$?\{[^{}\s]*\}/g, oneWord);
+  // `>|` writes to a file, it is not a pipe.
+  if (!powershell) read = read.replace(/(?<!\\)>\|/g, ">>");
   if (!outer) return read;
   for (let depth = 0; depth < 5; depth++) read = read.replace(/\$\([^()]*\)/g, oneWord);
   return powershell ? read : read.replace(/`[^`\n]*`/g, oneWord);
@@ -369,7 +375,7 @@ export function findRisks(tool, command) {
   // with what `$(…)` runs, then with `$(…)` as one word of the command around it.
   for (const clean of new Set([commandsOnly(source, powershell, false), commandsOnly(source, powershell, true)])) {
     for (const part of clean.matchAll(/[^;&|(){}\n`]+/g)) {
-      const words = part[0].replace(REDIRECTION, " ").split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean);
+      const words = part[0].replace(powershell ? REDIRECTION_POWERSHELL : REDIRECTION, " ").split(/\s+/).map((word) => word.replaceAll(QUOTE, "")).filter(Boolean);
       if (words.some((word) => DATABASE_CLIENTS.has(toolName(word)))) {
         // The orders are in quotes, or in the lines after `<<`.
         const text = part[0].includes("<<") ? source.slice(part.index) : source.slice(part.index, part.index + part[0].length);

@@ -266,7 +266,7 @@ describe("the cards of the Approvals page", () => {
   it("show the command with its two answers", () => {
     const request = { id: "r1", agentId: "k1", agentName: "My laptop", tool: "Bash", risks: ["push" as const, "delete" as const], lines: ["rm <a>", "git push"], folder: "~/shop", expiresAt: row.expiresAt.toISOString() };
     const html = renderToStaticMarkup(<AgentRequestCard request={request} busy={false} onAnswer={() => {}} />);
-    for (const text of ["My laptop", "Send code (git push) + Delete files or data", "rm &lt;a&gt;\ngit push", "Deny", "Approve"]) expect(html).toContain(text);
+    for (const text of ["My laptop", "Send code (git push) + Delete files or data", "rm &lt;a&gt;\ngit push", "In the folder ~/shop", "Deny", "Approve"]) expect(html).toContain(text);
   });
 
   it("offer Stop to an agent that works, and Resume to one that is stopped", () => {

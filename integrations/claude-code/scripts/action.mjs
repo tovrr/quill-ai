@@ -30,7 +30,7 @@ export function shortFolder(folder, home = os.homedir()) {
   if (!isText(folder)) return { whole: true };
   const inside = isText(home) && (folder === home || folder.startsWith(home.replace(/[\\/]?$/, (end) => end || path.sep)));
   const shown = inside ? `~${folder.slice(home.replace(/[\\/]$/, "").length)}` : folder;
-  const short = shown.length > MAX_DETAIL ? `…${shown.slice(1 - MAX_DETAIL)}` : shown;
+  const short = shown.length > MAX_DETAIL ? `…${shown.slice(1 - MAX_DETAIL).replace(/^[\uDC00-\uDFFF]/, "")}` : shown;
   return { folder: short, whole: short === shown && !/\p{C}/u.test(short) };
 }
 

@@ -62,6 +62,9 @@ describe("the check before an action of Claude Code", () => {
     expect(shortFolder("/home/anabel/x", "/home/ana")).toEqual({ folder: "/home/anabel/x", whole: true });
     expect(shortFolder("C:\\Users\\ana\\shop", "C:\\Users\\ana").folder).toMatch(/^(~|C:\\Users\\ana)\\shop$/);
     expect(shortFolder(undefined)).toEqual({ whole: true });
+    // Cut between the two halves of a character: neither is left alone.
+    expect(shortFolder(`/${"😀".repeat(300)}`).folder).toMatch(/^…(?:😀)+$/u);
+    expect(shortFolder(`/${"😀".repeat(300)}a`).folder).toMatch(/^…(?:😀)+a$/u);
   });
 
   it("does not approve a command whose folder is not shown whole", async () => {

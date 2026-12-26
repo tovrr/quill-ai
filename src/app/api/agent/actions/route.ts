@@ -15,7 +15,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * One action of an agent that runs outside Nirlo, finished or refused by a stop, added to the user's activity log.
- * Auth: an agent key (/api/user/api-key). Sent by integrations/claude-code/scripts/report.mjs.
+ * Auth: an agent key (/api/user/api-key). Sent by report.mjs and guard.mjs, in integrations/claude-code/scripts.
  */
 export async function POST(request: Request) {
   const userId = await userIdFromAgentKey(request);

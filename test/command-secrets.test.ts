@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maskArgs } from "@/lib/agent/action-log";
-import { MAX_COMMAND_LENGTH } from "@/lib/agent/command-secrets";
+import { MAX_COMMAND_LENGTH, maskQuotedText } from "@/lib/agent/command-secrets";
 import { MAX_SCAN_LENGTH, redactErrorMessage } from "@/lib/observability/error-reporting";
 
 const stored = (command: string) => (maskArgs({ command }) as { command: string }).command;
@@ -30,6 +30,9 @@ const SECRETS = [
   "curl -H Cookie:\\ a=Hunter x",
   `curl -H "Cookie: a='b' Hunter" x`,
   `bash -c "curl -H 'Cookie: a=b; c=Hunter' x"`,
+  `bash -c "curl -H 'Cookie: 'a=b' Hunter' x"`,
+  `curl -H "Cookie: a=b" -d "Hunter`,
+  "curl <<EOF\nCookie: a=b | Hunter\nEOF",
   `git commit -m "it's Text: don't Hunter"`,
   `psql -c "ALTER USER ana PASSWORD 'Hunter'"`,
   `psql -c "ALTER USER ana WITH ENCRYPTED PASSWORD 'Hunter x'; SELECT 1"`,
@@ -276,6 +279,16 @@ describe("the secrets of a command", () => {
       stored(piece.repeat(MAX_COMMAND_LENGTH));
     }
     expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("reads a long quoted text once", () => {
+    // Wide limit for a busy machine: reading it again at each name took several seconds.
+    const long = (piece: string) => piece.repeat(Math.ceil(200_000 / piece.length));
+    for (const text of [long("Cookie: a=b; "), long("\"'Cookie: a' "), long(" 'Cookie: a"), `bash -c "${long("'Cookie: a' ")}"`, `bash -c "${long("Cookie: ")}"`]) {
+      const start = performance.now();
+      maskQuotedText(text);
+      expect(performance.now() - start).toBeLessThan(1500);
+    }
   });
 });
 

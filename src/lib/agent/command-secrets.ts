@@ -304,17 +304,32 @@ const QUOTED_TEXT = /\b(?:params:|value:|text:|(?:set-)?cookie\s{0,8}:)/gi;
 
 const MORE_VALUES = /^\s*[;&|]{1,2}\s*[\w.-]+=[^\s;&|]*/;
 
-/** Where a quote opened inside another one ends: bash -c "curl -H 'Cookie: a' x". -1 for none. */
-function innerQuoteEnd(text: string, from: number, at: number, limit: number): number {
-  let opened = "";
-  for (let i = from; i < at; i++) {
-    if (text[i] !== "'" && text[i] !== '"') continue;
-    if (opened) opened = opened === text[i] ? "" : opened;
-    else if (/[\s=(\\]/.test(text[i - 1] ?? "")) opened = text[i];
+/** A quoted part of a command, read once however many names it holds. */
+type QuotedPart = { limit: number; at: number; opened: string; left: Record<string, number> };
+
+function quotedPart(text: string, from: number, limit: number): QuotedPart {
+  const left: Record<string, number> = { "'": 0, '"': 0 };
+  for (let i = from; i < limit; i++) if (text[i] === "'" || text[i] === '"') left[text[i]]++;
+  return { limit, at: from, opened: "", left };
+}
+
+/**
+ * Where a quote opened inside another one ends: bash -c "curl -H 'Cookie: a' x". -1 for none.
+ * Goes on from where it was in `part`, so `at` only grows.
+ */
+function innerQuoteEnd(text: string, part: QuotedPart, at: number): number {
+  const { limit } = part;
+  for (; part.at < at; part.at++) {
+    const char = text[part.at];
+    if (char !== "'" && char !== '"') continue;
+    part.left[char]--;
+    if (part.opened) part.opened = part.opened === char ? "" : part.opened;
+    else if (/[\s=(\\]/.test(text[part.at - 1] ?? "")) part.opened = char;
   }
+  const { opened } = part;
   if (!opened) return -1;
   // The quotes left after it go in pairs, or it is not the one that closes: 'Cookie: 'a' b'.
-  let left = text.slice(at, limit).split(opened).length - 1;
+  let left = part.left[opened];
   for (let i = at; i < limit; i++) {
     if (text[i] === opened && --left % 2 === 0 && /[\s;|&)\\"']/.test(text[i + 1] ?? " ")) return text[i - 1] === "\\" ? i - 1 : i;
   }
@@ -331,20 +346,25 @@ export function maskQuotedText(command: string): string {
   const unclosed = open[command.length] !== "";
   let out = "";
   let read = 0;
+  let part: QuotedPart | null = null;
   for (const match of command.matchAll(QUOTED_TEXT)) {
     // As in error messages: "text:" is an ordinary word, "Text:" comes before what a model wrote.
     if (match.index < read || /^(?:value|text):/.test(match[0])) continue;
     const start = match.index + match[0].length;
     const quote = open[start];
-    let end = wordEnd(command, start, "", /[|;&]/);
+    let end = quote ? start : wordEnd(command, start, "", /[|;&]/);
     // Without quotes, `Cookie: a=b; c=d` reads as two commands: what looks like one more value is hidden too.
     if (!quote) for (let more = MORE_VALUES.exec(command.slice(end)); more; more = MORE_VALUES.exec(command.slice(end))) end += more[0].length;
     if (quote) {
-      const found = findQuote(command, quote, start);
-      const limit = found < 0 ? command.length : found;
-      let from = match.index;
-      while (from > 0 && open[from - 1] === quote) from--;
-      const inner = innerQuoteEnd(command, from, match.index, limit);
+      if (!part || part.limit < start) {
+        const closes = findQuote(command, quote, start);
+        let from = match.index;
+        while (from > 0 && open[from - 1] === quote) from--;
+        part = quotedPart(command, from, closes < 0 ? command.length : closes);
+      }
+      const { limit } = part;
+      const found = limit < command.length ? limit : -1;
+      const inner = innerQuoteEnd(command, part, match.index);
       // The word can go on after its quote closes: 'Cookie: a='"$B".
       const goesOn = found >= 0 && !/[\s;|&)\]}]/.test(command[found + 1] ?? " ");
       end = inner >= 0 ? inner : goesOn ? wordEnd(command, found + 1, "", SHELL_BREAKS) : limit;
