@@ -15,6 +15,8 @@
  * - Responsive design patterns
  */
 
+import { inEnglish, type Message, type Translate } from "@/lib/i18n/translate";
+
 export type TemplateCategory =
   | "landing"
   | "dashboard"
@@ -35,8 +37,8 @@ export type TemplateSection = {
 
 export type Template = {
   id: string;
-  name: string;
-  description: string;
+  name: Message;
+  description: Message;
   category: TemplateCategory;
   thumbnail: string;
   tags: string[];
@@ -374,16 +376,20 @@ export function getTemplateById(id: string): Template | undefined {
   return templates.find((t) => t.id === id);
 }
 
+/** Accents, the shape of an apostrophe and the kind of space do not matter in a search. */
+function searchable(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/’/g, "'").toLowerCase();
+}
+
 /**
- * Search templates by keyword
+ * Search templates by keyword, in English and in the language of `translate`
  */
-export function searchTemplates(query: string): Template[] {
-  const lowerQuery = query.toLowerCase();
-  return templates.filter(
-    (t) =>
-      t.name.toLowerCase().includes(lowerQuery) ||
-      t.description.toLowerCase().includes(lowerQuery) ||
-      t.tags.some((tag) => tag.toLowerCase().includes(lowerQuery))
+export function searchTemplates(query: string, translate: Translate = inEnglish): Template[] {
+  const wanted = searchable(query);
+  return templates.filter((t) =>
+    [t.name, t.description, translate(t.name), translate(t.description), ...t.tags].some((text) =>
+      searchable(text).includes(wanted),
+    ),
   );
 }
 
@@ -397,8 +403,8 @@ export function getPopularTemplates(limit = 10): Template[] {
 /**
  * Get template categories with counts
  */
-export function getTemplateCategories(): { category: TemplateCategory; count: number; label: string }[] {
-  const categoryLabels: Record<TemplateCategory, string> = {
+export function getTemplateCategories(): { category: TemplateCategory; count: number; label: Message }[] {
+  const categoryLabels: Record<TemplateCategory, Message> = {
     landing: "Landing Pages",
     dashboard: "Dashboards",
     marketing: "Marketing",

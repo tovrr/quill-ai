@@ -38,7 +38,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { usePlanText, useT } from "@/components/LocaleProvider";
+import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
+import { sitePath } from "@/lib/i18n/site-path";
 import type { Message } from "@/lib/i18n/translate";
 
 type SessionData = {
@@ -89,6 +90,7 @@ function matchesQuery(query: string, ...values: Array<string | undefined>) {
 
 export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: SidebarProps = {}) {
   const t = useT();
+  const locale = useLocale();
   const planText = usePlanText();
   const pathname = usePathname();
   const [session, setSession] = useState<SessionData>(null);
@@ -513,7 +515,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                       return (
                         <DropdownMenuItem
                           key={item.id}
-                          onClick={() => navigateTo(item.href)}
+                          onClick={() => navigateTo(item.href === "/pricing" ? sitePath(locale, item.href) : item.href)}
                           className="cursor-pointer gap-2.5 px-2.5 py-2 text-sm"
                         >
                           <Icon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />

@@ -3,7 +3,9 @@
 import type { Ref } from "react";
 import { EyeIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import { useDateLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
+import type { Message } from "@/lib/i18n/translate";
 
 export interface ArtifactVersion {
   id: string;
@@ -14,19 +16,16 @@ export interface ArtifactVersion {
   payload: Record<string, unknown>;
 }
 
-export function typeLabel(type: ArtifactVersion["artifactType"]): string {
-  const map: Record<string, string> = {
-    page: "Page",
-    "react-app": "React App",
-    "nextjs-bundle": "Next.js Bundle",
-    document: "Document",
-  };
-  return map[type] ?? type;
-}
+export const TYPE_LABELS: Record<ArtifactVersion["artifactType"], Message> = {
+  page: "Page",
+  "react-app": "React App",
+  "nextjs-bundle": "Next.js Bundle",
+  document: "Document",
+};
 
-export function formatDate(dateString: string) {
+export function formatDate(dateString: string, locale: string | undefined) {
   const d = new Date(dateString);
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -45,11 +44,13 @@ export function ArtifactPreview({
   onClose: () => void;
   closeButtonRef?: Ref<HTMLButtonElement>;
 }) {
+  const t = useT();
+  const locale = useDateLocale();
   if (!version) {
     return (
       <div className="hidden flex-1 flex-col items-center justify-center gap-3 text-quill-muted lg:flex">
         <EyeIcon className="h-10 w-10" />
-        <p className="text-sm">Select a version to preview</p>
+        <p className="text-sm">{t("Select a version to preview")}</p>
       </div>
     );
   }
@@ -62,7 +63,7 @@ export function ArtifactPreview({
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{version.title}</p>
           <p className="truncate text-xs text-quill-muted">
-            {typeLabel(version.artifactType)} · {formatDate(version.createdAt)}
+            {t(TYPE_LABELS[version.artifactType])} · {formatDate(version.createdAt, locale)}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -72,7 +73,7 @@ export function ArtifactPreview({
               href={`/agent?chat=${encodeURIComponent(version.chatId)}`}
               className="flex items-center gap-1 rounded border border-quill-border px-2 py-1 text-xs text-quill-muted transition-colors hover:bg-quill-surface hover:text-quill-text"
             >
-              <EyeIcon className="h-3.5 w-3.5" /> Open chat
+              <EyeIcon className="h-3.5 w-3.5" /> {t("Open chat")}
             </a>
           )}
           <Button
@@ -81,7 +82,7 @@ export function ArtifactPreview({
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close preview"
+            aria-label={t("Close preview")}
             className="h-11 w-11 rounded text-quill-muted pointer-fine:h-7 pointer-fine:w-7"
           >
             <XMarkIcon className="h-4 w-4" />
@@ -95,7 +96,7 @@ export function ArtifactPreview({
             html={html}
             chatId={version.chatId}
             className="h-full w-full border-0"
-            title="Artifact preview"
+            title={t("Artifact preview")}
           />
         ) : (
           <pre className="h-full overflow-auto whitespace-pre-wrap wrap-anywhere p-4 font-mono text-xs text-quill-text">

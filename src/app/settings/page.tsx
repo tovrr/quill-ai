@@ -54,6 +54,7 @@ import type { ActionLogRow } from "@/lib/agent/action-log";
 import { refusalReason } from "@/lib/agent/control";
 import { externalActionDetail } from "@/lib/agent/external-actions";
 import { getTranslator } from "@/lib/i18n/server";
+import { sitePath } from "@/lib/i18n/site-path";
 import { dateLocale, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -331,7 +332,7 @@ export default async function SettingsPage() {
                             asChild
                             className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
                           >
-                            <Link href="/pricing">{t("See plans")}</Link>
+                            <Link href={sitePath(locale, "/pricing")}>{t("See plans")}</Link>
                           </Button>
                         )
                       )}

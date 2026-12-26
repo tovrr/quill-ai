@@ -9,6 +9,8 @@ import {
 } from "@/lib/extensions/customization";
 import { DEFAULT_SETTINGS, loadAppSettings, saveAppSettings, SETTINGS_KEY } from "@/lib/ui-settings";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+
 const promptFor = (value: unknown) => buildUserCustomizationPrompt(normalizeUserProfile(value));
 
 afterEach(() => vi.unstubAllGlobals());

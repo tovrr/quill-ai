@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 
 interface Section {
@@ -16,6 +17,7 @@ interface LegalLayoutProps {
 export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLayoutProps) {
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text">
+      <SiteLanguage locale="en" />
       {/* Nav */}
       <nav className="border-b border-quill-border px-4 sm:px-6 h-14 flex items-center justify-between max-w-4xl mx-auto">
         <Link href="/" className="flex items-center gap-2.5">

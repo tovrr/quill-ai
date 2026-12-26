@@ -1,37 +1,41 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { QuillLogo } from "@/components/ui/QuillLogo";
+import { getTranslator } from "@/lib/i18n/server";
+import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
+import type { Translate } from "@/lib/i18n/translate";
 import { stripeClient } from "@/lib/stripe/client";
 import { getPlanFromStripePriceId, PLANS } from "@/lib/stripe/types";
 
-export const metadata: Metadata = {
-  title: "Success — Nirlo",
-  description: "Thank you for upgrading your Nirlo plan.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getTranslator();
+  return { title: t("Success — Nirlo"), description: t("Thank you for upgrading your Nirlo plan.") };
+}
 
 type SearchParams = {
   session_id?: string | string[];
 };
 
 type SuccessState = {
+  /** Empty when the plan could not be read. */
   planName: string;
   confirmed: boolean;
   message: string;
   /** What the plan includes, as listed on /pricing. Null when the plan could not be read. */
-  features: readonly string[] | null;
+  features: readonly SiteMessage[] | null;
 };
 
-async function resolveSuccessState(searchParams?: SearchParams): Promise<SuccessState> {
+async function resolveSuccessState(t: Translate, searchParams?: SearchParams): Promise<SuccessState> {
   const raw = searchParams?.session_id;
   const sessionId = Array.isArray(raw) ? raw[0] : raw;
 
   if (!sessionId) {
     return {
-      planName: "your new plan",
+      planName: "",
       confirmed: false,
       features: null,
       message:
-        "Your payment is being finalized. If this page was opened manually, check Plan and usage in Settings for the latest status.",
+        t("Your payment is being finalized. If this page was opened manually, check Plan and usage in Settings for the latest status."),
     };
   }
 
@@ -54,22 +58,24 @@ async function resolveSuccessState(searchParams?: SearchParams): Promise<Success
       confirmed,
       features: confirmed ? features : null,
       message: confirmed
-        ? `Your ${planName} subscription is now active.`
-        : "Your payment is processing. It can take a moment for billing status to refresh.",
+        ? t("Your {plan} subscription is now active.", { plan: planName })
+        : t("Your payment is processing. It can take a moment for billing status to refresh."),
     };
   } catch {
     return {
-      planName: "your new plan",
+      planName: "",
       confirmed: false,
       features: null,
-      message: "We could not verify this checkout session yet. Visit Settings to confirm subscription status.",
+      message: t("We could not verify this checkout session yet. Visit Settings to confirm subscription status."),
     };
   }
 }
 
 export default async function SuccessPage({ searchParams }: { searchParams?: Promise<SearchParams> }) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
-  const state = await resolveSuccessState(resolvedSearchParams);
+  const { locale, t } = await getTranslator();
+  const siteText = siteTranslator(locale);
+  const state = await resolveSuccessState(t, resolvedSearchParams);
 
   return (
     <div className="min-h-screen bg-quill-bg text-quill-text flex items-center justify-center">
@@ -93,7 +99,7 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
           </div>
 
           <h1 className="text-2xl font-bold text-quill-text mb-2">
-            {state.confirmed ? `Welcome to ${state.planName}!` : "Checkout received"}
+            {state.confirmed ? t("Welcome to {plan}!", { plan: state.planName }) : t("Checkout received")}
           </h1>
 
           <p className="text-quill-muted mb-8">{state.message}</p>
@@ -101,12 +107,12 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
           <div className="space-y-4">
             {state.features && (
               <div className="bg-quill-surface-2 rounded-xl border border-quill-border p-4">
-                <h3 className="font-semibold text-quill-text mb-2">Your new features</h3>
+                <h3 className="font-semibold text-quill-text mb-2">{t("Your new features")}</h3>
                 <ul className="text-left text-sm text-quill-muted space-y-2">
                   {state.features.map((feature) => (
                     <li key={feature} className="flex items-start gap-2">
                       <span className="mt-1.75 h-1.5 w-1.5 shrink-0 rounded-full bg-quill-accent" aria-hidden="true" />
-                      {feature}
+                      {siteText(feature)}
                     </li>
                   ))}
                 </ul>
@@ -118,20 +124,20 @@ export default async function SuccessPage({ searchParams }: { searchParams?: Pro
                 href="/agent"
                 className="flex-1 flex items-center justify-center h-10 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-semibold transition-all"
               >
-                Start Building with Nirlo
+                {t("Start Building with Nirlo")}
               </Link>
 
               <Link
                 href="/settings"
                 className="flex-1 flex items-center justify-center h-10 rounded-xl border border-quill-border text-sm font-medium text-quill-text hover:bg-quill-border transition-all"
               >
-                Manage Subscription
+                {t("Manage Subscription")}
               </Link>
             </div>
           </div>
         </div>
 
-        <p className="text-xs text-quill-muted mt-12">Your billing confirmation has been sent to your email address.</p>
+        <p className="text-xs text-quill-muted mt-12">{t("Your billing confirmation has been sent to your email address.")}</p>
       </div>
     </div>
   );

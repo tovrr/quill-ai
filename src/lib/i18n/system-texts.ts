@@ -97,6 +97,9 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Failed to remove selection",
   "Failed to pull repo ({status})",
   "Unauthorized",
+  "Document not found",
+  "File not found",
+  "Internal server error",
   "GitHub not connected",
   "No text files found in this repo (or all files were too large/binary).",
   "This run is incomplete: the answer reached the maximum length. Shorten the workflow's instruction.",
@@ -197,7 +200,7 @@ export function runText(messages: Messages | null, text: string): string {
 
 /**
  * The marks left by `shared-message.ts` where a file or an image was, translated inside the text.
- * A caption has at most 300 characters (`generatedImageCaption`).
+ * `imageNotSharedText` cuts a caption at 300 characters.
  */
 export function sharedMediaText(messages: Messages | null, text: string): string {
   if (!messages) return text;

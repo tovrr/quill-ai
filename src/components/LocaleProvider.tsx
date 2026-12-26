@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { answerText, runText, sharedMediaText, systemText } from "@/lib/i18n/system-texts";
-import { dateLocale, planText, translate, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
+import { dateLocale, planText, translate, type Locale, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
 
 const MessagesContext = createContext<Messages | null>(null);
 
@@ -40,9 +40,14 @@ export function useRunText(): (text: string) => string {
   return useCallback((text) => runText(messages, text), [messages]);
 }
 
-/** For dates. Only the French pages carry messages. */
+/** The language of the app. Only the French pages carry messages. */
+export function useLocale(): Locale {
+  return useContext(MessagesContext) ? "fr" : "en";
+}
+
+/** For dates. */
 export function useDateLocale(): string | undefined {
-  return dateLocale(useContext(MessagesContext) ? "fr" : "en");
+  return dateLocale(useLocale());
 }
 
 /** For the text of a message on the public page of a shared chat. */
