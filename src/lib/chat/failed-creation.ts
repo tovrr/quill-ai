@@ -27,7 +27,17 @@ export function failedBuildRequest(messages: Messages): string | null {
   const before = beforeFailure(messages);
   const last = messages.at(-1);
   if (!before || last?.role !== "user" || !isAboutLastBuild(last.content) || detectBuildIntent(last.content)) return null;
-  return requestBefore(before).asks.join("\n").slice(0, MAX_QUOTED_REQUEST) || null;
+  const [request, ...changes] = requestBefore(before).asks;
+  if (!request) return null;
+  // A long request is cut, not the changes sent after it.
+  const later = changes.join("\n").slice(-MAX_QUOTED_REQUEST / 2);
+  return [request.slice(0, MAX_QUOTED_REQUEST - later.length), later].filter(Boolean).join("\n");
+}
+
+/** For an answer in the chat after a failed build: with that request left open, the model answers it instead. */
+export function failedBuildNote(messages: Messages): string | null {
+  if (!beforeFailure(messages)) return null;
+  return "The previous build failed, and the user was told. Do not build it in this answer and do not write its code: answer their last message only.";
 }
 
 const MAX_QUOTED_REQUEST = 2_000;

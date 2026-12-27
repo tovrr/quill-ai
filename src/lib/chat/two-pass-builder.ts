@@ -4,7 +4,7 @@ import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
-import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
@@ -149,6 +149,11 @@ const MIN_DRAFT_MS = 20_000;
 const SECOND_DRAFT_RULE = [
   "A first attempt was stopped because it did not end. Keep this one compact.",
   "Draw every picture with a few simple shapes, a CSS gradient or an emoji.",
+].join("\n");
+
+const UNREADABLE_DRAFT_RULE = [
+  "A first attempt could not be read: its JSON was not valid. Keep this one compact.",
+  "Inside a JSON string, write every double quote as \\\" and every line break as \\n. In the code, prefer single quotes.",
 ].join("\n");
 
 /** About what the critic's short list takes. */
@@ -467,10 +472,17 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         return pass;
       };
 
+      const logUnreadable = (step: string, text: string) =>
+        console.warn(
+          JSON.stringify({ event: "builder.unreadable_step", provider, model: modelId, step, reason: unreadableReason(text), length: text.length }),
+        );
+
+      let isRestarted = false;
       let draftStartedAt = Date.now();
       let draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
       if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS) {
         draftStartedAt = Date.now();
+        isRestarted = true;
         const system = `${systemPrompt}\n\n${SECOND_DRAFT_RULE}`;
         draft = await runPass("second-draft", { system, messages: safeModelMessages });
       }
@@ -547,6 +559,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       }
 
       if (!artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
+        logUnreadable(rewriteStop ? "draft" : "rewrite", finalText);
         const repair = await runPass("repair", {
           system: systemPrompt,
           prompt: buildArtifactRepairPrompt(safeUserInput, requestedBuilderTarget, finalText),
@@ -556,6 +569,21 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           finalText = repair.text;
           artifact = repairedArtifact;
           finalMetadata = repair.providerMetadata;
+        } else if (!repair.incomplete) {
+          logUnreadable("repair", repair.text);
+        }
+      }
+
+      // The repair works from the broken text and often keeps its fault: start again from the request, once.
+      if (!artifact && !isRestarted && readSharedCreation(finalText) && hasTimeFor(fullPassMs, deadlineAt)) {
+        const system = `${systemPrompt}\n\n${UNREADABLE_DRAFT_RULE}`;
+        const restart = await runPass("restart", { system, messages: safeModelMessages });
+        artifact = restart.incomplete ? null : parseBuilderArtifact(restart.text);
+        if (artifact) {
+          finalText = restart.text;
+          finalMetadata = restart.providerMetadata;
+        } else if (!restart.incomplete) {
+          logUnreadable("restart", restart.text);
         }
       }
 

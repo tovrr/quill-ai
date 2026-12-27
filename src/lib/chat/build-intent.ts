@@ -237,7 +237,7 @@ function reportsDefect(sentence: string): boolean {
 
 /** "Fix it", "please", "thanks": says nothing of what to build. */
 const NO_SUBJECT =
-  /^\W*(?:(?:please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
+  /^\W*(?:(?:hello|hi|hey|ok(?:ay)?|bonjour|salut|please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
 const ASKS_FOR_ONE = /\b(?:make|create|build|do|write|design|generate|want|need|crée[rz]?|cr[ée]er|fai[st]|faire|écris|veux|voudrais)\s+(?:me\s+|moi\s+)?(?:an?|une?)\s/iu;
 
 /** "Make a snake game", "Je veux un portfolio": asks for something new, whatever it is. */
@@ -245,20 +245,36 @@ export function asksForOne(text: string): boolean {
   return ASKS_FOR_ONE.test(text.slice(0, 4000));
 }
 
+/**
+ * A request without a verb that only looks like a report. Only sure forms, each matched as a whole:
+ * whatever is not listed here stays a report, as people word those in many ways.
+ */
+const NAMES_NEW_THING = [
+  // "Snake game with an empty screen at the start", "Un jeu de serpent avec un écran vide".
+  /^\W*(?:an?\s+)?(?!(?:same|the|this|that|my|your|our)\s)[\p{L}-]+\s+game\s+(?:with|where)\s/iu,
+  /^\W*(?:un\s+)?jeu\s+(?:de\s+|d['’])[\p{L}-]+\s+(?:avec|où)\s/iu,
+  // "Portfolio site for a photographer, my old site is broken".
+  /^\W*(?:an?\s+)?(?!(?:same|the|this|that|my|your|our)\s)[\p{L}-]+\s+(?:site|website|app|page)\s+(?:for|about)\s[^,;.]+[,;]\s*my\s+(?:old|current|existing)\s/iu,
+  // "Bug tracker page", "Blank page template", "A 404 error page", "Page d'erreur personnalisée".
+  /^\W*(?:an?\s+)?(?:bug|error|crash)\s+(?:tracker|tracking|logger|monitoring)(?:\s+(?:page|app|site|website|dashboard))?\W*$/iu,
+  /^\W*(?:an?\s+)?(?:blank|empty)\s+page\s+(?:template|generator)\W*$/iu,
+  /^\W*(?:an?\s+(?:custom\s+)?\d{3}|(?:a\s+)?custom)\s+error\s+page\W*$/iu,
+  /^\W*(?:une\s+)?page\s+d['’]erreur\s+personnalis[ée]e\W*$/iu,
+];
+
 /** A longer message most likely says something of its own. */
 const MAX_REPORT_LENGTH = 160;
 
 /**
  * "Build it again" or "the page is blank": a short message, all of it about a creation of this chat,
- * without saying what it is. "Make a snake game. My old one is broken" is not. In doubt it is not:
- * a message on its own is better than the wrong request beside it.
+ * without saying what it is. "Make a snake game. My old one is broken" is not.
  */
 export function isAboutLastBuild(text: string): boolean {
   if (text.trim().length > MAX_REPORT_LENGTH) return false;
   if (AGAIN.test(text)) return true;
   if (asksForOne(text)) return false;
   const sentences = sentencesOf(text).filter((sentence) => !NO_SUBJECT.test(sentence));
-  return sentences.length > 0 && sentences.every((sentence) => AGAIN.test(sentence) || reportsDefect(sentence));
+  return sentences.length > 0 && sentences.every((sentence) => AGAIN.test(sentence) || (reportsDefect(sentence) && !NAMES_NEW_THING.some((name) => name.test(sentence))));
 }
 
 /** Sent by a button of the chat, not typed: there is nothing to guess. */

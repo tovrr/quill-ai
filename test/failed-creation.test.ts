@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { BUILD_FAILED_TEXT, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
+import { BUILD_FAILED_TEXT, failedBuildNote, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 
 const user = (content: string) => ({ role: "user", content });
@@ -82,6 +82,66 @@ describe("failedBuildRequest", () => {
     alone("Make me a snake game, my old one is broken"),
     alone("Je veux un jeu de serpent. Mon ancien jeu ne marche pas"),
     alone(`The page is blank. ${"The menu is broken. ".repeat(10)}`),
+    alone("Snake game with an empty screen at the start"),
+    alone("Portfolio site for a photographer, my old site is broken"),
+    alone("Un jeu de serpent avec un écran vide au début"),
+    alone("Bug tracker page"),
+    alone("Blank page template"),
+    alone("A 404 error page"),
+    alone("Page d'erreur personnalisée"),
+    // Reports as people word them.
+    ...[
+      "You gave me a blank page",
+      "Got a blank page instead",
+      "JavaScript errors on the page",
+      "Same error on the page",
+      "Blank page issue",
+      "Une page blanche s'affiche",
+      "Same problem, the page is blank",
+      "Unfortunately the page is blank",
+      "Hmm, blank page",
+      "I only get an error page",
+      "Error page again",
+      "An error page",
+      "404 error page",
+      "Dentist site with a blank page",
+      "Dentist site for my clinic, still blank",
+      "Site with errors",
+      "The game with the empty screen again",
+      "Same game with a blank screen",
+      "My app for the clinic, the screen is blank",
+      "Blank page after loading",
+      "Console shows errors on the page",
+      "Tried twice, the page is blank",
+      "J'ai une page d'erreur",
+      "Toujours une page vide",
+      "Même problème, la page est vide",
+      "Rien ne s'affiche sur la page",
+      "Écran blanc",
+      "Page d'erreur 404",
+    ].map(about),
+    about("Dentist page blank"),
+    about("White screen on my phone"),
+    about("Blank page every time"),
+    about("Page d'erreur"),
+    about("The menu is there but the page is blank"),
+    about("I clicked the button and the page is blank"),
+    about("Blank page"),
+    about("Blank screen again"),
+    about("Page still blank"),
+    about("Page blanche"),
+    about("Still getting a blank page"),
+    about("Lots of errors on the page"),
+    about("Page not loading"),
+    about("Hello? The page is blank"),
+    about("Bonjour, la page est vide"),
+    about("The page is blank, please fix it"),
+    about("When I click, nothing happens"),
+    about("Why is the page blank?"),
+    about("Still blank"),
+    about("Blank page with errors"),
+    about("I see a page with an empty screen"),
+    about("The title is fixed but the page is blank"),
     // The request is found by its place, whatever its words.
     [["Build a website for my bakery. My current site is broken.", FAILED, "The page is blank"], "Build a website for my bakery. My current site is broken."],
     [["Build a web app to track bugs in my projects", FAILED, "The page is blank"], "Build a web app to track bugs in my projects"],
@@ -92,12 +152,30 @@ describe("failedBuildRequest", () => {
     [[BEES, FAILED, "Make a snake game", FAILED, "The page is blank"], "Make a snake game"],
     [[BEES, FAILED, "Create a portfolio for a photographer", FAILED, "Try again"], "Create a portfolio for a photographer"],
     [[BEES, FAILED, "Make the title blue", FAILED, "Try again"], `${BEES}\nMake the title blue`],
+    [[BEES, FAILED, "Make a game with a menu", FAILED, "Try again"], "Make a game with a menu"],
+    // Asking for "a" something starts again from there, even for a part: the old request never covers a new one.
+    ...["I want a contact form too", "Make a bigger title", "Make a color picker", "Make a link shortener", "Make a form builder", "Make a menu for my restaurant"].map((request): [string[], string] => [
+      [BEES, FAILED, request, FAILED, "The page is blank"],
+      request,
+    ]),
+    [["Write a poem about cats", "Meow. Another one?", "Yes", "Meow meow. Another?", "Portfolio for a photographer", FAILED, "Try again"], "Portfolio for a photographer"],
     // No failure, or a readable creation was being changed.
     [[BEES, "Hello", "The page is blank"], null],
     [[BEES, PAGE, "Make the title blue", FAILED, "Try again"], null],
     [[BEES], null],
   ])("%j", (texts, expected) => {
     expect(failedBuildRequest(texts.map((text, index) => (index % 2 === 0 ? user(text) : assistant(text))))).toBe(expected);
+  });
+
+  it("keeps the changes sent after a long request", () => {
+    const request = failedBuildRequest([user(`Build a page. ${"x".repeat(5_000)}`), assistant(FAILED), user("Make the title blue"), assistant(FAILED), user("Try again")]);
+    expect(request).toHaveLength(2_001);
+    expect(request).toMatch(/^Build a page\..*\nMake the title blue$/s);
+  });
+
+  it("is not answered in the chat in place of the last message", () => {
+    expect(failedBuildNote([user(BEES), assistant(FAILED), user("Make a snake game")])).toContain("last message only");
+    expect(failedBuildNote([user(BEES), assistant("Hello"), user("Make a snake game")])).toBeNull();
   });
 
   it("is quoted to the builder", () => {
