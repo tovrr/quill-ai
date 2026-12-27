@@ -13,7 +13,7 @@ const BROKEN_FILE =
 const TEXT_ENTRY = /"([^"\n]+)"(?=(\s*:\s*"))/g;
 const FILE_NAME = /\.(?:tsx?|jsx?|s?css|json|md|html)$/i;
 /** What follows the last file of a map for the chat: another file, or the end of the answer. */
-const NEXT_FILE = /"\s*,\s*"[^"\n]+\.(?:tsx?|jsx?|s?css|json|md|html)"\s*:/i;
+const NEXT_FILE = /"\s*,\s*"[^"\n]+\.(?:tsx?|jsx?|[mc]js|s?css|json|md|html|svg)"\s*:/i;
 const JSON_START = /\{\s*"/;
 const TYPES: readonly string[] = ["page", "react-app", "nextjs-bundle", "document"] satisfies BuilderArtifactType[];
 
@@ -81,7 +81,7 @@ function hasFileMap(content: string): boolean {
   if (first < 0) return false;
   // The value itself may be empty: its opening quote is not the one that ends it.
   const rest = content.slice(first);
-  return NEXT_FILE.test(rest) || /"\s*(?:\}\s*)?$/.test(rest.slice(rest.lastIndexOf('"')));
+  return NEXT_FILE.test(rest) || /"[\s}]*$/.test(rest.slice(rest.lastIndexOf('"')));
 }
 
 /** Reads the JSON string that starts at `start`, after its opening quote. */
