@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { useAndroidApp } from "@/components/AndroidApp";
+import { withoutUpgrade } from "@/lib/mobile-app";
 import { answerText, runText, sharedMediaText, systemText } from "@/lib/i18n/system-texts";
 import { dateLocale, planText, translate, type Locale, type Message, type Messages, type Translate } from "@/lib/i18n/translate";
 
@@ -25,19 +27,22 @@ export function usePlanText(): (label: string) => string {
 /** For errors and notices that reach the component as data. */
 export function useSystemText(): (text: string, fallback?: Message) => string {
   const messages = useContext(MessagesContext);
-  return useCallback((text, fallback) => systemText(messages, text, fallback), [messages]);
+  const inAndroidApp = useAndroidApp();
+  return useCallback((text, fallback) => systemText(messages, inAndroidApp ? withoutUpgrade(text) : text, fallback), [messages, inAndroidApp]);
 }
 
 /** For the text of an answer, which can end with a notice. */
 export function useAnswerText(): (text: string) => string {
   const messages = useContext(MessagesContext);
-  return useCallback((text) => answerText(messages, text), [messages]);
+  const inAndroidApp = useAndroidApp();
+  return useCallback((text) => answerText(messages, inAndroidApp ? withoutUpgrade(text) : text), [messages, inAndroidApp]);
 }
 
 /** For the result of an Autopilot run, which can start or end with a notice. */
 export function useRunText(): (text: string) => string {
   const messages = useContext(MessagesContext);
-  return useCallback((text) => runText(messages, text), [messages]);
+  const inAndroidApp = useAndroidApp();
+  return useCallback((text) => runText(messages, inAndroidApp ? withoutUpgrade(text) : text), [messages, inAndroidApp]);
 }
 
 /** The language of the app. Only the French pages carry messages. */

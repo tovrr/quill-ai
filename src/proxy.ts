@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import crypto from "crypto";
+import { isAndroidApp, isPricePage } from "@/lib/mobile-app";
 import { isUnlistedPage } from "@/lib/seo/site";
 
 /**
@@ -51,6 +52,10 @@ function buildCsp(nonce: string, isDev: boolean): string {
 }
 
 export function proxy(request: NextRequest) {
+  if (isPricePage(request.nextUrl.pathname) && isAndroidApp(request.headers.get("user-agent"))) {
+    return NextResponse.redirect(new URL("/agent", request.url));
+  }
+
   const nonce = crypto.randomBytes(16).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const csp = buildCsp(nonce, isDev);

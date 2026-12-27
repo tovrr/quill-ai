@@ -25,6 +25,7 @@ import {
   saveAppSettings,
 } from "@/lib/ui-settings";
 import { initialSettingsView, settingsViewAfterBack, type SettingsSection } from "@/lib/settings/window-view";
+import { useAndroidApp } from "@/components/AndroidApp";
 import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Message } from "@/lib/i18n/translate";
@@ -119,6 +120,7 @@ type UsageData = {
 
 export function SettingsModal({ open, onClose, initialSection }: SettingsModalProps) {
   const t = useT();
+  const inAndroidApp = useAndroidApp();
   const planText = usePlanText();
   const locale = useLocale();
   const router = useRouter();
@@ -361,7 +363,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
                   </span>
                 </Row>
 
-                {planLabel === "Free" && (
+                {planLabel === "Free" && !inAndroidApp && (
                   <div className="mt-3 p-4 rounded-xl border border-quill-glow-22 bg-quill-glow-05">
                     <p className="text-sm font-semibold text-quill-text">{t("Upgrade to Pro")}</p>
                     <p className="text-xs text-quill-muted mt-1 mb-3">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import { NirloBackdrop, NirloWordmark } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
@@ -24,12 +25,14 @@ export function HomeView({ locale }: { locale: Locale }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href={sitePath(locale, "/pricing")}
-              className="max-[359px]:hidden flex items-center h-9 px-3 rounded-xl text-sm text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
-            >
-              {t("Pricing")}
-            </Link>
+            <WebsiteOnly>
+              <Link
+                href={sitePath(locale, "/pricing")}
+                className="max-[359px]:hidden flex items-center h-9 px-3 rounded-xl text-sm text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
+              >
+                {t("Pricing")}
+              </Link>
+            </WebsiteOnly>
             <Link
               href={sitePath(locale, "/about")}
               className="max-sm:hidden flex items-center h-9 px-3 rounded-xl text-sm text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
@@ -134,9 +137,11 @@ export function HomeView({ locale }: { locale: Locale }) {
             <Link href={sitePath(locale, "/about")} className="hover:text-quill-text transition-colors">
               {t("About")}
             </Link>
-            <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">
-              {t("Pricing")}
-            </Link>
+            <WebsiteOnly>
+              <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">
+                {t("Pricing")}
+              </Link>
+            </WebsiteOnly>
             <Link href="/docs" className="hover:text-quill-text transition-colors">
               {t("Docs")}
             </Link>

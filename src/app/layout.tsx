@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Inter, Sora } from "next/font/google";
+import { AndroidAppProvider } from "@/components/AndroidApp";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { Providers } from "@/components/Providers";
 import { UsageAnalytics } from "@/components/UsageAnalytics";
 import { DeviceAwareness } from "@/components/DeviceAwareness";
 import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
 import { getLocaleMessages, getTranslator } from "@/lib/i18n/server";
-import { viewportFitFor } from "@/lib/mobile-app";
+import { isAndroidApp, viewportFitFor } from "@/lib/mobile-app";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -135,7 +136,8 @@ export default async function RootLayout({
   // uses this header to apply the nonce to its own inline bootstrap scripts
   // (RSC payload, hydration markers) — without it, strict CSP blocks
   // client-component pages from hydrating and the page stays blank.
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
 
   const { locale, messages } = await getLocaleMessages();
 
@@ -158,7 +160,9 @@ export default async function RootLayout({
         <DeviceAwareness />
         <NativeSignInListener />
         <LocaleProvider messages={messages}>
-          <Providers nonce={nonce}>{children}</Providers>
+          <AndroidAppProvider value={isAndroidApp(requestHeaders.get("user-agent"))}>
+            <Providers nonce={nonce}>{children}</Providers>
+          </AndroidAppProvider>
         </LocaleProvider>
         <UsageAnalytics />
       </body>

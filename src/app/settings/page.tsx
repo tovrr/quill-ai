@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import { redirect } from "next/navigation";
 import { headers as nextHeaders } from "next/headers";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
@@ -322,11 +323,15 @@ export default async function SettingsPage({
                             ? t("Subscription ended. Your account is on the Free plan.")
                             : isTrial
                               ? t("Free trial of Pro, ends {date}", { date: formatDate(entitlement?.trialEndsAt, locale) })
-                              : isFreePlan
-                                ? t("Higher limits with Pro.")
-                                : t("${price}/month", {
-                                    price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
-                                  })}
+                              : (
+                                  <WebsiteOnly>
+                                    {isFreePlan
+                                      ? t("Higher limits with Pro.")
+                                      : t("${price}/month", {
+                                          price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                        })}
+                                  </WebsiteOnly>
+                                )}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -343,22 +348,36 @@ export default async function SettingsPage({
                           {statusText}
                         </span>
                       )}
-                      {canManageBilling ? (
-                        <Button asChild variant="outline" className="h-10 rounded-xl">
-                          <Link href="/api/stripe/portal">{t("Manage")}</Link>
-                        </Button>
-                      ) : (
-                        (isFreePlan || isTrial) && (
-                          <Button
-                            asChild
-                            className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
-                          >
-                            <Link href={sitePath(locale, "/pricing")}>{t("See plans")}</Link>
+                      <WebsiteOnly>
+                        {canManageBilling ? (
+                          <Button asChild variant="outline" className="h-10 rounded-xl">
+                            <Link href="/api/stripe/portal">{t("Manage")}</Link>
                           </Button>
-                        )
-                      )}
+                        ) : (
+                          (isFreePlan || isTrial) && (
+                            <Button
+                              asChild
+                              className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
+                            >
+                              <Link href={sitePath(locale, "/pricing")}>{t("See plans")}</Link>
+                            </Button>
+                          )
+                        )}
+                      </WebsiteOnly>
                     </div>
                   </div>
+
+                  {showsBillingDetails(entitlement) && (
+                    <WebsiteOnly
+                      inApp={
+                        <p className="mt-4 border-t border-quill-border pt-4 text-sm text-quill-muted">
+                          {t("Manage your subscription on the Nirlo website.")}
+                        </p>
+                      }
+                    >
+                      {null}
+                    </WebsiteOnly>
+                  )}
 
                   {isTrial && (
                     <p className="mt-4 border-t border-quill-border pt-4 text-sm text-quill-muted">
@@ -374,10 +393,12 @@ export default async function SettingsPage({
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between">
-                        <span className="text-sm text-quill-muted">{t("Payment method")}</span>
-                        <span className="text-sm">{t("Managed in Stripe portal")}</span>
-                      </div>
+                      <WebsiteOnly>
+                        <div className="flex justify-between">
+                          <span className="text-sm text-quill-muted">{t("Payment method")}</span>
+                          <span className="text-sm">{t("Managed in Stripe portal")}</span>
+                        </div>
+                      </WebsiteOnly>
                       <div className="flex justify-between">
                         <span className="text-sm text-quill-muted">{t("Billing email")}</span>
                         <span className="text-sm">{sessionData.user.email ?? "—"}</span>
@@ -431,19 +452,21 @@ export default async function SettingsPage({
 
               {/* Only for a paid plan with a Stripe subscription to cancel. */}
               {showCancelSubscription && (
-                <div>
-                  <h3 className="mb-2 px-1 text-sm text-quill-red">{t("Danger Zone")}</h3>
+                <WebsiteOnly>
+                  <div>
+                    <h3 className="mb-2 px-1 text-sm text-quill-red">{t("Danger Zone")}</h3>
 
-                  <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-4">
-                    <Button asChild variant="destructive" className="w-full">
-                      <Link href="/api/stripe/portal">{t("Cancel Subscription")}</Link>
-                    </Button>
+                    <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-4">
+                      <Button asChild variant="destructive" className="w-full">
+                        <Link href="/api/stripe/portal">{t("Cancel Subscription")}</Link>
+                      </Button>
 
-                    <div className="text-xs text-quill-muted">
-                      {t("Your plan remains active until the end of your current billing period. You can cancel or update billing in Stripe.")}
+                      <div className="text-xs text-quill-muted">
+                        {t("Your plan remains active until the end of your current billing period. You can cancel or update billing in Stripe.")}
+                      </div>
                     </div>
                   </div>
-                </div>
+                </WebsiteOnly>
               )}
             </div>
           </SettingsSection>

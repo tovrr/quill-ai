@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
+import { WebsiteOnly } from "@/components/AndroidApp";
 import { useLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { sitePath } from "@/lib/i18n/site-path";
@@ -58,9 +59,11 @@ function TemplatesContent() {
               <Link href="/docs" className="hover:text-quill-text transition-colors">
                 {t("Documentation")}
               </Link>
-              <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">
-                {t("Pricing")}
-              </Link>
+              <WebsiteOnly>
+                <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">
+                  {t("Pricing")}
+                </Link>
+              </WebsiteOnly>
             </div>
           </div>
         </footer>

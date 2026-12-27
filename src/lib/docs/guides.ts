@@ -2,6 +2,8 @@
 
 export interface GuideBlock {
   heading: string;
+  /** Not shown in the Android app, which has no purchase to manage. */
+  websiteOnly?: true;
   /** Paragraphs shown before the steps. */
   text?: string[];
   /** A numbered list, for things done in order. */
@@ -314,6 +316,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         heading: "Cancel",
+        websiteOnly: true,
         text: [
           "Cancel from Settings at any time. Your plan stays active until the end of the period you paid for.",
         ],

@@ -26,6 +26,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAndroidApp } from "@/components/AndroidApp";
 import { useLocale, useT } from "@/components/LocaleProvider";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Message } from "@/lib/i18n/translate";
@@ -110,6 +111,7 @@ export function TaskInput({
   mascot,
 }: TaskInputProps) {
   const t = useT();
+  const inAndroidApp = useAndroidApp();
   const locale = useLocale();
   const router = useRouter();
   const [value, setValue] = useState("");
@@ -376,7 +378,7 @@ export function TaskInput({
               <span className="hidden truncate sm:inline">
                 {searchesExhausted ? t(WEB_SEARCH_OFFER_TEXT.noneLeft) : searchesLeftLabel}
               </span>
-              {searchesExhausted && webSearchCanUpgrade && (
+              {searchesExhausted && webSearchCanUpgrade && !inAndroidApp && (
                 <Link href={sitePath(locale, "/pricing")} className="text-quill-text underline underline-offset-2">
                   {t(WEB_SEARCH_OFFER_TEXT.upgrade)}
                 </Link>
@@ -404,6 +406,8 @@ export function TaskInput({
               return (
                 <DropdownMenuItem
                   key={m.id}
+                  // The other modes open the prices, which the Android app does not show.
+                  disabled={!isEnabled && inAndroidApp}
                   onClick={() => (isEnabled ? onModeChange(m.id) : router.push(sitePath(locale, "/pricing")))}
                   className={MENU_ITEM_CLASS}
                 >

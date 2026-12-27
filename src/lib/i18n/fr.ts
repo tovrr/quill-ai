@@ -603,6 +603,7 @@ export const FR = {
   "Sign in to use web search.": "Connectez-vous pour chercher sur le web.",
   "Web search is not configured yet.": "La recherche web n’est pas encore configurée.",
   "Think and Pro are paid modes. Upgrade your account to use them.": "Réflexion et Pro sont des modes payants. Changez d’offre pour les utiliser.",
+  "Think and Pro are paid modes.": "Réflexion et Pro sont des modes payants.",
   "Too many requests. Please retry shortly.": "Trop de demandes. Réessayez dans un instant.",
   "You do not have access to this chat.": "Vous n’avez pas accès à ce chat.",
   "Image generation failed. Please try again.": "La création de l’image a échoué. Veuillez réessayer.",
@@ -1069,5 +1070,6 @@ export const FR = {
   "Your new features": "Vos nouvelles fonctions",
   "Start Building with Nirlo": "Commencer avec Nirlo",
   "Manage Subscription": "Gérer l’abonnement",
+  "Manage your subscription on the Nirlo website.": "Gérez votre abonnement sur le site de Nirlo.",
   "Your billing confirmation has been sent to your email address.": "La confirmation a été envoyée à votre adresse e-mail.",
 } as const;
