@@ -56,6 +56,14 @@ describe("withTailwindStyles", () => {
     expect(html).not.toContain("cdn.tailwindcss.com");
   });
 
+  it.each(['type="text/javascript"', "type='module'", "type=text/babel"])("keeps a script with a quoted type working: %s", async (type) => {
+    const html = await withTailwindStyles(
+      page(`<script src="https://cdn.jsdelivr.net/npm/tailwindcss-cdn@3"></script><script ${type}>tailwind.config = {}; start();</script>`),
+    );
+    expect(html).toContain(`<script ${type}>window.tailwind = window.tailwind || { config: {} };tailwind.config = {}; start();</script>`);
+    expect(html).not.toContain("tailwindcss-cdn");
+  });
+
   it.each(["tailwind.config = {}", "\n window.tailwind.config = { darkMode: 'class', content: ['a;}'] } ;\n"])(
     "removes a script that only sets the config: %s",
     async (code) => {

@@ -176,7 +176,7 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
 }
 
 /** Tailwind itself, not a file that only has its name: `cdn.tailwindcss.com`, `npm/tailwindcss@2/dist/tailwind.min.css`. */
-const TAILWIND_ADDRESS = String.raw`\s{0,9}=\s{0,9}["']?[^"'\s<>]{0,2000}(?:(?<!@)tailwindcss(?![\w-])|@tailwindcss\/browser|\/tailwind(?:\.min)?\.(?:css|js))`;
+const TAILWIND_ADDRESS = String.raw`\s{0,9}=\s{0,9}["']?[^"'\s<>]{0,2000}(?:(?<!@)tailwindcss(?:-cdn)?(?![\w-])|@tailwindcss\/browser|\/tailwind(?:\.min)?\.(?:css|js))`;
 const TAILWIND_SCRIPT = new RegExp(String.raw`<script\b(?=[^<>]{0,2000}\bsrc${TAILWIND_ADDRESS})[^<>]*>\s*<\/script>`, "gi");
 const TAILWIND_SHEET = new RegExp(
   String.raw`<link\b(?=[^<>]{0,2000}\brel\s{0,9}=\s{0,9}["']?stylesheet)(?=[^<>]{0,2000}\bhref${TAILWIND_ADDRESS})[^<>]*>`,
@@ -184,7 +184,7 @@ const TAILWIND_SHEET = new RegExp(
 );
 const INLINE_SCRIPT = /(<script\b[^<>]*>)((?:(?!<script\b)[\s\S])*?)<\/script>/gi;
 /** A script that holds data: a line of code would break it. */
-const DATA_SCRIPT = /\btype\s{0,9}=\s{0,9}["']?(?!module|[\w/-]*(?:javascript|babel|jsx))/i;
+const DATA_SCRIPT = /\btype\s{0,9}=\s{0,9}(?!["']?(?:module|[\w/-]{0,60}(?:javascript|babel|jsx)))/i;
 
 /** True when the script sets the config and does nothing else. */
 function isOnlyConfig(code: string): boolean {
