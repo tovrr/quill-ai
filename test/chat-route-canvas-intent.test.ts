@@ -120,6 +120,8 @@ describe("chat route: chat or Canvas", () => {
       expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(expect.objectContaining({ openArtifact: "nextjs-bundle" }));
       expect(mocks.buildTwoPassBuilderStream).toHaveBeenCalledOnce();
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("Next.js bundle requirements");
+      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("The previous build failed");
+      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain('"Build a Next.js app"');
       expect(mocks.streamText).not.toHaveBeenCalled();
     });
 
@@ -128,6 +130,13 @@ describe("chat route: chat or Canvas", () => {
       expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
       expect(mocks.streamText).toHaveBeenCalledOnce();
     });
+  });
+
+  it("does not speak of a failed build when a creation is open, or for a first request", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas: false });
+    for (const body of [{}, { builderSession: { lastArtifactType: "page" } }]) await POST(chatRequest("The page is blank", body));
+    expect(mocks.buildTwoPassBuilderStream).toHaveBeenCalledTimes(2);
+    for (const [{ systemPrompt }] of mocks.buildTwoPassBuilderStream.mock.calls) expect(systemPrompt).not.toContain("The previous build failed");
   });
 
   it("gives the builder its time limits, well inside those of the platform", async () => {

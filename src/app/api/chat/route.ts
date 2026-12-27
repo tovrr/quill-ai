@@ -8,7 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
-import { failedCreationType } from "@/lib/chat/failed-creation";
+import { failedBuildPrompt, failedCreationType } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -667,6 +667,9 @@ export async function POST(req: Request) {
           openArtifact,
         ),
       );
+
+      const failedBuild = builderSession.lastArtifactType ? null : failedBuildPrompt(textMsgs);
+      if (failedBuild) systemPromptParts.push(failedBuild);
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {

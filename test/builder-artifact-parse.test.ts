@@ -254,6 +254,7 @@ describe("isUnreadableCreation", () => {
     const broken = envelope("nextjs-bundle", { files: { ...files, "app/page.tsx": 12 } });
     for (const content of [wrap(broken), broken, `\`\`\`json\n${broken}\n\`\`\``]) expect(isUnreadableCreation(content)).toBe(true);
     for (const gap of ["\n\n", " "]) expect(isUnreadableCreation(`Here is your app:${gap}${wrap(broken)}`)).toBe(true);
+    expect(isUnreadableCreation(`Here is your app: ${broken}`)).toBe(true);
     const example = '<quill-artifact>{ "artifactVersion": 1, "artifact": { "type": "page", ... } }</quill-artifact>';
     expect(isUnreadableCreation(`Nirlo uses this format:\n${example}\nThe type says what it is.`)).toBe(false);
     for (const content of [wrap(envelope("nextjs-bundle")), "Hello", "Nirlo writes <quill-artifact> around a creation.", `Here is your app:\n${wrap(envelope("nextjs-bundle"))}`]) {

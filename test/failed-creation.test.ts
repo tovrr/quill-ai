@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { BUILD_FAILED_TEXT, failedCreationType } from "@/lib/chat/failed-creation";
+import { BUILD_FAILED_TEXT, failedBuildPrompt, failedCreationType } from "@/lib/chat/failed-creation";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 
 const user = (content: string) => ({ role: "user", content });
@@ -36,12 +36,34 @@ describe("failedCreationType", () => {
   it("looks past a creation too broken to say its type", () => {
     const messages = [user("Build a Next.js app"), assistant('<quill-artifact>{"artifactVersion":1,'), user("Try again"), assistant(BUILD_FAILED_TEXT)];
     expect(failedCreationType(messages)).toBe("nextjs-bundle");
+    expect(failedCreationType(messages.slice(0, 2))).toBe("nextjs-bundle");
   });
 
   it("gives nothing for any other last answer", () => {
     expect(failedCreationType([])).toBeUndefined();
     expect(failedCreationType([user("Hi"), assistant("Hello")])).toBeUndefined();
     expect(failedCreationType([user("Build it"), assistant(BROKEN), user("why?"), assistant("Because.")])).toBeUndefined();
+  });
+});
+
+describe("failedBuildPrompt", () => {
+  const failed = assistant(BUILD_FAILED_TEXT);
+  const request = user('Build a Next.js page for "Bees"');
+
+  it("quotes the request when the last message is only about the failure", () => {
+    for (const text of ["The page is blank", "Build it again", "It does not work", "La page est vide"]) {
+      expect(failedBuildPrompt([request, failed, user(text)])).toContain(JSON.stringify(request.content));
+      expect(failedBuildPrompt([request, failed, user("Try again"), failed, user(text)])).toContain(JSON.stringify(request.content));
+      expect(failedBuildPrompt([request, assistant(BROKEN), user(text)])).toContain(JSON.stringify(request.content));
+    }
+  });
+
+  it("says nothing for a new request, without a failure, or when a readable creation was being changed", () => {
+    const page = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<!doctype html><html><body><h1>Bees</h1></body></html>"}}}</quill-artifact>';
+    expect(failedBuildPrompt([request, failed, user("Build a landing page for a dentist instead")])).toBeNull();
+    expect(failedBuildPrompt([request, assistant("Hello"), user("The page is blank")])).toBeNull();
+    expect(failedBuildPrompt([request, assistant(page), user("Make the title blue"), failed, user("Try again")])).toBeNull();
+    expect(failedBuildPrompt([request])).toBeNull();
   });
 });
 

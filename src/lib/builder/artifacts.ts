@@ -722,7 +722,7 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
 
 const STARTS_AS_CREATION = /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i;
 /** After a sentence such as "Here is your app:". An example of the format is shorter than a creation. */
-const HOLDS_CREATION = /<quill-artifact>\s*\{\s*"/i;
+const HOLDS_CREATION = /<quill-artifact>\s*\{\s*"|\{\s*"artifactVersion"\s*:/i;
 const MIN_CREATION_LENGTH = 400;
 
 function holdsCreation(content: string): boolean {
