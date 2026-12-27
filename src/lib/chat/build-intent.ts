@@ -238,10 +238,6 @@ function reportsDefect(sentence: string): boolean {
 /** "Fix it", "please", "thanks": says nothing of what to build. */
 const NO_SUBJECT =
   /^\W*(?:(?:hello|hi|hey|ok(?:ay)?|bonjour|salut|please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
-const REPORT_START = new RegExp(
-  `^\\W*(?:${POINTED}|its?|there|everything|nothing|still|now|i|we|when|why|c['’]est|[çc]a|cela|il|elle|tout|rien|toujours|encore|je|j['’]\\p{L}+|on|quand|pourquoi)${END}`,
-  "iu",
-);
 const ASKS_FOR_ONE = /\b(?:make|create|build|do|write|design|generate|want|need|crée[rz]?|cr[ée]er|fai[st]|faire|écris|veux|voudrais)\s+(?:me\s+|moi\s+)?(?:an?|une?)\s/iu;
 
 /** "Make a snake game", "Je veux un portfolio": asks for something new, whatever it is. */
@@ -249,48 +245,36 @@ export function asksForOne(text: string): boolean {
   return ASKS_FOR_ONE.test(text.slice(0, 4000));
 }
 
-const HAS_VERB = word("is|are|was|looks?|seems?|remains?|stays?|est|sont|reste(?:nt)?|semble(?:nt)?");
-const DEFECT_SUBJECTS = word(`preview|aper[çc]u|canvas|screen|[ée]cran|${PAGE_PART}`, "giu");
-const ENDS_WITH_STATE = new RegExp(`${START}(?:${DEFECT_STATE})\\W*$`, "iu");
-const REPORT_FILLER = word(
-  "an?|the|une?|la|les?|des?|d['’]|again|still|just|only|all|completely|totally|here|too|every|time|always|now|" +
-    "getting|got|get|seeing|see|have|having|shows?|encore|toujours|juste|tout|toute|ici|lots?|some|many|plusieurs",
-  "giu",
-);
-
-/** "Snake game with an empty screen": the defect is a detail of the thing asked for. */
-function describesSomething(clause: string): boolean {
-  const thing = /^(.+?)\s(?:with|where|whose|for|about|that|avec|où|dont|pour|sur|qui)\s/iu.exec(clause)?.[1];
-  if (thing !== undefined && !REPORT_START.test(thing) && !reportsDefect(thing)) return true;
-  // "Blank page" and "Dentist page blank" say what is wrong; "Bug tracker page" and "Blank page template" name a thing.
-  if (REPORT_START.test(clause) || HAS_VERB.test(clause) || HAS_FAILURE.test(clause) || ENDS_WITH_STATE.test(clause)) return false;
-  const name = clause.split(/\s(?:on|in|of|after|when|since|with|and|sur|dans|apr[èe]s|quand|depuis|avec|et)\s/iu)[0];
-  return /[\p{L}\p{N}]/u.test(name.replace(STATE, " ").replace(DEFECT_SUBJECTS, " ").replace(REPORT_FILLER, " "));
-}
-
-function isOnlyReport(sentence: string): boolean {
-  if (AGAIN.test(sentence)) return true;
-  if (!reportsDefect(sentence)) return false;
-  return sentence
-    .split(CLAUSE_END)
-    .filter((clause) => /\p{L}/u.test(clause) && !NO_SUBJECT.test(clause))
-    .every((clause) => (AGAIN.test(clause) || SOLVED.test(clause) || REPORT_START.test(clause) || reportsDefect(clause)) && !describesSomething(clause));
-}
+/**
+ * A request without a verb that only looks like a report. Only sure forms, each matched as a whole:
+ * whatever is not listed here stays a report, as people word those in many ways.
+ */
+const NAMES_NEW_THING = [
+  // "Snake game with an empty screen at the start", "Un jeu de serpent avec un écran vide".
+  /^\W*(?:an?\s+)?(?!(?:same|the|this|that|my|your|our)\s)[\p{L}-]+\s+game\s+(?:with|where)\s/iu,
+  /^\W*(?:un\s+)?jeu\s+(?:de\s+|d['’])[\p{L}-]+\s+(?:avec|où)\s/iu,
+  // "Portfolio site for a photographer, my old site is broken".
+  /^\W*(?:an?\s+)?(?!(?:same|the|this|that|my|your|our)\s)[\p{L}-]+\s+(?:site|website|app|page)\s+(?:for|about)\s[^,;.]+[,;]\s*my\s+(?:old|current|existing)\s/iu,
+  // "Bug tracker page", "Blank page template", "A 404 error page", "Page d'erreur personnalisée".
+  /^\W*(?:an?\s+)?(?:bug|error|crash)\s+(?:tracker|tracking|logger|monitoring)(?:\s+(?:page|app|site|website|dashboard))?\W*$/iu,
+  /^\W*(?:an?\s+)?(?:blank|empty)\s+page\s+(?:template|generator)\W*$/iu,
+  /^\W*(?:an?\s+(?:custom\s+)?\d{3}|(?:a\s+)?custom)\s+error\s+page\W*$/iu,
+  /^\W*(?:une\s+)?page\s+d['’]erreur\s+personnalis[ée]e\W*$/iu,
+];
 
 /** A longer message most likely says something of its own. */
 const MAX_REPORT_LENGTH = 160;
 
 /**
  * "Build it again" or "the page is blank": a short message, all of it about a creation of this chat,
- * without saying what it is. "Make a snake game. My old one is broken" is not. In doubt it is not:
- * a message on its own is better than the wrong request beside it.
+ * without saying what it is. "Make a snake game. My old one is broken" is not.
  */
 export function isAboutLastBuild(text: string): boolean {
   if (text.trim().length > MAX_REPORT_LENGTH) return false;
   if (AGAIN.test(text)) return true;
   if (asksForOne(text)) return false;
   const sentences = sentencesOf(text).filter((sentence) => !NO_SUBJECT.test(sentence));
-  return sentences.length > 0 && sentences.every(isOnlyReport);
+  return sentences.length > 0 && sentences.every((sentence) => AGAIN.test(sentence) || (reportsDefect(sentence) && !NAMES_NEW_THING.some((name) => name.test(sentence))));
 }
 
 /** Sent by a button of the chat, not typed: there is nothing to guess. */
