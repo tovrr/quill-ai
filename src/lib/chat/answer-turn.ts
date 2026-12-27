@@ -4,7 +4,7 @@ import { hasRenderableAssistantContent } from "@/lib/ai/assistant-message-utils"
 
 /** What the page knows about the answer to the last question it sent. */
 export type AnswerTurn = {
-  /** When the question was sent; null once its answer is no longer waited for. */
+  /** When the question was sent, or the server last said it was working; null once its answer is no longer waited for. */
   waitingSince: number | null;
   /** The answer was stopped on purpose, until the next question. */
   stopped: boolean;
@@ -15,6 +15,16 @@ export const NO_TURN: AnswerTurn = { waitingSince: null, stopped: false };
 /** A new question forgets the Stop of the one before, so that its own errors are shown. */
 export function questionSent(now: number): AnswerTurn {
   return { waitingSince: now, stopped: false };
+}
+
+/** The server said that it is still working on the answer: the wait starts again from now. */
+export function answerStillComing(turn: AnswerTurn, now: number): AnswerTurn {
+  return turn.waitingSince === null ? turn : { ...turn, waitingSince: now };
+}
+
+/** How long the page still waits before it gives up (ms): 0 when it must now, null when it waits for nothing. */
+export function waitLeft(turn: AnswerTurn, now: number, limitMs: number): number | null {
+  return turn.waitingSince === null ? null : Math.max(0, turn.waitingSince + limitMs - now);
 }
 
 export function answerStopped(): AnswerTurn {

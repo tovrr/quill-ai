@@ -1,4 +1,4 @@
-import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage, type UIMessageChunk } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type LanguageModelUsage, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
@@ -56,6 +56,7 @@ import {
 } from "@/lib/chat/budget-reservations";
 import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
 import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
+import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { isKnowledgeBaseAvailable } from "@/lib/tools/knowledge-base";
@@ -86,7 +87,14 @@ import {
   type FinishInfo,
 } from "@/lib/agent/incomplete-answer";
 
-export const maxDuration = 60;
+/** Seconds. The builder chains several model calls: with 60 s, long creations came back empty. */
+export const maxDuration = 300;
+/** Kept at the end of `maxDuration` to check the creation, save it and send it. */
+const BUILDER_CLOSING_MS = 30_000;
+/** A creation that can be shown is no longer improved after this time: nobody waits minutes for it. */
+const BUILDER_IMPROVE_MS = 75_000;
+/** An answer in the chat still ends after this time, tool steps included. */
+const CHAT_LIMIT_MS = 60_000;
 /** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
 const STREAM_ERROR_TEXT = "An error occurred.";
 const DEBUG_CHAT_LOGS = process.env.DEBUG_CHAT_LOGS === "true";
@@ -781,6 +789,9 @@ export async function POST(req: Request) {
         requestContext.requestId,
       );
 
+    // Without an account nothing is saved: Stop or a closed page also stops the model.
+    const stopSignal = shouldPersist ? undefined : req.signal;
+
     // Set when the model refuses an attached file: shown and saved as the answer.
     let fileRefusal: string | null = null;
     let stepDone = false;
@@ -804,6 +815,9 @@ export async function POST(req: Request) {
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
         questionId: question?.id,
+        deadlineAt: requestContext.startedAt + maxDuration * 1000 - BUILDER_CLOSING_MS,
+        improveUntil: requestContext.startedAt + BUILDER_IMPROVE_MS,
+        stopSignal,
         selectedMode,
         budgetTier: userTier,
         reservation,
@@ -830,8 +844,21 @@ export async function POST(req: Request) {
         provider: resolvedModel.provider,
         model: resolvedModel.modelId,
       });
+    // One text per step, the last one still being written, and the usage of the steps that ended.
+    const stepTexts = [""];
+    const stepUsages: LanguageModelUsage[] = [];
+    const cutUsage = () =>
+      estimateCutUsage({
+        system: requestSystemPrompt,
+        messages: contextMessages,
+        text: stepTexts.at(-1) ?? "",
+        mode: selectedMode,
+        done: stepUsages,
+      });
+    const abortSignal = callSignal(requestContext.startedAt + CHAT_LIMIT_MS, stopSignal);
     const streamParams = {
       model: resolvedModel.model,
+      abortSignal,
       system: requestSystemPrompt,
       messages: contextMessages,
       tools: buildToolsForRequest(toolContext),
@@ -840,8 +867,10 @@ export async function POST(req: Request) {
       // this user's chat is refused before any tool runs.
       experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
       stopWhen: [stepCountIs(maxSteps), loopGuard.stopWhen],
-      onStepFinish: (step: Parameters<typeof loopGuard.onStepFinish>[0]) => {
+      onStepFinish: (step: Parameters<typeof loopGuard.onStepFinish>[0] & { usage: LanguageModelUsage }) => {
         stepDone = true;
+        stepTexts.push("");
+        stepUsages.push(step.usage);
         loopGuard.onStepFinish(step);
       },
       // Only real stream errors: tool errors and invalid tool calls go to toUIMessageStream's
@@ -911,7 +940,7 @@ export async function POST(req: Request) {
             reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
-            usage: await Promise.resolve(result.usage).catch(() => undefined),
+            usage: abortSignal?.aborted ? cutUsage() : await Promise.resolve(result.usage).catch(() => undefined),
             providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
           if (shouldPersist) {
@@ -928,6 +957,32 @@ export async function POST(req: Request) {
 
     const result = streamText({
       ...streamParams,
+      onChunk: ({ chunk }) => {
+        if (chunk.type === "text-delta") stepTexts[stepTexts.length - 1] += chunk.text;
+      },
+      // onFinish is not called for an answer that is cut: its cost counts, and what was written is kept.
+      onAbort: async () => {
+        try {
+          logCut("error");
+          await recordModelUsage({
+            userId: shouldPersist ? userId : undefined,
+            chatId: shouldPersist ? id : undefined,
+            route: "/api/chat",
+            feature: "chat",
+            mode: selectedMode,
+            budgetTier: shouldPersist ? userTier : undefined,
+            reservation,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            usage: cutUsage(),
+          });
+          if (!shouldPersist) return;
+          const answer = withNoticePart(stepTexts.filter((text) => text.trim()).join("\n\n"), CHAT_INCOMPLETE_TEXT.error);
+          await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
+        } catch (error) {
+          reportStreamError(requestContext, error);
+        }
+      },
       onFinish: async ({ text, finishReason, steps, content, totalUsage, providerMetadata }) => {
         // The SDK swallows an error thrown here (it never reaches onError): report it, or a lost
         // assistant message would go unseen.

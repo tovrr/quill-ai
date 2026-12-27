@@ -73,7 +73,8 @@ import { watchEnd } from "@/lib/mascot/animation";
 import { beeMood } from "@/lib/mascot/bee-art";
 import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
-import { NO_TURN, answerEnded, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent } from "@/lib/chat/answer-turn";
+import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
+import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
@@ -574,6 +575,9 @@ export default function AgentPage() {
     id: chatId,
     // Once every approval request of the last answer has a response, the turn goes on.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    onData: (part: { type: string }) => {
+      if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, Date.now());
+    },
     onError: (error: unknown) => {
       // Approval answers the server did not act on become denied calls, so the chat is not stuck.
       setMessages((prev: UIMessage[]) => denyUnfinishedApprovals(prev));
@@ -719,12 +723,14 @@ export default function AgentPage() {
   useEffect(() => {
     if (answerTurnRef.current.waitingSince === null) return;
 
-    const timer = window.setTimeout(() => {
-      const startedAt = answerTurnRef.current.waitingSince;
-      if (startedAt === null) return;
-
-      const elapsed = Date.now() - startedAt;
-      if (elapsed < ASSISTANT_STREAM_WATCHDOG_MS) return;
+    let timer = 0;
+    const check = () => {
+      const left = waitLeft(answerTurnRef.current, Date.now(), ASSISTANT_STREAM_WATCHDOG_MS);
+      if (left === null) return;
+      if (left > 0) {
+        timer = window.setTimeout(check, left);
+        return;
+      }
 
       answerTurnRef.current = answerStopped();
       stop();
@@ -739,7 +745,8 @@ export default function AgentPage() {
         );
       });
       setAgentStatus("error");
-    }, ASSISTANT_STREAM_WATCHDOG_MS);
+    };
+    timer = window.setTimeout(check, ASSISTANT_STREAM_WATCHDOG_MS);
 
     return () => window.clearTimeout(timer);
   }, [messages, setMessages, status, stop]);

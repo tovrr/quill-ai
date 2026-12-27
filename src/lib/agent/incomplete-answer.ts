@@ -196,7 +196,9 @@ type UiChunk = { type: string; [key: string]: unknown };
 
 /**
  * Passes a UI message stream through and adds one notice, as a text part of its own, before
- * the `finish` chunk or before the `error` chunk (the browser stops reading at an error).
+ * the `finish` chunk or before the `error` chunk (the browser stops reading at an error). An
+ * `abort` chunk, for a call cut by its time limit, becomes an unfinished answer: the browser takes
+ * an abort for the user's own Stop and would show the cut text as a whole one.
  * `getNotice` receives what the stream showed; null adds nothing.
  */
 export function appendIncompleteNotice<T extends UiChunk>(
@@ -218,7 +220,8 @@ export function appendIncompleteNotice<T extends UiChunk>(
           awaitingApproval = true;
         }
 
-        if (!done && (chunk.type === "finish" || chunk.type === "error")) {
+        const isAbort = chunk.type === "abort";
+        if (!done && (isAbort || chunk.type === "finish" || chunk.type === "error")) {
           done = true;
           const isError = chunk.type === "error";
           const notice = getNotice({
@@ -228,17 +231,17 @@ export function appendIncompleteNotice<T extends UiChunk>(
             ...(isError ? { errorText: String(chunk.errorText ?? "") } : {}),
           });
           if (notice) {
-            // Before `finish` the last step is closed; before `error` it is still open.
+            // Before `finish` the last step is closed; before `error` or `abort` it is still open.
             const text = [
               { type: "text-start", id },
               { type: "text-delta", id, delta: notice },
               { type: "text-end", id },
             ];
-            const extra = isError ? text : [{ type: "start-step" }, ...text, { type: "finish-step" }];
+            const extra = isError || isAbort ? text : [{ type: "start-step" }, ...text, { type: "finish-step" }];
             for (const part of extra) controller.enqueue(part as unknown as T);
           }
         }
-        controller.enqueue(chunk);
+        controller.enqueue(isAbort ? ({ type: "finish", finishReason: "error" } as unknown as T) : chunk);
       },
     }),
   );

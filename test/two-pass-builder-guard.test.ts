@@ -19,7 +19,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   createArtifactVersion: mocks.createArtifactVersion,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
-vi.mock("@/lib/chat/budget-reservations", () => ({ releaseBudget: mocks.releaseBudget }));
+vi.mock("@/lib/chat/budget-reservations", () => ({ EXPECTED_OUTPUT_TOKENS: { fast: 1 }, releaseBudget: mocks.releaseBudget }));
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuilderMetric }));
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validateGeneratedModule }));
 
