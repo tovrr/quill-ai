@@ -67,6 +67,12 @@ describe("validateGeneratedModule: syntax", () => {
     expect(res.success).toBe(true);
   });
 
+  it("still checks the other files of a project that has a declaration file", async () => {
+    const files = { "next-env.d.ts": '/// <reference types="next" />\n', "app/page.tsx": "export default () => <p>;" };
+    const { issues } = await validateGeneratedModule(files);
+    expect(new Set(issues?.map((issue) => issue.file))).toEqual(new Set(["app/page.tsx"]));
+  });
+
   it("reports a syntax error in an ESM file with its place", async () => {
     const res = await validateGeneratedModule({ "src/a.mjs": "import fs from 'fs';\n\nexport const a = ;\n" });
     expect(res.success).toBe(false);

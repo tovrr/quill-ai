@@ -67,6 +67,8 @@ function normalize(rel: string): string | null {
 function syntaxIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
   // Syntax only: the bundle's dependencies (react, next, @types) are not here, so a type check
   // would report every import. transpileModule reports the parser's diagnostics, JSX included.
+  // A declaration file has no output, and the compiler throws on it.
+  if (/\.d\.[cm]?ts$/i.test(file)) return [];
   const out = ts.transpileModule(content, {
     fileName: file,
     reportDiagnostics: true,
