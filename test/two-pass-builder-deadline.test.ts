@@ -12,7 +12,7 @@ vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: vi.fn(async (
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { EXPECTED_OUTPUT_TOKENS } from "@/lib/chat/budget-reservations";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
-import { isEndlessOutput } from "@/lib/chat/endless-output";
+import { endlessOutputCheck } from "@/lib/chat/endless-output";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
 const page = (title: string) =>
@@ -171,11 +171,45 @@ describe("a first version that does not end", () => {
     expect(run.calls()).toBe(2);
   });
 
-  it("lets the model copy an image it was given", () => {
+  it("lets the second one use all the time that is left", async () => {
+    const slow = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(() => {
+      setTimeout(() => slow.abort(), 20);
+      return slow.signal;
+    });
+    await finish(build([{ text: "<quill-artifact>", ms: 60_000 }, { text: page("Second"), ms: 1 }], 270_000, 0));
+    expect(timeout.mock.calls[1][0]).toBeGreaterThan(200_000);
+  });
+
+  it("is not started again when less than 20 s are left", async () => {
+    const run = build([{ text: endless, ms: 60_000 }, { text: page("Second"), ms: 1 }], 19_000, 0);
+    expect(await finish(run)).toBe(BUILDER_INCOMPLETE_TEXT.length);
+    expect(run.calls()).toBe(1);
+  });
+
+  describe("endlessOutputCheck", () => {
     const image = "PHN2ZyB3".repeat(600);
-    expect(isEndlessOutput(`<img src="data:image/png;base64,${image}`, () => "")).toBe(true);
-    expect(isEndlessOutput(`<img src="data:image/png;base64,${image}`, () => `Change ${image}`)).toBe(false);
-    expect(isEndlessOutput(`${image}" alt="">`, () => "")).toBe(false);
-    expect(isEndlessOutput("const a = 1;\n".repeat(1_000), () => "")).toBe(false);
+    /** The answer in pieces of `size` characters: true when it is stopped. */
+    const isStopped = (text: string, given = "", size = 7) => {
+      const check = endlessOutputCheck(() => given);
+      for (let at = 0; at < text.length; at += size) if (check(text.slice(at, at + size))) return true;
+      return false;
+    };
+
+    it.each([1, 7, 100_000])("knows a run in pieces of %i characters, not a copy nor code", (size) => {
+      expect(isStopped(`<img src="data:image/png;base64,${image}`, "", size)).toBe(true);
+      expect(isStopped(`<img src="data:image/png;base64,${image}`, `Change ${image}`, size)).toBe(false);
+      expect(isStopped(`${"PHN2ZyB3".repeat(400)}" alt="${"PHN2ZyB3".repeat(400)}">`, "", size)).toBe(false);
+      expect(isStopped("const a = 1;\n".repeat(1_000), "", size)).toBe(false);
+    });
+
+    it("reads a long answer quickly", () => {
+      const long = "PHN2ZyB3".repeat(37_500);
+      const code = "const a = 1;\n".repeat(23_000);
+      const start = performance.now();
+      expect(isStopped(long, `Change ${long}`, 4)).toBe(false);
+      expect(isStopped(code, code, 4)).toBe(false);
+      expect(performance.now() - start).toBeLessThan(1_000);
+    });
   });
 });

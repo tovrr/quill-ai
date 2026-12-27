@@ -1,5 +1,5 @@
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { detectBuildIntent, isRefineRequest } from "@/lib/chat/build-intent";
+import { detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 
@@ -19,21 +19,21 @@ export function failedCreationType(messages: Messages): BuilderArtifactType | un
   return before && requestBefore(before).type;
 }
 
-const MAX_QUOTED_REQUEST = 2_000;
-
-/**
- * For the builder, when the last message is only about a build that failed. Without it, "the page is
- * blank" gives a blank page. A message that asks for something new speaks for itself.
- */
-export function failedBuildPrompt(messages: Messages): string | null {
+/** What to build when the last message is only about a build that failed; null when it speaks for itself. */
+export function failedBuildRequest(messages: Messages): string | null {
   const before = beforeFailure(messages);
   const last = messages.at(-1);
-  if (!before || last?.role !== "user" || detectBuildIntent(last.content)) return null;
-  const { request } = requestBefore(before);
-  if (!request) return null;
+  if (!before || last?.role !== "user" || !isAboutLastBuild(last.content) || detectBuildIntent(last.content)) return null;
+  return requestBefore(before).request?.slice(0, MAX_QUOTED_REQUEST) ?? null;
+}
+
+const MAX_QUOTED_REQUEST = 2_000;
+
+/** For the builder: without it, "the page is blank" after a failed build gives a blank page. */
+export function failedBuildPrompt(request: string): string {
   return [
     "The previous build failed and the user saw nothing of it. Their last message is about that failure: it does not describe what to build.",
-    `Build this request of theirs in full, with any change the last message asks for: ${JSON.stringify(request.slice(0, MAX_QUOTED_REQUEST))}`,
+    `Build this request of theirs in full, with any change the last message asks for: ${JSON.stringify(request)}`,
   ].join("\n");
 }
 
@@ -49,17 +49,19 @@ function beforeFailure(messages: Messages): Messages | undefined {
 /** "Build it again" and "it is blank" do not say what to build: look further back, up to the request or the creation. */
 function requestBefore(messages: Messages): { type: BuilderArtifactType; request?: string } {
   let type: BuilderArtifactType | undefined;
+  let request: string | undefined;
   for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
       const creation = readSharedCreation(content);
       if (!creation) continue;
-      if (!isUnreadableCreation(content)) return { type: type ?? creation.type };
+      if (!isUnreadableCreation(content)) return { type: type ?? creation.type, request };
       // "document" is also what a creation too broken to say its type gives.
       if (creation.type !== "document") type ??= creation.type;
     } else if (role === "user" && !isRefineRequest(content)) {
+      if (!isAboutLastBuild(content)) request ??= content;
       const isNext = /next\.?js/i.test(content);
-      if (isNext || detectBuildIntent(content)) return { type: type ?? (isNext ? "nextjs-bundle" : "page"), request: content };
+      if (isNext || detectBuildIntent(content)) return { type: type ?? (isNext ? "nextjs-bundle" : "page"), request };
     }
   }
-  return { type: type ?? "page" };
+  return { type: type ?? "page", request };
 }

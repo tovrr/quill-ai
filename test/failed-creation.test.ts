@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { BUILD_FAILED_TEXT, failedBuildPrompt, failedCreationType } from "@/lib/chat/failed-creation";
+import { BUILD_FAILED_TEXT, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 
 const user = (content: string) => ({ role: "user", content });
@@ -46,24 +46,40 @@ describe("failedCreationType", () => {
   });
 });
 
-describe("failedBuildPrompt", () => {
+describe("failedBuildRequest", () => {
   const failed = assistant(BUILD_FAILED_TEXT);
   const request = user('Build a Next.js page for "Bees"');
 
-  it("quotes the request when the last message is only about the failure", () => {
+  it("gives the request when the last message is only about the failure", () => {
     for (const text of ["The page is blank", "Build it again", "It does not work", "La page est vide"]) {
-      expect(failedBuildPrompt([request, failed, user(text)])).toContain(JSON.stringify(request.content));
-      expect(failedBuildPrompt([request, failed, user("Try again"), failed, user(text)])).toContain(JSON.stringify(request.content));
-      expect(failedBuildPrompt([request, assistant(BROKEN), user(text)])).toContain(JSON.stringify(request.content));
+      expect(failedBuildRequest([request, failed, user(text)])).toBe(request.content);
+      expect(failedBuildRequest([request, failed, user("Try again"), failed, user(text)])).toBe(request.content);
+      expect(failedBuildRequest([request, assistant(BROKEN), user(text)])).toBe(request.content);
     }
+    expect(failedBuildPrompt(request.content)).toContain(JSON.stringify(request.content));
   });
 
-  it("says nothing for a new request, without a failure, or when a readable creation was being changed", () => {
+  it("gives the latest request, even one the word rule does not know", () => {
+    const game = "Do something fun about cats";
+    expect(detectBuildIntent(game)).toBe(false);
+    expect(failedBuildRequest([request, failed, user(game), failed, user("The page is blank")])).toBe(game);
+  });
+
+  it.each([
+    "Build a landing page for a dentist instead",
+    "Create a portfolio for a photographer",
+    "Make a snake game",
+    "Do a page about cats instead",
+    "Do something fun about cats",
+  ])("leaves a new request as it is: %s", (text) => {
+    expect(failedBuildRequest([request, failed, user(text)])).toBeNull();
+  });
+
+  it("gives nothing without a failure, or when a readable creation was being changed", () => {
     const page = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<!doctype html><html><body><h1>Bees</h1></body></html>"}}}</quill-artifact>';
-    expect(failedBuildPrompt([request, failed, user("Build a landing page for a dentist instead")])).toBeNull();
-    expect(failedBuildPrompt([request, assistant("Hello"), user("The page is blank")])).toBeNull();
-    expect(failedBuildPrompt([request, assistant(page), user("Make the title blue"), failed, user("Try again")])).toBeNull();
-    expect(failedBuildPrompt([request])).toBeNull();
+    expect(failedBuildRequest([request, assistant("Hello"), user("The page is blank")])).toBeNull();
+    expect(failedBuildRequest([request, assistant(page), failed, user("Try again")])).toBeNull();
+    expect(failedBuildRequest([request])).toBeNull();
   });
 });
 

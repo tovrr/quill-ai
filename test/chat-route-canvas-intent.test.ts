@@ -122,6 +122,7 @@ describe("chat route: chat or Canvas", () => {
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("Next.js bundle requirements");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("The previous build failed");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain('"Build a Next.js app"');
+      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].userInput).toBe("Build a Next.js app\n\nAfter that build failed: Build it again");
       expect(mocks.streamText).not.toHaveBeenCalled();
     });
 

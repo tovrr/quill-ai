@@ -8,7 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
-import { failedBuildPrompt, failedCreationType } from "@/lib/chat/failed-creation";
+import { failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -429,6 +429,7 @@ export async function POST(req: Request) {
     const builderSession = normalizeBuilderSession(body.builderSession);
     // A creation that failed is one too: "it is blank" or "build it again" is about it.
     const openArtifact = builderSession.lastArtifactType ?? failedCreationType(textMsgs);
+    const failedRequest = builderSession.lastArtifactType ? null : failedBuildRequest(textMsgs);
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
@@ -668,8 +669,7 @@ export async function POST(req: Request) {
         ),
       );
 
-      const failedBuild = builderSession.lastArtifactType ? null : failedBuildPrompt(textMsgs);
-      if (failedBuild) systemPromptParts.push(failedBuild);
+      if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {
@@ -808,7 +808,7 @@ export async function POST(req: Request) {
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
         originalMessages,
-        userInput: summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
+        userInput: [failedRequest, summarizedUserInput ?? textMsgs.at(-1)?.content].filter(Boolean).join("\n\nAfter that build failed: ") || null,
         requestedBuilderTarget,
         model: resolvedModel.model,
         modelId: resolvedModel.modelId,

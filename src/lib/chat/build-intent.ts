@@ -235,6 +235,11 @@ function reportsDefect(sentence: string): boolean {
   return clauses.some((clause) => !SOLVED.test(clause) && !(isSolved && IN_THE_PAST.test(clause)) && clauseReportsDefect(clause));
 }
 
+/** "Build it again" or "the page is blank": about a creation of this chat, without saying what it is. */
+export function isAboutLastBuild(text: string): boolean {
+  return AGAIN.test(text) || sentencesOf(text).some(reportsDefect);
+}
+
 /** Sent by a button of the chat, not typed: there is nothing to guess. */
 export function isRefineRequest(text: string): boolean {
   return REFINE_ARTIFACT.test(text);

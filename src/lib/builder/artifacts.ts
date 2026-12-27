@@ -729,7 +729,8 @@ function holdsCreation(content: string): boolean {
   const start = content.search(HOLDS_CREATION);
   if (start < 0) return false;
   const end = content.indexOf("</quill-artifact>", start);
-  return (end < 0 ? content.length : end) - start >= MIN_CREATION_LENGTH;
+  const creation = content.slice(start, end < 0 ? undefined : end);
+  return creation.length >= MIN_CREATION_LENGTH && creation.includes('"payload"');
 }
 
 /** An answer that is a creation, whole or not, that `parseBuilderArtifact` cannot read. */

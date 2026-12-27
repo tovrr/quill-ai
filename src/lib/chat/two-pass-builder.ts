@@ -18,7 +18,7 @@ import {
 } from "@/lib/agent/incomplete-answer";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
-import { isEndlessOutput, textOf } from "@/lib/chat/endless-output";
+import { endlessOutputCheck, textOf } from "@/lib/chat/endless-output";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
@@ -306,15 +306,15 @@ async function readPass(
   signal: AbortSignal | undefined,
   /** What the call is counted for when it is cut, from the text it wrote. */
   cutUsage: (text: string) => LanguageUsage,
-  /** Called with what is written so far: true stops the call. */
-  stopIf: (text: string) => boolean,
+  /** Called with each new piece of the text: true stops the call. */
+  stopIf: (piece: string) => boolean,
 ): Promise<PassResult> {
   let text = "";
   let streamFailed = false;
   try {
     for await (const chunk of result.textStream) {
       text += chunk;
-      if (stopIf(text)) break;
+      if (stopIf(chunk)) break;
     }
   } catch {
     streamFailed = true;
@@ -441,7 +441,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         const endless = new AbortController();
         const signal = callSignal(until, stopSignal, endless.signal);
         const instructions = [call.system, call.prompt].filter((part) => typeof part === "string").join("\n");
-        const given = () => `${instructions}\n${textOf(call.messages ?? [])}`;
+        const isEndless = endlessOutputCheck(() => `${instructions}\n${textOf(call.messages ?? [])}`);
         const pass = await readPass(
           streamText({ onError: reportModelError, model, abortSignal: signal, ...call } as Parameters<typeof streamText>[0]),
           signal,
@@ -452,9 +452,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               text,
               mode: selectedMode,
             }),
-          (text) => {
-            if (!isEndlessOutput(text, given)) return false;
-            console.warn(JSON.stringify({ event: "builder.endless_output", provider, model: modelId, step: name, length: text.length }));
+          (piece) => {
+            if (!isEndless(piece)) return false;
+            console.warn(JSON.stringify({ event: "builder.endless_output", provider, model: modelId, step: name }));
             endless.abort();
             return true;
           },
@@ -468,12 +468,11 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       };
 
       let draftStartedAt = Date.now();
-      const draftUntil = () => Math.min(deadlineAt, draftStartedAt + DRAFT_MS);
-      let draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages }, draftUntil());
+      let draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
       if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS) {
         draftStartedAt = Date.now();
         const system = `${systemPrompt}\n\n${SECOND_DRAFT_RULE}`;
-        draft = await runPass("second-draft", { system, messages: safeModelMessages }, draftUntil());
+        draft = await runPass("second-draft", { system, messages: safeModelMessages });
       }
 
       // A cut draft ends the build here: the next passes would spend more calls on half a page,
