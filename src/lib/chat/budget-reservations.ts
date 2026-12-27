@@ -38,8 +38,8 @@ export type BudgetReservationResult = {
   unverified?: true;
 };
 
-/** Longer than any call: chat and CLI stop at 60 s (maxDuration), an Autopilot workflow at 50 s. */
-export const RESERVATION_TTL_MS = 5 * 60_000;
+/** Longer than any call: the chat stops at 300 s and the CLI at 60 s (maxDuration), an Autopilot workflow at 50 s. */
+export const RESERVATION_TTL_MS = 6 * 60_000;
 
 /** The answer length expected per model call, thinking included. An estimate: answers are not cut to it. */
 export const EXPECTED_OUTPUT_TOKENS: Readonly<Record<ChatMode, number>> = {

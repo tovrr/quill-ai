@@ -17,6 +17,7 @@ import {
   type IncompleteReason,
 } from "@/lib/agent/incomplete-answer";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
+import { withKeepAlive } from "@/lib/chat/keep-alive";
 import type { UserTier } from "@/lib/chat/token-budgets";
 
 type ChatMode = "fast" | "thinking" | "advanced";
@@ -52,6 +53,10 @@ type TwoPassBuilderParams = {
   reservation?: BudgetReservation | null;
   /** The saved message the page answers. */
   questionId?: string;
+  /** When the build must be over (ms): the platform stops the request soon after, and everything is lost. */
+  deadlineAt?: number;
+  /** Until when a creation that can already be shown is still improved (ms). The deadline by default. */
+  improveUntil?: number;
   /** Called for a model stream error or a failure of the builder itself (for error reports). */
   onStreamError?: (error: unknown) => void;
   /** The text that replaces the general one when the model refused an attached file. */
@@ -129,6 +134,9 @@ function buildArtifactRepairPrompt(
     candidateOutput,
   ].join("\n");
 }
+
+/** About what the critic's short list takes. */
+const CRITIC_MS = 5_000;
 
 const REPAIRABLE_KINDS = new Set(["syntax", "json", "import"]);
 /** How many validation issues the repair prompt and the visible note list. */
@@ -267,6 +275,8 @@ type PassResult = {
   text: string;
   usage: LanguageUsage | undefined;
   providerMetadata: Record<string, unknown> | undefined;
+  /** Cut by the deadline of the build. */
+  timedOut: boolean;
   /** Why the pass did not finish; its text is then never used as a result. */
   incomplete: Exclude<IncompleteReason, "step-limit"> | null;
 };
@@ -275,13 +285,18 @@ type PassResult = {
  * Reads one model call to its end. Never throws: a call that fails, before or during its
  * stream, is an incomplete pass (streamText's onError has already reported the error).
  */
-async function readPass(result: ReturnType<typeof streamText>): Promise<PassResult> {
+async function readPass(result: ReturnType<typeof streamText>, signal?: AbortSignal): Promise<PassResult> {
   let text = "";
   let streamFailed = false;
   try {
     for await (const chunk of result.textStream) text += chunk;
   } catch {
     streamFailed = true;
+  }
+  if (signal?.aborted) {
+    // The provider reports no usage for a call that is cut: what was written is counted by its length.
+    const outputTokens = Math.ceil(text.length / 4);
+    return { text, usage: { outputTokens, totalTokens: outputTokens }, providerMetadata: undefined, timedOut: true, incomplete: "error" };
   }
   const settle = <T>(value: PromiseLike<T>) => Promise.resolve(value).catch(() => undefined);
   const finishReason = streamFailed ? undefined : await settle(result.finishReason);
@@ -290,6 +305,7 @@ async function readPass(result: ReturnType<typeof streamText>): Promise<PassResu
     text,
     usage: await settle(result.usage),
     providerMetadata: await settle(result.providerMetadata),
+    timedOut: false,
     incomplete: reason === "step-limit" ? "error" : reason,
   };
 }
@@ -360,6 +376,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     userId,
     chatId,
     questionId,
+    deadlineAt = Infinity,
+    improveUntil = deadlineAt,
     selectedMode,
     budgetTier,
     reservation,
@@ -376,7 +394,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     sanitizeForPrompt,
   );
 
-  return createUIMessageStream({
+  const stream = createUIMessageStream({
     originalMessages,
     onError: (error) => {
       onStreamError?.(error);
@@ -390,9 +408,15 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       writer.write({ type: "start-step" });
 
       let aggregatedUsage: LanguageUsage | undefined;
-      const runPass = async (name: string, call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">) => {
+      const runPass = async (
+        name: string,
+        call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">,
+        until = deadlineAt,
+      ) => {
+        const signal = until === Infinity ? undefined : AbortSignal.timeout(Math.max(1, until - Date.now()));
         const pass = await readPass(
-          streamText({ onError: reportModelError, model, ...call } as Parameters<typeof streamText>[0]),
+          streamText({ onError: reportModelError, model, abortSignal: signal, ...call } as Parameters<typeof streamText>[0]),
+          signal,
         );
         // Counted even when the pass was cut: the tokens were spent.
         aggregatedUsage = mergeUsage(aggregatedUsage, pass.usage);
@@ -402,12 +426,13 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         return pass;
       };
 
+      const draftStartedAt = Date.now();
       const draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages });
 
       // A cut draft ends the build here: the next passes would spend more calls on half a page,
       // and nothing of it is shown, parsed or saved as a version.
       if (draft.incomplete) {
-        const notice = fileRefusal?.() ?? BUILDER_INCOMPLETE_TEXT[draft.incomplete];
+        const notice = fileRefusal?.() ?? BUILDER_INCOMPLETE_TEXT[draft.timedOut ? "length" : draft.incomplete];
         safeRecordBuilderMetric({ parseSuccess: false, requestedTarget: requestedBuilderTarget });
         writer.write({ type: "text-start", id: "final" });
         writer.write({ type: "text-delta", id: "final", delta: notice });
@@ -434,33 +459,48 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         return;
       }
       const draftText = draft.text;
+      // A pass that writes the whole creation again takes about as long as the draft did.
+      const fullPassMs = (Date.now() - draftStartedAt) * 1.2;
+      const hasTimeFor = (ms: number, until = improveUntil) => until - Date.now() > ms;
 
-      // The critic only gives advice: a cut list is still usable, so its stop reason is logged only.
-      const critic = await runPass("critic", {
-        prompt: buildBuilderCriticPrompt(safeUserInput, requestedBuilderTarget, draftText),
-      });
+      const improve = async () => {
+        if (!hasTimeFor(fullPassMs + CRITIC_MS)) return null;
+        // The critic only gives advice: a cut list is still usable, so its stop reason is logged only.
+        const critic = await runPass("critic", {
+          prompt: buildBuilderCriticPrompt(safeUserInput, requestedBuilderTarget, draftText),
+        }, improveUntil);
+        if (!hasTimeFor(fullPassMs)) return null;
+        return runPass("rewrite", {
+          system: systemPrompt,
+          prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText),
+        }, improveUntil);
+      };
+      const rewrite = await improve();
 
-      const rewrite = await runPass("rewrite", {
-        system: systemPrompt,
-        prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText),
-      });
-
-      let finalText = rewrite.text;
-      let finalMetadata = rewrite.providerMetadata;
+      let finalText = rewrite?.text ?? draftText;
+      let finalMetadata = rewrite ? rewrite.providerMetadata : draft.providerMetadata;
 
       // A rewrite that is cut, empty, or the same as the draft adds nothing: keep the draft,
       // which is complete, and skip the repair and quality passes, which would only spend
       // more calls on it.
-      const rewriteStop: RewriteStop | "incomplete_rewrite" | null = rewrite.incomplete
-        ? "incomplete_rewrite"
-        : classifyRewrite(draftText, finalText);
+      const rewriteStop: RewriteStop | "incomplete_rewrite" | "no_time_for_rewrite" | null = !rewrite
+        ? "no_time_for_rewrite"
+        : rewrite.incomplete
+          ? "incomplete_rewrite"
+          : classifyRewrite(draftText, finalText);
       if (rewriteStop) {
         console.warn(JSON.stringify({ event: "builder.loop_guard.rewrite_stopped", code: rewriteStop }));
         finalText = draftText;
       }
       let artifact = parseBuilderArtifact(finalText);
 
+      // The draft is a whole answer too: when it can be read, it is better than an unreadable rewrite.
       if (!artifact && !rewriteStop) {
+        artifact = parseBuilderArtifact(draftText);
+        if (artifact) finalText = draftText;
+      }
+
+      if (!artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
         const repair = await runPass("repair", {
           system: systemPrompt,
           prompt: buildArtifactRepairPrompt(safeUserInput, requestedBuilderTarget, finalText),
@@ -475,7 +515,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       if (artifact && !rewriteStop) {
         const quality = analyzeArtifactQuality(artifact);
-        if (quality.score < qualityRetryThreshold) {
+        if (quality.score < qualityRetryThreshold && hasTimeFor(fullPassMs)) {
           const qualityRetryPrompt = [
             "Improve this artifact to meet production quality.",
             `Current score: ${quality.score}/100. Target: >= ${qualityRetryThreshold}.`,
@@ -494,7 +534,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             .filter(Boolean)
             .join("\n");
 
-          const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt });
+          const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
           const retriedArtifact = retry.incomplete ? null : parseBuilderArtifact(retry.text);
           if (retriedArtifact) {
             const retriedQuality = analyzeArtifactQuality(retriedArtifact);
@@ -530,14 +570,14 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       let validationRepair: { attempted: boolean; accepted: boolean; issuesBefore: number; issuesAfter?: number } | undefined;
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
       // stopped gets none, like the quality retry.
-      if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult)) {
+      if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasTimeFor(fullPassMs)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {
           const repair = await runPass("validation-repair", {
             system: systemPrompt,
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? [], issueCount(before)),
-          });
+          }, improveUntil);
           const repaired = repair.incomplete ? null : parseBuilderArtifact(repair.text);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
@@ -635,4 +675,5 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       writer.write({ type: "finish", finishReason: "stop" });
     },
   });
+  return withKeepAlive(stream);
 }

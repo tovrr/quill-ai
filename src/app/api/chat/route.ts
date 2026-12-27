@@ -86,7 +86,12 @@ import {
   type FinishInfo,
 } from "@/lib/agent/incomplete-answer";
 
-export const maxDuration = 60;
+/** Seconds. The builder chains several model calls: with 60 s, long creations came back empty. */
+export const maxDuration = 300;
+/** Kept at the end of `maxDuration` to check the creation, save it and send it. */
+const BUILDER_CLOSING_MS = 30_000;
+/** A creation that can be shown is no longer improved after this time: nobody waits minutes for it. */
+const BUILDER_IMPROVE_MS = 75_000;
 /** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
 const STREAM_ERROR_TEXT = "An error occurred.";
 const DEBUG_CHAT_LOGS = process.env.DEBUG_CHAT_LOGS === "true";
@@ -804,6 +809,8 @@ export async function POST(req: Request) {
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
         questionId: question?.id,
+        deadlineAt: requestContext.startedAt + maxDuration * 1000 - BUILDER_CLOSING_MS,
+        improveUntil: requestContext.startedAt + BUILDER_IMPROVE_MS,
         selectedMode,
         budgetTier: userTier,
         reservation,
