@@ -8,7 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
-import { failedBuildNote, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
+import { failedBuildPrompt, failedBuildRequest, failedCreationType, withClosedBuild } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -678,8 +678,6 @@ export async function POST(req: Request) {
         systemPromptParts.push(iterationPrompt);
       }
     } else {
-      const failureNote = failedBuildNote(textMsgs);
-      if (failureNote) systemPromptParts.push(failureNote);
       // Last, so that it is the closest to the question. Not for build requests: the builder could
       // write the sentence about the format into the page.
       systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
@@ -854,6 +852,7 @@ export async function POST(req: Request) {
         provider: resolvedModel.provider,
         model: resolvedModel.modelId,
       });
+    contextMessages = withClosedBuild(contextMessages, textMsgs);
     // One text per step, the last one still being written, and the usage of the steps that ended.
     const stepTexts = [""];
     const stepUsages: LanguageModelUsage[] = [];
