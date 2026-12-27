@@ -81,7 +81,8 @@ type PageCss = { base: string; plain: string; variants: string };
 
 async function compilePage(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss> {
   const styles = [...html.matchAll(STYLE_BLOCK)].map((block) => block[2]).join("\n");
-  const candidates = html.split(/[\s"'`<>=;]+/);
+  // Longer than any class: an image in the page, or a text that is not a class.
+  const candidates = html.split(/[\s"'`<>=;]+/).filter((name) => name.length <= 500);
   const isVariant = (name: string) => name.replace(/\[[^\]]*\]/g, "").includes(":");
   const css = `${TAILWIND_THEME}\n${pageColors(styles)}`;
   return {
