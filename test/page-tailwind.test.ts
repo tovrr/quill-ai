@@ -56,7 +56,7 @@ describe("withTailwindStyles", () => {
     expect(html).not.toContain("cdn.tailwindcss.com");
   });
 
-  it.each(['type="text/javascript"', "type='module'", "type=text/babel"])("keeps a script with a quoted type working: %s", async (type) => {
+  it.each(['type="text/javascript"', "type='module'", "type=text/babel", 'type = "module"'])("keeps a script with a quoted type working: %s", async (type) => {
     const html = await withTailwindStyles(
       page(`<script src="https://cdn.jsdelivr.net/npm/tailwindcss-cdn@3"></script><script ${type}>tailwind.config = {}; start();</script>`),
     );

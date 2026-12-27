@@ -131,7 +131,7 @@ describe("chat route: chat or Canvas", () => {
       messages[2].parts[0].text = "Explain how sourdough works";
       await POST(chatRequest("", { messages }));
       expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
-      expect(JSON.stringify(mocks.streamText.mock.calls[0][0])).toContain("this request is closed");
+      expect(JSON.stringify(mocks.streamText.mock.calls[0][0])).toContain("This request is closed");
       expect(JSON.stringify(mocks.streamText.mock.calls[0][0])).not.toContain(BUILD_FAILED_TEXT);
     });
 

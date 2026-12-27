@@ -184,7 +184,7 @@ const TAILWIND_SHEET = new RegExp(
 );
 const INLINE_SCRIPT = /(<script\b[^<>]*>)((?:(?!<script\b)[\s\S])*?)<\/script>/gi;
 /** A script that holds data: a line of code would break it. */
-const DATA_SCRIPT = /\btype\s{0,9}=\s{0,9}(?!["']?(?:module|[\w/-]{0,60}(?:javascript|babel|jsx)))/i;
+const DATA_SCRIPT = /\btype\s{0,9}=(?!\s{0,9}["']?(?:module|[\w/-]{0,60}(?:javascript|babel|jsx)))/i;
 
 /** True when the script sets the config and does nothing else. */
 function isOnlyConfig(code: string): boolean {

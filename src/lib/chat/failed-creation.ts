@@ -35,16 +35,20 @@ export function failedBuildRequest(messages: Messages): string | null {
   return [request.slice(0, MAX_QUOTED_REQUEST - later.length), later].filter(Boolean).join("\n");
 }
 
-const CLOSED_BUILD =
-  "That build failed because of a technical problem: nothing was made, and this request is closed. What would you like to do next?";
+/** The reason the user read, without the advice on what to select, and an end to the request. */
+function closedBuildText(answer: string): string {
+  const reason = BUILDER_NOTICES.has(answer.trim()) ? answer.trim().split(". ")[0] : "Nothing was built: the result could not be read";
+  return `${reason}. This request is closed. What would you like to do next?`;
+}
 
 /**
  * For an answer in the chat. The model does not see the notice of a failed build, so the request
- * looks unanswered, and it answers that one instead of the last message. These words close it.
+ * looks unanswered, and it answers that one instead of the last message. A short answer closes it.
  */
 export function withClosedBuild(context: ModelMessage[], messages: Messages): ModelMessage[] {
   if (!beforeFailure(messages) || context.at(-1)?.role !== "user" || context.at(-2)?.role !== "user") return context;
-  return context.toSpliced(-1, 0, { role: "assistant", content: CLOSED_BUILD });
+  const answer = messages.findLast((message) => message.role === "assistant")?.content ?? "";
+  return context.toSpliced(-1, 0, { role: "assistant", content: closedBuildText(answer) });
 }
 
 const MAX_QUOTED_REQUEST = 2_000;
