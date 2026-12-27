@@ -21,7 +21,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -242,6 +242,7 @@ function buildCanvasArtifactPrompt(
       ["landing page", "website", "hero", "marketing", "tailwind"].some((token) => lower.includes(token)));
 
   const pageQualityRules = shouldPrioritizePageQuality ? PAGE_QUALITY_RULES : [];
+  const tailwindRules = lower.includes("tailwind") ? TAILWIND_PAGE_RULES : [];
 
   const reactRuntimeRules =
     requestedTarget === "react-app" || (requestedTarget === "auto" && lower.includes("react"))
@@ -299,6 +300,7 @@ function buildCanvasArtifactPrompt(
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
     ...documentRules,
     ...pageQualityRules,
+    ...tailwindRules,
     ...reactRuntimeRules,
     ...nextBundleRules,
   ].join("\n");

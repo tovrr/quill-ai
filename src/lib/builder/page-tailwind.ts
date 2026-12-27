@@ -1,0 +1,124 @@
+import { compile } from "tailwindcss";
+import { parseJsLiteral } from "@/lib/builder/js-literal";
+import { PAGE_BASELINE_STYLE, classNamesOf, usesTailwind } from "@/lib/builder/page-styles";
+import { TAILWIND_PREFLIGHT, TAILWIND_THEME } from "@/lib/builder/page-tailwind-css";
+
+/**
+ * Gives a generated page the CSS of its Tailwind classes. The preview blocks every CDN, so the
+ * classes would do nothing there: a raw document, or white text on a missing dark background.
+ * Loaded on demand (page-tailwind-client.ts): Tailwind itself weighs about 260 KB.
+ */
+
+const STYLE_BLOCK = /<style\b([^>]*)>([\s\S]*?)<\/style>/gi;
+
+/** Models write Tailwind 3, where a border without a colour is light grey and a button has a hand cursor. */
+const VERSION_3_DEFAULTS = `
+*, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200, currentcolor); }
+button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+`;
+
+/** `bg-black bg-opacity-50` is gone in Tailwind 4: written `bg-black/50`, or the colour would be opaque. */
+function withOpacitySuffix(html: string): string {
+  return html.replace(/(\sclass\s*=\s*)("[^"]*"|'[^']*')/gi, (attribute, start: string, quoted: string) => {
+    if (!/-opacity-\d/.test(quoted)) return attribute;
+    const names = quoted.slice(1, -1).split(/\s+/);
+    const next = names.map((name) => {
+      const match = /^((?:[\w-]+:)*)(bg|text|border)-(?!opacity-)((?:[a-z]+-\d{2,3})|black|white)$/.exec(name);
+      if (!match) return name;
+      const opacity = names.map((other) => new RegExp(`^${match[1]}${match[2]}-opacity-(\\d{1,3})$`).exec(other)?.[1]).find(Boolean);
+      return opacity ? `${name}/${opacity}` : name;
+    });
+    return `${start}${quoted[0]}${next.join(" ")}${quoted[0]}`;
+  });
+}
+
+/** The page's own `tailwind.config = {...}`: its colours, fonts and animations. */
+function configOf(html: string): Record<string, unknown> | null {
+  const start = /tailwind\.config\s*=\s*(?=\{)/.exec(html);
+  if (!start) return null;
+  const config = parseJsLiteral(html.slice(start.index + start[0].length));
+  if (typeof config !== "object" || config === null) return null;
+  const { theme, darkMode } = config as Record<string, unknown>;
+  return { ...(theme ? { theme } : {}), ...(darkMode ? { darkMode } : {}) };
+}
+
+/** Style blocks only Tailwind can read (`@apply`, `type="text/tailwindcss"`) leave the page to be compiled. */
+function takeTailwindBlocks(html: string): { html: string; css: string } {
+  let css = "";
+  const rest = html.replace(STYLE_BLOCK, (block, attributes: string, content: string) => {
+    if (!/text\/tailwindcss/i.test(attributes) && !/@apply\b/.test(content)) return block;
+    css += `\n${content
+      .replace(/@(?:import|tailwind|config|plugin|source)\b[^;]*;/g, "")
+      // Inside a layer these rules would lose to every rule outside of one.
+      .replace(/@layer\s+(?:base|components|utilities)\s*\{/g, "@media all {")}`;
+    return "";
+  });
+  return { html: rest, css };
+}
+
+async function buildCss(css: string, config: Record<string, unknown> | null, candidates: string[]): Promise<string> {
+  const source = config ? `@config "page";\n${css}` : css;
+  const { build } = await compile(source, {
+    loadModule: async () => ({ path: "page", base: "", module: config ?? {} }) as never,
+  });
+  // The CSS goes inside a <style> element.
+  return build(candidates).replace(/<\//g, "<\\/");
+}
+
+/**
+ * The colours the page declares as CSS variables, for its classes: `--brand: #a40` and `bg-brand`.
+ * `reference inline`: the classes read the page's variable, which is not declared a second time.
+ */
+function pageColors(styles: string): string {
+  const names = new Set(
+    [...styles.matchAll(/(?<![\w-])--([a-z][\w-]*)\s*:\s*(?:#[\da-f]{3,8}\b|(?:rgb|hsl|oklch)a?\()/gi)].map((match) => match[1]),
+  );
+  const lines = [...names].map((name) => `--color-${name.replace(/^color-/, "")}: var(--${name});`);
+  return lines.length > 0 ? `@theme reference inline {\n${lines.join("\n")}\n}` : "";
+}
+
+type PageCss = { base: string; plain: string; variants: string };
+
+async function compilePage(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss> {
+  const styles = [...html.matchAll(STYLE_BLOCK)].map((block) => block[2]).join("\n");
+  const candidates = html.split(/[\s"'`<>=;]+/);
+  const isVariant = (name: string) => name.replace(/\[[^\]]*\]/g, "").includes(":");
+  const css = `${TAILWIND_THEME}\n${pageColors(styles)}`;
+  return {
+    base: await buildCss(`${css}\n${TAILWIND_PREFLIGHT}\n${VERSION_3_DEFAULTS}`, config, []),
+    plain: await buildCss(`${css}\n${own}\n@tailwind utilities;`, config, candidates.filter((name) => !isVariant(name))),
+    variants: await buildCss(`${css}\n@tailwind utilities;`, config, candidates.filter(isVariant)),
+  };
+}
+
+/** The page with its Tailwind styles inside it, or the same page when it does not use Tailwind. */
+export async function withTailwindStyles(source: string): Promise<string> {
+  if (!usesTailwind(source)) return source;
+  const page = takeTailwindBlocks(withOpacitySuffix(source.replace(PAGE_BASELINE_STYLE, "")));
+  if (classNamesOf(page.html).length === 0) return source;
+
+  let css: PageCss | null = null;
+  const config = configOf(page.html);
+  // A mistake in the page's own config or rules must not cost it all its styles.
+  for (const [pageConfig, own] of [[config, page.css], [config, ""], [null, ""]] as const) {
+    css = await compilePage(page.html, pageConfig, own).catch(() => null);
+    if (css) break;
+  }
+  if (!css) return source;
+
+  // The page's own rules win over the plain classes (`hero-text text-4xl`), and `md:flex` or
+  // `hover:underline` win over both, even when the page copied `.hidden` by hand.
+  const base = `<style id="nirlo-tailwind">\n${css.base}\n${css.plain}</style>`;
+  const variants = `<style id="nirlo-tailwind-variants">\n${css.variants}</style>`;
+  let html = page.html;
+  html = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (head) => head + base) : withoutHead(html, base);
+  return /<\/head>/i.test(html)
+    ? html.replace(/<\/head>/i, (end) => variants + end)
+    : html.replace(base, () => base + variants);
+}
+
+/** Keeps a doctype first: anything before it puts the page in quirks mode. */
+function withoutHead(html: string, style: string): string {
+  const start = /^\s*(?:<!doctype[^>]*>)?\s*(?:<html\b[^>]*>)?/i.exec(html)?.[0] ?? "";
+  return start + style + html.slice(start.length);
+}

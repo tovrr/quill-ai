@@ -25,7 +25,7 @@ import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/
 import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
-// Unstyled (Tailwind classes only): capped at 40.
+// Unstyled (class names without CSS): capped at 40.
 const UNSTYLED_HTML =
   '<html><head><meta name="viewport" content="width=device-width"></head><body>' +
   '<h1 class="text-5xl">BeanBox</h1><a class="btn" href="#s">Get started</a></body></html>';
