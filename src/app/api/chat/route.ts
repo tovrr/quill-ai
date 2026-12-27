@@ -56,6 +56,7 @@ import {
 } from "@/lib/chat/budget-reservations";
 import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
 import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
+import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
 import { isKnowledgeBaseAvailable } from "@/lib/tools/knowledge-base";
@@ -92,6 +93,8 @@ export const maxDuration = 300;
 const BUILDER_CLOSING_MS = 30_000;
 /** A creation that can be shown is no longer improved after this time: nobody waits minutes for it. */
 const BUILDER_IMPROVE_MS = 75_000;
+/** An answer in the chat still ends after this time, tool steps included. */
+const CHAT_LIMIT_MS = 60_000;
 /** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
 const STREAM_ERROR_TEXT = "An error occurred.";
 const DEBUG_CHAT_LOGS = process.env.DEBUG_CHAT_LOGS === "true";
@@ -786,6 +789,9 @@ export async function POST(req: Request) {
         requestContext.requestId,
       );
 
+    // Without an account nothing is saved: Stop or a closed page also stops the model.
+    const stopSignal = shouldPersist ? undefined : req.signal;
+
     // Set when the model refuses an attached file: shown and saved as the answer.
     let fileRefusal: string | null = null;
     let stepDone = false;
@@ -811,6 +817,7 @@ export async function POST(req: Request) {
         questionId: question?.id,
         deadlineAt: requestContext.startedAt + maxDuration * 1000 - BUILDER_CLOSING_MS,
         improveUntil: requestContext.startedAt + BUILDER_IMPROVE_MS,
+        stopSignal,
         selectedMode,
         budgetTier: userTier,
         reservation,
@@ -837,8 +844,13 @@ export async function POST(req: Request) {
         provider: resolvedModel.provider,
         model: resolvedModel.modelId,
       });
+    let writtenText = "";
+    const cutUsage = (done: Parameters<typeof estimateCutUsage>[0]["done"]) =>
+      estimateCutUsage({ system: requestSystemPrompt, messages: contextMessages, text: writtenText, mode: selectedMode, done });
+    const abortSignal = callSignal(requestContext.startedAt + CHAT_LIMIT_MS, stopSignal);
     const streamParams = {
       model: resolvedModel.model,
+      abortSignal,
       system: requestSystemPrompt,
       messages: contextMessages,
       tools: buildToolsForRequest(toolContext),
@@ -883,6 +895,7 @@ export async function POST(req: Request) {
           let rawText = "";
           for await (const chunk of result.textStream) {
             rawText += chunk;
+            writtenText += chunk;
           }
 
           // The promises reject when the call failed before any output: the error itself was
@@ -918,7 +931,7 @@ export async function POST(req: Request) {
             reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
-            usage: await Promise.resolve(result.usage).catch(() => undefined),
+            usage: abortSignal?.aborted ? cutUsage([]) : await Promise.resolve(result.usage).catch(() => undefined),
             providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
           if (shouldPersist) {
@@ -935,6 +948,32 @@ export async function POST(req: Request) {
 
     const result = streamText({
       ...streamParams,
+      onChunk: ({ chunk }) => {
+        if (chunk.type === "text-delta") writtenText += chunk.text;
+      },
+      // onFinish is not called for an answer that is cut: its cost counts, and what was written is kept.
+      onAbort: async ({ steps }) => {
+        try {
+          logCut("error");
+          await recordModelUsage({
+            userId: shouldPersist ? userId : undefined,
+            chatId: shouldPersist ? id : undefined,
+            route: "/api/chat",
+            feature: "chat",
+            mode: selectedMode,
+            budgetTier: shouldPersist ? userTier : undefined,
+            reservation,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            usage: cutUsage(steps.map((step) => step.usage)),
+          });
+          if (!shouldPersist) return;
+          const answer = withNoticePart(writtenText, CHAT_INCOMPLETE_TEXT.error);
+          await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
+        } catch (error) {
+          reportStreamError(requestContext, error);
+        }
+      },
       onFinish: async ({ text, finishReason, steps, content, totalUsage, providerMetadata }) => {
         // The SDK swallows an error thrown here (it never reaches onError): report it, or a lost
         // assistant message would go unseen.

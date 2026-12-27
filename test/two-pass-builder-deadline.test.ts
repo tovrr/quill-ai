@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({ saveMessage: vi.fn(), createArtifactVersion: v
 vi.mock("@/lib/data/db-helpers", () => ({ saveMessage: mocks.saveMessage, createArtifactVersion: mocks.createArtifactVersion }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: vi.fn() }));
-vi.mock("@/lib/chat/budget-reservations", () => ({ releaseBudget: vi.fn() }));
+vi.mock("@/lib/chat/budget-reservations", async (original) => ({ ...(await original<typeof import("@/lib/chat/budget-reservations")>()), releaseBudget: vi.fn() }));
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: vi.fn(async () => ({ success: true })) }));
 
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { EXPECTED_OUTPUT_TOKENS } from "@/lib/chat/budget-reservations";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
 const page = (title: string) =>
@@ -73,6 +74,7 @@ async function finish({ stream }: ReturnType<typeof build>) {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -90,11 +92,20 @@ describe("the builder answers before the platform stops the request", () => {
     expect(run.calls()).toBe(1);
   });
 
-  it("gives the draft when the rewrite is cut by the deadline, and counts what was written", async () => {
-    const run = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 60_000 }], 5_400);
+  it("gives the draft when the rewrite is cut by the deadline, and counts the cut call", async () => {
+    const cut = new AbortController();
+    const never = new AbortController().signal;
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(never).mockReturnValueOnce(never).mockImplementationOnce(() => {
+      setTimeout(() => cut.abort(), 20);
+      return cut.signal;
+    });
+    const run = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 60_000 }], 60_000);
     expect(await finish(run)).toContain("Draft");
-    expect(mocks.recordModelUsage.mock.calls[0][0].usage.outputTokens).toBeGreaterThan(10 + 20);
-  }, 10_000);
+    const { usage: counted } = mocks.recordModelUsage.mock.calls[0][0];
+    // Draft and critic: 3 in and 5 out each. The cut rewrite: its prompt, and the output expected of a call.
+    expect(counted.inputTokens).toBeGreaterThan(6 + page("Draft").length / 4);
+    expect(counted.outputTokens).toBe(10 + EXPECTED_OUTPUT_TOKENS.fast);
+  });
 
   it("stops improving a readable draft early, long before the deadline", async () => {
     const run = build([{ text: page("Draft"), ms: 50 }], 60_000, 3_000);
@@ -112,6 +123,7 @@ describe("the builder answers before the platform stops the request", () => {
     const run = build([{ text: page("Draft"), ms: 60_000 }], 100);
     expect(await finish(run)).toBe(BUILDER_INCOMPLETE_TEXT.length);
     expect(mocks.recordModelUsage).toHaveBeenCalledOnce();
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage.inputTokens).toBeGreaterThan(0);
   });
 });
 

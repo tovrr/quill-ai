@@ -22,6 +22,7 @@ vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ h
 vi.mock("@/lib/chat/token-budgets", () => ({ checkTokenBudget: async () => ({ allowed: true }), getContextTokenBudget: () => 50_000 }));
 vi.mock("@/lib/chat/budget-reservations", () => ({
   BUILDER_CALLS: 3,
+  EXPECTED_OUTPUT_TOKENS: { fast: 1 },
   estimateCallCostUsd: () => 0,
   releaseBudget: vi.fn(),
   reserveDollarBudget: async () => ({ allowed: true, reservation: null }),

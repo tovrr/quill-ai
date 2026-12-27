@@ -73,7 +73,7 @@ import { watchEnd } from "@/lib/mascot/animation";
 import { beeMood } from "@/lib/mascot/bee-art";
 import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { clearShareRequest } from "@/lib/chat/share-window";
-import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent } from "@/lib/chat/answer-turn";
+import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
@@ -725,12 +725,10 @@ export default function AgentPage() {
 
     let timer = 0;
     const check = () => {
-      const waitingSince = answerTurnRef.current.waitingSince;
-      if (waitingSince === null) return;
-
-      const elapsed = Date.now() - waitingSince;
-      if (elapsed < ASSISTANT_STREAM_WATCHDOG_MS) {
-        timer = window.setTimeout(check, ASSISTANT_STREAM_WATCHDOG_MS - elapsed);
+      const left = waitLeft(answerTurnRef.current, Date.now(), ASSISTANT_STREAM_WATCHDOG_MS);
+      if (left === null) return;
+      if (left > 0) {
+        timer = window.setTimeout(check, left);
         return;
       }
 

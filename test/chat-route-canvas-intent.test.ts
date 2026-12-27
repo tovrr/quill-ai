@@ -57,7 +57,7 @@ vi.mock("@/lib/chat/model-selection", () => ({
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
-import { POST } from "@/app/api/chat/route";
+import { maxDuration, POST } from "@/app/api/chat/route";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
   new Request("http://localhost/api/chat", {
@@ -99,6 +99,16 @@ describe("chat route: chat or Canvas", () => {
     await POST(chatRequest("N'oublie pas de le mettre dans le canvas"));
     const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
     expect(systemPrompt.includes("Document artifact requirements:")).toBe(textInCanvas);
+  });
+
+  it("gives the builder its time limits, well inside those of the platform", async () => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas: false });
+    const before = Date.now();
+    await POST(chatRequest("Build a site"));
+    const { deadlineAt, improveUntil } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
+    expect(improveUntil).toBeGreaterThan(before + 60_000);
+    expect(deadlineAt).toBeGreaterThan(improveUntil);
+    expect(deadlineAt).toBeLessThan(Date.now() + maxDuration * 1000 - 10_000);
   });
 
   it("tells it a guest from an account", async () => {

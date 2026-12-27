@@ -22,6 +22,11 @@ export function answerStillComing(turn: AnswerTurn, now: number): AnswerTurn {
   return turn.waitingSince === null ? turn : { ...turn, waitingSince: now };
 }
 
+/** How long the page still waits before it gives up (ms): 0 when it must now, null when it waits for nothing. */
+export function waitLeft(turn: AnswerTurn, now: number, limitMs: number): number | null {
+  return turn.waitingSince === null ? null : Math.max(0, turn.waitingSince + limitMs - now);
+}
+
 export function answerStopped(): AnswerTurn {
   return { waitingSince: null, stopped: true };
 }

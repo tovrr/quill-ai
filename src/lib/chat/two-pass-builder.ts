@@ -17,6 +17,7 @@ import {
   type IncompleteReason,
 } from "@/lib/agent/incomplete-answer";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
+import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
 import type { UserTier } from "@/lib/chat/token-budgets";
 
@@ -57,6 +58,8 @@ type TwoPassBuilderParams = {
   deadlineAt?: number;
   /** Until when a creation that can already be shown is still improved (ms). The deadline by default. */
   improveUntil?: number;
+  /** Stops the build when nobody waits for it any more. */
+  stopSignal?: AbortSignal;
   /** Called for a model stream error or a failure of the builder itself (for error reports). */
   onStreamError?: (error: unknown) => void;
   /** The text that replaces the general one when the model refused an attached file. */
@@ -285,7 +288,12 @@ type PassResult = {
  * Reads one model call to its end. Never throws: a call that fails, before or during its
  * stream, is an incomplete pass (streamText's onError has already reported the error).
  */
-async function readPass(result: ReturnType<typeof streamText>, signal?: AbortSignal): Promise<PassResult> {
+async function readPass(
+  result: ReturnType<typeof streamText>,
+  signal: AbortSignal | undefined,
+  /** What the call is counted for when it is cut, from the text it wrote. */
+  cutUsage: (text: string) => LanguageUsage,
+): Promise<PassResult> {
   let text = "";
   let streamFailed = false;
   try {
@@ -294,9 +302,7 @@ async function readPass(result: ReturnType<typeof streamText>, signal?: AbortSig
     streamFailed = true;
   }
   if (signal?.aborted) {
-    // The provider reports no usage for a call that is cut: what was written is counted by its length.
-    const outputTokens = Math.ceil(text.length / 4);
-    return { text, usage: { outputTokens, totalTokens: outputTokens }, providerMetadata: undefined, timedOut: true, incomplete: "error" };
+    return { text, usage: cutUsage(text), providerMetadata: undefined, timedOut: true, incomplete: "error" };
   }
   const settle = <T>(value: PromiseLike<T>) => Promise.resolve(value).catch(() => undefined);
   const finishReason = streamFailed ? undefined : await settle(result.finishReason);
@@ -378,6 +384,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     questionId,
     deadlineAt = Infinity,
     improveUntil = deadlineAt,
+    stopSignal,
     selectedMode,
     budgetTier,
     reservation,
@@ -413,10 +420,17 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">,
         until = deadlineAt,
       ) => {
-        const signal = until === Infinity ? undefined : AbortSignal.timeout(Math.max(1, until - Date.now()));
+        const signal = callSignal(until, stopSignal);
         const pass = await readPass(
           streamText({ onError: reportModelError, model, abortSignal: signal, ...call } as Parameters<typeof streamText>[0]),
           signal,
+          (text) =>
+            estimateCutUsage({
+              system: [call.system, call.prompt].filter((part) => typeof part === "string").join("\n"),
+              messages: call.messages,
+              text,
+              mode: selectedMode,
+            }),
         );
         // Counted even when the pass was cut: the tokens were spent.
         aggregatedUsage = mergeUsage(aggregatedUsage, pass.usage);
@@ -461,7 +475,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       const draftText = draft.text;
       // A pass that writes the whole creation again takes about as long as the draft did.
       const fullPassMs = (Date.now() - draftStartedAt) * 1.2;
-      const hasTimeFor = (ms: number, until = improveUntil) => until - Date.now() > ms;
+      const hasTimeFor = (ms: number, until = improveUntil) => !stopSignal?.aborted && until - Date.now() > ms;
 
       const improve = async () => {
         if (!hasTimeFor(fullPassMs + CRITIC_MS)) return null;

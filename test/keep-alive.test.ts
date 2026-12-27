@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UIMessageChunk } from "ai";
-import { answerStillComing, answerStopped, questionSent } from "@/lib/chat/answer-turn";
+import { answerStillComing, answerStopped, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { KEEP_ALIVE_CHUNK, withKeepAlive } from "@/lib/chat/keep-alive";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -36,5 +36,13 @@ describe("answerStillComing", () => {
   it("starts the wait again, only while an answer is waited for", () => {
     expect(answerStillComing(questionSent(1), 50).waitingSince).toBe(50);
     expect(answerStillComing(answerStopped(), 50)).toEqual(answerStopped());
+  });
+
+  it("moves the moment the page gives up", () => {
+    const turn = questionSent(0);
+    expect(waitLeft(turn, 80, 90)).toBe(10);
+    expect(waitLeft(turn, 90, 90)).toBe(0);
+    expect(waitLeft(answerStillComing(turn, 75), 90, 90)).toBe(75);
+    expect(waitLeft(answerStopped(), 90, 90)).toBeNull();
   });
 });
