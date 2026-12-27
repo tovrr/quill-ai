@@ -92,4 +92,4 @@ The repository keeps the product's former name, Quill AI.
 
 Report a vulnerability as described in [SECURITY.md](./SECURITY.md). Everyone who takes part follows the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
-MIT, see [LICENSE](./LICENSE).
+All rights reserved, see [LICENSE](./LICENSE). Versions published before this change stay under the MIT License.
