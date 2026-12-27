@@ -75,6 +75,35 @@ describe("styledReactPreview", () => {
     expect(html).not.toContain("@apply");
   });
 
+  it("keeps the rules of a CSS file it cannot compile, and its other classes", async () => {
+    const broken = {
+      "an unknown class": "@tailwind base;\n.btn { padding: 7px; }\n.btn-primary { @apply btn font-bold; color: teal; }\nbody { margin: 13px; }",
+      "a missing brace": "@tailwind base;\nbody { margin: 13px; }\n.btn-primary { @apply p-4; color: teal;",
+      "a long file": `@tailwind base;\nbody { margin: 13px; }\n.btn-primary { @apply p-4; color: teal; }\n/*${"x".repeat(100_000)}*/`,
+      "an unknown theme": "@tailwind base;\n@theme { .x { color: red } }\nbody { margin: 13px; }\n.btn-primary { @apply p-4; color: teal; }",
+    };
+    for (const [name, css] of Object.entries(broken)) {
+      const { html } = await document({ "src/App.jsx": APP, "src/index.css": css });
+      for (const rule of ["margin: 13px", "color: teal", ".bg-red-500 {", ".md\\:flex {"]) expect(html, name).toContain(rule);
+      expect(html, name).not.toMatch(/@apply|@tailwind/);
+    }
+  });
+
+  it("keeps the fonts a CSS file loads", async () => {
+    const font = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap';
+    const css = `@import url('${font}');\n@import "tailwindcss";\n@tailwind base;\nbody { margin: 13px; }`;
+    const { styled, html } = await document({ "src/App.jsx": APP, "src/index.css": css });
+    expect(styled["src/index.css"]).toBe(`@import url('${font}');`);
+    expect(html).toContain("margin: 13px");
+  });
+
+  it("reads the config that is exported, not another object of the file", async () => {
+    const colors = "theme: { extend: { colors: { brand: 'teal' } } }";
+    for (const config of [`const sizes = { a: 1 };\nmodule.exports = { ${colors} };`, `const sizes = { a: 1 };\nconst config = { ${colors} };\nexport default config;`]) {
+      expect((await document({ "src/App.jsx": APP, "tailwind.config.js": config })).html).toMatch(/\.bg-brand \{\s*background-color: teal/);
+    }
+  });
+
   it("leaves a project without Tailwind, or made with Bootstrap, as it is", async () => {
     const plain = { "src/App.jsx": '<p className="card">Hi</p>', "src/App.css": ".card { padding: 1px }" };
     const bootstrap = { "src/App.jsx": `import "bootstrap/dist/css/bootstrap.min.css";\n<p className="p-4 mt-4 mb-4 px-2 py-2 text-center">Hi</p>` };

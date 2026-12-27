@@ -1,5 +1,6 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
+import { createElement, memo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GET } from "@/app/api/preview/frame/route";
 import { GET as GET_SHELL } from "@/app/api/preview/shell/route";
@@ -83,7 +84,7 @@ describe("isolated preview of generated pages", () => {
 
   const settings = (files: Record<string, string>, entry?: string) => {
     const html = generatePreviewHtml(files, entry);
-    return [/const entry = (.*);/.exec(html)?.[1], /if \((true|false) && typeof app/.exec(html)?.[1]];
+    return [/const entry = (.*);/.exec(html)?.[1], /if \((true|false) && !root/.exec(html)?.[1]];
   };
   const APP = "export default function App() { return <p>Hi</p>; }";
   const INDEX = 'import App from "./App";\ncreateRoot(document.getElementById("root")).render(<App />);';
@@ -115,5 +116,79 @@ describe("isolated preview of generated pages", () => {
     expect(errorEl.textContent).toBe("");
     expect(parts[0]).toContain('const css = "h1 { color: red }"');
     expect(parts[1]).toContain('const css = ""');
+  });
+
+  /** Runs the script of the preview with the real Babel. `modules` answers its `import(...)`. */
+  const runPreview = async (files: Record<string, string>, modules: Record<string, unknown> = {}, rootIsFull = false) => {
+    const load = createRequire(import.meta.url);
+    const babel = load("next/dist/compiled/babel/core");
+    const presets: Record<string, unknown> = {
+      typescript: load("next/dist/compiled/babel/preset-typescript"),
+      react: load("next/dist/compiled/babel/preset-react"),
+    };
+    type Options = { presets: (string | [string, object])[] };
+    const Babel = {
+      transform: (code: string, options: Options) =>
+        babel.transformSync(code, {
+          ...options,
+          configFile: false,
+          babelrc: false,
+          presets: options.presets.map((preset) => (typeof preset === "string" ? presets[preset] : [presets[preset[0]], preset[1]])),
+        }),
+    };
+    const code: string[] = [];
+    const rendered: { type: unknown }[] = [];
+    const errorEl = { style: {}, textContent: "", hasChildNodes: () => rootIsFull };
+    const script = generatePreviewHtml(files).match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
+    const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
+    await new AsyncFunction("document", "window", "Babel", "Blob", "URL", "load", script.replace(/\bimport\(/g, "load("))(
+      { getElementById: () => errorEl },
+      { addEventListener: () => {} },
+      Babel,
+      class {
+        constructor([text]: string[]) {
+          code.push(text);
+        }
+      },
+      { createObjectURL: () => "blob:x" },
+      async (name: string) =>
+        ({
+          react: { createElement },
+          "react-dom/client": { createRoot: () => ({ render: (element: { type: unknown }) => rendered.push(element) }) },
+          "blob:x": modules,
+        })[name],
+    );
+    return { code: code.join("\n"), rendered, error: errorEl.textContent };
+  };
+
+  it("reads a style written as text on an HTML tag, and leaves the prop of a component", async () => {
+    const { code, error } = await runPreview({
+      "App.jsx": `export default () => <main>
+  <p style="color: red; background-color: #fff; --gap: 1px; background-image: url(https://a.b/c)">1</p>
+  <p style={"margin-top: 2px"}>2</p>
+  <p style={\`padding-left: 3px\`}>3</p>
+  <p style={{ top: 4 }}>4</p>
+  <Badge style="primary" /><Ui.Badge style="ghost" />
+</main>;`,
+    });
+    expect(error).toBe("");
+    for (const text of ['"color": "red"', '"backgroundColor": "#fff"', '"--gap": "1px"', '"url(https://a.b/c)"', '"marginTop": "2px"', '"paddingLeft": "3px"', "top: 4", 'style: "primary"', 'style: "ghost"']) {
+      expect(code).toContain(text);
+    }
+  });
+
+  it("shows the default export of the entry, wrapped by React.memo or not", async () => {
+    const App = () => null;
+    const Memo = memo(App);
+    for (const app of [App, Memo]) {
+      const { rendered } = await runPreview({ "App.js": APP }, { default: app });
+      expect(rendered.map((element) => element.type)).toEqual([app]);
+    }
+  });
+
+  it("lets React name the mistake when nothing is exported, unless the file filled the page itself", async () => {
+    expect((await runPreview({ "App.js": "const App = 1;" })).rendered).toHaveLength(1);
+    expect((await runPreview({ "App.js": "start();" }, {}, true)).rendered).toHaveLength(0);
+    expect((await runPreview({ "index.js": "createRoot(root);" })).rendered).toHaveLength(0);
   });
 });

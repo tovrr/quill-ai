@@ -207,7 +207,8 @@ describe("withTailwindStyles", () => {
     const html = await withTailwindStyles(page(head, `<a class="btn bg-brand md:bg-brand md:glow">x</a>${BODY}`));
     for (const rule of [".bg-brand {", ".md\\:bg-brand {", ".md\\:glow {"]) expect(html, rule).toContain(rule);
     expect(html.match(/\.btn \{/g)).toHaveLength(1);
-    expect(html).not.toContain("@import");
+    expect(html.match(/@import [^;']*/g)).toEqual(["@import url("]);
+    expect(html).toContain("<style>@import url('https://fonts.googleapis.com/");
   });
 
   it("draws a bare ring as Tailwind 3 did", async () => {

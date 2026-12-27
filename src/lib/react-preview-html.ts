@@ -89,8 +89,10 @@ export function generatePreviewHtml(
     </script>
     <style>
       html, body, #root { height: 100%; margin: 0; }
+      /* No app to show: the message below would be out of sight. */
+      #root:empty { height: 0; }
       body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b0b13; color: #e7e7f0; }
-      .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); color: #f7b0b0; font-size: 12px; white-space: pre-wrap; font-family: monospace; }
+      .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: #22111a; color: #f7b0b0; font-size: 12px; white-space: pre-wrap; font-family: monospace; }
     </style>
   </head>
   <body>
@@ -166,12 +168,15 @@ export function generatePreviewHtml(
         return code;
       };
 
-      // JSX takes an object, and React stops the whole app on style="color: red".
+      // On an HTML tag, JSX takes an object: React stops the whole app on style="color: red".
       const styleStrings = ({ types: t }) => ({
         visitor: {
-          JSXAttribute({ node }) {
-            if (node.name.name !== "style" || !t.isStringLiteral(node.value)) return;
-            const rules = node.value.value.split(";").flatMap((rule) => {
+          JSXAttribute({ node, parent }) {
+            if (node.name.name !== "style" || !/^[a-z]/.test(parent.name.name ?? "")) return;
+            const value = t.isJSXExpressionContainer(node.value) ? node.value.expression : node.value;
+            const text = t.isTemplateLiteral(value) && value.quasis.length === 1 ? value.quasis[0].value.cooked : t.isStringLiteral(value) ? value.value : null;
+            if (text === null) return;
+            const rules = text.split(";").flatMap((rule) => {
               const colon = rule.indexOf(":");
               if (colon < 1) return [];
               const name = rule.slice(0, colon).trim();
@@ -230,9 +235,11 @@ export function generatePreviewHtml(
         try {
           const entryUrl = toModuleUrl(entry);
           const app = (await import(entryUrl)).default;
-          if (${resolvedEntry?.mount ?? false} && typeof app === "function") {
+          const root = document.getElementById("root");
+          // React itself names the mistake when there is no app to show.
+          if (${resolvedEntry?.mount ?? false} && !root.hasChildNodes()) {
             const [{ createElement }, { createRoot }] = await Promise.all([import("react"), import("react-dom/client")]);
-            createRoot(document.getElementById("root")).render(createElement(app));
+            createRoot(root).render(createElement(app));
           }
         } catch (err) {
           showError("Preview error: " + (err instanceof Error ? err.message : String(err)));

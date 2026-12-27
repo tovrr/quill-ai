@@ -93,16 +93,34 @@ function configOf(html: string, start = /tailwind\.config\s*=\s*(?=\{)/.exec(htm
 const TAILWIND_STATEMENT =
   /@(?:import|tailwind|config|plugin|source)\b(?:"[^"]{0,2000}"|'[^']{0,2000}'|\([^)]{0,2000}\)|[^;"'(]){0,500};/g;
 
+/** The address of a font, not Tailwind itself: `@import url("https://fonts.googleapis.com/...")`. */
+const REMOTE_IMPORT = /^@import\s*(?:url\(\s*)?["']?(?:https?:)?\/\/(?![\s\S]*tailwind)/i;
+
+/** The rules a browser can read by itself. */
+function withoutApply(css: string): string {
+  return css.replace(/@apply\b[^;{}]*;?/g, "");
+}
+
+/** A CSS written for Tailwind: what is to be compiled, and what stays where it was. */
+function splitTailwindCss(css: string): { own: string; kept: string } {
+  const imports = (css.match(TAILWIND_STATEMENT) ?? []).filter((statement) => REMOTE_IMPORT.test(statement)).join("\n");
+  const own = css
+    .replace(TAILWIND_STATEMENT, "")
+    // Inside a layer these rules would lose to every rule outside of one.
+    .replace(/@layer\s+(?:base|components|utilities)\s*\{/g, "@media all {");
+  const balanced = own.split("{").length === own.split("}").length;
+  if (balanced && own.length <= 100_000) return { own, kept: imports };
+  return { own: "", kept: `${imports}\n${withoutApply(own)}` };
+}
+
 /** Style blocks only Tailwind can read (`@apply`, `type="text/tailwindcss"`) leave the page to be compiled. */
 function takeTailwindBlocks(html: string): { html: string; css: string } {
   let css = "";
   const rest = html.replace(STYLE_BLOCK, (block, attributes: string, content: string) => {
     if (!/text\/tailwindcss/i.test(attributes) && !/@apply\b/.test(content)) return block;
-    css += `\n${content
-      .replace(TAILWIND_STATEMENT, "")
-      // Inside a layer these rules would lose to every rule outside of one.
-      .replace(/@layer\s+(?:base|components|utilities)\s*\{/g, "@media all {")}`;
-    return "";
+    const { own, kept } = splitTailwindCss(content);
+    css += `\n${own}`;
+    return kept && `<style>${kept}</style>`;
   });
   return { html: rest, css };
 }
@@ -160,7 +178,13 @@ function candidatesOf(html: string): string[] {
 }
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" };
 
-type PageCss = { base: string; plain: string; variants: string };
+type PageCss = {
+  base: string;
+  /** The page's own rules as they were written, when Tailwind cannot compile them. */
+  raw?: string;
+  plain: string;
+  variants: string;
+};
 
 async function compilePage(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss> {
   const styles = [...html.matchAll(STYLE_BLOCK)].map((block) => block[2]).join("\n");
@@ -176,11 +200,19 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
 
 /** A mistake in the page's own config or rules must not cost it all its styles. */
 async function compileWithFallback(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss | null> {
-  for (const [pageConfig, pageCss] of [[config, own], [config, ""], [null, ""]] as const) {
+  const readable = withoutApply(own);
+  for (const [pageConfig, pageCss] of [[config, own], [config, readable], [null, readable], [config, ""], [null, ""]] as const) {
     const css = await compilePage(html, pageConfig, pageCss).catch(() => null);
-    if (css) return css;
+    if (css) return pageCss || !readable.trim() ? css : { ...css, raw: readable.replace(/<\//g, "<\\/") };
   }
   return null;
+}
+
+/** For the start of the head. A mistake in the raw rules stays in their own element. */
+function headStyles({ base, raw, plain }: PageCss, first = ""): string {
+  return raw
+    ? `<style id="nirlo-tailwind">\n${first}${base}</style><style>${raw}</style><style>\n${plain}</style>`
+    : `<style id="nirlo-tailwind">\n${first}${base}\n${plain}</style>`;
 }
 
 /** Tailwind itself, not a file that only has its name: `cdn.tailwindcss.com`, `npm/tailwindcss@2/dist/tailwind.min.css`. */
@@ -228,7 +260,7 @@ export async function withTailwindStyles(source: string): Promise<string> {
 
   // The page's own rules win over the plain classes (`hero-text text-4xl`), and `md:flex` or
   // `hover:underline` win over both, even when the page copied `.hidden` by hand.
-  const base = `<style id="nirlo-tailwind">\n${css.base}\n${css.plain}</style>`;
+  const base = headStyles(css);
   const variants = `<style id="nirlo-tailwind-variants">\n${css.variants}</style>`;
   let html = withoutTailwindScripts(page.html);
   html = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (head) => head + base) : withoutHead(html, base);
@@ -244,8 +276,13 @@ function withoutHead(html: string, style: string): string {
 }
 
 const CONFIG_FILE = /(?:^|\/)tailwind\.config\.(?:js|cjs|mjs|ts)$/;
-/** `module.exports = {`, `export default {` or `const config: Config = {`. */
-const CONFIG_OBJECT = /(?:\bmodule\.exports\s{0,9}=|\bexport\s{1,9}default|\bconst\s{1,9}\w{1,60}(?:\s{0,9}:\s{0,9}\w{1,60})?\s{0,9}=)\s{0,9}(?=\{)/;
+const EXPORTED = String.raw`(?:\bmodule\.exports\s{0,9}=|\bexport\s{1,9}default\b)\s{0,9}`;
+/** `module.exports = {`, `export default {`, or `const config: Config = {` when `config` is exported. */
+function configObject(code: string): RegExpExecArray | null {
+  const name = new RegExp(`${EXPORTED}(\\w{1,60})`).exec(code)?.[1];
+  const declared = String.raw`\bconst\s{1,9}${name}(?:\s{0,9}:\s{0,9}\w{1,60})?\s{0,9}=\s{0,9}(?=\{)`;
+  return new RegExp(name ? declared : `${EXPORTED}(?=\\{)`).exec(code);
+}
 /** What only Tailwind can read in a CSS file. */
 const TAILWIND_CSS = /@(?:apply|tailwind|theme|layer|utility|custom-variant|config|plugin|source)\b|@import\s{0,9}["']tailwindcss/;
 
@@ -255,7 +292,7 @@ function projectConfigOf(files: Record<string, string>): Record<string, unknown>
   const page = Object.entries(files).find(([path]) => /(?:^|\/)index\.html$/.test(path))?.[1];
   if (text === undefined) return page === undefined ? null : configOf(page);
   const code = text.replace(/\brequire\([^()]{0,200}\)(?:\([^()]{0,500}\))?/g, "null");
-  return configOf(code, CONFIG_OBJECT.exec(code));
+  return configOf(code, configObject(code));
 }
 
 export type StyledProject = {
@@ -275,10 +312,10 @@ export async function styleProject(files: Record<string, string>): Promise<Style
   let plainCss = "";
   for (const [path, text] of Object.entries(files)) {
     if (/\.css$/i.test(path)) {
-      const block = TAILWIND_CSS.test(text) ? takeTailwindBlocks(`<style type="text/tailwindcss">${text}</style>`) : null;
-      own += block?.css ?? "";
+      const css = TAILWIND_CSS.test(text) ? splitTailwindCss(text) : { own: "", kept: text };
+      own += `\n${css.own}`;
       plainCss += `\n${text}`;
-      styled[path] = block ? "" : text;
+      styled[path] = css.kept;
     } else {
       styled[path] = /\.(?:[jt]sx?|html)$/i.test(path) ? withOpacitySuffix(text) : text;
       if (!CONFIG_FILE.test(path)) code += `\n${styled[path]}`;
@@ -289,7 +326,7 @@ export async function styleProject(files: Record<string, string>): Promise<Style
   return {
     files: styled,
     // The frame of the React preview is dark: a project made with Tailwind expects a white page.
-    head: `<style id="nirlo-tailwind">\nbody { background: #fff; color: #000; }\n${css.base}\n${css.plain}</style>`,
+    head: headStyles(css, "body { background: #fff; color: #000; }\n"),
     body: `<style id="nirlo-tailwind-variants">\n${css.variants}</style>`,
   };
 }
