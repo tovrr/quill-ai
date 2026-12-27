@@ -110,3 +110,10 @@ it("frames only the site itself and E2B sandboxes, and sends one policy only", a
   const [{ headers }] = await nextConfig.headers!();
   expect(headers.filter((h) => h.key.startsWith("Content-Security-Policy"))).toEqual([]);
 });
+
+it("loads images from the site itself and from the icons of Drive only", () => {
+  const policy = proxy(new NextRequest("https://nirlo.app/agent")).headers.get("Content-Security-Policy");
+  expect(policy?.split("; ").find((part) => part.startsWith("img-src"))).toBe(
+    "img-src 'self' data: blob: https://drive-thirdparty.googleusercontent.com",
+  );
+});
