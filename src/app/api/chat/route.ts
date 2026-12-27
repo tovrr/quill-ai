@@ -24,6 +24,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
@@ -307,7 +308,7 @@ function buildCanvasArtifactPrompt(
     (requestedTarget === "auto" && (namesNextJs(lower) || openArtifact === "nextjs-bundle"))
       ? [
           "Next.js bundle requirements (export-first):",
-          "- Use type=nextjs-bundle and provide payload.files as a complete runnable project snapshot.",
+          "- Use type=nextjs-bundle and provide every file of a complete runnable project.",
           "- Include package.json with scripts: dev, build, start and dependencies for next (^16), react (^19), react-dom (^19).",
           "- Use App Router only (no pages/api). Include app/layout.tsx and app/page.tsx (or src/app equivalents).",
           "- Include tsconfig.json and next.config.ts (or next.config.js/mjs).",
@@ -341,7 +342,7 @@ function buildCanvasArtifactPrompt(
     "Remote images and videos do not load there either: draw them with short inline SVG (a few simple shapes) or CSS.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
-    `For react-app or nextjs-bundle: ${PROJECT_FILES_RULE}`,
+    nextBundleRules.length > 0 ? NEXT_FILES_RULE : `For react-app or nextjs-bundle: ${PROJECT_FILES_RULE}`,
     wantsFrameworkCode
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",

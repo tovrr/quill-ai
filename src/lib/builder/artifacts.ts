@@ -1,4 +1,5 @@
 import { pageHasOwnStyles, usesTailwind } from "@/lib/builder/page-styles";
+import { hasTaggedFiles, splitTaggedFiles } from "@/lib/builder/tagged-files";
 export type BuilderArtifactType = "page" | "react-app" | "nextjs-bundle" | "document";
 export type BuilderTarget = "auto" | "page" | "react-app" | "nextjs-bundle";
 
@@ -677,6 +678,19 @@ function extractJsonFence(content: string): string | null {
   return null;
 }
 
+/**
+ * All the files or nothing, as for a file map in broken JSON. The model may forget the very last
+ * tag: an answer that ends right after a file is whole. One that was cut never gets here (two-pass-builder.ts).
+ */
+function parseTaggedFiles(body: string): BuilderArtifact | null {
+  const split = splitTaggedFiles(body);
+  if (!split || !Object.keys(split.files).every((path) => FILE_PATH.test(path))) return null;
+  const header = unwrapEnvelope(safeJsonParse(split.header) ?? parseLooseJson(split.header));
+  const { payload, ...rest } = hasRecord(header) ? header : {};
+  const artifact = { ...rest, payload: { ...(hasRecord(payload) ? payload : {}), files: split.files } };
+  return validateArtifact(artifact) ?? coerceLooseToArtifact(artifact);
+}
+
 export function parseBuilderArtifact(content: string): BuilderArtifact | null {
   if (!content.trim()) return null;
 
@@ -684,6 +698,7 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
   if (tagged) {
     // Only a finished block is repaired: while the answer streams in, it is just not complete yet.
     const finished = /<\/quill-artifact>/i.test(content);
+    if (safeJsonParse(tagged) === null && hasTaggedFiles(tagged)) return parseTaggedFiles(tagged);
     const json = safeJsonParse(tagged) ?? (finished ? parseLooseJson(tagged) : null);
     const parsed = withTextFiles(unwrapEnvelope(json));
     const artifact = validateArtifact(parsed) ?? coerceLooseToArtifact(parsed);
@@ -798,6 +813,7 @@ function jsonFault(input: string): string | null {
 export function unreadableReason(content: string): string {
   const tagged = extractTaggedArtifactJson(content);
   if (!tagged && !/"artifactVersion"\s*:/.test(content)) return "no_creation";
+  if (tagged && hasTaggedFiles(tagged)) return "tagged_files";
   const json = tagged ?? content.slice(content.indexOf("{"));
   const fault = jsonFault(json);
   const parsed = unwrapEnvelope(safeJsonParse(json) ?? parseLooseJson(json));
@@ -817,7 +833,7 @@ function holdsCreation(content: string): boolean {
   if (start < 0) return false;
   const end = content.indexOf("</quill-artifact>", start);
   const creation = content.slice(start, end < 0 ? undefined : end);
-  return creation.length >= MIN_CREATION_LENGTH && creation.includes('"payload"');
+  return creation.length >= MIN_CREATION_LENGTH && (creation.includes('"payload"') || hasTaggedFiles(creation));
 }
 
 /** An answer that is a creation, whole or not, that `parseBuilderArtifact` cannot read. */
