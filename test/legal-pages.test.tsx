@@ -10,7 +10,7 @@ describe("/privacy", () => {
   const html = text(renderToStaticMarkup(<PrivacyPage />));
 
   it("says what account deletion removes and what stays", () => {
-    expect(html).toContain("are deleted from our database right away.");
+    expect(html).toContain("agent keys and the activity of your agents are deleted from our database.");
     expect(html).toContain("Usage statistics, such as the model, tokens and cost, are kept without a link to you.");
     expect(html).toContain("you need to cancel it before you can delete your account.");
   });

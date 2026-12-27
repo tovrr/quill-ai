@@ -2,7 +2,9 @@ import "server-only";
 import type Stripe from "stripe";
 import { APIError } from "better-auth/api";
 import { ACCOUNT_DELETION_CODES } from "@/lib/account/deletion-messages";
-import { deleteUserById, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { deleteUserById, deleteVerificationsOfUser, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
+import { reportServerError } from "@/lib/observability/error-reporting";
+import { deleteCountersOfUserQuery } from "@/lib/observability/rate-limit-postgres";
 import { stripeClient } from "@/lib/stripe/client";
 
 /**
@@ -98,6 +100,20 @@ async function assertNoRenewingSubscription(user: { id: string; email: string })
 }
 
 /**
+ * Two tables hold the user id without a foreign key: the email requests and the limit counters. The
+ * account is already gone here, so a failure is reported and never shown; those rows expire by themselves.
+ */
+async function deleteWhatForeignKeysMiss(userId: string): Promise<void> {
+  if (!userId) return;
+  const results = await Promise.allSettled([deleteVerificationsOfUser(userId), deleteCountersOfUserQuery(userId)]);
+  for (const result of results) {
+    if (result.status === "rejected") {
+      await reportServerError({ source: "api", route: "/api/auth/delete-user", error: result.reason });
+    }
+  }
+}
+
+/**
  * Better Auth's beforeDelete hook (src/lib/auth/server.ts): throwing stops the deletion.
  *
  * The user row is deleted here, in one statement: the foreign keys take the rest with it, or
@@ -108,4 +124,5 @@ async function assertNoRenewingSubscription(user: { id: string; email: string })
 export async function beforeAccountDeletion(user: { id: string; email: string }): Promise<void> {
   await assertNoRenewingSubscription(user);
   await deleteUserById(user.id);
+  await deleteWhatForeignKeysMiss(user.id);
 }
