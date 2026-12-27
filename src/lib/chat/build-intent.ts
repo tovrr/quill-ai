@@ -235,6 +235,32 @@ function reportsDefect(sentence: string): boolean {
   return clauses.some((clause) => !SOLVED.test(clause) && !(isSolved && IN_THE_PAST.test(clause)) && clauseReportsDefect(clause));
 }
 
+/** "Fix it", "please", "thanks": says nothing of what to build. */
+const NO_SUBJECT =
+  /^\W*(?:(?:please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
+const ASKS_FOR_ONE = /\b(?:make|create|build|do|write|design|generate|want|need|crée[rz]?|cr[ée]er|fai[st]|faire|écris|veux|voudrais)\s+(?:me\s+|moi\s+)?(?:an?|une?)\s/iu;
+
+/** "Make a snake game", "Je veux un portfolio": asks for something new, whatever it is. */
+export function asksForOne(text: string): boolean {
+  return ASKS_FOR_ONE.test(text.slice(0, 4000));
+}
+
+/** A longer message most likely says something of its own. */
+const MAX_REPORT_LENGTH = 160;
+
+/**
+ * "Build it again" or "the page is blank": a short message, all of it about a creation of this chat,
+ * without saying what it is. "Make a snake game. My old one is broken" is not. In doubt it is not:
+ * a message on its own is better than the wrong request beside it.
+ */
+export function isAboutLastBuild(text: string): boolean {
+  if (text.trim().length > MAX_REPORT_LENGTH) return false;
+  if (AGAIN.test(text)) return true;
+  if (asksForOne(text)) return false;
+  const sentences = sentencesOf(text).filter((sentence) => !NO_SUBJECT.test(sentence));
+  return sentences.length > 0 && sentences.every((sentence) => AGAIN.test(sentence) || reportsDefect(sentence));
+}
+
 /** Sent by a button of the chat, not typed: there is nothing to guess. */
 export function isRefineRequest(text: string): boolean {
   return REFINE_ARTIFACT.test(text);

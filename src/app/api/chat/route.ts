@@ -8,7 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
-import { failedCreationType } from "@/lib/chat/failed-creation";
+import { failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -299,7 +299,7 @@ function buildCanvasArtifactPrompt(
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
     "Page HTML must run in a sandboxed iframe with no local imports or build step.",
     "Scripts run there, but localStorage, sessionStorage, cookies, fetch and pop-ups are blocked: keep state in memory.",
-    "Remote images and videos do not load there either: use inline SVG, CSS or data: URLs.",
+    "Remote images and videos do not load there either: draw them with short inline SVG (a few simple shapes) or CSS.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
     `For react-app or nextjs-bundle: ${PROJECT_FILES_RULE}`,
@@ -429,6 +429,7 @@ export async function POST(req: Request) {
     const builderSession = normalizeBuilderSession(body.builderSession);
     // A creation that failed is one too: "it is blank" or "build it again" is about it.
     const openArtifact = builderSession.lastArtifactType ?? failedCreationType(textMsgs);
+    const failedRequest = builderSession.lastArtifactType ? null : failedBuildRequest(textMsgs);
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
@@ -668,6 +669,8 @@ export async function POST(req: Request) {
         ),
       );
 
+      if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
+
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {
         systemPromptParts.push(iterationPrompt);
@@ -805,7 +808,7 @@ export async function POST(req: Request) {
     if (usesTwoPassBuilder) {
       const stream = buildTwoPassBuilderStream({
         originalMessages,
-        userInput: summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
+        userInput: [failedRequest, summarizedUserInput ?? textMsgs.at(-1)?.content].filter(Boolean).join("\n\nAfter that build failed: ") || null,
         requestedBuilderTarget,
         model: resolvedModel.model,
         modelId: resolvedModel.modelId,

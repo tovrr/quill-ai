@@ -18,6 +18,7 @@ import {
 } from "@/lib/agent/incomplete-answer";
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
+import { endlessOutputCheck, textOf } from "@/lib/chat/endless-output";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
@@ -140,6 +141,15 @@ function buildArtifactRepairPrompt(
     candidateOutput,
   ].join("\n");
 }
+
+/** A first version takes 5 to 40 s. One that is not finished after this time is started again, once. */
+const DRAFT_MS = 85_000;
+/** No second start with less time than this. */
+const MIN_DRAFT_MS = 20_000;
+const SECOND_DRAFT_RULE = [
+  "A first attempt was stopped because it did not end. Keep this one compact.",
+  "Draw every picture with a few simple shapes, a CSS gradient or an emoji.",
+].join("\n");
 
 /** About what the critic's short list takes. */
 const CRITIC_MS = 5_000;
@@ -281,7 +291,7 @@ type PassResult = {
   text: string;
   usage: LanguageUsage | undefined;
   providerMetadata: Record<string, unknown> | undefined;
-  /** Cut by the deadline of the build. */
+  /** Cut by a time limit, or because it would not end. */
   timedOut: boolean;
   /** Why the pass did not finish; its text is then never used as a result. */
   incomplete: Exclude<IncompleteReason, "step-limit"> | null;
@@ -296,11 +306,16 @@ async function readPass(
   signal: AbortSignal | undefined,
   /** What the call is counted for when it is cut, from the text it wrote. */
   cutUsage: (text: string) => LanguageUsage,
+  /** Called with each new piece of the text: true stops the call. */
+  stopIf: (piece: string) => boolean,
 ): Promise<PassResult> {
   let text = "";
   let streamFailed = false;
   try {
-    for await (const chunk of result.textStream) text += chunk;
+    for await (const chunk of result.textStream) {
+      text += chunk;
+      if (stopIf(chunk)) break;
+    }
   } catch {
     streamFailed = true;
   }
@@ -423,17 +438,26 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">,
         until = deadlineAt,
       ) => {
-        const signal = callSignal(until, stopSignal);
+        const endless = new AbortController();
+        const signal = callSignal(until, stopSignal, endless.signal);
+        const instructions = [call.system, call.prompt].filter((part) => typeof part === "string").join("\n");
+        const isEndless = endlessOutputCheck(() => `${instructions}\n${textOf(call.messages ?? [])}`);
         const pass = await readPass(
           streamText({ onError: reportModelError, model, abortSignal: signal, ...call } as Parameters<typeof streamText>[0]),
           signal,
           (text) =>
             estimateCutUsage({
-              system: [call.system, call.prompt].filter((part) => typeof part === "string").join("\n"),
+              system: instructions,
               messages: call.messages,
               text,
               mode: selectedMode,
             }),
+          (piece) => {
+            if (!isEndless(piece)) return false;
+            console.warn(JSON.stringify({ event: "builder.endless_output", provider, model: modelId, step: name }));
+            endless.abort();
+            return true;
+          },
         );
         // Counted even when the pass was cut: the tokens were spent.
         aggregatedUsage = mergeUsage(aggregatedUsage, pass.usage);
@@ -443,8 +467,13 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         return pass;
       };
 
-      const draftStartedAt = Date.now();
-      const draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages });
+      let draftStartedAt = Date.now();
+      let draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
+      if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS) {
+        draftStartedAt = Date.now();
+        const system = `${systemPrompt}\n\n${SECOND_DRAFT_RULE}`;
+        draft = await runPass("second-draft", { system, messages: safeModelMessages });
+      }
 
       // A cut draft ends the build here: the next passes would spend more calls on half a page,
       // and nothing of it is shown, parsed or saved as a version.

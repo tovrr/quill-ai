@@ -722,14 +722,15 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
 
 const STARTS_AS_CREATION = /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i;
 /** After a sentence such as "Here is your app:". An example of the format is shorter than a creation. */
-const HOLDS_CREATION = /<quill-artifact>\s*\{\s*"/i;
+const HOLDS_CREATION = /<quill-artifact>\s*\{\s*"|\{\s*"artifactVersion"\s*:/i;
 const MIN_CREATION_LENGTH = 400;
 
 function holdsCreation(content: string): boolean {
   const start = content.search(HOLDS_CREATION);
   if (start < 0) return false;
   const end = content.indexOf("</quill-artifact>", start);
-  return (end < 0 ? content.length : end) - start >= MIN_CREATION_LENGTH;
+  const creation = content.slice(start, end < 0 ? undefined : end);
+  return creation.length >= MIN_CREATION_LENGTH && creation.includes('"payload"');
 }
 
 /** An answer that is a creation, whole or not, that `parseBuilderArtifact` cannot read. */

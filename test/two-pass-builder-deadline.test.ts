@@ -12,6 +12,7 @@ vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: vi.fn(async (
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { EXPECTED_OUTPUT_TOKENS } from "@/lib/chat/budget-reservations";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
+import { endlessOutputCheck } from "@/lib/chat/endless-output";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
 const page = (title: string) =>
@@ -65,7 +66,7 @@ function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, 
     ...(deadlineMs === undefined ? {} : { deadlineAt: Date.now() + deadlineMs }),
     ...(improveMs === undefined ? {} : { improveUntil: Date.now() + improveMs }),
   });
-  return { stream, calls: () => n };
+  return { stream, model, calls: () => n };
 }
 
 async function finish({ stream }: ReturnType<typeof build>) {
@@ -138,5 +139,77 @@ describe("a creation nobody can read", () => {
     const run = build([{ text: UNREADABLE, ms: 1 }, { text: "- better", ms: 1 }, { text: `${UNREADABLE} `.repeat(2), ms: 1 }, { text: UNREADABLE, ms: 1 }]);
     expect(await finish(run)).toBe(BUILD_FAILED_TEXT);
     expect(run.calls()).toBe(4);
+  });
+});
+
+describe("a first version that does not end", () => {
+  const endless = `<quill-artifact>{"html":"<img src='data:image/svg+xml;base64,${"PHN2ZyB3".repeat(600)}`;
+
+  it("is stopped at once and started again, and both calls are counted", async () => {
+    const run = build([{ text: endless, ms: 60_000 }, { text: page("Second"), ms: 1 }], 60_000, 0);
+    expect(await finish(run)).toContain("Second");
+    expect(run.calls()).toBe(2);
+    expect(run.model.doStreamCalls[0].abortSignal?.aborted).toBe(true);
+    expect(JSON.stringify(run.model.doStreamCalls[1].prompt)).toContain("did not end");
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage.outputTokens).toBe(EXPECTED_OUTPUT_TOKENS.fast + 5);
+  });
+
+  it("is started again when it is only slow, after 85 s and not at the end of the time", async () => {
+    const slow = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(() => {
+      setTimeout(() => slow.abort(), 20);
+      return slow.signal;
+    });
+    const run = build([{ text: "<quill-artifact>", ms: 60_000 }, { text: page("Second"), ms: 1 }], 270_000, 0);
+    expect(await finish(run)).toContain("Second");
+    expect(timeout.mock.calls[0][0]).toBeLessThanOrEqual(85_000);
+  });
+
+  it("gives up after the second one", async () => {
+    const run = build([{ text: endless, ms: 60_000 }, { text: endless, ms: 60_000 }], 60_000);
+    expect(await finish(run)).toBe(BUILDER_INCOMPLETE_TEXT.length);
+    expect(run.calls()).toBe(2);
+  });
+
+  it("lets the second one use all the time that is left", async () => {
+    const slow = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(() => {
+      setTimeout(() => slow.abort(), 20);
+      return slow.signal;
+    });
+    await finish(build([{ text: "<quill-artifact>", ms: 60_000 }, { text: page("Second"), ms: 1 }], 270_000, 0));
+    expect(timeout.mock.calls[1][0]).toBeGreaterThan(200_000);
+  });
+
+  it("is not started again when less than 20 s are left", async () => {
+    const run = build([{ text: endless, ms: 60_000 }, { text: page("Second"), ms: 1 }], 19_000, 0);
+    expect(await finish(run)).toBe(BUILDER_INCOMPLETE_TEXT.length);
+    expect(run.calls()).toBe(1);
+  });
+
+  describe("endlessOutputCheck", () => {
+    const image = "PHN2ZyB3".repeat(600);
+    /** The answer in pieces of `size` characters: true when it is stopped. */
+    const isStopped = (text: string, given = "", size = 7) => {
+      const check = endlessOutputCheck(() => given);
+      for (let at = 0; at < text.length; at += size) if (check(text.slice(at, at + size))) return true;
+      return false;
+    };
+
+    it.each([1, 7, 100_000])("knows a run in pieces of %i characters, not a copy nor code", (size) => {
+      expect(isStopped(`<img src="data:image/png;base64,${image}`, "", size)).toBe(true);
+      expect(isStopped(`<img src="data:image/png;base64,${image}`, `Change ${image}`, size)).toBe(false);
+      expect(isStopped(`${"PHN2ZyB3".repeat(400)}" alt="${"PHN2ZyB3".repeat(400)}">`, "", size)).toBe(false);
+      expect(isStopped("const a = 1;\n".repeat(1_000), "", size)).toBe(false);
+    });
+
+    it("reads a long answer quickly", () => {
+      const long = "PHN2ZyB3".repeat(37_500);
+      const code = "const a = 1;\n".repeat(23_000);
+      const start = performance.now();
+      expect(isStopped(long, `Change ${long}`, 4)).toBe(false);
+      expect(isStopped(code, code, 4)).toBe(false);
+      expect(performance.now() - start).toBeLessThan(1_000);
+    });
   });
 });
