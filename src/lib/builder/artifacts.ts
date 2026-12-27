@@ -720,6 +720,38 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
   return salvageFileMapFromRawText(content);
 }
 
+/** What JSON.parse stops on, in words of our own: its message quotes the text. */
+const JSON_FAULTS: ReadonlyArray<[RegExp, string]> = [
+  [/bad control character/i, "raw_line_break"],
+  [/escape/i, "bad_escape"],
+  [/unterminated string|end of JSON/i, "cut"],
+  [/after (?:property value|array element)|expected ','/i, "quote_or_comma"],
+  [/property name/i, "property_name"],
+];
+
+function jsonFault(input: string): string | null {
+  try {
+    JSON.parse(input);
+    return null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    return JSON_FAULTS.find(([pattern]) => pattern.test(message))?.[1] ?? "other";
+  }
+}
+
+/** Why `parseBuilderArtifact` gives nothing, for the logs: never a word of the answer. */
+export function unreadableReason(content: string): string {
+  const tagged = extractTaggedArtifactJson(content);
+  if (!tagged && !/"artifactVersion"\s*:/.test(content)) return "no_creation";
+  const json = tagged ?? content.slice(content.indexOf("{"));
+  const fault = jsonFault(json);
+  const parsed = unwrapEnvelope(safeJsonParse(json) ?? parseLooseJson(json));
+  if (!hasRecord(parsed)) return `json_${fault ?? "not_an_object"}`;
+  const files = hasRecord(parsed.payload) ? parsed.payload.files : parsed.files;
+  if (hasRecord(files)) return filesAsText(files) ? "files_refused" : "file_not_text";
+  return hasRecord(parsed.payload) ? "payload_refused" : "no_payload";
+}
+
 const STARTS_AS_CREATION = /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i;
 /** After a sentence such as "Here is your app:". An example of the format is shorter than a creation. */
 const HOLDS_CREATION = /<quill-artifact>\s*\{\s*"|\{\s*"artifactVersion"\s*:/i;

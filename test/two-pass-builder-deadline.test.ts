@@ -136,9 +136,44 @@ describe("a creation nobody can read", () => {
   });
 
   it("never fills the chat with code", async () => {
-    const run = build([{ text: UNREADABLE, ms: 1 }, { text: "- better", ms: 1 }, { text: `${UNREADABLE} `.repeat(2), ms: 1 }, { text: UNREADABLE, ms: 1 }]);
+    const run = build([{ text: UNREADABLE, ms: 1 }, { text: "- better", ms: 1 }, { text: `${UNREADABLE} `.repeat(2), ms: 1 }, { text: UNREADABLE, ms: 1 }, { text: UNREADABLE, ms: 1 }]);
     expect(await finish(run)).toBe(BUILD_FAILED_TEXT);
-    expect(run.calls()).toBe(4);
+    expect(run.calls()).toBe(5);
+  });
+
+  it("is started again from the request when the repair fails too, once, and every call is counted", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const run = build([{ text: UNREADABLE, ms: 1 }, { text: UNREADABLE, ms: 1 }, { text: page("Fresh"), ms: 1 }], 60_000, 0);
+    expect(await finish(run)).toContain("Fresh");
+    expect(run.calls()).toBe(3);
+    const prompt = JSON.stringify(run.model.doStreamCalls[2].prompt);
+    expect(prompt).toContain("could not be read");
+    expect(prompt).not.toContain("app/page.tsx");
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage.outputTokens).toBe(15);
+
+    const logs = warn.mock.calls.flat().filter((line) => String(line).includes("builder.unreadable_step"));
+    expect(logs.map((line) => JSON.parse(line))).toMatchObject([
+      { step: "draft", reason: "file_not_text" },
+      { step: "repair", reason: "file_not_text" },
+    ]);
+  });
+
+  it("is not started again without the time for it, nor after a first restart", async () => {
+    const late = build([{ text: UNREADABLE, ms: 60 }, { text: UNREADABLE, ms: 60 }, { text: page("Fresh"), ms: 1 }], 170, 0);
+    expect(await finish(late)).toBe(BUILD_FAILED_TEXT);
+    expect(late.calls()).toBe(2);
+
+    mocks.saveMessage.mockClear();
+    const endless = `<quill-artifact>${"PHN2ZyB3".repeat(600)}`;
+    const twice = build([{ text: endless, ms: 60_000 }, { text: UNREADABLE, ms: 1 }, { text: UNREADABLE, ms: 1 }, { text: page("Fresh"), ms: 1 }], 60_000, 0);
+    expect(await finish(twice)).toBe(BUILD_FAILED_TEXT);
+    expect(twice.calls()).toBe(3);
+  });
+
+  it("leaves an answer in words as it is", async () => {
+    const run = build([{ text: "Which colours do you want?", ms: 1 }, { text: "Which colours do you want?", ms: 1 }], 60_000, 0);
+    expect(await finish(run)).toContain("Which colours");
+    expect(run.calls()).toBe(2);
   });
 });
 

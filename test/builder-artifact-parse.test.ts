@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeArtifactQuality, isUnreadableCreation, parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { analyzeArtifactQuality, isUnreadableCreation, parseBuilderArtifact, unreadableReason } from "@/lib/builder/artifacts";
 
 const TITLE = "Landing Page with Tailwind and Animations";
 const files: Record<string, string> = {
@@ -247,6 +247,17 @@ describe("a JSON file written as an object", () => {
   it("takes it off a list of files too", () => {
     expect(JSON.parse(read({ name: "data/home.json", type: "json", content: '{"a":1}' }, true))).toEqual({ a: 1 });
   });
+});
+
+describe("unreadableReason", () => {
+  it.each([
+    ["Hello", "no_creation"],
+    [wrap(envelope("nextjs-bundle", { files: { ...files, "app/page.tsx": 12 } })), "file_not_text"],
+    [wrap(envelope("nextjs-bundle", { html: "<p>secret</p>" })), "payload_refused"],
+    [wrap('{"artifactVersion":1,"artifact":{"type":"page"}}'), "no_payload"],
+    [wrap('{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<p class="secret">"}}}'), "json_quote_or_comma"],
+    ['<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<p>secret', "json_cut"],
+  ])("%s gives %s, without its text", (content, reason) => expect(unreadableReason(content)).toBe(reason));
 });
 
 describe("isUnreadableCreation", () => {
