@@ -136,6 +136,13 @@ describe("withTailwindStyles", () => {
     }
   });
 
+  it("applies the colours a page declares as variables, next to a class it cannot read", async () => {
+    for (const extra of ["", ".d { @apply not-a-class; }"]) {
+      const head = `<style>:root{--brand:#a40000}</style><style type="text/tailwindcss">.c { @apply bg-brand text-white p-4; } ${extra}</style>`;
+      expect(await withTailwindStyles(page(head)), extra).toMatch(/\.c \{[^}]*background-color: var\(--brand\)/);
+    }
+  });
+
   it("writes the opacity classes of Tailwind 3 the way Tailwind 4 reads them", async () => {
     const html = await withTailwindStyles(page("", `<div class="bg-black bg-opacity-50 hover:bg-white">${BODY}</div>`));
     expect(html).toContain('class="bg-black/50 bg-opacity-50 hover:bg-white"');

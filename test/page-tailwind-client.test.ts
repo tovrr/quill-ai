@@ -104,6 +104,16 @@ describe("styledReactPreview", () => {
     expect(html).not.toContain("@apply");
   });
 
+  it("applies a colour declared as a variable in another file, next to a class it cannot read", async () => {
+    const { html } = await document({
+      "src/App.jsx": APP,
+      "src/theme.css": ":root { --accent: #a40000; }",
+      "src/index.css": "@tailwind base;\n.c { @apply bg-accent p-4; }\n.d { @apply btn bg-accent; }",
+    });
+    expect(html).toMatch(/\.c \{[^}]*background-color: var\(--accent\)/);
+    expect(html).toMatch(/\.d \{[^}]*background-color: var\(--accent\)/);
+  });
+
   it("keeps the fonts a CSS file loads", async () => {
     const font = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap';
     const css = `@import url('${font}');\n@import "tailwindcss";\n@tailwind base;\nbody { margin: 13px; }`;

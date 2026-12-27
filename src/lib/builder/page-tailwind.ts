@@ -190,11 +190,16 @@ type PageCss = {
   variants: string;
 };
 
-async function compilePage(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss> {
+/** The theme a page's rules and classes are read with, its own CSS variables included. */
+function themeOf(html: string): string {
   const styles = [...html.matchAll(STYLE_BLOCK)].map((block) => block[2]).join("\n");
+  return `${TAILWIND_THEME}\n${DEFAULT_THEME}\n${pageColors(styles)}`;
+}
+
+async function compilePage(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss> {
   const candidates = candidatesOf(html);
   const isVariant = (name: string) => name.replace(/\[[^\]]*\]/g, "").includes(":");
-  const css = `${TAILWIND_THEME}\n${DEFAULT_THEME}\n${pageColors(styles)}`;
+  const css = themeOf(html);
   return {
     base: await buildCss(`${css}\n${TAILWIND_PREFLIGHT}\n${VERSION_3_DEFAULTS}`, config, []),
     plain: await buildCss(`${css}\n${own}\n@tailwind utilities;`, config, candidates.filter((name) => !isVariant(name))),
@@ -205,10 +210,11 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
 const UNREADABLE_CLASS = /^Cannot apply (?:unknown )?utility class `([^`]+)`/;
 
 /** `@apply btn font-bold` where `btn` is a class of the page: only `btn` is dropped. */
-async function withReadableApply(own: string, config: Record<string, unknown> | null): Promise<string> {
+async function withReadableApply(html: string, config: Record<string, unknown> | null, own: string): Promise<string> {
+  const theme = themeOf(html);
   let css = own;
   for (let tries = 0; tries < 20 && /@apply\b/.test(css); tries += 1) {
-    const error = await buildCss(`${TAILWIND_THEME}\n${DEFAULT_THEME}\n${css}`, config, []).then(() => null, String);
+    const error = await buildCss(`${theme}\n${css}`, config, []).then(() => null, String);
     const name = error && UNREADABLE_CLASS.exec(error.replace(/^\w*Error: /, ""))?.[1];
     if (!name) return css;
     css = css.replace(/@apply\b([^;{}]*)/g, (_, names: string) => {
@@ -221,8 +227,10 @@ async function withReadableApply(own: string, config: Record<string, unknown> | 
 
 /** A mistake in the page's own config or rules must not cost it all its styles. */
 async function compileWithFallback(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss | null> {
+  const asWritten = await compilePage(html, config, own).catch(() => null);
+  if (asWritten) return asWritten;
   const readable = withoutApply(own);
-  const applied = await withReadableApply(own, config);
+  const applied = await withReadableApply(html, config, own);
   for (const [pageConfig, pageCss] of [[config, applied], [config, readable], [null, readable], [config, ""], [null, ""]] as const) {
     const css = await compilePage(html, pageConfig, pageCss).catch(() => null);
     if (css) return pageCss || !readable.trim() ? css : { ...css, raw: readable.replace(/<\//g, "<\\/") };
