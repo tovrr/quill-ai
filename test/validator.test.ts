@@ -106,6 +106,30 @@ describe("validateGeneratedModule: syntax", () => {
   });
 });
 
+describe("validateGeneratedModule: packages of a React app", () => {
+  const files = {
+    "src/main.jsx": 'import React from "react";\nimport { createRoot } from "react-dom/client";\nimport { v4 } from "uuid";\nimport { useDrag } from "@dnd/core";\nimport "./a.css";\nimport x from "@/lib/x";',
+    "src/a.css": "",
+    "src/again.js": 'import { v4 } from "uuid"; import { v5 } from "uuid";',
+    "vite.config.js": 'import { defineConfig } from "vite";',
+    "src/App.test.jsx": 'import { render } from "@testing-library/react";',
+  };
+
+  it("reports, once per file, those the preview lacks", async () => {
+    const { success, issues } = await validateGeneratedModule(files, true);
+    expect(success).toBe(false);
+    expect(issues?.map(({ file, kind, message }) => [file, kind, /"(.+)"/.exec(message)?.[1]])).toEqual([
+      ["src/main.jsx", "import", "uuid"],
+      ["src/main.jsx", "import", "@dnd/core"],
+      ["src/again.js", "import", "uuid"],
+    ]);
+  });
+
+  it("does not check those of a Next.js project, which installs them", async () => {
+    expect((await validateGeneratedModule(files)).success).toBe(true);
+  });
+});
+
 describe("validateGeneratedModule: relative imports", () => {
   it("resolves extensions, index files and .js written for .ts", async () => {
     const res = await validateGeneratedModule({

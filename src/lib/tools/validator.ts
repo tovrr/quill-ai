@@ -97,6 +97,23 @@ function jsonIssue(file: string, content: string): ValidationIssue | null {
   }
 }
 
+/** The packages the React preview has (react-preview-html.ts). */
+const PREVIEW_PACKAGES = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime"]);
+const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec|d))\.[cm]?[jt]sx?$/i;
+
+/** The packages a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
+function packageIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
+  if (BUILD_FILE.test(file)) return [];
+  const names = ts.preProcessFile(content, true, true).importedFiles.map((ref) => ref.fileName);
+  return [...new Set(names)]
+    .filter((name) => /^(?:@[\w.-]+\/)?[\w-]/.test(name) && !name.includes(":") && !PREVIEW_PACKAGES.has(name))
+    .map((name) => ({
+      file,
+      kind: "import" as const,
+      message: `The preview has no package "${name}": write what it does in the files of the app`,
+    }));
+}
+
 /** Relative imports ("./x", "../y") that point at no file of the bundle. */
 function importIssues(ts: typeof TypeScript, file: string, content: string, files: Set<string>): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -139,7 +156,7 @@ function result(issues: ValidationIssue[], checkedFiles: number): ValidationResu
  * (TS, TSX, JS, JSX, ESM), JSON files, and relative imports that point at a missing file. It
  * writes nothing to disk and starts no process. It does not check types.
  */
-export async function validateGeneratedModule(input: FileMap): Promise<ValidationResult> {
+export async function validateGeneratedModule(input: FileMap, isReactApp = false): Promise<ValidationResult> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return result([{ file: "", kind: "path", message: "Expected a map of file paths to contents" }], 0);
   }
@@ -176,6 +193,7 @@ export async function validateGeneratedModule(input: FileMap): Promise<Validatio
   for (const [file, content] of files) {
     if (SCRIPT.test(file)) {
       issues.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
+      if (isReactApp) issues.push(...packageIssues(ts, file, content));
     } else if (/\.json$/i.test(file)) {
       const issue = jsonIssue(file, content);
       if (issue) issues.push(issue);

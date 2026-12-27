@@ -74,6 +74,20 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
         function report(error) {
           app.postMessage({ type: "${PREVIEW_ERROR_MESSAGE}", error: String(error).slice(0, 2000) }, appOrigin);
         }
+        // The browser refuses its storage to this document, and an app that reads it would not start.
+        // The app gets one of its own, forgotten with the page: nothing of the site is in it.
+        function keepInMemory(name) {
+          var has = Object.prototype.hasOwnProperty;
+          var methods = {
+            getItem: function (key) { return has.call(this, key) ? this[key] : null; },
+            setItem: function (key, value) { this[key] = String(value); },
+            removeItem: function (key) { delete this[key]; },
+            clear: function () { Object.keys(this).forEach(this.removeItem, this); },
+            key: function (index) { return Object.keys(this)[index] || null; },
+          };
+          Object.defineProperty(methods, "length", { get: function () { return Object.keys(this).length; } });
+          Object.defineProperty(window, name, { configurable: true, value: Object.create(methods) });
+        }
         function receive(event) {
           if (event.source !== window.parent || event.origin !== appOrigin) return;
           var data = event.data;
@@ -88,6 +102,8 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           window.addEventListener("unhandledrejection", function (event) {
             report((event.reason && event.reason.message) || event.reason);
           });
+          keepInMemory("localStorage");
+          keepInMemory("sessionStorage");
           document.write(data.html);
           document.close();
           document.addEventListener("click", submitWithoutNavigation);

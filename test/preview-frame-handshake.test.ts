@@ -65,6 +65,7 @@ function openFrame() {
     SubmitEvent: FakeSubmitEvent,
   });
   return {
+    window,
     parent,
     write,
     errorListeners,
@@ -124,6 +125,21 @@ describe("preview frame script", () => {
     const frame = openFrame();
     frame.receive(message);
     expect(frame.write).not.toHaveBeenCalled();
+  });
+
+  it("gives the page a storage of its own before its scripts run", () => {
+    const { window, receive, write } = openFrame();
+    const storage = window as unknown as Record<"localStorage" | "sessionStorage", Storage>;
+    write.mockImplementation(() => storage.localStorage.setItem("seen", 1 as never));
+    receive({});
+    const { localStorage, sessionStorage } = storage;
+    expect([localStorage.getItem("seen"), localStorage.getItem("none"), localStorage.getItem("getItem")]).toEqual(["1", null, null]);
+    localStorage.setItem("tasks", "[]");
+    expect([localStorage.length, localStorage.key(1), localStorage.key(2), [...Object.keys(localStorage)]]).toEqual([2, "tasks", null, ["seen", "tasks"]]);
+    localStorage.removeItem("seen");
+    expect(localStorage.length).toBe(1);
+    localStorage.clear();
+    expect([localStorage.length, localStorage.getItem("tasks"), sessionStorage.length]).toEqual([0, null, 0]);
   });
 
   it("fires the page's submit handler on a click, without a real submit", () => {
