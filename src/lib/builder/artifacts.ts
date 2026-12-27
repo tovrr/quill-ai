@@ -1,4 +1,4 @@
-import { pageHasOwnStyles } from "@/lib/builder/page-styles";
+import { pageHasOwnStyles, usesTailwind } from "@/lib/builder/page-styles";
 export type BuilderArtifactType = "page" | "react-app" | "nextjs-bundle" | "document";
 export type BuilderTarget = "auto" | "page" | "react-app" | "nextjs-bundle";
 
@@ -792,13 +792,13 @@ export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuali
     const hasHero = /<section[^>]*id=["'][^"']*hero|<h1/i.test(html);
     const hasViewport = /<meta[^>]*name=["']viewport["']/i.test(html);
     const hasMobileMediaQuery = /@media\s*\(max-width:\s*(768|767|640|600)px\)/i.test(html);
-    const hasInlineStyles = pageHasOwnStyles(artifact.payload.html);
+    const hasInlineStyles = pageHasOwnStyles(artifact.payload.html) || usesTailwind(artifact.payload.html);
 
     if (!hasHero) issues.push("Missing H1 heading.");
     if (!hasViewport) issues.push("Missing mobile viewport meta tag.");
     if (!hasInlineStyles) {
       issues.push(
-        "No CSS of its own: add a complete inline <style> block. Utility classes (Tailwind) and external stylesheets or CDNs do not load in the preview.",
+        "No CSS of its own: add a complete inline <style> block. External stylesheets and CDNs do not load in the preview.",
       );
     }
 
