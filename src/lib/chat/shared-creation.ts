@@ -113,8 +113,14 @@ function isTextMap(record: Record<string, unknown>): boolean {
 
 function creationType(artifact: Record<string, unknown> | null, content: string): BuilderArtifactType {
   const type = artifact?.type ?? content.match(/"type"\s*:\s*"(page|react-app|nextjs-bundle|document)"/)?.[1];
-  if (typeof type === "string" && TYPES.includes(type)) return type as BuilderArtifactType;
-  if (artifact && isRecord(artifact.files)) return inferBundleTypeFromFiles(artifact.files as Record<string, string>);
+  // As in the chat, the files say what a creation is when the declared type does not fit them.
+  const payload = artifact && isRecord(artifact.payload) ? artifact.payload : artifact;
+  const files = payload && isRecord(payload.files) && isTextMap(payload.files) ? (payload.files as Record<string, string>) : null;
+  const isBundle = type === "react-app" || type === "nextjs-bundle";
+  const hasOwnContent = payload ? typeof payload.html === "string" || typeof payload.markdown === "string" : /"(?:html|markdown)"\s*:/.test(content);
+  if (files && !isBundle && !hasOwnContent) return inferBundleTypeFromFiles(files);
+  const fits = isBundle || hasOwnContent || !hasFileMap(content);
+  if (typeof type === "string" && TYPES.includes(type) && fits) return type as BuilderArtifactType;
   if (/"(?:src\/)?app\/(?:layout|page)\.tsx"/.test(content)) return "nextjs-bundle";
   if (hasFileMap(content)) return "react-app";
   return HTML.test(content) ? "page" : "document";

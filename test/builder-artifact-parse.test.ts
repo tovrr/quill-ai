@@ -36,6 +36,33 @@ describe("a Next.js project is never shown as a page made of its layout file", (
     ["an unescaped quote in a file", envelope("nextjs-bundle").replace('lang=\\"en\\"', 'lang="en"')],
   ])("%s", (_name, json) => expectWholeProject(wrap(json)));
 
+  const SLIP = envelope("nextjs-bundle").replace("It's", "It\\'s");
+  const UNQUOTED = envelope("nextjs-bundle").replace('lang=\\"en\\"', 'lang="en"');
+  it.each([
+    ["a fence inside the tag", (json: string) => wrap(`\`\`\`json\n${json}\n\`\`\``)],
+    ["a fence without the tag", (json: string) => `Here it is:\n\`\`\`json\n${json}\n\`\`\`\nEnjoy.`],
+    ["a sentence inside the tag", (json: string) => wrap(`${json}\nYour project is ready.`)],
+    ["a sentence after the tag", (json: string) => `${wrap(json)}\nYour project is ready.`],
+    ["no tag, then a sentence", (json: string) => `${json}\nYour project is ready.`],
+  ])("keeps every file with %s", (_name, around) => {
+    for (const json of [envelope("nextjs-bundle"), SLIP, UNQUOTED]) expectWholeProject(around(json));
+  });
+
+  it("keeps the other fields apart from the last file", () => {
+    const app = { "src/main.tsx": "import './App'", "src/App.tsx": "export default () => <p a='1'>x</p>" };
+    const json = envelope("react-app", { files: app, entry: "src/main.tsx" }).replace("a='1'", 'a="1"');
+    expect((parseBuilderArtifact(wrap(json))?.payload as { files: unknown }).files).toEqual({ ...app, "src/App.tsx": app["src/App.tsx"].replaceAll("'", '"') });
+  });
+
+  it("never shows a project without one of its files", () => {
+    const whole = wrap(UNQUOTED);
+    for (let end = 1; end <= whole.length; end += 1) {
+      const artifact = parseBuilderArtifact(whole.slice(0, end));
+      if (artifact) expect((artifact.payload as { files: unknown }).files).toEqual(files);
+    }
+    expect(parseBuilderArtifact(wrap(UNQUOTED.replace('"app/page.tsx":"', '"app/page.tsx":')))).toBeNull();
+  });
+
   it("gives nothing, so that the builder repairs it, when the files cannot be read", () => {
     const list = Object.entries(files).map(([path, content]) => ({ path, content }));
     expect(parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: list })))).toBeNull();
@@ -60,6 +87,11 @@ describe("a page is still read", () => {
     const artifact = parseBuilderArtifact(wrap(json));
     expect(artifact).toMatchObject({ type: "page", title: TITLE });
     expect((artifact?.payload as { html: string }).html).toBe(name === "an invalid escape" ? html.replace("Hi", "Hi'") : html);
+  });
+
+  it("reads a page that talks about files, even when its html field is unreadable", () => {
+    const text = '<html><body><pre>"files": {"src/a.ts": "x"}</pre></body></html>';
+    expect(parseBuilderArtifact(`<quill-artifact>{"type":"page","payload":\`${text}\`}</quill-artifact>`)).toMatchObject({ payload: { html: text } });
   });
 
   it("finds a whole document when the html field is unreadable", () => {
