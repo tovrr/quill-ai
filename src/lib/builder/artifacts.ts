@@ -280,79 +280,123 @@ function looksLikeFileMap(content: string): boolean {
   );
 }
 
-/** Where the text before `end` stops, spaces left out. */
-function trimmedEnd(text: string, end: number): number {
-  let at = end;
-  while (at > 0 && /\s/.test(text[at - 1])) at -= 1;
-  return at;
-}
-
 function isEscaped(text: string, at: number): boolean {
   let slashes = 0;
   while (text[at - 1 - slashes] === "\\") slashes += 1;
   return slashes % 2 === 1;
 }
 
-/**
- * Where the last file of a map ends: the quote before the brace that closes the map. After it may
- * come the other fields of the artifact and, with `textMayFollow`, a fence or a sentence.
- */
-function endOfLastFile(source: string, start: number, textMayFollow: boolean): number {
-  const nextField = /"\s*,?\s*\}\s*,\s*"(?:entry|dependencies|title|metadata|type)"\s*:/g;
-  nextField.lastIndex = start;
-  for (let match = nextField.exec(source); match; match = nextField.exec(source)) {
-    if (!isEscaped(source, match.index)) return match.index;
+const FILE_PATH = /^[^\s:*?<>|]*(?:\.[\w-]+|(?:^|[/\\])(?:Dockerfile|Makefile|Procfile|LICENSE|README))$/i;
+
+/** How many braces are open at the end of `text`, those in its strings left out. */
+function openBraces(text: string): number {
+  const marks = text.slice(Math.max(0, text.indexOf("{"))).match(/"(?:\\[\s\S]|[^"\\])*"|[{}]/g) ?? [];
+  return marks.reduce((depth, mark) => depth + (mark === "{" ? 1 : mark === "}" ? -1 : 0), 0);
+}
+
+/** What follows the JSON whose last `depth` braces close after `start`, or null when it is cut. */
+function textAfterJson(source: string, start: number, depth: number): string | null {
+  let open = depth;
+  let inString = false;
+  for (let at = start; at < source.length; at += 1) {
+    const char = source[at];
+    if (inString && char === "\\") at += 1;
+    else if (char === '"') inString = !inString;
+    else if (!inString && char === "{") open += 1;
+    else if (!inString && char === "}") {
+      open -= 1;
+      if (open === 0) return source.slice(at + 1);
+    }
   }
-  const mapEnd = textMayFollow ? /"\s*,?\s*\}/y : /"\s*,?\s*\}[\s}]*$/y;
-  for (let at = source.lastIndexOf('"'); at >= start; at = source.lastIndexOf('"', at - 1)) {
-    mapEnd.lastIndex = at;
-    if (mapEnd.test(source) && !isEscaped(source, at)) return at;
-    if (!textMayFollow || at === 0) break;
-  }
-  return -1;
+  return inString ? null : "";
 }
 
 /**
  * Last resort for a file map in broken JSON. All the files or nothing: a project shown without one
- * of its files looks finished, and nothing would then repair it. Reads the text once.
+ * of its files looks finished, and nothing would then repair it. So each quote that could end a
+ * file must have one possible reading, whatever the names of the files and of the other fields.
  */
 function salvageFileMapFromRawText(content: string): BuilderArtifact | null {
   const tagged = extractTaggedArtifactJson(content);
   const source = tagged ?? content;
-  const starts: { path: string; from: number }[] = [];
   const files: Record<string, string> = {};
-  let titleArea = 0;
 
-  for (const match of source.matchAll(new RegExp(FILE_KEY, "gi"))) {
-    // A key follows the opening of the map or the end of a file; anywhere else it is code.
-    const before = trimmedEnd(source, match.index);
-    const previous = starts.at(-1);
-    let valueEnd = -1;
-    if (previous) {
-      valueEnd = source[before - 1] === "," ? trimmedEnd(source, before - 1) - 1 : before - 1;
-      if (valueEnd < previous.from || source[valueEnd] !== '"' || isEscaped(source, valueEnd)) continue;
-    } else {
-      if (source[before - 1] !== "{") continue;
-      titleArea = match.index;
+  const filesKey = /"files"\s*:\s*(?=\{)/i.exec(source);
+  let first: RegExpExecArray | null = null;
+  if (filesKey) {
+    const firstFile = /\{\s*"([^"\n\r]+)"\s*:\s*"/y;
+    firstFile.lastIndex = filesKey.index + filesKey[0].length;
+    first = firstFile.exec(source);
+  } else {
+    for (const match of source.matchAll(/\{\s*"([^"\n\r]+)"\s*:\s*"/g)) {
+      if (!FILE_PATH.test(match[1].trim())) continue;
+      first = match;
+      break;
+    }
+  }
+  if (!first) return null;
+
+  const head = source.slice(0, first.index + 1);
+  const depth = openBraces(head);
+  // Fewer braces than needed are accepted at the end of a finished answer only.
+  const isFinished = tagged === null || /<\/quill-artifact>/i.test(content);
+  let path = first[1].trim();
+  let start = first.index + first[0].length;
+  let after: string | null = null;
+  /** The most braces after a quote that was read as code. */
+  let skipped = 0;
+
+  for (let at = source.indexOf('"', start); at >= 0; at = source.indexOf('"', at + 1)) {
+    if (isEscaped(source, at)) continue;
+
+    const nextKey = /"\s*(?:,\s*)?"([^"\n\r]+)"\s*:(\s*")?/y;
+    nextKey.lastIndex = at;
+    const next = nextKey.exec(source);
+    if (next) {
+      if (!next[2] || !FILE_PATH.test(next[1].trim())) return null;
+      files[path] = decodeJsonStringValue(source.slice(start, at));
+      path = next[1].trim();
+      start = nextKey.lastIndex;
+      at = start - 1;
+      continue;
     }
 
-    const quote = /\s*"/y;
-    quote.lastIndex = match.index + match[0].length;
-    if (!quote.test(source)) return null;
-    if (previous) files[previous.path] = decodeJsonStringValue(source.slice(previous.from, valueEnd));
-    starts.push({ path: match[1].trim(), from: quote.lastIndex });
+    // The name of another file inside this one: the quote between them is missing.
+    const innerKey = /"([^"\n\r]+)"\s*:\s*"/y;
+    innerKey.lastIndex = at;
+    const inner = innerKey.exec(source);
+    if (inner && FILE_PATH.test(inner[1].trim())) return null;
+
+    const mapEnd = /"\s*(?:,\s*)?(\}[\s}]*)(,\s*"([^"\n\r]+)"\s*:)?/y;
+    mapEnd.lastIndex = at;
+    const end = mapEnd.exec(source);
+    if (!end) {
+      // A quote and a comma separate two files: here, the name of the next one cannot be read.
+      if (/^"\s*,/.test(source.slice(at, at + 20))) return null;
+      continue;
+    }
+    if (end[3] && FILE_PATH.test(end[3].trim())) return null;
+    const closed = end[1].replace(/\s/g, "").length;
+    const isLast = mapEnd.lastIndex === source.length && isFinished;
+    if (!end[2] && closed < depth && !isLast) {
+      skipped = Math.max(skipped, closed);
+      continue;
+    }
+    // One brace short, that code could be the real end; a short end leaves the same doubt.
+    if (skipped > 0 && (skipped >= depth - 1 || (!end[2] && closed < depth))) return null;
+    files[path] = decodeJsonStringValue(source.slice(start, at));
+    after = textAfterJson(source, at + 1, depth);
+    break;
   }
 
-  const last = starts.at(-1);
-  if (!last) return null;
-  const end = endOfLastFile(source, last.from, tagged !== null || /"artifactVersion"\s*:/i.test(source));
-  if (end < 0) return null;
-  files[last.path] = decodeJsonStringValue(source.slice(last.from, end));
+  // Another end after this one: either could be the right one.
+  if (after === null || /"\s*(?:,\s*)?\}/.test(after)) return null;
+  const hasText = after.replace(/^[\s}]+/, "") !== "";
+  if (hasText && tagged === null && !/"artifactVersion"\s*:/i.test(source)) return null;
 
   // Root files (package.json) count, but only next to a real path: one quoted name proves nothing.
   if (!Object.keys(files).some(looksLikeFilePath)) return null;
 
-  const head = source.slice(0, titleArea);
   const titleMatch = head.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/i);
   const title = titleMatch?.[1] ? decodeLooseJsonString(titleMatch[1]).trim() : "";
   const declared = /"type"\s*:\s*"(react-app|nextjs-bundle)"/.exec(head)?.[1] as FileBundleArtifact["type"] | undefined;
@@ -430,7 +474,7 @@ function extractTaggedArtifactJson(content: string): string | null {
   // Tolerate truncated outputs where the opening tag exists but closing tag is missing.
   const length = content.slice(start).search(/<\/quill-artifact>/i);
   const body = content.slice(start, length < 0 ? undefined : start + length).trim();
-  return body.replace(/^```\w*\s*/, "").replace(/```$/, "").trim();
+  return body.replace(/^```\w*\s*/, "").replace(/```$/, "").trim() || null;
 }
 
 /**
@@ -487,7 +531,14 @@ function repairLooseJson(input: string): string | null {
 
 function parseLooseJson(input: string): unknown {
   const repaired = repairLooseJson(input);
-  return repaired === null ? null : safeJsonParse(repaired);
+  const parsed = repaired === null ? null : safeJsonParse(repaired);
+  const artifact = unwrapEnvelope(parsed);
+  const owner = hasRecord(artifact) && hasRecord(artifact.payload) ? artifact.payload : artifact;
+  if (!hasRecord(artifact) || !hasRecord(owner) || !hasRecord(owner.files)) return parsed;
+  // A file beside "files", or another field in it: a brace is missing or in the wrong place.
+  const isFile = (key: string) => FILE_PATH.test(key.trim());
+  const isSplit = [...Object.keys(artifact), ...Object.keys(owner)].some(isFile) || !Object.keys(owner.files).every(isFile);
+  return isSplit ? null : parsed;
 }
 
 function decodeLooseJsonString(input: string): string {

@@ -63,6 +63,79 @@ describe("a Next.js project is never shown as a page made of its layout file", (
     expect(parseBuilderArtifact(wrap(UNQUOTED.replace('"app/page.tsx":"', '"app/page.tsx":')))).toBeNull();
   });
 
+  const withFile = (path: string, text = "node_modules") =>
+    envelope("nextjs-bundle", { files: { ...files, [path]: text } }).replace('lang=\\"en\\"', 'lang="en"');
+  const names = [".gitignore", ".env.example", "Dockerfile", "prisma/schema.prisma", "public/robots.txt", "app/[...slug]/page.tsx", "my file"];
+
+  it.each(names)("never loses or merges the file %s", (path) => {
+    const first = envelope("nextjs-bundle", { files: { [path]: "node_modules", ...files } }).replace('lang=\\"en\\"', 'lang="en"');
+    const { "app/page.tsx": page, ...others } = files;
+    const middle = envelope("nextjs-bundle", { files: { ...others, [path]: "node_modules", "app/page.tsx": page } }).replace('lang=\\"en\\"', 'lang="en"');
+    for (const json of [withFile(path), first, middle]) {
+      for (const content of [wrap(json), json, wrap(`${json}\nDone.`), `${json}\nDone.`]) {
+        const artifact = parseBuilderArtifact(content);
+        // A name that does not look like a file: nothing, rather than a wrong project.
+        if (path === "my file" && !artifact) continue;
+        expect((artifact?.payload as { files: unknown }).files).toEqual({ ...files, [path]: "node_modules" });
+      }
+    }
+  });
+
+  it.each([
+    ["an unknown field after the files", UNQUOTED.replace(/}}}}$/, '},"description":"foo"}}}')],
+    ["an unknown object after the files", UNQUOTED.replace(/}}}}$/, '},"scripts":{"dev":"next dev","chart.js":"4"}}}}')],
+    ["an unknown field after the payload", UNQUOTED.replace(/}}}}$/, '}},"description":"foo"}}')],
+    ["an unknown field inside the files", UNQUOTED.replace(/}}}}$/, ',"description":"foo"}}}}')],
+    ["a sentence with a quote and a brace", `${UNQUOTED}\nUse {"dev":"next dev"} to start.`],
+    ["a sentence with several braces", `${UNQUOTED}\nUse {"a":{"b":{"c":{"dev":"next dev"}}}}`],
+    ["a brace missing before a sentence", `${UNQUOTED.slice(0, -1)}\nUse {"dev":"next dev"}`],
+    ["a brace missing before a sentence with several", `${UNQUOTED.slice(0, -1)}\nUse {"a":{"b":{"c":{"dev":"next dev"}}}}`],
+    ["a quote missing between two files", UNQUOTED.replace('","app/page.tsx"', ',"app/page.tsx"')],
+    ["a comma missing between two files", UNQUOTED.replace('","app/page.tsx"', '" "app/page.tsx"')],
+    ["code that looks like the end", UNQUOTED.replace("<body>", '<body style={{a:{b:"c"}}}>')],
+    ["code that looks like a field", UNQUOTED.replace("<body>", '<body style={{a:{b:"c"},"d":1}}>')],
+  ])("is read whole or not at all with %s", (_name, json) => {
+    for (const content of [wrap(json), json, `\`\`\`json\n${json}\n\`\`\``, wrap(`\`\`\`json\n${json}\n\`\`\``), `${wrap(json)}\nDone.`]) {
+      const artifact = parseBuilderArtifact(content);
+      if (artifact) {
+        const read = (artifact.payload as { files: Record<string, string> }).files;
+        const layout = read["app/layout.tsx"].replace(/<body style=.*>/, "<body>");
+        expect({ ...read, "app/layout.tsx": layout }).toEqual(files);
+      }
+    }
+  });
+
+  it("never loses or merges a file, wherever one character is wrong", () => {
+    const all = { ...files, ".gitignore": "node_modules", Dockerfile: "FROM node" };
+    const json = envelope("nextjs-bundle", { files: all, entry: "app/page.tsx" });
+    const wrong: string[] = [];
+    let read = 0;
+    for (const source of [json, json.replace('lang=\\"en\\"', 'lang="en"')]) {
+      for (let at = 0; at < source.length; at += 1) {
+        for (const slip of ["", '"', "}", "{", ",", "\\"]) {
+          const text = source.slice(0, at) + slip + source.slice(slip ? at : at + 1);
+          const artifact = parseBuilderArtifact(wrap(text));
+          if (!artifact) continue;
+          read += 1;
+          const found = (artifact.payload as { files?: Record<string, string> }).files ?? {};
+          const changed = Object.entries(found).filter(([path, code]) => all[path as keyof typeof all] !== code);
+          // The slip itself may be in one name or in one file.
+          if (Object.keys(found).length !== Object.keys(all).length || changed.length > 1) wrong.push(text.slice(Math.max(0, at - 20), at + 20));
+        }
+      }
+    }
+    expect(read).toBeGreaterThan(1000);
+    expect(wrong).toEqual([]);
+  });
+
+  it("reads the files when an unknown field follows them", () => {
+    expectWholeProject(wrap(UNQUOTED.replace(/}}}}$/, '},"description":"foo"}}}')));
+  });
+
+  it("ignores an empty tag before the project", () => {
+    expectWholeProject(`<quill-artifact></quill-artifact>\n${UNQUOTED}`);
+  });
+
   it("gives nothing, so that the builder repairs it, when the files cannot be read", () => {
     const list = Object.entries(files).map(([path, content]) => ({ path, content }));
     expect(parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: list })))).toBeNull();
