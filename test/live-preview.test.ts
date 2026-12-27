@@ -72,6 +72,18 @@ describe("a project whose server never answers", () => {
   });
 });
 
+describe("a start that E2B refuses (too many at once, or no credit left)", () => {
+  it("blames no code, so that nothing is sent to the builder", async () => {
+    vi.stubEnv("EXECUTION_SERVICE_PROVIDER", "e2b");
+    vi.stubEnv("E2B_API_KEY", "test");
+    create.mockRejectedValueOnce(new Error("429: the maximum number of concurrent sandboxes was reached"));
+    const result = await createPreviewSandbox({ template: "t", files: {}, startCommand: "start" });
+    expect(result.ok).toBe(false);
+    expect(result.codeError).toBeUndefined();
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("allowPreviewHost", () => {
   let dir: string;
   beforeEach(() => {
