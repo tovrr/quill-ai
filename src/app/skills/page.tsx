@@ -6,7 +6,8 @@ import { useT } from "@/components/LocaleProvider";
 
 /**
  * Installing a skill never changed a chat or an agent, so the page offers none until skills work.
- * The rows already saved in `user_skill` stay, and so does `/api/skills`.
+ * The rows already saved in `user_skill` stay; `/api/skills` lists and removes them, and adds none
+ * (src/lib/extensions/availability.ts).
  */
 export default function SkillsPage() {
   const t = useT();

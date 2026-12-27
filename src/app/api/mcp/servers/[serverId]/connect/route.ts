@@ -16,6 +16,7 @@ import {
 import { readMcpAuthToken, resolveMcpBearerToken } from "@/lib/extensions/mcp-oauth";
 import { listMcpServerTools, McpDiscoveryError } from "@/lib/extensions/mcp-client";
 import { OutboundUrlRefused } from "@/lib/extensions/mcp-url-guard";
+import { EXTENSIONS_OPEN, notAvailableYet } from "@/lib/extensions/availability";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export async function POST(
 
     context.userId = session.user.id;
     logApiStart(context);
+    if (!EXTENSIONS_OPEN.mcp) return notAvailableYet(context);
 
     const { serverId } = await params;
     const server = await getMcpServerById(serverId);

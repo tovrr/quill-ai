@@ -10,6 +10,7 @@ import {
   logApiStart,
   withRequestHeaders,
 } from "@/lib/observability/logging";
+import { EXTENSIONS_OPEN, notAvailableYet } from "@/lib/extensions/availability";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export async function GET(
 
     context.userId = session.user.id;
     logApiStart(context);
+    if (!EXTENSIONS_OPEN.mcp) return notAvailableYet(context);
 
     const { serverId } = await params;
     const server = await getMcpServerById(serverId);

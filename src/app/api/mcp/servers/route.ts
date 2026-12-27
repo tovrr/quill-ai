@@ -13,6 +13,7 @@ import { encryptSecret } from "@/lib/auth/secret-box";
 import { encryptMcpAuthToken } from "@/lib/extensions/mcp-oauth";
 import { toPublicMcpServer } from "@/lib/extensions/mcp-server-view";
 import { checkOutboundUrl, OutboundUrlRefused } from "@/lib/extensions/mcp-url-guard";
+import { EXTENSIONS_OPEN, notAvailableYet } from "@/lib/extensions/availability";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest) {
 
     context.userId = session.user.id;
     logApiStart(context);
+    if (!EXTENSIONS_OPEN.mcp) return notAvailableYet(context);
 
     let body: unknown;
     try {

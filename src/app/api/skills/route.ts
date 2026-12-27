@@ -6,6 +6,7 @@ import { getUserSkills, installUserSkill } from "@/lib/data/db-helpers";
 import { getSkillById, SKILLS_REGISTRY } from "@/lib/extensions/skills";
 import { logAuditEvent } from "@/lib/data/audit-log";
 import { createApiRequestContext, logApiCompletion, logApiStart, withRequestHeaders } from "@/lib/observability/logging";
+import { EXTENSIONS_OPEN, notAvailableYet } from "@/lib/extensions/availability";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest) {
 
     context.userId = session.user.id;
     logApiStart(context);
+    if (!EXTENSIONS_OPEN.skills) return notAvailableYet(context);
 
     const parsed = await readJsonBody<{ skillId?: unknown; config?: unknown }>(req);
     if (!parsed.ok) {
