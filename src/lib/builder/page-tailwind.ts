@@ -32,6 +32,27 @@ function withOpacitySuffix(html: string): string {
   });
 }
 
+/**
+ * Colour names models write although Tailwind has none: the class did nothing, and white text stayed
+ * on a light page. Each takes the shades of a colour Tailwind has; a page's own colour wins.
+ */
+const MISSING_COLORS = { brown: "amber", coffee: "amber", cream: "amber", beige: "stone", gold: "yellow", navy: "blue", burgundy: "red" };
+const MISSING_COLORS_THEME = `@theme default {\n${Object.entries(MISSING_COLORS)
+  .flatMap(([name, real]) =>
+    [...TAILWIND_THEME.matchAll(new RegExp(`--color-${real}-(\\d+): ([^;]+);`, "g"))].map(
+      ([, shade, value]) => `--color-${name}-${shade}: ${value};`,
+    ),
+  )
+  .join("\n")}\n}`;
+
+/**
+ * `linear-gradient(to right, var(--tw-gradient-stops, ...))` in a page's own rule: in Tailwind 4 the
+ * stops hold the direction too, and a second one makes the gradient invalid. It is kept as the fallback.
+ */
+function withOneGradientDirection(html: string): string {
+  return html.replace(/(gradient\()([^(),]{1,60}),\s*var\(--tw-gradient-stops/g, "$1var(--tw-gradient-stops, $2");
+}
+
 /** The page's own `tailwind.config = {...}`: its colours, fonts and animations. */
 function configOf(html: string): Record<string, unknown> | null {
   const start = /tailwind\.config\s*=\s*(?=\{)/.exec(html);
@@ -84,7 +105,7 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
   // Longer than any class: an image in the page, or a text that is not a class.
   const candidates = html.split(/[\s"'`<>=;]+/).filter((name) => name.length <= 500);
   const isVariant = (name: string) => name.replace(/\[[^\]]*\]/g, "").includes(":");
-  const css = `${TAILWIND_THEME}\n${pageColors(styles)}`;
+  const css = `${TAILWIND_THEME}\n${MISSING_COLORS_THEME}\n${pageColors(styles)}`;
   return {
     base: await buildCss(`${css}\n${TAILWIND_PREFLIGHT}\n${VERSION_3_DEFAULTS}`, config, []),
     plain: await buildCss(`${css}\n${own}\n@tailwind utilities;`, config, candidates.filter((name) => !isVariant(name))),
@@ -95,7 +116,7 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
 /** The page with its Tailwind styles inside it, or the same page when it does not use Tailwind. */
 export async function withTailwindStyles(source: string): Promise<string> {
   if (!usesTailwind(source)) return source;
-  const page = takeTailwindBlocks(withOpacitySuffix(source.replace(PAGE_BASELINE_STYLE, "")));
+  const page = takeTailwindBlocks(withOneGradientDirection(withOpacitySuffix(source.replace(PAGE_BASELINE_STYLE, ""))));
   if (classNamesOf(page.html).length === 0) return source;
 
   let css: PageCss | null = null;
