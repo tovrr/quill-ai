@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   replaceMcpToolsForServer: vi.fn(),
   getUserSkills: vi.fn(),
   installUserSkill: vi.fn(),
+  getUserSkillById: vi.fn(),
+  updateUserSkillConfig: vi.fn(),
+  uninstallUserSkill: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
@@ -29,9 +32,12 @@ import { GET as startOAuth } from "@/app/api/mcp/servers/[serverId]/oauth/start/
 import { GET as finishOAuth } from "@/app/api/mcp/servers/[serverId]/oauth/callback/route";
 import { POST as revokeOAuth } from "@/app/api/mcp/servers/[serverId]/oauth/revoke/route";
 import { GET as listSkills, POST as installSkill } from "@/app/api/skills/route";
+import { DELETE as removeSkill, PATCH as updateSkill } from "@/app/api/skills/[skillId]/route";
 import { SKILLS_REGISTRY } from "@/lib/extensions/skills";
 
 const OWNER = "owner-1";
+const SKILL_ID = SKILLS_REGISTRY.find((skill) => !skill.builtIn)!.id;
+const skillParams = { params: Promise.resolve({ skillId: SKILL_ID }) };
 const params = { params: Promise.resolve({ serverId: "srv-1" }) };
 const req = (method: string, body?: unknown, query = "") =>
   new NextRequest(`http://localhost/api/test${query}`, {
@@ -47,7 +53,8 @@ const closedRoutes: [string, () => Promise<Response>][] = [
   ["connect an MCP server", () => connectServer(req("POST"), params)],
   ["start the MCP sign-in", () => startOAuth(req("GET"), params)],
   ["finish the MCP sign-in", () => finishOAuth(req("GET", undefined, "?code=c&state=state-123"), params)],
-  ["install a skill", () => installSkill(req("POST", { skillId: SKILLS_REGISTRY[0].id }))],
+  ["install a skill", () => installSkill(req("POST", { skillId: SKILL_ID }))],
+  ["change a skill", () => updateSkill(req("PATCH", { config: { tone: "short" } }), skillParams)],
 ];
 
 const fetchMock = vi.fn();
@@ -77,6 +84,7 @@ beforeEach(() => {
   mocks.updateMcpServerByUserId.mockResolvedValue(server);
   mocks.deleteMcpServerByUserId.mockResolvedValue(true);
   mocks.getUserSkills.mockResolvedValue([]);
+  mocks.getUserSkillById.mockResolvedValue({ skillId: SKILL_ID, userId: OWNER });
 });
 
 describe("while MCP and Skills are coming soon", () => {
@@ -89,6 +97,7 @@ describe("while MCP and Skills are coming soon", () => {
       mocks.updateMcpServerByUserId,
       mocks.replaceMcpToolsForServer,
       mocks.installUserSkill,
+      mocks.updateUserSkillConfig,
       fetchMock,
     ]) {
       expect(write).not.toHaveBeenCalled();
@@ -115,5 +124,10 @@ describe("while MCP and Skills are coming soon", () => {
       OWNER,
       expect.objectContaining({ oauthAccessTokenEnc: null, oauthRefreshTokenEnc: null }),
     );
+  });
+
+  it("still removes an installed skill", async () => {
+    expect((await removeSkill(req("DELETE"), skillParams)).status).toBe(200);
+    expect(mocks.uninstallUserSkill).toHaveBeenCalledWith(OWNER, SKILL_ID);
   });
 });
