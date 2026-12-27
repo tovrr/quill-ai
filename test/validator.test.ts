@@ -73,6 +73,12 @@ describe("validateGeneratedModule: syntax", () => {
     expect(new Set(issues?.map((issue) => issue.file))).toEqual(new Set(["app/page.tsx"]));
   });
 
+  it("reports a component that is exported under a name it does not have", async () => {
+    const files = { "a.jsx": "const Board = () => <p />;\n\nexport default App;\n", "b.jsx": "const App = () => <p />;\nexport default App;", "c.js": "import $x from './b.jsx';\nexport default $x\n", "d.js": "export default null;\n" };
+    const { issues } = await validateGeneratedModule(files);
+    expect(issues?.map(({ file, message }) => [file, message])).toEqual([["a.jsx", '"App" is exported but defined nowhere in this file']]);
+  });
+
   it("reports a syntax error in an ESM file with its place", async () => {
     const res = await validateGeneratedModule({ "src/a.mjs": "import fs from 'fs';\n\nexport const a = ;\n" });
     expect(res.success).toBe(false);

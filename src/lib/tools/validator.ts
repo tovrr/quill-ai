@@ -116,6 +116,13 @@ function packageIssues(ts: typeof TypeScript, file: string, content: string): Va
     }));
 }
 
+/** `export default App;` in a file that names App nowhere else: the model renamed the component. */
+function exportIssue(file: string, content: string): ValidationIssue | null {
+  const found = /^export default ([A-Za-z_$][\w$]*);?[ \t]*\r?$/m.exec(content);
+  if (!found || /^(?:null|undefined|true|false)$/.test(found[1]) || content.split(new RegExp(`(?<![\\w$])${found[1].replace(/\$/g, "\\$")}(?![\\w$])`)).length > 2) return null;
+  return { file, kind: "syntax", message: `"${found[1]}" is exported but defined nowhere in this file` };
+}
+
 /** Relative imports ("./x", "../y") that point at no file of the bundle. */
 function importIssues(ts: typeof TypeScript, file: string, content: string, files: Set<string>): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -196,6 +203,8 @@ export async function validateGeneratedModule(input: FileMap, isReactApp = false
     if (SCRIPT.test(file)) {
       issues.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
       if (isReactApp) issues.push(...packageIssues(ts, file, content));
+      const undefinedExport = exportIssue(file, content);
+      if (undefinedExport) issues.push(undefinedExport);
     } else if (/\.json$/i.test(file)) {
       const issue = jsonIssue(file, content);
       if (issue) issues.push(issue);
