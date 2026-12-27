@@ -79,7 +79,7 @@ function hasRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
-  if (!hasRecord(value)) return false;
+  if (!hasRecord(value) || Array.isArray(value)) return false;
   return Object.values(value).every((entry) => typeof entry === "string");
 }
 
@@ -413,6 +413,19 @@ function salvageFileMapFromRawText(content: string): BuilderArtifact | null {
   };
 }
 
+/**
+ * The title and metadata come from the model. The chat, the Canvas and the database show the title
+ * as text: anything else (an object, a list) would stop the whole page from rendering.
+ */
+function withSafeLabels(candidate: Record<string, unknown>): BuilderArtifact {
+  const { title, metadata, ...rest } = candidate;
+  return {
+    ...rest,
+    ...(typeof title === "string" ? { title } : {}),
+    ...(hasRecord(metadata) && !Array.isArray(metadata) ? { metadata } : {}),
+  } as BuilderArtifact;
+}
+
 function validateArtifact(candidate: unknown): BuilderArtifact | null {
   if (!hasRecord(candidate)) return null;
   if (candidate.artifactVersion !== 1) return null;
@@ -427,12 +440,12 @@ function validateArtifact(candidate: unknown): BuilderArtifact | null {
 
   if (type === "page") {
     if (typeof payload.html !== "string" || !payload.html.trim()) return null;
-    return candidate as BuilderArtifact;
+    return withSafeLabels(candidate);
   }
 
   if (type === "document") {
     if (typeof payload.markdown !== "string" || !payload.markdown.trim()) return null;
-    return candidate as BuilderArtifact;
+    return withSafeLabels(candidate);
   }
 
   if (!isStringRecord(payload.files) || Object.keys(payload.files).length === 0) return null;
@@ -444,7 +457,7 @@ function validateArtifact(candidate: unknown): BuilderArtifact | null {
     return null;
   }
 
-  return candidate as BuilderArtifact;
+  return withSafeLabels(candidate);
 }
 
 function unwrapEnvelope(parsed: unknown): unknown {
