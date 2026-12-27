@@ -23,7 +23,7 @@ import { canvasSource, isCanvasRenderableContent } from "@/components/agent/canv
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { savedFileText, styledReactPreview } from "@/lib/builder/page-tailwind-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
-import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import { FixErrorButton, RunningPreview } from "@/components/agent/RunningPreview";
 import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
 import { openCanvasTab } from "@/lib/builder/canvas-tab";
 import { copyText } from "@/lib/clipboard";
@@ -52,6 +52,8 @@ interface CanvasPanelProps {
   expanded?: boolean;
   onToggleExpanded?: () => void;
   isWorking?: boolean;
+  /** Asks the builder to correct an error of this creation. Absent when it would work on another one. */
+  onFixError?: (error: string) => void;
 }
 
 type Tab = "preview" | "code";
@@ -229,6 +231,7 @@ export function CanvasPanel({
   expanded = false,
   onToggleExpanded,
   isWorking = false,
+  onFixError,
 }: CanvasPanelProps) {
   const t = useT();
   const systemText = useSystemText();
@@ -241,6 +244,7 @@ export function CanvasPanel({
     status: "idle" | "booting" | "ready" | "error";
     url?: string;
     error?: string;
+    codeError?: string;
   }>({ status: "idle" });
   const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
@@ -401,9 +405,10 @@ export function CanvasPanel({
       const data = (await response.json().catch(() => null)) as {
         previewUrl?: string;
         error?: string;
+        codeError?: string;
       } | null;
       if (!response.ok || !data?.previewUrl) {
-        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed." });
+        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed.", codeError: data?.codeError });
         return;
       }
       setLivePreview({ status: "ready", url: data.previewUrl });
@@ -722,8 +727,9 @@ export function CanvasPanel({
           ) : isHTML ? (
             effectiveTab === "preview" ? (
               /* Live iframe */
-              <PreviewFrame
+              <RunningPreview
                 key={htmlPreviewSrc}
+                onFixError={onFixError}
                 chatId={chatId}
                 html={htmlPreviewSrc}
                 className="w-full h-full border-0"
@@ -740,8 +746,9 @@ export function CanvasPanel({
           ) : fileBundle?.type === "react-app" ? (
             effectiveTab === "preview" ? (
               preview.status === "success" ? (
-                <PreviewFrame
+                <RunningPreview
                   key={preview.html}
+                  onFixError={onFixError}
                   chatId={chatId}
                   html={preview.html}
                   className="w-full h-full border-0 bg-quill-surface-2"
@@ -797,6 +804,20 @@ export function CanvasPanel({
               <div className="max-w-md rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-4 text-center space-y-2">
                 <p className="text-sm font-semibold text-quill-accent-2">{t("Preview sandbox failed")}</p>
                 <p className="text-xs text-quill-text">{systemText(livePreview.error ?? "Preview sandbox failed.")}</p>
+                {livePreview.codeError && onFixError && (
+                  <>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-left font-mono text-[11px] text-quill-muted">
+                      {livePreview.codeError}
+                    </pre>
+                    <FixErrorButton
+                      error={livePreview.codeError}
+                      onFix={(error) => {
+                        setLivePreview({ status: "idle" });
+                        onFixError(error);
+                      }}
+                    />
+                  </>
+                )}
                 <Button
                   type="button"
                   variant="ghost"

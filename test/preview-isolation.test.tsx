@@ -1,11 +1,12 @@
 import { createRequire } from "node:module";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createElement, memo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GET } from "@/app/api/preview/frame/route";
 import { GET as GET_SHELL } from "@/app/api/preview/shell/route";
 import { generatePreviewHtml } from "@/lib/react-preview-html";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import { PREVIEW_ERROR_MESSAGE } from "@/lib/preview-isolation";
 
 function directives(csp: string): Map<string, string[]> {
   return new Map(
@@ -66,10 +67,12 @@ describe("isolated preview of generated pages", () => {
     const script = generatePreviewHtml(files, "src/index.js").match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
     const modules: string[] = [];
     const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
-    const run = new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"));
+    const run = new AsyncFunction("document", "window", "location", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"));
+    const postMessage = vi.fn();
     await run(
       { getElementById: () => ({ style: {} }), body: {} },
-      { addEventListener: () => {} },
+      { addEventListener: () => {}, parent: { postMessage } },
+      { origin: "https://nirlo.app" },
       { transform: (code: string) => ({ code }) },
       class {
         constructor(public parts: string[]) {}
@@ -80,6 +83,8 @@ describe("isolated preview of generated pages", () => {
     expect(modules[1]).toContain('import React from "react"');
     expect(modules[1]).toContain('import "blob:0"');
     expect(modules[2]).toContain('from "blob:1"');
+    // The app cannot start here (there is no page), and the user's app is told so.
+    expect(postMessage.mock.calls[0][0]).toMatchObject({ type: PREVIEW_ERROR_MESSAGE, error: expect.stringMatching(/^Preview error: /) });
   });
 
   const settings = (files: Record<string, string>, entry?: string) => {

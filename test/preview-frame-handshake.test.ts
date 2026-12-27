@@ -2,6 +2,7 @@ import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import {
   answerPreviewReady,
+  PREVIEW_ERROR_MESSAGE,
   PREVIEW_FRAME_HTML,
   PREVIEW_HTML_MESSAGE,
   PREVIEW_READY_MESSAGE,
@@ -36,11 +37,15 @@ type Listener = (event: unknown) => void;
 function openFrame() {
   const parent = { postMessage: vi.fn() };
   const messageListeners = new Set<Listener>();
+  const errorListeners: Record<string, Listener> = {};
   const clickListeners: Listener[] = [];
   const write = vi.fn();
   const window = {
     parent,
-    addEventListener: (_type: string, listener: Listener) => messageListeners.add(listener),
+    addEventListener: (type: string, listener: Listener) => {
+      if (type === "message") messageListeners.add(listener);
+      else errorListeners[type] = listener;
+    },
     removeEventListener: (_type: string, listener: Listener) => messageListeners.delete(listener),
   };
   const document = {
@@ -62,6 +67,7 @@ function openFrame() {
   return {
     parent,
     write,
+    errorListeners,
     location,
     receive: (message: { source?: unknown; origin?: string; data?: unknown }) =>
       [...messageListeners].forEach((listener) => listener({ source: parent, origin: APP, data: HTML_MESSAGE, ...message })),
@@ -93,6 +99,19 @@ describe("preview frame script", () => {
     frame.receive({});
     frame.receive({ data: { type: PREVIEW_HTML_MESSAGE, html: "second" } });
     expect(frame.write).toHaveBeenCalledExactlyOnceWith(PAGE);
+  });
+
+  it("tells the app the errors of the page, once it is there", () => {
+    const frame = openFrame();
+    expect(frame.errorListeners).toEqual({});
+    frame.receive({});
+    frame.errorListeners.error({ message: "Uncaught Error: a" });
+    frame.errorListeners.error({ message: "Uncaught ", error: new Error("storage refused") });
+    frame.errorListeners.unhandledrejection({ reason: new Error("b") });
+    frame.errorListeners.unhandledrejection({ reason: "c".repeat(9_000) });
+    expect(frame.parent.postMessage.mock.calls.slice(1)).toEqual(
+      ["Uncaught Error: a", "storage refused", "b", "c".repeat(2_000)].map((error) => [{ type: PREVIEW_ERROR_MESSAGE, error }, APP]),
+    );
   });
 
   it.each([
@@ -179,6 +198,16 @@ describe("preview shell script", () => {
     expect(parent.postMessage).toHaveBeenCalledExactlyOnceWith({ type: PREVIEW_READY_MESSAGE }, APP);
     receive({ source: parent, origin: APP, data: HTML_MESSAGE });
     expect(frame.postMessage).toHaveBeenCalledExactlyOnceWith(HTML_MESSAGE, "*");
+  });
+
+  it("passes the text of an error to the app, from the frame only, and no other field", () => {
+    const { parent, frame, receive } = openShell();
+    const data = { type: PREVIEW_ERROR_MESSAGE, error: "x".repeat(9_000), html: PAGE };
+    receive({ source: {}, origin: APP, data });
+    receive({ source: frame, origin: "null", data: { ...data, error: {} } });
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    receive({ source: frame, origin: "null", data });
+    expect(parent.postMessage).toHaveBeenCalledExactlyOnceWith({ type: PREVIEW_ERROR_MESSAGE, error: "x".repeat(2_000) }, APP);
   });
 
   it("passes nothing else", () => {

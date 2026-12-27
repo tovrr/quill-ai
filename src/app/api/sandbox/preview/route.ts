@@ -129,7 +129,7 @@ export async function POST(req: Request) {
   });
 
   if (!result.ok) {
-    return jsonResponse({ error: result.error ?? "Preview sandbox failed." }, 502);
+    return jsonResponse({ error: result.error ?? "Preview sandbox failed.", codeError: result.codeError }, 502);
   }
 
   return jsonResponse({ sbxId: result.sbxId, previewUrl: result.previewUrl }, 200);

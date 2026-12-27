@@ -50,7 +50,25 @@ describe("createPreviewSandbox", () => {
     const image = sandbox.files.write.mock.calls.find(([path]) => path === "public/images/a.png")?.[1] as unknown as Blob;
     expect([...new Uint8Array(await image.arrayBuffer())]).toEqual([137, 80, 0, 255]);
     expect(sandbox.files.write).toHaveBeenCalledWith("next.config.mjs", expect.stringContaining(HOST));
-    expect(sandbox.commands.run).toHaveBeenCalledWith("start", { background: true, timeoutMs: 0 });
+    expect(sandbox.commands.run).toHaveBeenCalledWith("start", expect.objectContaining({ background: true, timeoutMs: 0 }));
+  });
+});
+
+describe("a project whose server never answers", () => {
+  it("gives back the error the server showed", async () => {
+    vi.stubEnv("EXECUTION_SERVICE_PROVIDER", "e2b");
+    vi.stubEnv("E2B_API_KEY", "test");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    create.mockResolvedValue(sandbox);
+    sandbox.commands.run.mockImplementationOnce(async (_command: string, options: { onStderr: (data: string) => void }) => {
+      options.onStderr("⨯ ./app/page.tsx\nModule not found: ");
+      options.onStderr("Can't resolve 'x'\n");
+    });
+    const result = await createPreviewSandbox({ template: "t", files: {}, startCommand: "start", readyTimeoutMs: 1 });
+    expect(result).toMatchObject({ ok: false, codeError: "⨯ ./app/page.tsx\nModule not found: Can't resolve 'x'" });
+    expect(sandbox.kill).toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 });
 

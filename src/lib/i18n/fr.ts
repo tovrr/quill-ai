@@ -544,6 +544,9 @@ export const FR = {
   "Needs work": "À améliorer",
   "Builder artifact could not be parsed": "La création n’a pas pu être lue",
   "Ask Nirlo to build it again.": "Demandez à Nirlo de la refaire.",
+  "This creation has an error.": "Cette création a une erreur.",
+  "Fix with Nirlo": "Corriger avec Nirlo",
+  "Fix this preview error:": "Corrige cette erreur de l’aperçu\u00a0:",
   "Raw response": "Réponse brute",
   "Nirlo artifact": "Création Nirlo",
 

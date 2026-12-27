@@ -44,6 +44,7 @@ import {
   parseChatRequestBody,
   summarizeLastUserInput,
 } from "@/lib/chat/request-utils";
+import { fixPreviewErrorPrompt, isPreviewErrorRequest } from "@/lib/builder/preview-error";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
 import { fileRefusalText, prepareAttachments, withoutModelFiles } from "@/lib/chat/attachments";
@@ -718,6 +719,8 @@ export async function POST(req: Request) {
       if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
 
       if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
+      const lastText = textMsgs.at(-1)?.content ?? "";
+      if (isPreviewErrorRequest(lastText)) systemPromptParts.push(fixPreviewErrorPrompt(lastText));
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {
