@@ -58,6 +58,7 @@ vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
 import { maxDuration, POST } from "@/app/api/chat/route";
+import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
   new Request("http://localhost/api/chat", {
@@ -99,6 +100,34 @@ describe("chat route: chat or Canvas", () => {
     await POST(chatRequest("N'oublie pas de le mettre dans le canvas"));
     const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
     expect(systemPrompt.includes("Document artifact requirements:")).toBe(textInCanvas);
+  });
+
+  describe("after a build that failed", () => {
+    const conversation = (answer: string) => ({
+      messages: [
+        ["user", "Build a Next.js app"],
+        ["assistant", answer],
+        ["user", "Build it again"],
+      ].map(([role, text], index) => ({ id: `m${index}`, role, parts: [{ type: "text", text }] })),
+    });
+    beforeEach(async () => {
+      const real = await vi.importActual<typeof import("@/lib/chat/canvas-intent")>("@/lib/chat/canvas-intent");
+      mocks.decideCanvasIntent.mockImplementation(real.decideCanvasIntent);
+    });
+
+    it("builds the same kind of project again", async () => {
+      await POST(chatRequest("", conversation(BUILD_FAILED_TEXT)));
+      expect(mocks.decideCanvasIntent).toHaveBeenLastCalledWith(expect.objectContaining({ openArtifact: "nextjs-bundle" }));
+      expect(mocks.buildTwoPassBuilderStream).toHaveBeenCalledOnce();
+      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("Next.js bundle requirements");
+      expect(mocks.streamText).not.toHaveBeenCalled();
+    });
+
+    it("stays in the chat when the last answer was an ordinary one", async () => {
+      await POST(chatRequest("", conversation("Next.js is a framework.")));
+      expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
+      expect(mocks.streamText).toHaveBeenCalledOnce();
+    });
   });
 
   it("gives the builder its time limits, well inside those of the platform", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeArtifactQuality, parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { analyzeArtifactQuality, isUnreadableCreation, parseBuilderArtifact } from "@/lib/builder/artifacts";
 
 const TITLE = "Landing Page with Tailwind and Animations";
 const files: Record<string, string> = {
@@ -136,9 +136,45 @@ describe("a Next.js project is never shown as a page made of its layout file", (
     expectWholeProject(`<quill-artifact></quill-artifact>\n${UNQUOTED}`);
   });
 
-  it("gives nothing, so that the builder repairs it, when the files cannot be read", () => {
-    const list = Object.entries(files).map(([path, content]) => ({ path, content }));
-    expect(parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: list })))).toBeNull();
+  it("gives nothing, so that the builder repairs it, when one file cannot be read", () => {
+    for (const value of [12, null, ["a"], { html: "x" }, { content: 3 }]) {
+      expect(parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: { ...files, "app/page.tsx": value } })))).toBeNull();
+    }
+  });
+
+  // The forms the real model gave on nirlo.app on 27/12/2026, three projects out of three.
+  describe("files written as objects", () => {
+    const parsed = (path: string) => JSON.parse(files[path]) as unknown;
+    const asObjects = { ...files, "package.json": parsed("package.json"), "tsconfig.json": { compilerOptions: { strict: true } } };
+    const expected = { ...files, "tsconfig.json": '{\n  "compilerOptions": {\n    "strict": true\n  }\n}' };
+    const read = (content: string) => (parseBuilderArtifact(content)?.payload as { files?: unknown } | undefined)?.files;
+
+    it("reads package.json and tsconfig.json given as JSON, with a backslash before a space elsewhere", () => {
+      const json = envelope("nextjs-bundle", { files: asObjects }).replace("RootLayout({ children", "RootLayout({\\ children");
+      expect(read(wrap(json))).toEqual(expected);
+    });
+
+    it("reads them in a json fence without the opening tag, and with nothing around but a stray token", () => {
+      const json = envelope("nextjs-bundle", { files: asObjects });
+      expect(read(`\`\`\`json\n${json}\n\`\`\`\n</quill-artifact>`)).toEqual(expected);
+      expect(read(`${json}\n<ctrl63>`)).toEqual(expected);
+    });
+
+    it("reads a file wrapped in an object, whose content can be an object too, and a list of files", () => {
+      const wrapped = Object.fromEntries(Object.entries(files).map(([path, content]) => [path, { content }]));
+      expectWholeProject(wrap(envelope("nextjs-bundle", { files: wrapped })));
+      expect(read(wrap(envelope("nextjs-bundle", { files: { ...wrapped, "tsconfig.json": { content: asObjects["tsconfig.json"] } } })))).toEqual(expected);
+      expectWholeProject(wrap(envelope("nextjs-bundle", { files: Object.entries(files).map(([path, content]) => ({ path, content })) })));
+    });
+
+    it("never shows such a project without one of its files while it streams in", () => {
+      for (const whole of [wrap(envelope("nextjs-bundle", { files: asObjects })), envelope("nextjs-bundle", { files: asObjects })]) {
+        for (let end = 1; end < whole.length - 18; end += 1) {
+          const got = read(whole.slice(0, end)) as object | undefined;
+          expect(got === undefined || Object.keys(got).length === Object.keys(files).length, String(end)).toBe(true);
+        }
+      }
+    });
   });
 
   it("never turns into a page while the answer streams in", () => {
@@ -170,5 +206,58 @@ describe("a page is still read", () => {
   it("finds a whole document when the html field is unreadable", () => {
     const artifact = parseBuilderArtifact('<quill-artifact>{"type":"page","payload":`<html><body>Hi</body></html>`}</quill-artifact>');
     expect(artifact).toMatchObject({ type: "page", payload: { html: "<html><body>Hi</body></html>" } });
+  });
+});
+
+describe("a JSON file written as an object", () => {
+  const read = (value: unknown, list = false, path = "data/home.json") => {
+    const all = list ? [...Object.entries(files).map(([path, content]) => ({ path, content })), value] : { ...files, [path]: value };
+    const payload = parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: all })))?.payload as { files: Record<string, string> };
+    return payload.files[path];
+  };
+
+  const inner = { a: 1 };
+  const text = '{"a":1}';
+  it.each<[string, Record<string, unknown>]>([
+    ["data", { name: "Home", content: "Hello" }],
+    ["data", { name: "Home", content: text }],
+    ["data", { type: "hero", content: ["a", "b"] }],
+    ["data", { type: "hero", content: inner }],
+    ["data", { type: "json", content: "Hello" }],
+    ["data", { content: "Hello" }],
+    ["data", { code: "BE", name: "Belgium" }],
+    ["wrapper", { content: text }],
+    ["wrapper", { content: inner }],
+    ["wrapper", { language: "json", content: text }],
+    ["wrapper", { path: "data/home.json", encoding: "utf-8", content: text }],
+    ["wrapper", { type: "json", content: text }],
+    ["wrapper", { type: "file", content: inner }],
+    ["wrapper", { name: "home.json", type: "text", content: text }],
+  ])("%s: %j", (kind, value) => expect(JSON.parse(read(value))).toEqual(kind === "wrapper" ? inner : value));
+
+  it.each(["package.json", "tsconfig.json"])("always takes the wrapper of %s off", (path) => {
+    const manifest = { name: "x", dependencies: { next: "^16" } };
+    for (const wrapper of [{ type: "json" }, { type: "file" }, { name: "Manifest", type: "config" }, {}]) {
+      expect(JSON.parse(read({ ...wrapper, content: JSON.stringify(manifest) }, false, path))).toEqual(manifest);
+      expect(JSON.parse(read({ ...wrapper, content: manifest }, false, path))).toEqual(manifest);
+    }
+    expect(JSON.parse(read({ ...manifest, type: "module" }, false, path))).toEqual({ ...manifest, type: "module" });
+  });
+
+  it("takes it off a list of files too", () => {
+    expect(JSON.parse(read({ name: "data/home.json", type: "json", content: '{"a":1}' }, true))).toEqual({ a: 1 });
+  });
+});
+
+describe("isUnreadableCreation", () => {
+  it("knows a creation that cannot be read, not a readable one nor a text about the format", () => {
+    const broken = envelope("nextjs-bundle", { files: { ...files, "app/page.tsx": 12 } });
+    for (const content of [wrap(broken), broken, `\`\`\`json\n${broken}\n\`\`\``]) expect(isUnreadableCreation(content)).toBe(true);
+    for (const gap of ["\n\n", " "]) expect(isUnreadableCreation(`Here is your app:${gap}${wrap(broken)}`)).toBe(true);
+    const example = '<quill-artifact>{ "artifactVersion": 1, "artifact": { "type": "page", ... } }</quill-artifact>';
+    expect(isUnreadableCreation(`Nirlo uses this format:\n${example}\nThe type says what it is.`)).toBe(false);
+    for (const content of [wrap(envelope("nextjs-bundle")), "Hello", "Nirlo writes <quill-artifact> around a creation.", `Here is your app:\n${wrap(envelope("nextjs-bundle"))}`]) {
+      expect(isUnreadableCreation(content)).toBe(false);
+    }
   });
 });

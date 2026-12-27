@@ -39,6 +39,7 @@ const SITE_OR_APP = [
   "ui|user\\s+interface|interface\\s+utilisateur|hero\\s+section|components?|composants?",
   `(?:${FRAMEWORK})\\s+(?:\\p{L}+\\s+)?(?:projects?|${UI_ELEMENT})`,
   "pages?\\s+(?:web|html|d['’]accueil|de\\s+vente)",
+  `(?:${FRAMEWORK})\\s+(?:[\\p{L}-]+\\s+){0,2}pages?`,
 ].join("|");
 const NEW_PAGE = "(?:an?|another|new|une|nouvelle)\\s+(?:[\\p{L}-]+\\s+)?page";
 
@@ -239,11 +240,22 @@ export function isRefineRequest(text: string): boolean {
   return REFINE_ARTIFACT.test(text);
 }
 
+/** "Build it again", "try again", "refais-la": the whole message, about the creation of this chat. */
+const AGAIN = new RegExp(
+  "^\\W*(?:(?:please|ok(?:ay)?|now|can you|could you|peux-tu|pouvez-vous|stp)\\W+)*" +
+    "(?:(?:(?:re)?(?:build|make|create|generate|do)|try)(?:\\s+(?:it|this|that|the\\s+(?:page|app|project|site)))?\\s+(?:again|once\\s+more)|" +
+    "re(?:build|make|create|generate|do)\\s+(?:it|this|that|the\\s+(?:page|app|project|site))|" +
+    "(?:refai[st]|refaire|recommence[rz]?|reconstrui[st]|r[ée]essa(?:ie|ye[rz]?)|r[ée]g[ée]n[èeé]re[rz]?)(?:[\\s-]+(?:la|le|[çc]a|tout|(?:la|le|l['’])\\s*(?:page|appli|app|projet|site)))?)" +
+    "(?:\\W+(?:please|now|stp|svp|s['’]il\\s+(?:te|vous)\\s+pla[iî]t|maintenant))?\\W*$",
+  "iu",
+);
+
 /** Sentences, with "Next.js" kept in one piece. */
 function sentencesOf(text: string): string[] {
   return text
     .slice(0, 4000)
     .replace(/next\.js/gi, "nextjs")
+    .replace(/\bto-do\b/gi, "todo")
     .split(/[.!?\n]+/);
 }
 
@@ -281,6 +293,7 @@ export function asksForCanvas(text: string | null | undefined): boolean {
 export function detectBuildIntent(text: string | null | undefined, openArtifact?: BuilderArtifactType): boolean {
   if (!text) return false;
   if (asksForCanvas(text) || isRefineRequest(text)) return true;
+  if (openArtifact && AGAIN.test(text)) return true;
 
   const part = openArtifact === "document" ? DOCUMENT_PART : PAGE_PART;
   const openPart = openArtifact ? word(`${DEFINITE}(?:[\\p{L}-]+\\s+)?(?:${part})`) : null;

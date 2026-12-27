@@ -8,6 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
+import { failedCreationType } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -21,7 +22,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -264,7 +265,7 @@ function buildCanvasArtifactPrompt(
 
   const nextBundleRules =
     requestedTarget === "nextjs-bundle" ||
-    (requestedTarget === "auto" && (lower.includes("next.js") || lower.includes("nextjs")))
+    (requestedTarget === "auto" && (lower.includes("next.js") || lower.includes("nextjs") || openArtifact === "nextjs-bundle"))
       ? [
           "Next.js bundle requirements (export-first):",
           "- Use type=nextjs-bundle and provide payload.files as a complete runnable project snapshot.",
@@ -301,7 +302,7 @@ function buildCanvasArtifactPrompt(
     "Remote images and videos do not load there either: use inline SVG, CSS or data: URLs.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
-    "For react-app or nextjs-bundle, put a files object in payload.files where keys are file paths and values are full file contents.",
+    `For react-app or nextjs-bundle: ${PROJECT_FILES_RULE}`,
     wantsFrameworkCode
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
@@ -426,13 +427,15 @@ export async function POST(req: Request) {
     const requestedBuilderTarget = normalizeBuilderTarget(body.builderTarget);
     const requestedBuilderLocks = normalizeBuilderLocks(body.builderLocks ?? DEFAULT_BUILDER_LOCKS);
     const builderSession = normalizeBuilderSession(body.builderSession);
+    // A creation that failed is one too: "it is blank" or "build it again" is about it.
+    const openArtifact = builderSession.lastArtifactType ?? failedCreationType(textMsgs);
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
     const canvasIntent = await decideCanvasIntent({
       text: summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
-      openArtifact: builderSession.lastArtifactType,
+      openArtifact,
       targetChosen: requestedCanvasBuildIntent,
       continuesAnswer: endsWithApprovalResponse(modelMessages),
       user: shouldPersist ? { id: userId, email: userEmail } : null,
@@ -661,7 +664,7 @@ export async function POST(req: Request) {
           summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
           canvasIntent.textInCanvas,
           requestedBuilderTarget,
-          builderSession.lastArtifactType,
+          openArtifact,
         ),
       );
 
@@ -867,6 +870,9 @@ export async function POST(req: Request) {
       // this user's chat is refused before any tool runs.
       experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
       stopWhen: [stepCountIs(maxSteps), loopGuard.stopWhen],
+      onChunk: ({ chunk }: { chunk: { type: string; text?: string } }) => {
+        if (chunk.type === "text-delta") stepTexts[stepTexts.length - 1] += chunk.text ?? "";
+      },
       onStepFinish: (step: Parameters<typeof loopGuard.onStepFinish>[0] & { usage: LanguageModelUsage }) => {
         stepDone = true;
         stepTexts.push("");
@@ -957,9 +963,6 @@ export async function POST(req: Request) {
 
     const result = streamText({
       ...streamParams,
-      onChunk: ({ chunk }) => {
-        if (chunk.type === "text-delta") stepTexts[stepTexts.length - 1] += chunk.text;
-      },
       // onFinish is not called for an answer that is cut: its cost counts, and what was written is kept.
       onAbort: async () => {
         try {

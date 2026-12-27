@@ -5,7 +5,7 @@ import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reserva
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
-import { REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
@@ -19,6 +19,8 @@ import {
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
+import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
+import { readSharedCreation } from "@/lib/chat/shared-creation";
 import type { UserTier } from "@/lib/chat/token-budgets";
 
 type ChatMode = "fast" | "thinking" | "advanced";
@@ -126,6 +128,7 @@ function buildArtifactRepairPrompt(
     "Required format: <quill-artifact>{...}</quill-artifact> with valid JSON.",
     `Requested target: ${requestedTarget}`,
     "Allowed artifact.type values only: page, document, react-app, nextjs-bundle.",
+    PROJECT_FILES_RULE,
     "Do not include analysis, preface text, markdown fences, or commentary.",
     "If the candidate already contains useful content, convert it into the best valid artifact envelope.",
     REQUEST_FIDELITY_RULES,
@@ -612,9 +615,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           : null;
 
       if (!artifact) {
-        const artifactStart = finalText.indexOf("<quill-artifact>");
-        if (artifactStart >= 0) {
-          finalText = finalText.slice(artifactStart).trim();
+        if (readSharedCreation(finalText)) {
+          console.warn(JSON.stringify({ event: "builder.unreadable_artifact", provider, model: modelId }));
+          finalText = BUILD_FAILED_TEXT;
         } else {
           finalText = sanitizeAssistantOutputText(finalText) || NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT;
         }

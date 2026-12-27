@@ -42,6 +42,7 @@ import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
+import { failedCreationType } from "@/lib/chat/failed-creation";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
 import {
   buildAssistantFallbackMessage,
@@ -633,6 +634,18 @@ export default function AgentPage() {
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
     }) satisfies ChatOnFinishCallback<UIMessage>,
   });
+
+  // After a build that failed, "it is blank" is about that build: the server applies the same rule.
+  // Read once the answer has ended, not at each piece of it.
+  const settledMessages = status === "streaming" ? null : messages;
+  const openArtifactType = useMemo(
+    () =>
+      artifact?.type ??
+      (settledMessages
+        ? failedCreationType(settledMessages.map((message) => ({ role: message.role, content: extractMessageText(message) })))
+        : undefined),
+    [artifact, settledMessages],
+  );
   const displayMessages = useMemo(
     () =>
       messages
@@ -760,7 +773,7 @@ export default function AgentPage() {
         searchAvailable: webSearchState === "available",
         paid: canUsePaidModes,
         webSearchOn: webSearchEnabled,
-        buildRequest: builderTarget !== "auto" || detectBuildIntent(text, artifact?.type),
+        buildRequest: builderTarget !== "auto" || detectBuildIntent(text, openArtifactType),
         quota: webSearchQuota,
       });
       if (offer) {
@@ -775,7 +788,7 @@ export default function AgentPage() {
       }
       return offer;
     },
-    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, artifact?.type, webSearchQuota, chatId],
+    [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, openArtifactType, webSearchQuota, chatId],
   );
 
   // Auto-send task from ?q= query param (e.g. from homepage hero input)
@@ -1254,7 +1267,7 @@ export default function AgentPage() {
       setCanvasExpanded(false);
       setActiveTaskTitle(text.trim().slice(0, 80) || t("Task"));
       setStatusStepCount(1);
-      const shouldUseCanvas = builderTarget !== "auto" || detectBuildIntent(text, artifact?.type);
+      const shouldUseCanvas = builderTarget !== "auto" || detectBuildIntent(text, openArtifactType);
       if (!shouldUseCanvas) {
         setCanvasMode(false);
       }
@@ -1266,7 +1279,7 @@ export default function AgentPage() {
         sendMessageTracked({ text }, options);
       }
     },
-    [sendMessageTracked, builderTarget, artifact?.type, selectedMode, t],
+    [sendMessageTracked, builderTarget, openArtifactType, selectedMode, t],
   );
 
   const handleSend = useCallback(
