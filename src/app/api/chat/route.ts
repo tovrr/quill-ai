@@ -1,4 +1,4 @@
-import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type UIMessage, type UIMessageChunk } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type LanguageModelUsage, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
@@ -844,9 +844,17 @@ export async function POST(req: Request) {
         provider: resolvedModel.provider,
         model: resolvedModel.modelId,
       });
-    let writtenText = "";
-    const cutUsage = (done: Parameters<typeof estimateCutUsage>[0]["done"]) =>
-      estimateCutUsage({ system: requestSystemPrompt, messages: contextMessages, text: writtenText, mode: selectedMode, done });
+    // One text per step, the last one still being written, and the usage of the steps that ended.
+    const stepTexts = [""];
+    const stepUsages: LanguageModelUsage[] = [];
+    const cutUsage = () =>
+      estimateCutUsage({
+        system: requestSystemPrompt,
+        messages: contextMessages,
+        text: stepTexts.at(-1) ?? "",
+        mode: selectedMode,
+        done: stepUsages,
+      });
     const abortSignal = callSignal(requestContext.startedAt + CHAT_LIMIT_MS, stopSignal);
     const streamParams = {
       model: resolvedModel.model,
@@ -859,8 +867,10 @@ export async function POST(req: Request) {
       // this user's chat is refused before any tool runs.
       experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
       stopWhen: [stepCountIs(maxSteps), loopGuard.stopWhen],
-      onStepFinish: (step: Parameters<typeof loopGuard.onStepFinish>[0]) => {
+      onStepFinish: (step: Parameters<typeof loopGuard.onStepFinish>[0] & { usage: LanguageModelUsage }) => {
         stepDone = true;
+        stepTexts.push("");
+        stepUsages.push(step.usage);
         loopGuard.onStepFinish(step);
       },
       // Only real stream errors: tool errors and invalid tool calls go to toUIMessageStream's
@@ -895,7 +905,6 @@ export async function POST(req: Request) {
           let rawText = "";
           for await (const chunk of result.textStream) {
             rawText += chunk;
-            writtenText += chunk;
           }
 
           // The promises reject when the call failed before any output: the error itself was
@@ -931,7 +940,7 @@ export async function POST(req: Request) {
             reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
-            usage: abortSignal?.aborted ? cutUsage([]) : await Promise.resolve(result.usage).catch(() => undefined),
+            usage: abortSignal?.aborted ? cutUsage() : await Promise.resolve(result.usage).catch(() => undefined),
             providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
           if (shouldPersist) {
@@ -949,10 +958,10 @@ export async function POST(req: Request) {
     const result = streamText({
       ...streamParams,
       onChunk: ({ chunk }) => {
-        if (chunk.type === "text-delta") writtenText += chunk.text;
+        if (chunk.type === "text-delta") stepTexts[stepTexts.length - 1] += chunk.text;
       },
       // onFinish is not called for an answer that is cut: its cost counts, and what was written is kept.
-      onAbort: async ({ steps }) => {
+      onAbort: async () => {
         try {
           logCut("error");
           await recordModelUsage({
@@ -965,10 +974,10 @@ export async function POST(req: Request) {
             reservation,
             provider: resolvedModel.provider,
             model: resolvedModel.modelId,
-            usage: cutUsage(steps.map((step) => step.usage)),
+            usage: cutUsage(),
           });
           if (!shouldPersist) return;
-          const answer = withNoticePart(writtenText, CHAT_INCOMPLETE_TEXT.error);
+          const answer = withNoticePart(stepTexts.filter((text) => text.trim()).join("\n\n"), CHAT_INCOMPLETE_TEXT.error);
           await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
         } catch (error) {
           reportStreamError(requestContext, error);
