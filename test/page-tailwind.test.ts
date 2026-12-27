@@ -71,6 +71,29 @@ describe("withTailwindStyles", () => {
     expect(html).toContain(".bg-black\\/50 {");
   });
 
+  it("gives a colour to the names Tailwind does not have, unless the page defines them", async () => {
+    const body = `<div class="bg-brown-700 md:bg-navy-800">${BODY}</div>`;
+    const html = await withTailwindStyles(page("", body));
+    const amber = /--color-amber-700: ([^;]+);/.exec(TAILWIND_THEME)?.[1];
+    expect(html).toContain(".bg-brown-700 {");
+    expect(html).toContain(`--color-brown-700: ${amber};`);
+    expect(html).toContain(".md\\:bg-navy-800 {");
+    expect(html).not.toContain("--color-gold-");
+
+    const config = "<script>tailwind.config = { theme: { extend: { colors: { brown: { 700: '#5d4037' } } } } }</script>";
+    const own = (await withTailwindStyles(page(config, body))).replace(config, "");
+    expect(own).toContain("#5d4037");
+    expect(own).not.toContain(amber);
+    const variable = await withTailwindStyles(page("<style>:root{--color-brown-700:#5d4037}</style>", body));
+    expect(variable).not.toContain(amber);
+  });
+
+  it("keeps one direction in a gradient the page writes for Tailwind 3", async () => {
+    const head = "<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops, #92400e, #eab308))}</style>";
+    const html = await withTailwindStyles(page(head));
+    expect(html).toContain("linear-gradient(var(--tw-gradient-stops, to right, #92400e, #eab308))");
+  });
+
   it("replaces the baseline of an unstyled page", async () => {
     const html = await withTailwindStyles(withPreviewBaseline(page()));
     expect(html).not.toContain("quill-baseline");
