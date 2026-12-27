@@ -8,8 +8,6 @@ import {
   ClipboardDocumentIcon,
   DocumentTextIcon,
   ExclamationCircleIcon,
-  HandThumbDownIcon,
-  HandThumbUpIcon,
   PaperClipIcon,
 } from "@heroicons/react/24/outline";
 import type { UIMessage } from "ai";
@@ -563,7 +561,6 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   const systemText = useSystemText();
   const answerText = useAnswerText();
   const [copied, setCopied] = useState(false);
-  const [reaction, setReaction] = useState<"like" | "dislike" | null>(null);
   const isUser = message.role === "user";
   const parts = getMessageParts(message);
   const isAssistant = !isUser && message.role === "assistant";
@@ -869,32 +866,6 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             }`}
           >
             <MessageActions className="-ml-2 gap-px sm:gap-0.5">
-              {/* Like */}
-              <MessageAction
-                tooltip={t("Good response")}
-                label={t("Like assistant message")}
-                onClick={() => setReaction((r) => (r === "like" ? null : "like"))}
-                className={`${actionButtonBaseClass} ${
-                  reaction === "like"
-                    ? "border-[rgba(52,211,153,0.18)] bg-quill-glow-green-12 text-quill-green"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
-                }`}
-              >
-                <HandThumbUpIcon className={actionIconClass} aria-hidden="true" />
-              </MessageAction>
-              {/* Dislike */}
-              <MessageAction
-                tooltip={t("Bad response")}
-                label={t("Dislike assistant message")}
-                onClick={() => setReaction((r) => (r === "dislike" ? null : "dislike"))}
-                className={`${actionButtonBaseClass} ${
-                  reaction === "dislike"
-                    ? "border-[rgba(248,113,113,0.18)] bg-quill-glow-10 text-quill-accent-2"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
-                }`}
-              >
-                <HandThumbDownIcon className={actionIconClass} aria-hidden="true" />
-              </MessageAction>
               {/* Regenerate */}
               {onRegenerate && (
                 <MessageAction
