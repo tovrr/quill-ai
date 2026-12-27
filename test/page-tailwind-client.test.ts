@@ -28,7 +28,7 @@ describe("savedFileText", () => {
     const loaded = PAGE.replace("<head>", '<head><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = { theme: {} };</script>');
     const saved = await savedFileText({ name: "page.html", mime: "text/html", text: loaded }, undefined);
     expect(saved).toContain(".bg-gray-900 {");
-    expect(saved).not.toMatch(/<script|cdn\.tailwindcss|tailwind\.config/);
+    expect(saved).not.toMatch(/<script>|<script src|cdn\.tailwindcss|tailwind\.config/);
     expect(await savedFileText({ name: "notes.md", mime: "text/markdown", text: PAGE }, undefined)).toBe(PAGE);
   });
 });

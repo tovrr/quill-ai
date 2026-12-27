@@ -1,4 +1,5 @@
 import type { CanvasFile } from "@/lib/builder/canvas-files";
+import { withReadableText } from "@/lib/builder/page-contrast";
 import { embedPageImages } from "@/lib/builder/page-images-client";
 import { usesTailwind } from "@/lib/builder/page-styles";
 
@@ -17,6 +18,6 @@ export async function embedTailwind(html: string): Promise<string> {
 
 /** What a saved file holds: a page gets its Tailwind styles, any file the images of the conversation. */
 export async function savedFileText(file: CanvasFile, chatId: string | null | undefined): Promise<string> {
-  const text = file.mime === "text/html" ? await embedTailwind(file.text) : file.text;
+  const text = file.mime === "text/html" ? withReadableText(await embedTailwind(file.text)) : file.text;
   return embedPageImages(text, chatId);
 }

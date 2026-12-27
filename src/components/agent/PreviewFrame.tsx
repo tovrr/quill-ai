@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { embedPageImages } from "@/lib/builder/page-images-client";
+import { withReadableText } from "@/lib/builder/page-contrast";
 import { embedTailwind } from "@/lib/builder/page-tailwind-client";
 import { answerPreviewReady, PREVIEW_SHELL_PATH } from "@/lib/preview-isolation";
 
@@ -26,7 +27,7 @@ export function PreviewFrame({
 
   useEffect(() => {
     let closed = false;
-    const page = embedTailwind(html).then((styled) => embedPageImages(styled, chatId));
+    const page = embedTailwind(html).then((styled) => embedPageImages(withReadableText(styled), chatId));
     const sendHtml = async (event: MessageEvent) => {
       if (event.source !== frameRef.current?.contentWindow) return;
       const ready = await page;
