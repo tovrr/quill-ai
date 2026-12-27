@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { BUILD_FAILED_TEXT, failedBuildNote, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
+import { BUILD_FAILED_TEXT, failedBuildPrompt, failedBuildRequest, failedCreationType, withClosedBuild } from "@/lib/chat/failed-creation";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 
 const user = (content: string) => ({ role: "user", content });
@@ -174,8 +174,24 @@ describe("failedBuildRequest", () => {
   });
 
   it("is not answered in the chat in place of the last message", () => {
-    expect(failedBuildNote([user(BEES), assistant(FAILED), user("Make a snake game")])).toContain("last message only");
-    expect(failedBuildNote([user(BEES), assistant("Hello"), user("Make a snake game")])).toBeNull();
+    const [request, last] = [BEES, "Make a snake game"].map((content) => ({ role: "user" as const, content }));
+    const closed = withClosedBuild([request, last], [user(BEES), assistant(FAILED), user("Make a snake game")]);
+    expect(closed).toEqual([request, { role: "assistant", content: expect.stringContaining("This request is closed") }, last]);
+    expect(withClosedBuild([request, last], [user(BEES), assistant("Hello"), user("Make a snake game")])).toEqual([request, last]);
+    expect(withClosedBuild([last], [user(BEES), assistant(FAILED), user("Make a snake game")])).toEqual([last]);
+  });
+
+  it.each([
+    [BUILDER_INCOMPLETE_TEXT.length, "Nothing was built: the result was too long to finish."],
+    [BUILDER_INCOMPLETE_TEXT["content-filter"], "Nothing was built: the AI provider's safety filter stopped it."],
+    [BUILDER_INCOMPLETE_TEXT.error, "Nothing was built: a technical problem interrupted it."],
+    [BROKEN, "Nothing was built: the result could not be read."],
+  ])("is closed with the reason the user read: %s", (notice, reason) => {
+    const context = [BEES, "Why?"].map((content) => ({ role: "user" as const, content }));
+    expect(withClosedBuild(context, [user(BEES), assistant(notice), user("Why?")])[1]).toEqual({
+      role: "assistant",
+      content: `${reason} This request is closed. What would you like to do next?`,
+    });
   });
 
   it("is quoted to the builder", () => {

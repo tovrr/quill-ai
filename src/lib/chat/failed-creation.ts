@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
@@ -34,10 +35,20 @@ export function failedBuildRequest(messages: Messages): string | null {
   return [request.slice(0, MAX_QUOTED_REQUEST - later.length), later].filter(Boolean).join("\n");
 }
 
-/** For an answer in the chat after a failed build: with that request left open, the model answers it instead. */
-export function failedBuildNote(messages: Messages): string | null {
-  if (!beforeFailure(messages)) return null;
-  return "The previous build failed, and the user was told. Do not build it in this answer and do not write its code: answer their last message only.";
+/** The reason the user read, without the advice on what to select, and an end to the request. */
+function closedBuildText(answer: string): string {
+  const reason = BUILDER_NOTICES.has(answer.trim()) ? answer.trim().split(". ")[0] : "Nothing was built: the result could not be read";
+  return `${reason}. This request is closed. What would you like to do next?`;
+}
+
+/**
+ * For an answer in the chat. The model does not see the notice of a failed build, so the request
+ * looks unanswered, and it answers that one instead of the last message. A short answer closes it.
+ */
+export function withClosedBuild(context: ModelMessage[], messages: Messages): ModelMessage[] {
+  if (!beforeFailure(messages) || context.at(-1)?.role !== "user" || context.at(-2)?.role !== "user") return context;
+  const answer = messages.findLast((message) => message.role === "assistant")?.content ?? "";
+  return context.toSpliced(-1, 0, { role: "assistant", content: closedBuildText(answer) });
 }
 
 const MAX_QUOTED_REQUEST = 2_000;
