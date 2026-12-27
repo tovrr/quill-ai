@@ -4,6 +4,7 @@ import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
@@ -61,6 +62,8 @@ type TwoPassBuilderParams = {
   budgetTier?: UserTier;
   /** The budget reserved for the whole build. */
   reservation?: BudgetReservation | null;
+  /** The most the whole build may cost (US dollars). No limit by default. */
+  maxCostUsd?: number;
   /** The saved message the page answers. */
   questionId?: string;
   /** Saved after the answer, when the attached files were not saved. */
@@ -448,6 +451,22 @@ export function withTaggedProjects(messages: ModelMessage[], isChange = false): 
   });
 }
 
+/** Code has fewer characters per token than prose. */
+const CHARACTERS_PER_TOKEN = 3;
+
+/** How long an answer may be for its call to stay within the budget; undefined when nothing limits it. */
+export function affordableOutputTokens(input: {
+  provider: string;
+  model: string;
+  promptLength: number;
+  budgetUsd: number;
+}): number | undefined {
+  const { price } = resolveTextPrice(input.provider, input.model);
+  if (input.budgetUsd === Infinity || price.outputPerMillionUsd === 0) return undefined;
+  const promptUsd = (input.promptLength / CHARACTERS_PER_TOKEN / 1_000_000) * price.inputPerMillionUsd;
+  return Math.max(1, Math.floor(((input.budgetUsd - promptUsd) / price.outputPerMillionUsd) * 1_000_000));
+}
+
 export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
   const {
     originalMessages,
@@ -472,6 +491,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     selectedMode,
     budgetTier,
     reservation,
+    maxCostUsd = Infinity,
     onStreamError,
     fileRefusal,
   } = params;
@@ -499,6 +519,13 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       writer.write({ type: "start-step" });
 
       let aggregatedUsage: LanguageUsage | undefined;
+      const spentUsd = () =>
+        estimateTextCostUsd({
+          provider,
+          model: modelId,
+          inputTokens: aggregatedUsage?.inputTokens,
+          outputTokens: aggregatedUsage?.outputTokens,
+        });
       const runPass = async (
         name: string,
         call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">,
@@ -508,8 +535,10 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         const signal = callSignal(until, stopSignal, endless.signal);
         const instructions = [call.system, call.prompt].filter((part) => typeof part === "string").join("\n");
         const isEndless = endlessOutputCheck(() => `${instructions}\n${textOf(call.messages ?? [])}`);
+        const promptLength = instructions.length + textOf(call.messages ?? []).length;
+        const maxOutputTokens = affordableOutputTokens({ provider, model: modelId, promptLength, budgetUsd: maxCostUsd - spentUsd() });
         const pass = await readPass(
-          streamText({ onError: reportModelError, model, abortSignal: signal, ...call } as Parameters<typeof streamText>[0]),
+          streamText({ onError: reportModelError, model, abortSignal: signal, maxOutputTokens, ...call } as Parameters<typeof streamText>[0]),
           signal,
           (text) =>
             estimateCutUsage({
@@ -583,7 +612,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       const draftText = draftProject ? toModelText(draftProject) : draft.text;
       // A pass that writes the whole creation again takes about as long as the draft did.
       const fullPassMs = (Date.now() - draftStartedAt) * 1.2;
-      const hasTimeFor = (ms: number, until = improveUntil) => !stopSignal?.aborted && until - Date.now() > ms;
+      const fullPassUsd = spentUsd() * 1.2;
+      const hasRoomFor = (ms: number, until = improveUntil) =>
+        !stopSignal?.aborted && until - Date.now() > ms && maxCostUsd - spentUsd() >= fullPassUsd;
 
       // The next passes would see an unreadable change, but not its project: what they write would
       // take the place of the whole project. Start again from the chat, which holds it.
@@ -591,12 +622,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       const improve = async () => {
         if (isLostChange) return null;
-        if (!hasTimeFor(fullPassMs + CRITIC_MS)) return null;
+        if (!hasRoomFor(fullPassMs + CRITIC_MS)) return null;
         // The critic only gives advice: a cut list is still usable, so its stop reason is logged only.
         const critic = await runPass("critic", {
           prompt: buildBuilderCriticPrompt(safeUserInput, requestedBuilderTarget, draftText),
         }, improveUntil);
-        if (!hasTimeFor(fullPassMs)) return null;
+        if (!hasRoomFor(fullPassMs)) return null;
         return runPass("rewrite", {
           system: systemPrompt,
           prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText, draftProject !== null),
@@ -628,7 +659,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         if (artifact) finalText = draftText;
       }
 
-      if (!artifact && !isLostChange && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
+      if (!artifact && !isLostChange && (!rewriteStop || !rewrite || rewrite.timedOut) && hasRoomFor(fullPassMs, deadlineAt)) {
         logUnreadable(rewriteStop ? "draft" : "rewrite", finalText);
         const repair = await runPass("repair", {
           system: systemPrompt,
@@ -645,7 +676,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       }
 
       // The repair works from the broken text and often keeps its fault: start again from the request, once.
-      if (!artifact && !isRestarted && (isLostChange || readSharedCreation(finalText)) && hasTimeFor(fullPassMs, deadlineAt)) {
+      if (!artifact && !isRestarted && (isLostChange || readSharedCreation(finalText)) && hasRoomFor(fullPassMs, deadlineAt)) {
         const system = `${draftSystem}\n\n${UNREADABLE_DRAFT_RULE}`;
         const restart = await runPass("restart", { system, messages: safeModelMessages });
         artifact = restart.incomplete ? null : readCreation(restart.text, base, request);
@@ -659,7 +690,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       if (artifact && !rewriteStop) {
         const quality = builderQuality(artifact, qualityRetryThreshold);
-        if (quality.score < qualityRetryThreshold && hasTimeFor(fullPassMs)) {
+        if (quality.score < qualityRetryThreshold && hasRoomFor(fullPassMs)) {
           const qualityRetryPrompt = [
             "Improve this artifact to meet production quality.",
             `Current score: ${quality.score}/100. Target: >= ${qualityRetryThreshold}.`,
@@ -715,7 +746,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
       // stopped gets none, like the quality retry. A draft that left too little time for a rewrite gets one,
       // and more time than an improvement: without it, the user would get a creation that does not run.
-      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasTimeFor(fullPassMs, deadlineAt)) {
+      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasRoomFor(fullPassMs, deadlineAt)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {

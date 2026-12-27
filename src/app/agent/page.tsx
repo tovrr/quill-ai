@@ -42,6 +42,7 @@ import { CanvasLayout } from "@/components/agent/CanvasLayout";
 import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { AUTO_REPAIRS_MAX, AUTO_RUN_ENABLED, repairsInARow } from "@/lib/builder/auto-run";
 import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
@@ -310,6 +311,8 @@ export default function AgentPage() {
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
   /** A whole answer or an image just arrived: the bee may show itself. Never for a saved one. */
   const [answerArrived, setAnswerArrived] = useState(false);
+  /** The text of the last answer that arrived whole since the page was opened. */
+  const [newCreation, setNewCreation] = useState<string | null>(null);
   useEffect(() => {
     if (!answerArrived) return;
     const timer = setTimeout(() => setAnswerArrived(false), 3000);
@@ -636,7 +639,9 @@ export default function AgentPage() {
     // (network, server time limit): what was received must not look like a whole answer. An
     // error the server sent itself came with its own text.
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
-      setAnswerArrived(isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message));
+      const isWhole = isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message);
+      setAnswerArrived(isWhole);
+      setNewCreation(isWhole ? extractMessageText(message) : null);
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
@@ -690,6 +695,13 @@ export default function AgentPage() {
     messages[messages.length - 1] && messages[messages.length - 1]?.role === "assistant",
   );
   const isLoading = status === "streaming" || status === "submitted";
+  const repairs = useMemo(
+    () => repairsInARow((settledMessages ?? []).map((message) => ({ role: message.role, content: extractMessageText(message) }))),
+    [settledMessages],
+  );
+  // Only what was just written: an older chat, opened again, starts nothing.
+  const canAutoRun =
+    AUTO_RUN_ENABLED && canUsePaidModes && isLastCreationOpen && !isLoading && newCreation === canvasContent && repairs <= AUTO_REPAIRS_MAX;
   const activeToolNames = useMemo(() => {
     const latestAssistant = [...displayMessages].reverse().find((message) => message.role === "assistant");
     if (!latestAssistant) return [] as string[];
@@ -733,7 +745,7 @@ export default function AgentPage() {
   }, [visibleMessages]);
 
   const sendMessageTracked = useCallback(
-    (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean }) => {
+    (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean; autoRepair?: boolean }) => {
       setPageError(null);
       setAnswerArrived(false);
       answerTurnRef.current = questionSent(Date.now());
@@ -742,7 +754,11 @@ export default function AgentPage() {
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
-      sendMessage(payload, options?.webSearch ? { body: { webSearch: true } } : undefined);
+      const body = {
+        ...(options?.webSearch ? { webSearch: true } : {}),
+        ...(options?.autoRepair ? { autoRepair: true } : {}),
+      };
+      sendMessage(payload, Object.keys(body).length > 0 ? { body } : undefined);
     },
     [sendMessage],
   );
@@ -1279,7 +1295,7 @@ export default function AgentPage() {
   // One path for every message the composer sends, including the one held by the
   // "Search the web?" card: draft review, canvas mode and composer_send stay in step.
   const dispatchSend = useCallback(
-    (text: string, files?: FileList, options?: { webSearch?: boolean }) => {
+    (text: string, files?: FileList, options?: { webSearch?: boolean; autoRepair?: boolean }) => {
       trackUiEvent("composer_send", {
         hasFiles: Boolean(files && files.length > 0),
         mode: selectedMode,
@@ -1316,6 +1332,11 @@ export default function AgentPage() {
 
   const handleFixPreviewError = useCallback(
     (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error)),
+    [dispatchSend, t],
+  );
+
+  const handleAutoRepair = useCallback(
+    (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error), undefined, { autoRepair: true }),
     [dispatchSend, t],
   );
 
@@ -1969,6 +1990,8 @@ export default function AgentPage() {
                 onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
                 onFixError={isLastCreationOpen && !isLoading ? handleFixPreviewError : undefined}
+                autoRun={canAutoRun}
+                onAutoRepair={canAutoRun && repairs < AUTO_REPAIRS_MAX ? handleAutoRepair : undefined}
               />
             ) : null
           }

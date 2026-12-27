@@ -1,5 +1,7 @@
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { AUTO_RUN_ENABLED, AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run";
 import { extractPageImages } from "@/lib/builder/page-images-server";
 import { runWithPreviewLimits } from "@/lib/execution/limits";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
@@ -29,18 +31,21 @@ function jsonResponse(payload: Record<string, unknown>, status: number, headers?
  * Body:
  *   artifactType  "nextjs-bundle" | "node"
  *   files         Record<string, string>  — path → file content
+ *   auto          true when the screen starts it by itself: paid accounts only
  *
  * The start command and the port are fixed by the server.
  */
 export async function POST(req: Request) {
   // Auth gate — preview sandboxes are paid infrastructure
   let userId: string;
+  let email: string;
   try {
     const session = await auth.api.getSession({ headers: await nextHeaders() });
     if (!session?.user?.id) {
       return jsonResponse({ error: "Authentication required." }, 401);
     }
     userId = session.user.id;
+    email = session.user.email ?? "";
   } catch {
     return jsonResponse({ error: "Authentication required." }, 401);
   }
@@ -98,6 +103,11 @@ export async function POST(req: Request) {
   const totalBytes = Object.values(files).reduce((sum, content) => sum + Buffer.byteLength(content, "utf8"), 0);
   if (totalBytes > MAX_TOTAL_BYTES) {
     return jsonResponse({ error: "Files are too large (max 4 MB in total)." }, 400);
+  }
+
+  if (body.auto === true) {
+    const allowed = AUTO_RUN_ENABLED && (await resolveUserEntitlements({ userId, email })).canUsePaidModes;
+    if (!allowed) return jsonResponse({ error: AUTO_RUN_REFUSED_TEXT }, 403);
   }
 
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
