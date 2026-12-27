@@ -1,5 +1,5 @@
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
+import { asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 
@@ -19,12 +19,15 @@ export function failedCreationType(messages: Messages): BuilderArtifactType | un
   return before && requestBefore(before).type;
 }
 
-/** What to build when the last message is only about a build that failed; null when it speaks for itself. */
+/**
+ * What to build when the last message is only about a build that failed: the request, then the
+ * changes asked for while it kept failing. Null when the last message speaks for itself.
+ */
 export function failedBuildRequest(messages: Messages): string | null {
   const before = beforeFailure(messages);
   const last = messages.at(-1);
   if (!before || last?.role !== "user" || !isAboutLastBuild(last.content) || detectBuildIntent(last.content)) return null;
-  return requestBefore(before).request?.slice(0, MAX_QUOTED_REQUEST) ?? null;
+  return requestBefore(before).asks.join("\n").slice(0, MAX_QUOTED_REQUEST) || null;
 }
 
 const MAX_QUOTED_REQUEST = 2_000;
@@ -33,7 +36,7 @@ const MAX_QUOTED_REQUEST = 2_000;
 export function failedBuildPrompt(request: string): string {
   return [
     "The previous build failed and the user saw nothing of it. Their last message is about that failure: it does not describe what to build.",
-    `Build this request of theirs in full, with any change the last message asks for: ${JSON.stringify(request)}`,
+    `Build in full what they asked for before it. A later line changes the lines above it, or replaces them: ${JSON.stringify(request)}`,
   ].join("\n");
 }
 
@@ -46,22 +49,30 @@ function beforeFailure(messages: Messages): Messages | undefined {
   return BUILDER_NOTICES.has(answer.trim()) ? messages.slice(0, at) : undefined;
 }
 
-/** "Build it again" and "it is blank" do not say what to build: look further back, up to the request or the creation. */
-function requestBefore(messages: Messages): { type: BuilderArtifactType; request?: string } {
-  let type: BuilderArtifactType | undefined;
-  let request: string | undefined;
+/**
+ * "Build it again" and "it is blank" do not say what to build: look further back, through the builds
+ * that failed in a row, up to the request that began them or the creation it was to change.
+ */
+function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: string[] } {
+  const asks: string[] = [];
+  let brokenType: BuilderArtifactType | undefined;
+  let hasOnlyFailed = true;
+  const found = () => ({ type: brokenType ?? (/next\.?js/i.test(asks.join("\n")) ? "nextjs-bundle" : "page"), asks }) as const;
   for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
+      if (BUILDER_NOTICES.has(content.trim())) continue;
       const creation = readSharedCreation(content);
-      if (!creation) continue;
-      if (!isUnreadableCreation(content)) return { type: type ?? creation.type, request };
+      if (creation && !isUnreadableCreation(content)) return { type: brokenType ?? creation.type, asks: [] };
       // "document" is also what a creation too broken to say its type gives.
-      if (creation.type !== "document") type ??= creation.type;
+      if (creation && creation.type !== "document") brokenType ??= creation.type;
+      if (creation) continue;
+      if (asks.length > 0) return found();
+      hasOnlyFailed = false;
     } else if (role === "user" && !isRefineRequest(content)) {
-      if (!isAboutLastBuild(content)) request ??= content;
-      const isNext = /next\.?js/i.test(content);
-      if (isNext || detectBuildIntent(content)) return { type: type ?? (isNext ? "nextjs-bundle" : "page"), request };
+      const isRequest = detectBuildIntent(content) || (hasOnlyFailed && asksForOne(content));
+      if (isRequest || (hasOnlyFailed && !isAboutLastBuild(content))) asks.unshift(content);
+      if (isRequest) return found();
     }
   }
-  return { type: type ?? "page", request };
+  return found();
 }

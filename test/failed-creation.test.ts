@@ -39,6 +39,11 @@ describe("failedCreationType", () => {
     expect(failedCreationType(messages.slice(0, 2))).toBe("nextjs-bundle");
   });
 
+  it("keeps the kind when a change was asked for after a failure", () => {
+    const failed = assistant(BUILD_FAILED_TEXT);
+    expect(failedCreationType([user("Build a Next.js app"), failed, user("Make the title blue"), failed])).toBe("nextjs-bundle");
+  });
+
   it("gives nothing for any other last answer", () => {
     expect(failedCreationType([])).toBeUndefined();
     expect(failedCreationType([user("Hi"), assistant("Hello")])).toBeUndefined();
@@ -47,39 +52,56 @@ describe("failedCreationType", () => {
 });
 
 describe("failedBuildRequest", () => {
-  const failed = assistant(BUILD_FAILED_TEXT);
-  const request = user('Build a Next.js page for "Bees"');
+  const FAILED = BUILD_FAILED_TEXT;
+  const BEES = 'Build a Next.js page for "Bees"';
+  const PAGE = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<!doctype html><html><body><h1>Bees</h1></body></html>"}}}</quill-artifact>';
+  const about = (last: string): [string[], string] => [[BEES, FAILED, last], BEES];
+  const alone = (last: string): [string[], null] => [[BEES, FAILED, last], null];
 
-  it("gives the request when the last message is only about the failure", () => {
-    for (const text of ["The page is blank", "Build it again", "It does not work", "La page est vide"]) {
-      expect(failedBuildRequest([request, failed, user(text)])).toBe(request.content);
-      expect(failedBuildRequest([request, failed, user("Try again"), failed, user(text)])).toBe(request.content);
-      expect(failedBuildRequest([request, assistant(BROKEN), user(text)])).toBe(request.content);
-    }
-    expect(failedBuildPrompt(request.content)).toContain(JSON.stringify(request.content));
+  // Each row: the messages, user first and then in turn, and the request given to the builder.
+  it.each<[string[], string | null]>([
+    // Only about the failure.
+    about("The page is blank"),
+    about("Build it again"),
+    about("It does not work"),
+    about("La page est vide"),
+    about("The page is blank. Please fix it."),
+    about("It does not work, thanks"),
+    about("Build it again. It is blank."),
+    about("La page est vide. Corrige-la stp"),
+    [[BEES, FAILED, "Try again", FAILED, "The page is blank"], BEES],
+    [[BEES, BROKEN, "The page is blank"], BEES],
+    // A new request speaks for itself.
+    alone("Build a landing page for a dentist instead"),
+    alone("Create a portfolio for a photographer"),
+    alone("Make a snake game"),
+    alone("Do a page about cats instead"),
+    alone("Do something fun about cats"),
+    alone("Make a snake game. When the screen is empty, show a score"),
+    alone("Create a portfolio for a photographer. My old site is broken"),
+    alone("Make me a snake game, my old one is broken"),
+    alone("Je veux un jeu de serpent. Mon ancien jeu ne marche pas"),
+    alone(`The page is blank. ${"The menu is broken. ".repeat(10)}`),
+    // The request is found by its place, whatever its words.
+    [["Build a website for my bakery. My current site is broken.", FAILED, "The page is blank"], "Build a website for my bakery. My current site is broken."],
+    [["Build a web app to track bugs in my projects", FAILED, "The page is blank"], "Build a web app to track bugs in my projects"],
+    [["Hi", "Hello", "Something fun about cats", FAILED, "The page is blank"], "Something fun about cats"],
+    [[BEES, FAILED, "Why?", "Because.", "Build it again", FAILED, "The page is blank"], BEES],
+    // The latest request, and the changes sent after it.
+    [[BEES, FAILED, "Build a landing page for a bee store", FAILED, "The page is blank"], "Build a landing page for a bee store"],
+    [[BEES, FAILED, "Make a snake game", FAILED, "The page is blank"], "Make a snake game"],
+    [[BEES, FAILED, "Create a portfolio for a photographer", FAILED, "Try again"], "Create a portfolio for a photographer"],
+    [[BEES, FAILED, "Make the title blue", FAILED, "Try again"], `${BEES}\nMake the title blue`],
+    // No failure, or a readable creation was being changed.
+    [[BEES, "Hello", "The page is blank"], null],
+    [[BEES, PAGE, "Make the title blue", FAILED, "Try again"], null],
+    [[BEES], null],
+  ])("%j", (texts, expected) => {
+    expect(failedBuildRequest(texts.map((text, index) => (index % 2 === 0 ? user(text) : assistant(text))))).toBe(expected);
   });
 
-  it("gives the latest request, even one the word rule does not know", () => {
-    const game = "Do something fun about cats";
-    expect(detectBuildIntent(game)).toBe(false);
-    expect(failedBuildRequest([request, failed, user(game), failed, user("The page is blank")])).toBe(game);
-  });
-
-  it.each([
-    "Build a landing page for a dentist instead",
-    "Create a portfolio for a photographer",
-    "Make a snake game",
-    "Do a page about cats instead",
-    "Do something fun about cats",
-  ])("leaves a new request as it is: %s", (text) => {
-    expect(failedBuildRequest([request, failed, user(text)])).toBeNull();
-  });
-
-  it("gives nothing without a failure, or when a readable creation was being changed", () => {
-    const page = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<!doctype html><html><body><h1>Bees</h1></body></html>"}}}</quill-artifact>';
-    expect(failedBuildRequest([request, assistant("Hello"), user("The page is blank")])).toBeNull();
-    expect(failedBuildRequest([request, assistant(page), failed, user("Try again")])).toBeNull();
-    expect(failedBuildRequest([request])).toBeNull();
+  it("is quoted to the builder", () => {
+    expect(failedBuildPrompt(BEES)).toContain(JSON.stringify(BEES));
   });
 });
 
