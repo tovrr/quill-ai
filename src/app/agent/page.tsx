@@ -636,9 +636,15 @@ export default function AgentPage() {
   });
 
   // After a build that failed, "it is blank" is about that build: the server applies the same rule.
+  // Read once the answer has ended, not at each piece of it.
+  const settledMessages = status === "streaming" ? null : messages;
   const openArtifactType = useMemo(
-    () => artifact?.type ?? failedCreationType(messages.map((message) => ({ role: message.role, content: extractMessageText(message) }))),
-    [artifact, messages],
+    () =>
+      artifact?.type ??
+      (settledMessages
+        ? failedCreationType(settledMessages.map((message) => ({ role: message.role, content: extractMessageText(message) })))
+        : undefined),
+    [artifact, settledMessages],
   );
   const displayMessages = useMemo(
     () =>

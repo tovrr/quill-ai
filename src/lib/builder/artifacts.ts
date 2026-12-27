@@ -92,9 +92,18 @@ function fileText(path: string, value: unknown): string | null {
   if (typeof value === "string") return value;
   if (!hasRecord(value)) return null;
   const textKey = FILE_TEXT_KEYS.find((key) => value[key] !== undefined);
-  if (textKey && Object.keys(value).every((key) => FILE_INFO_KEYS.includes(key))) return fileText(path, value[textKey]);
   // package.json and tsconfig.json often come as the object itself.
-  return /\.json$/i.test(path.trim()) ? JSON.stringify(value, null, 2) : null;
+  if (/\.json$/i.test(path.trim())) return textKey && wrapsJson(path, value, textKey) ? fileText(path, value[textKey]) : JSON.stringify(value, null, 2);
+  if (textKey && Object.keys(value).every((key) => FILE_INFO_KEYS.includes(key))) return fileText(path, value[textKey]);
+  return null;
+}
+
+/** A data file may have a "name" and a "content" of its own: only a sure wrapper is taken off. */
+function wrapsJson(path: string, value: Record<string, unknown>, textKey: string): boolean {
+  if (value.path === path || value.name === path) return true;
+  if (!Object.keys(value).every((key) => key === textKey || ["path", "language", "encoding"].includes(key))) return false;
+  const inner = value[textKey];
+  return hasRecord(typeof inner === "string" ? safeJsonParse(inner) : inner);
 }
 
 /** All the files as text, or null: a project without one of its files must not look finished. */
@@ -702,9 +711,13 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
   return salvageFileMapFromRawText(content);
 }
 
+const STARTS_AS_CREATION = /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i;
+/** After a sentence such as "Here is your app:", on a line of its own. */
+const HOLDS_CREATION = /\n[ \t]*<quill-artifact>\s*\{\s*"/i;
+
 /** An answer that is a creation, whole or not, that `parseBuilderArtifact` cannot read. */
 export function isUnreadableCreation(content: string): boolean {
-  return /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i.test(content) && !parseBuilderArtifact(content);
+  return (STARTS_AS_CREATION.test(content) || HOLDS_CREATION.test(content)) && !parseBuilderArtifact(content);
 }
 
 export function shouldAutoOpenCanvas(content: string): boolean {

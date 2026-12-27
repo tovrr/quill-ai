@@ -1,4 +1,5 @@
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { detectBuildIntent, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 
@@ -17,6 +18,19 @@ export function failedCreationType(messages: ReadonlyArray<{ role: string; conte
   const answer = messages[at].content;
   if (isUnreadableCreation(answer)) return readSharedCreation(answer)?.type;
   if (!BUILDER_NOTICES.has(answer.trim())) return undefined;
-  const request = messages.slice(0, at).findLast((message) => message.role === "user")?.content ?? "";
-  return /next\.?js/i.test(request) ? "nextjs-bundle" : "page";
+  return requestedType(messages.slice(0, at));
+}
+
+/** "Build it again" and "it is blank" do not say what to build: look further back, up to the request or the creation. */
+function requestedType(messages: ReadonlyArray<{ role: string; content: string }>): BuilderArtifactType {
+  for (const { role, content } of messages.toReversed()) {
+    if (role === "assistant") {
+      const creation = readSharedCreation(content);
+      if (creation) return creation.type;
+    } else if (role === "user" && !isRefineRequest(content)) {
+      if (/next\.?js/i.test(content)) return "nextjs-bundle";
+      if (detectBuildIntent(content)) return "page";
+    }
+  }
+  return "page";
 }

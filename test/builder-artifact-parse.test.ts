@@ -209,11 +209,39 @@ describe("a page is still read", () => {
   });
 });
 
+describe("a JSON file written as an object", () => {
+  const read = (value: unknown, list = false) => {
+    const all = list ? [...Object.entries(files).map(([path, content]) => ({ path, content })), value] : { ...files, "data/home.json": value };
+    const payload = parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: all })))?.payload as { files: Record<string, string> };
+    return payload.files["data/home.json"];
+  };
+
+  it.each([
+    { name: "Home", content: "Hello" },
+    { name: "Home", content: '{"a":1}' },
+    { type: "hero", content: ["a", "b"] },
+    { content: "Hello" },
+    { code: "BE", name: "Belgium" },
+  ])("keeps all of %j when it is the data itself", (data) => expect(JSON.parse(read(data))).toEqual(data));
+
+  it.each([
+    { content: '{"a":1}' },
+    { content: { a: 1 } },
+    { language: "json", content: '{"a":1}' },
+    { path: "data/home.json", encoding: "utf-8", content: '{"a":1}' },
+  ])("takes the wrapper %j off", (wrapper) => expect(JSON.parse(read(wrapper))).toEqual({ a: 1 }));
+
+  it("takes it off a list of files too", () => {
+    expect(JSON.parse(read({ name: "data/home.json", type: "json", content: '{"a":1}' }, true))).toEqual({ a: 1 });
+  });
+});
+
 describe("isUnreadableCreation", () => {
   it("knows a creation that cannot be read, not a readable one nor a text about the format", () => {
     const broken = envelope("nextjs-bundle", { files: { ...files, "app/page.tsx": 12 } });
     for (const content of [wrap(broken), broken, `\`\`\`json\n${broken}\n\`\`\``]) expect(isUnreadableCreation(content)).toBe(true);
-    for (const content of [wrap(envelope("nextjs-bundle")), "Hello", "Nirlo writes <quill-artifact> around a creation."]) {
+    expect(isUnreadableCreation(`Here is your app:\n\n${wrap(broken)}`)).toBe(true);
+    for (const content of [wrap(envelope("nextjs-bundle")), "Hello", "Nirlo writes <quill-artifact> around a creation.", `Here is your app:\n${wrap(envelope("nextjs-bundle"))}`]) {
       expect(isUnreadableCreation(content)).toBe(false);
     }
   });

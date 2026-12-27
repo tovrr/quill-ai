@@ -19,6 +19,20 @@ describe("failedCreationType", () => {
     }
   });
 
+  it("keeps the kind after several failed builds in a row", () => {
+    const failed = assistant(BUILD_FAILED_TEXT);
+    const again = user("Build it again");
+    const next = [user("Build a Next.js app"), failed];
+    expect(failedCreationType([...next, again, failed, again])).toBe("nextjs-bundle");
+    expect(failedCreationType([...next, again, failed, user("The page is blank"), failed, again])).toBe("nextjs-bundle");
+    expect(failedCreationType([...next, user("Build a landing page"), failed, again, failed, again])).toBe("page");
+  });
+
+  it("keeps the kind of the creation that a failed build was to change", () => {
+    const messages = [user("Build it"), assistant(BROKEN), user("Build it again"), assistant(BUILD_FAILED_TEXT), user("Try again")];
+    expect(failedCreationType(messages)).toBe("nextjs-bundle");
+  });
+
   it("gives nothing for any other last answer", () => {
     expect(failedCreationType([])).toBeUndefined();
     expect(failedCreationType([user("Hi"), assistant("Hello")])).toBeUndefined();
