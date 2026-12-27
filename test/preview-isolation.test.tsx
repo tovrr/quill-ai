@@ -68,7 +68,7 @@ describe("isolated preview of generated pages", () => {
     const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
     const run = new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"));
     await run(
-      { getElementById: () => ({ style: {} }) },
+      { getElementById: () => ({ style: {} }), body: {} },
       { addEventListener: () => {} },
       { transform: (code: string) => ({ code }) },
       class {
@@ -103,7 +103,7 @@ describe("isolated preview of generated pages", () => {
     const errorEl = { style: {}, textContent: "" };
     const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
     await new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"))(
-      { getElementById: () => errorEl },
+      { getElementById: () => errorEl, body: {} },
       { addEventListener: () => {} },
       { transform: (code: string) => ({ code }) },
       class {
@@ -119,7 +119,7 @@ describe("isolated preview of generated pages", () => {
   });
 
   /** Runs the script of the preview with the real Babel. `modules` answers its `import(...)`. */
-  const runPreview = async (files: Record<string, string>, modules: Record<string, unknown> = {}, rootIsFull = false) => {
+  const runPreview = async (files: Record<string, string>, modules: Record<string, unknown> = {}, drawn: { root?: boolean; body?: boolean } = {}) => {
     const load = createRequire(import.meta.url);
     const babel = load("next/dist/compiled/babel/core");
     const presets: Record<string, unknown> = {
@@ -138,11 +138,12 @@ describe("isolated preview of generated pages", () => {
     };
     const code: string[] = [];
     const rendered: { type: unknown }[] = [];
-    const errorEl = { style: {}, textContent: "", hasChildNodes: () => rootIsFull };
+    const errorEl = { style: {}, textContent: "", hasChildNodes: () => drawn.root === true };
+    const body = { childElementCount: 3 };
     const script = generatePreviewHtml(files).match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
     const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
     await new AsyncFunction("document", "window", "Babel", "Blob", "URL", "load", script.replace(/\bimport\(/g, "load("))(
-      { getElementById: () => errorEl },
+      { getElementById: () => errorEl, body },
       { addEventListener: () => {} },
       Babel,
       class {
@@ -151,12 +152,14 @@ describe("isolated preview of generated pages", () => {
         }
       },
       { createObjectURL: () => "blob:x" },
-      async (name: string) =>
-        ({
+      async (name: string) => {
+        if (name === "blob:x" && drawn.body) body.childElementCount += 1;
+        return {
           react: { createElement },
           "react-dom/client": { createRoot: () => ({ render: (element: { type: unknown }) => rendered.push(element) }) },
           "blob:x": modules,
-        })[name],
+        }[name];
+      },
     );
     return { code: code.join("\n"), rendered, error: errorEl.textContent };
   };
@@ -164,7 +167,7 @@ describe("isolated preview of generated pages", () => {
   it("reads a style written as text on an HTML tag, and leaves the prop of a component", async () => {
     const { code, error } = await runPreview({
       "App.jsx": `export default () => <main>
-  <p style="color: red; background-color: #fff; --gap: 1px; background-image: url(https://a.b/c)">1</p>
+  <p style="color: red; background-color: #fff; --gap: 1px; background-image: url(data:image/png;base64,AA==); width: calc(1px + 2px); height: 5px">1</p>
   <p style={"margin-top: 2px"}>2</p>
   <p style={\`padding-left: 3px\`}>3</p>
   <p style={{ top: 4 }}>4</p>
@@ -172,7 +175,7 @@ describe("isolated preview of generated pages", () => {
 </main>;`,
     });
     expect(error).toBe("");
-    for (const text of ['"color": "red"', '"backgroundColor": "#fff"', '"--gap": "1px"', '"url(https://a.b/c)"', '"marginTop": "2px"', '"paddingLeft": "3px"', "top: 4", 'style: "primary"', 'style: "ghost"']) {
+    for (const text of ['"color": "red"', '"backgroundColor": "#fff"', '"--gap": "1px"', '"url(data:image/png;base64,AA==)"', '"width": "calc(1px + 2px)"', '"height": "5px"', '"marginTop": "2px"', '"paddingLeft": "3px"', "top: 4", 'style: "primary"', 'style: "ghost"']) {
       expect(code).toContain(text);
     }
   });
@@ -188,7 +191,9 @@ describe("isolated preview of generated pages", () => {
 
   it("lets React name the mistake when nothing is exported, unless the file filled the page itself", async () => {
     expect((await runPreview({ "App.js": "const App = 1;" })).rendered).toHaveLength(1);
-    expect((await runPreview({ "App.js": "start();" }, {}, true)).rendered).toHaveLength(0);
+    expect((await runPreview({ "App.js": "start();" }, {}, { root: true })).rendered).toHaveLength(0);
+    expect((await runPreview({ "App.js": "start();" }, {}, { body: true })).rendered).toHaveLength(0);
+    expect((await runPreview({ "App.js": APP }, { default: () => null }, { body: true })).rendered).toHaveLength(1);
     expect((await runPreview({ "index.js": "createRoot(root);" })).rendered).toHaveLength(0);
   });
 });

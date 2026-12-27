@@ -89,6 +89,21 @@ describe("styledReactPreview", () => {
     }
   });
 
+  it("drops only the class it cannot apply, and reads braces in a text or a comment", async () => {
+    const css = `@tailwind base;
+/* use { here */
+.q::before { content: '{'; }
+.card { @apply p-4 rounded; }
+.btn-primary { @apply btn font-bold hover:btn; }
+.gone { @apply btn; color: teal; }`;
+    const { html } = await document({ "src/App.jsx": APP, "src/index.css": css, "src/App.css": ".cta { @apply px-4 dark:nope; }" });
+    expect(html).toMatch(/\.card \{[^}]*border-radius[^}]*padding/);
+    expect(html).toMatch(/\.btn-primary \{[^}]*font-weight/);
+    expect(html).toMatch(/\.cta \{[^}]*padding-inline/);
+    expect(html).toContain("color: teal");
+    expect(html).not.toContain("@apply");
+  });
+
   it("keeps the fonts a CSS file loads", async () => {
     const font = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap';
     const css = `@import url('${font}');\n@import "tailwindcss";\n@tailwind base;\nbody { margin: 13px; }`;

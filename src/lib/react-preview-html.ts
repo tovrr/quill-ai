@@ -176,7 +176,15 @@ export function generatePreviewHtml(
             const value = t.isJSXExpressionContainer(node.value) ? node.value.expression : node.value;
             const text = t.isTemplateLiteral(value) && value.quasis.length === 1 ? value.quasis[0].value.cooked : t.isStringLiteral(value) ? value.value : null;
             if (text === null) return;
-            const rules = text.split(";").flatMap((rule) => {
+            // A semicolon inside url(data:image/png;base64,...) does not end the rule.
+            const parts = [];
+            let open = false;
+            for (const part of text.split(";")) {
+              if (open) parts[parts.length - 1].push(part);
+              else parts.push([part]);
+              if (/[()]/.test(part)) open = part.lastIndexOf("(") > part.lastIndexOf(")");
+            }
+            const rules = parts.map((part) => part.join(";")).flatMap((rule) => {
               const colon = rule.indexOf(":");
               if (colon < 1) return [];
               const name = rule.slice(0, colon).trim();
@@ -234,10 +242,11 @@ export function generatePreviewHtml(
       } else {
         try {
           const entryUrl = toModuleUrl(entry);
+          const elements = document.body.childElementCount;
           const app = (await import(entryUrl)).default;
           const root = document.getElementById("root");
-          // React itself names the mistake when there is no app to show.
-          if (${resolvedEntry?.mount ?? false} && !root.hasChildNodes()) {
+          // React itself names the mistake when there is no app, and the file drew nothing on its own.
+          if (${resolvedEntry?.mount ?? false} && !root.hasChildNodes() && (app || document.body.childElementCount === elements)) {
             const [{ createElement }, { createRoot }] = await Promise.all([import("react"), import("react-dom/client")]);
             createRoot(root).render(createElement(app));
           }

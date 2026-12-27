@@ -101,6 +101,11 @@ function withoutApply(css: string): string {
   return css.replace(/@apply\b[^;{}]*;?/g, "");
 }
 
+function hasPairedBraces(css: string): boolean {
+  const rules = css.replace(/\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\[\s\S])*"?|'(?:[^'\\\n]|\\[\s\S])*'?/g, "");
+  return rules.split("{").length === rules.split("}").length;
+}
+
 /** A CSS written for Tailwind: what is to be compiled, and what stays where it was. */
 function splitTailwindCss(css: string): { own: string; kept: string } {
   const imports = (css.match(TAILWIND_STATEMENT) ?? []).filter((statement) => REMOTE_IMPORT.test(statement)).join("\n");
@@ -108,8 +113,7 @@ function splitTailwindCss(css: string): { own: string; kept: string } {
     .replace(TAILWIND_STATEMENT, "")
     // Inside a layer these rules would lose to every rule outside of one.
     .replace(/@layer\s+(?:base|components|utilities)\s*\{/g, "@media all {");
-  const balanced = own.split("{").length === own.split("}").length;
-  if (balanced && own.length <= 100_000) return { own, kept: imports };
+  if (own.length <= 100_000 && hasPairedBraces(own)) return { own, kept: imports };
   return { own: "", kept: `${imports}\n${withoutApply(own)}` };
 }
 
@@ -198,10 +202,28 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
   };
 }
 
+const UNREADABLE_CLASS = /^Cannot apply (?:unknown )?utility class `([^`]+)`/;
+
+/** `@apply btn font-bold` where `btn` is a class of the page: only `btn` is dropped. */
+async function withReadableApply(own: string, config: Record<string, unknown> | null): Promise<string> {
+  let css = own;
+  for (let tries = 0; tries < 20 && /@apply\b/.test(css); tries += 1) {
+    const error = await buildCss(`${TAILWIND_THEME}\n${DEFAULT_THEME}\n${css}`, config, []).then(() => null, String);
+    const name = error && UNREADABLE_CLASS.exec(error.replace(/^\w*Error: /, ""))?.[1];
+    if (!name) return css;
+    css = css.replace(/@apply\b([^;{}]*)/g, (_, names: string) => {
+      const rest = names.split(/\s+/).filter((one) => one && one.replace(/^!|!$/g, "") !== name.replace(/^!|!$/g, ""));
+      return rest.some((one) => one !== "!important") ? `@apply ${rest.join(" ")}` : "";
+    });
+  }
+  return css;
+}
+
 /** A mistake in the page's own config or rules must not cost it all its styles. */
 async function compileWithFallback(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss | null> {
   const readable = withoutApply(own);
-  for (const [pageConfig, pageCss] of [[config, own], [config, readable], [null, readable], [config, ""], [null, ""]] as const) {
+  const applied = await withReadableApply(own, config);
+  for (const [pageConfig, pageCss] of [[config, applied], [config, readable], [null, readable], [config, ""], [null, ""]] as const) {
     const css = await compilePage(html, pageConfig, pageCss).catch(() => null);
     if (css) return pageCss || !readable.trim() ? css : { ...css, raw: readable.replace(/<\//g, "<\\/") };
   }
