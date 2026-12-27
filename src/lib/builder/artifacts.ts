@@ -101,9 +101,18 @@ function fileText(path: string, value: unknown): string | null {
 /** A data file may have a "name" and a "content" of its own: only a sure wrapper is taken off. */
 function wrapsJson(path: string, value: Record<string, unknown>, textKey: string): boolean {
   if (value.path === path || value.name === path) return true;
-  if (!Object.keys(value).every((key) => key === textKey || ["path", "language", "encoding"].includes(key))) return false;
   const inner = value[textKey];
-  return hasRecord(typeof inner === "string" ? safeJsonParse(inner) : inner);
+  if (!hasRecord(typeof inner === "string" ? safeJsonParse(inner) : inner)) return false;
+  const fileName = path.trim().split(/[\\/]/).at(-1)!;
+  // These two have no text field of their own.
+  if (/^(?:package|[jt]sconfig(?:\.[\w-]+)?)\.json$/i.test(fileName)) return true;
+  return Object.entries(value).every(
+    ([key, entry]) =>
+      key === textKey ||
+      ["path", "language", "encoding"].includes(key) ||
+      (key === "name" && entry === fileName) ||
+      (key === "type" && typeof entry === "string" && /^(?:json|file|text|application\/json)$/i.test(entry)),
+  );
 }
 
 /** All the files as text, or null: a project without one of its files must not look finished. */
@@ -712,12 +721,20 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
 }
 
 const STARTS_AS_CREATION = /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i;
-/** After a sentence such as "Here is your app:", on a line of its own. */
-const HOLDS_CREATION = /\n[ \t]*<quill-artifact>\s*\{\s*"/i;
+/** After a sentence such as "Here is your app:". An example of the format is shorter than a creation. */
+const HOLDS_CREATION = /<quill-artifact>\s*\{\s*"/i;
+const MIN_CREATION_LENGTH = 400;
+
+function holdsCreation(content: string): boolean {
+  const start = content.search(HOLDS_CREATION);
+  if (start < 0) return false;
+  const end = content.indexOf("</quill-artifact>", start);
+  return (end < 0 ? content.length : end) - start >= MIN_CREATION_LENGTH;
+}
 
 /** An answer that is a creation, whole or not, that `parseBuilderArtifact` cannot read. */
 export function isUnreadableCreation(content: string): boolean {
-  return (STARTS_AS_CREATION.test(content) || HOLDS_CREATION.test(content)) && !parseBuilderArtifact(content);
+  return (STARTS_AS_CREATION.test(content) || holdsCreation(content)) && !parseBuilderArtifact(content);
 }
 
 export function shouldAutoOpenCanvas(content: string): boolean {

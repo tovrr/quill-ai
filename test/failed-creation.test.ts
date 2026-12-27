@@ -33,6 +33,11 @@ describe("failedCreationType", () => {
     expect(failedCreationType(messages)).toBe("nextjs-bundle");
   });
 
+  it("looks past a creation too broken to say its type", () => {
+    const messages = [user("Build a Next.js app"), assistant('<quill-artifact>{"artifactVersion":1,'), user("Try again"), assistant(BUILD_FAILED_TEXT)];
+    expect(failedCreationType(messages)).toBe("nextjs-bundle");
+  });
+
   it("gives nothing for any other last answer", () => {
     expect(failedCreationType([])).toBeUndefined();
     expect(failedCreationType([user("Hi"), assistant("Hello")])).toBeUndefined();

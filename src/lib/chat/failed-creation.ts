@@ -26,7 +26,8 @@ function requestedType(messages: ReadonlyArray<{ role: string; content: string }
   for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
       const creation = readSharedCreation(content);
-      if (creation) return creation.type;
+      // "document" is also what a creation too broken to say its type gives.
+      if (creation && !(creation.type === "document" && isUnreadableCreation(content))) return creation.type;
     } else if (role === "user" && !isRefineRequest(content)) {
       if (/next\.?js/i.test(content)) return "nextjs-bundle";
       if (detectBuildIntent(content)) return "page";

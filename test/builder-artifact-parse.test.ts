@@ -210,26 +210,39 @@ describe("a page is still read", () => {
 });
 
 describe("a JSON file written as an object", () => {
-  const read = (value: unknown, list = false) => {
-    const all = list ? [...Object.entries(files).map(([path, content]) => ({ path, content })), value] : { ...files, "data/home.json": value };
+  const read = (value: unknown, list = false, path = "data/home.json") => {
+    const all = list ? [...Object.entries(files).map(([path, content]) => ({ path, content })), value] : { ...files, [path]: value };
     const payload = parseBuilderArtifact(wrap(envelope("nextjs-bundle", { files: all })))?.payload as { files: Record<string, string> };
-    return payload.files["data/home.json"];
+    return payload.files[path];
   };
 
-  it.each([
-    { name: "Home", content: "Hello" },
-    { name: "Home", content: '{"a":1}' },
-    { type: "hero", content: ["a", "b"] },
-    { content: "Hello" },
-    { code: "BE", name: "Belgium" },
-  ])("keeps all of %j when it is the data itself", (data) => expect(JSON.parse(read(data))).toEqual(data));
+  const inner = { a: 1 };
+  const text = '{"a":1}';
+  it.each<[string, Record<string, unknown>]>([
+    ["data", { name: "Home", content: "Hello" }],
+    ["data", { name: "Home", content: text }],
+    ["data", { type: "hero", content: ["a", "b"] }],
+    ["data", { type: "hero", content: inner }],
+    ["data", { type: "json", content: "Hello" }],
+    ["data", { content: "Hello" }],
+    ["data", { code: "BE", name: "Belgium" }],
+    ["wrapper", { content: text }],
+    ["wrapper", { content: inner }],
+    ["wrapper", { language: "json", content: text }],
+    ["wrapper", { path: "data/home.json", encoding: "utf-8", content: text }],
+    ["wrapper", { type: "json", content: text }],
+    ["wrapper", { type: "file", content: inner }],
+    ["wrapper", { name: "home.json", type: "text", content: text }],
+  ])("%s: %j", (kind, value) => expect(JSON.parse(read(value))).toEqual(kind === "wrapper" ? inner : value));
 
-  it.each([
-    { content: '{"a":1}' },
-    { content: { a: 1 } },
-    { language: "json", content: '{"a":1}' },
-    { path: "data/home.json", encoding: "utf-8", content: '{"a":1}' },
-  ])("takes the wrapper %j off", (wrapper) => expect(JSON.parse(read(wrapper))).toEqual({ a: 1 }));
+  it.each(["package.json", "tsconfig.json"])("always takes the wrapper of %s off", (path) => {
+    const manifest = { name: "x", dependencies: { next: "^16" } };
+    for (const wrapper of [{ type: "json" }, { type: "file" }, { name: "Manifest", type: "config" }, {}]) {
+      expect(JSON.parse(read({ ...wrapper, content: JSON.stringify(manifest) }, false, path))).toEqual(manifest);
+      expect(JSON.parse(read({ ...wrapper, content: manifest }, false, path))).toEqual(manifest);
+    }
+    expect(JSON.parse(read({ ...manifest, type: "module" }, false, path))).toEqual({ ...manifest, type: "module" });
+  });
 
   it("takes it off a list of files too", () => {
     expect(JSON.parse(read({ name: "data/home.json", type: "json", content: '{"a":1}' }, true))).toEqual({ a: 1 });
@@ -240,7 +253,9 @@ describe("isUnreadableCreation", () => {
   it("knows a creation that cannot be read, not a readable one nor a text about the format", () => {
     const broken = envelope("nextjs-bundle", { files: { ...files, "app/page.tsx": 12 } });
     for (const content of [wrap(broken), broken, `\`\`\`json\n${broken}\n\`\`\``]) expect(isUnreadableCreation(content)).toBe(true);
-    expect(isUnreadableCreation(`Here is your app:\n\n${wrap(broken)}`)).toBe(true);
+    for (const gap of ["\n\n", " "]) expect(isUnreadableCreation(`Here is your app:${gap}${wrap(broken)}`)).toBe(true);
+    const example = '<quill-artifact>{ "artifactVersion": 1, "artifact": { "type": "page", ... } }</quill-artifact>';
+    expect(isUnreadableCreation(`Nirlo uses this format:\n${example}\nThe type says what it is.`)).toBe(false);
     for (const content of [wrap(envelope("nextjs-bundle")), "Hello", "Nirlo writes <quill-artifact> around a creation.", `Here is your app:\n${wrap(envelope("nextjs-bundle"))}`]) {
       expect(isUnreadableCreation(content)).toBe(false);
     }
