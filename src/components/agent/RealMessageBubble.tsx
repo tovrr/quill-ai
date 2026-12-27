@@ -340,6 +340,9 @@ const LIST_INDENT_CLASS = ["pl-2", "pl-7", "pl-12", "pl-17", "pl-22", "pl-27"];
 /** Columns before the text, a tab counting for four. */
 const indentOf = (space: string) => space.replace(/\t/g, "    ").length;
 
+/** Images of the conversation: saved, or not saved yet (data:). Any other is linked, as in the Canvas. */
+const OWN_IMAGE = /^(?:\/api\/files\/[\w-]+$|data:image\/)/;
+
 /** `images={false}`: an image is named, not shown. `images="link"`: a link to it is shown. */
 export function MarkdownText({ text, images = true }: { text: string; images?: boolean | "link" }) {
   const t = useT();
@@ -374,10 +377,20 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
     // Markdown image: ![alt](url)
     const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imageMatch) {
-      const [, alt, src] = imageMatch;
-      if (images !== true) {
-        const link = <WebLink label={alt.trim() || src} href={src.trim().split(/\s/)[0]} />;
-        elements.push(<p key={i}>{images === "link" ? link : imageNotSharedText(alt)}</p>);
+      const [, alt, address] = imageMatch;
+      // An address may be followed by a title: ![alt](url "title").
+      const src = address.match(/^(\S+)\s+["']/)?.[1] ?? address.trim();
+      if (!images) {
+        elements.push(<p key={i}>{imageNotSharedText(alt)}</p>);
+        i++;
+        continue;
+      }
+      if (images === "link" || !OWN_IMAGE.test(src)) {
+        elements.push(
+          <p key={i}>
+            <WebLink label={alt.trim() || src} href={src} />
+          </p>,
+        );
         i++;
         continue;
       }
