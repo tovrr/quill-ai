@@ -237,12 +237,44 @@ function reportsDefect(sentence: string): boolean {
 
 /** "Fix it", "please", "thanks": says nothing of what to build. */
 const NO_SUBJECT =
-  /^\W*(?:(?:please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
+  /^\W*(?:(?:hello|hi|hey|ok(?:ay)?|bonjour|salut|please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
+/** Parts that are never a creation of their own, unlike a game or a calculator. */
+const CREATION_PART = word(
+  "forms?|formulaires?|buttons?|boutons?|nav\\s?bars?|menus?|headers?|footers?|sidebars?|sections?|titles?|titres?|heading|" +
+    "colou?rs?|couleurs?|fonts?|police|background|fond|links?|liens?|animations?",
+);
+const REPORT_START = new RegExp(
+  `^\\W*(?:${POINTED}|its?|there|everything|nothing|still|now|i|we|when|why|c['’]est|[çc]a|cela|il|elle|tout|rien|toujours|encore|je|j['’]\\p{L}+|on|quand|pourquoi)${END}`,
+  "iu",
+);
 const ASKS_FOR_ONE = /\b(?:make|create|build|do|write|design|generate|want|need|crée[rz]?|cr[ée]er|fai[st]|faire|écris|veux|voudrais)\s+(?:me\s+|moi\s+)?(?:an?|une?)\s/iu;
 
 /** "Make a snake game", "Je veux un portfolio": asks for something new, whatever it is. */
 export function asksForOne(text: string): boolean {
   return ASKS_FOR_ONE.test(text.slice(0, 4000));
+}
+
+/** "I want a contact form too", "Make a bigger title": one more part of a creation, not another one. */
+export function asksForPart(text: string): boolean {
+  const ask = ASKS_FOR_ONE.exec(text.slice(0, 4000));
+  if (!ask) return false;
+  const thing = text.slice(ask.index + ask[0].length).split(/[,.;:!?\n]|\s(?:with|for|about|that|where|avec|pour|sur|qui|où)\s/iu)[0];
+  return CREATION_PART.test(thing);
+}
+
+/** "Snake game with an empty screen": the defect is a detail of the thing asked for. */
+function describesSomething(clause: string): boolean {
+  const thing = /^(.+?)\s(?:with|where|whose|for|about|that|avec|où|dont|pour|sur|qui)\s/iu.exec(clause)?.[1];
+  return thing !== undefined && !REPORT_START.test(thing) && !reportsDefect(thing);
+}
+
+function isOnlyReport(sentence: string): boolean {
+  if (AGAIN.test(sentence)) return true;
+  if (!reportsDefect(sentence)) return false;
+  return sentence
+    .split(CLAUSE_END)
+    .filter((clause) => /\p{L}/u.test(clause) && !NO_SUBJECT.test(clause))
+    .every((clause) => (AGAIN.test(clause) || SOLVED.test(clause) || TELLS.test(clause) || reportsDefect(clause)) && !describesSomething(clause));
 }
 
 /** A longer message most likely says something of its own. */
@@ -258,7 +290,7 @@ export function isAboutLastBuild(text: string): boolean {
   if (AGAIN.test(text)) return true;
   if (asksForOne(text)) return false;
   const sentences = sentencesOf(text).filter((sentence) => !NO_SUBJECT.test(sentence));
-  return sentences.length > 0 && sentences.every((sentence) => AGAIN.test(sentence) || reportsDefect(sentence));
+  return sentences.length > 0 && sentences.every(isOnlyReport);
 }
 
 /** Sent by a button of the chat, not typed: there is nothing to guess. */

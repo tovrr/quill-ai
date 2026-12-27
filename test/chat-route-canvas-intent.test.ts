@@ -126,6 +126,14 @@ describe("chat route: chat or Canvas", () => {
       expect(mocks.streamText).not.toHaveBeenCalled();
     });
 
+    it("answers a new request in the chat, not the one that failed", async () => {
+      const { messages } = conversation(BUILD_FAILED_TEXT);
+      messages[2].parts[0].text = "Explain how sourdough works";
+      await POST(chatRequest("", { messages }));
+      expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
+      expect(JSON.stringify(mocks.streamText.mock.calls[0][0])).toContain("answer their last message only");
+    });
+
     it("stays in the chat when the last answer was an ordinary one", async () => {
       await POST(chatRequest("", conversation("Next.js is a framework.")));
       expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();

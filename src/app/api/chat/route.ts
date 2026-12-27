@@ -8,7 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
-import { failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
+import { failedBuildNote, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -676,6 +676,8 @@ export async function POST(req: Request) {
         systemPromptParts.push(iterationPrompt);
       }
     } else {
+      const failureNote = failedBuildNote(textMsgs);
+      if (failureNote) systemPromptParts.push(failureNote);
       // Last, so that it is the closest to the question. Not for build requests: the builder could
       // write the sentence about the format into the page.
       systemPromptParts.push(REQUESTED_FORMAT_PROMPT);

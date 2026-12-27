@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
-import { BUILD_FAILED_TEXT, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
+import { BUILD_FAILED_TEXT, failedBuildNote, failedBuildPrompt, failedBuildRequest, failedCreationType } from "@/lib/chat/failed-creation";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 
 const user = (content: string) => ({ role: "user", content });
@@ -82,6 +82,19 @@ describe("failedBuildRequest", () => {
     alone("Make me a snake game, my old one is broken"),
     alone("Je veux un jeu de serpent. Mon ancien jeu ne marche pas"),
     alone(`The page is blank. ${"The menu is broken. ".repeat(10)}`),
+    alone("Snake game with an empty screen at the start"),
+    alone("Portfolio site for a photographer, my old site is broken"),
+    alone("Un jeu de serpent avec un écran vide au début"),
+    alone("Recipe site, the old page is blank"),
+    about("Hello? The page is blank"),
+    about("Bonjour, la page est vide"),
+    about("The page is blank, please fix it"),
+    about("When I click, nothing happens"),
+    about("Why is the page blank?"),
+    about("Still blank"),
+    about("Blank page with errors"),
+    about("I see a page with an empty screen"),
+    about("The title is fixed but the page is blank"),
     // The request is found by its place, whatever its words.
     [["Build a website for my bakery. My current site is broken.", FAILED, "The page is blank"], "Build a website for my bakery. My current site is broken."],
     [["Build a web app to track bugs in my projects", FAILED, "The page is blank"], "Build a web app to track bugs in my projects"],
@@ -92,12 +105,29 @@ describe("failedBuildRequest", () => {
     [[BEES, FAILED, "Make a snake game", FAILED, "The page is blank"], "Make a snake game"],
     [[BEES, FAILED, "Create a portfolio for a photographer", FAILED, "Try again"], "Create a portfolio for a photographer"],
     [[BEES, FAILED, "Make the title blue", FAILED, "Try again"], `${BEES}\nMake the title blue`],
+    ...["I want a contact form too", "Make a bigger title", "Je veux un titre bleu"].map((change): [string[], string] => [
+      [BEES, FAILED, change, FAILED, "The page is blank"],
+      `${BEES}\n${change}`,
+    ]),
+    [[BEES, FAILED, "Make a game with a menu", FAILED, "Try again"], "Make a game with a menu"],
+    [[BEES, "Which colour?", "Blue", FAILED, "Try again"], `${BEES}\nBlue`],
     // No failure, or a readable creation was being changed.
     [[BEES, "Hello", "The page is blank"], null],
     [[BEES, PAGE, "Make the title blue", FAILED, "Try again"], null],
     [[BEES], null],
   ])("%j", (texts, expected) => {
     expect(failedBuildRequest(texts.map((text, index) => (index % 2 === 0 ? user(text) : assistant(text))))).toBe(expected);
+  });
+
+  it("keeps the changes sent after a long request", () => {
+    const request = failedBuildRequest([user(`Build a page. ${"x".repeat(5_000)}`), assistant(FAILED), user("Make the title blue"), assistant(FAILED), user("Try again")]);
+    expect(request).toHaveLength(2_001);
+    expect(request).toMatch(/^Build a page\..*\nMake the title blue$/s);
+  });
+
+  it("is not answered in the chat in place of the last message", () => {
+    expect(failedBuildNote([user(BEES), assistant(FAILED), user("Make a snake game")])).toContain("last message only");
+    expect(failedBuildNote([user(BEES), assistant("Hello"), user("Make a snake game")])).toBeNull();
   });
 
   it("is quoted to the builder", () => {
