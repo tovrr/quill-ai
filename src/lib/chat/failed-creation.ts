@@ -1,5 +1,5 @@
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { asksForOne, asksForPart, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
+import { asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 
@@ -76,12 +76,10 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
       // "document" is also what a creation too broken to say its type gives.
       if (creation && creation.type !== "document") brokenType ??= creation.type;
       if (creation) continue;
-      // "Which colour?": the message after it answers a question, it is not the request.
-      if (asks.length > 0 && !content.trim().endsWith("?")) return found();
-      if (asks.length > 0) continue;
+      if (asks.length > 0) return found();
       hasOnlyFailed = false;
     } else if (role === "user" && !isRefineRequest(content)) {
-      const isRequest = detectBuildIntent(content) || (hasOnlyFailed && asksForOne(content) && !asksForPart(content));
+      const isRequest = detectBuildIntent(content) || (hasOnlyFailed && asksForOne(content));
       if (isRequest || (hasOnlyFailed && !isAboutLastBuild(content))) asks.unshift(content);
       if (isRequest) return found();
     }

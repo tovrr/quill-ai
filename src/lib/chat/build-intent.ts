@@ -238,11 +238,6 @@ function reportsDefect(sentence: string): boolean {
 /** "Fix it", "please", "thanks": says nothing of what to build. */
 const NO_SUBJECT =
   /^\W*(?:(?:hello|hi|hey|ok(?:ay)?|bonjour|salut|please|thanks|thank you|sorry|help|merci|stp|svp|s['’]il (?:te|vous) pla[iî]t|(?:can|could) you|peux-tu|pouvez-vous|(?:fix|repair|correct)(?: (?:it|this|that))?|(?:corrige|r[ée]pare)[rz]?(?:[ -](?:la|le|[çc]a))?)\b\W*)*$/iu;
-/** Parts that are never a creation of their own, unlike a game or a calculator. */
-const CREATION_PART = word(
-  "forms?|formulaires?|buttons?|boutons?|nav\\s?bars?|menus?|headers?|footers?|sidebars?|sections?|titles?|titres?|heading|" +
-    "colou?rs?|couleurs?|fonts?|police|background|fond|links?|liens?|animations?",
-);
 const REPORT_START = new RegExp(
   `^\\W*(?:${POINTED}|its?|there|everything|nothing|still|now|i|we|when|why|c['’]est|[çc]a|cela|il|elle|tout|rien|toujours|encore|je|j['’]\\p{L}+|on|quand|pourquoi)${END}`,
   "iu",
@@ -254,18 +249,23 @@ export function asksForOne(text: string): boolean {
   return ASKS_FOR_ONE.test(text.slice(0, 4000));
 }
 
-/** "I want a contact form too", "Make a bigger title": one more part of a creation, not another one. */
-export function asksForPart(text: string): boolean {
-  const ask = ASKS_FOR_ONE.exec(text.slice(0, 4000));
-  if (!ask) return false;
-  const thing = text.slice(ask.index + ask[0].length).split(/[,.;:!?\n]|\s(?:with|for|about|that|where|avec|pour|sur|qui|où)\s/iu)[0];
-  return CREATION_PART.test(thing);
-}
+const HAS_VERB = word("is|are|was|looks?|seems?|remains?|stays?|est|sont|reste(?:nt)?|semble(?:nt)?");
+const DEFECT_SUBJECTS = word(`preview|aper[çc]u|canvas|screen|[ée]cran|${PAGE_PART}`, "giu");
+const ENDS_WITH_STATE = new RegExp(`${START}(?:${DEFECT_STATE})\\W*$`, "iu");
+const REPORT_FILLER = word(
+  "an?|the|une?|la|les?|des?|d['’]|again|still|just|only|all|completely|totally|here|too|every|time|always|now|" +
+    "getting|got|get|seeing|see|have|having|shows?|encore|toujours|juste|tout|toute|ici|lots?|some|many|plusieurs",
+  "giu",
+);
 
 /** "Snake game with an empty screen": the defect is a detail of the thing asked for. */
 function describesSomething(clause: string): boolean {
   const thing = /^(.+?)\s(?:with|where|whose|for|about|that|avec|où|dont|pour|sur|qui)\s/iu.exec(clause)?.[1];
-  return thing !== undefined && !REPORT_START.test(thing) && !reportsDefect(thing);
+  if (thing !== undefined && !REPORT_START.test(thing) && !reportsDefect(thing)) return true;
+  // "Blank page" and "Dentist page blank" say what is wrong; "Bug tracker page" and "Blank page template" name a thing.
+  if (REPORT_START.test(clause) || HAS_VERB.test(clause) || HAS_FAILURE.test(clause) || ENDS_WITH_STATE.test(clause)) return false;
+  const name = clause.split(/\s(?:on|in|of|after|when|since|with|and|sur|dans|apr[èe]s|quand|depuis|avec|et)\s/iu)[0];
+  return /[\p{L}\p{N}]/u.test(name.replace(STATE, " ").replace(DEFECT_SUBJECTS, " ").replace(REPORT_FILLER, " "));
 }
 
 function isOnlyReport(sentence: string): boolean {
@@ -274,7 +274,7 @@ function isOnlyReport(sentence: string): boolean {
   return sentence
     .split(CLAUSE_END)
     .filter((clause) => /\p{L}/u.test(clause) && !NO_SUBJECT.test(clause))
-    .every((clause) => (AGAIN.test(clause) || SOLVED.test(clause) || TELLS.test(clause) || reportsDefect(clause)) && !describesSomething(clause));
+    .every((clause) => (AGAIN.test(clause) || SOLVED.test(clause) || REPORT_START.test(clause) || reportsDefect(clause)) && !describesSomething(clause));
 }
 
 /** A longer message most likely says something of its own. */
