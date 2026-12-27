@@ -12,6 +12,31 @@ const classes = (text: string) => text.replaceAll("~", "[");
 const page = (head = "", body = BODY) => `<!DOCTYPE html><html lang="en"><head>${head}</head><body>${body}</body></html>`;
 
 describe("withTailwindStyles", () => {
+  it("reads a long class attribute with an opacity in it", async () => {
+    const names = Array.from({ length: 4_000 }, (_, index) => `item-${index}`).join(" ");
+    const start = performance.now();
+    const html = await withTailwindStyles(page("", `<p class="${names} p-4 mt-4 text-xl px-2 bg-black bg-opacity-50 hover:bg-white hover:bg-opacity-25">Hi</p>`));
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(html).toContain("bg-black/50 bg-opacity-50 hover:bg-white/25 ");
+  });
+
+  it("leaves no other Tailwind in the page, and keeps a script that does something else", async () => {
+    const html = await withTailwindStyles(
+      page(
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2/dist/tailwind.min.css">' +
+          "<script defer src='https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4'></script>" +
+          '<script src="https://unpkg.com/lucide@latest"></script>' +
+          "<script>tailwind.config = { theme: { extend: { colors: { brand: '#a40' } } } }</script>" +
+          "<script>tailwind.config = {}; document.title = 'Hi';</script>",
+        `${BODY}<p class="bg-brand">Hi</p>`,
+      ),
+    );
+    expect(html).not.toMatch(/<link|tailwindcss@|@tailwindcss|colors: \{/);
+    expect(html).toContain("lucide@latest");
+    expect(html).toContain("<script>window.tailwind = window.tailwind || {};tailwind.config = {}; document.title = 'Hi';</script>");
+    expect(html).toContain(".bg-brand {");
+  });
+
   it("adds the CSS of the classes a Tailwind page uses, and only those", async () => {
     const html = await withTailwindStyles(page('<script src="https://cdn.tailwindcss.com"></script>'));
     for (const rule of [".bg-gray-900 {", ".text-white {", ".py-20 {", ".md\\:py-32 {", ".hover\\:text-red-500:hover {"]) {

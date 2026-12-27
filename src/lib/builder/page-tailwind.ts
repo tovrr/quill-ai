@@ -14,7 +14,7 @@ const STYLE_BLOCK = /<style\b([^<>]*)>((?:(?!<style\b)[\s\S])*?)<\/style>/gi;
 /** Models write Tailwind 3, where a border without a colour is light grey and a button has a hand cursor. */
 const VERSION_3_DEFAULTS = `
 *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200, currentcolor); }
-button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+button:where(:not(:disabled)), :where([role="button"]:not(:disabled)) { cursor: pointer; }
 `;
 
 /** `bg-black bg-opacity-50` is gone in Tailwind 4: written `bg-black/50`, or the colour would be opaque. */
@@ -22,10 +22,14 @@ function withOpacitySuffix(html: string): string {
   return html.replace(/(\sclass\s*=\s*)("[^"]*"|'[^']*')/gi, (attribute, start: string, quoted: string) => {
     if (!/-opacity-\d/.test(quoted)) return attribute;
     const names = quoted.slice(1, -1).split(/\s+/);
+    const opacities = new Map<string, string>();
+    for (const name of names) {
+      const match = /^((?:[\w-]+:)*(?:bg|text|border))-opacity-(\d{1,3})$/.exec(name);
+      if (match && !opacities.has(match[1])) opacities.set(match[1], match[2]);
+    }
     const next = names.map((name) => {
-      const match = /^((?:[\w-]+:)*)(bg|text|border)-(?!opacity-)((?:[a-z]+-\d{2,3})|black|white)$/.exec(name);
-      if (!match) return name;
-      const opacity = names.map((other) => new RegExp(`^${match[1]}${match[2]}-opacity-(\\d{1,3})$`).exec(other)?.[1]).find(Boolean);
+      const match = /^((?:[\w-]+:)*(?:bg|text|border))-(?!opacity-)(?:[a-z]+-\d{2,3}|black|white)$/.exec(name);
+      const opacity = match && opacities.get(match[1]);
       return opacity ? `${name}/${opacity}` : name;
     });
     return `${start}${quoted[0]}${next.join(" ")}${quoted[0]}`;
@@ -171,6 +175,26 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
   };
 }
 
+/** The script or the stylesheet of a CDN: the address names Tailwind. */
+const TAILWIND_SCRIPT = /<script\b(?=[^<>]*\bsrc\s{0,9}=\s{0,9}["']?[^"'\s<>]*tailwind)[^<>]*>\s*<\/script>/gi;
+const TAILWIND_SHEET = /<link\b(?=[^<>]*\bhref\s{0,9}=\s{0,9}["']?[^"'\s<>]*tailwind)[^<>]*>/gi;
+const INLINE_SCRIPT = /(<script\b[^<>]*>)((?:(?!<script\b)[\s\S])*?)<\/script>/gi;
+const ONLY_CONFIG = /^\s*(?:window\.)?tailwind\.config\s*=\s*\{[^;]*\}\s*;?\s*$/;
+
+/**
+ * Outside of the Canvas the CDN would answer, and run another version of Tailwind over these styles:
+ * gradients would disappear and moves count twice. A script that also does something else stays.
+ */
+function withoutTailwindScripts(html: string): string {
+  return html
+    .replace(TAILWIND_SCRIPT, "")
+    .replace(TAILWIND_SHEET, "")
+    .replace(INLINE_SCRIPT, (script, tag: string, code: string) => {
+      if (!/\btailwind\.config\s*=/.test(code)) return script;
+      return ONLY_CONFIG.test(code) ? "" : `${tag}window.tailwind = window.tailwind || {};${code}</script>`;
+    });
+}
+
 /** The page with its Tailwind styles inside it, or the same page when it does not use Tailwind. */
 export async function withTailwindStyles(source: string): Promise<string> {
   if (!usesTailwind(source)) return source;
@@ -190,7 +214,7 @@ export async function withTailwindStyles(source: string): Promise<string> {
   // `hover:underline` win over both, even when the page copied `.hidden` by hand.
   const base = `<style id="nirlo-tailwind">\n${css.base}\n${css.plain}</style>`;
   const variants = `<style id="nirlo-tailwind-variants">\n${css.variants}</style>`;
-  let html = page.html;
+  let html = withoutTailwindScripts(page.html);
   html = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (head) => head + base) : withoutHead(html, base);
   return /<\/head>/i.test(html)
     ? html.replace(/<\/head>/i, (end) => variants + end)

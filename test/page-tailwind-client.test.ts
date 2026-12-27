@@ -25,6 +25,10 @@ describe("embedTailwind", () => {
 describe("savedFileText", () => {
   it("puts the styles in a saved page, not in another file", async () => {
     expect(await savedFileText({ name: "page.html", mime: "text/html", text: PAGE }, undefined)).toContain(".bg-gray-900 {");
+    const loaded = PAGE.replace("<head>", '<head><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = { theme: {} };</script>');
+    const saved = await savedFileText({ name: "page.html", mime: "text/html", text: loaded }, undefined);
+    expect(saved).toContain(".bg-gray-900 {");
+    expect(saved).not.toMatch(/<script|cdn\.tailwindcss|tailwind\.config/);
     expect(await savedFileText({ name: "notes.md", mime: "text/markdown", text: PAGE }, undefined)).toBe(PAGE);
   });
 });
