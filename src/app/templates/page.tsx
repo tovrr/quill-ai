@@ -9,7 +9,6 @@ import { useLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { sitePath } from "@/lib/i18n/site-path";
 import { TemplateGallery } from "@/components/templates";
-import { Template } from "@/lib/builder/templates";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 
@@ -18,11 +17,6 @@ function TemplatesContent() {
   const locale = useLocale();
   const searchParams = useSearchParams();
   const category = (searchParams.get("category") as any) || undefined;
-
-  const handleTemplateSelect = (template: Template) => {
-    console.log("Selected template:", template);
-    // Navigation is handled by the component itself
-  };
 
   return (
     <div className="flex h-dvh flex-col bg-quill-bg md:block md:h-auto md:min-h-screen">
@@ -48,7 +42,7 @@ function TemplatesContent() {
 
         {/* Main Content */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          <TemplateGallery onTemplateSelect={handleTemplateSelect} selectedCategory={category} />
+          <TemplateGallery selectedCategory={category} />
         </main>
 
         {/* Footer */}

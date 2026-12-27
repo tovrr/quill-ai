@@ -9,8 +9,6 @@ import {
   ListBulletIcon as ListIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  StarIcon,
-  ChartBarIcon as TrendingUpIcon,
   ClockIcon,
   SparklesIcon,
 } from "@heroicons/react/24/outline";
@@ -29,7 +27,7 @@ import {
   getTemplates,
   getTemplateCategories,
   searchTemplates,
-  getPopularTemplates,
+  templateChatPath,
 } from "@/lib/builder/templates";
 
 /** On the picture of a template; the filters use the longer labels of `getTemplateCategories`. */
@@ -45,15 +43,14 @@ const CATEGORY_TAG: Record<TemplateCategory, Message> = {
 };
 
 type ViewMode = "grid" | "list";
-type SortOption = "popular" | "newest" | "name";
+type SortOption = "newest" | "name";
 
 interface TemplateGalleryProps {
-  onTemplateSelect?: (template: Template) => void;
   selectedCategory?: TemplateCategory;
   compact?: boolean;
 }
 
-export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = false }: TemplateGalleryProps) {
+export function TemplateGallery({ selectedCategory, compact = false }: TemplateGalleryProps) {
   const t = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -65,7 +62,7 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [sortOption, setSortOption] = useState<SortOption>("popular");
+  const [sortOption, setSortOption] = useState<SortOption>("newest");
   const [selectedCategoryState, setSelectedCategoryState] = useState<TemplateCategory | "all">(
     selectedCategory || (searchParams.get("category") as TemplateCategory) || "all",
   );
@@ -76,8 +73,6 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
       const sorted = [...templates];
 
       switch (sortOption) {
-        case "popular":
-          return sorted.sort((a, b) => b.popularity - a.popularity);
         case "newest":
           return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         case "name":
@@ -106,9 +101,10 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
               data = result.templates || [];
             }
           } else if (selectedCategoryState === "all") {
-            const res = await fetch(`/api/templates?popular=10`);
+            const res = await fetch("/api/templates");
             if (res.ok) {
-              data = await res.json();
+              const result = await res.json();
+              data = result.templates || [];
             }
           } else {
             const res = await fetch(`/api/templates?category=${selectedCategoryState}`);
@@ -153,13 +149,7 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
 
   // Event handlers
   const handleTemplateSelect = (template: Template) => {
-    if (onTemplateSelect) {
-      onTemplateSelect(template);
-    } else {
-      // Navigate to builder with template
-      const params = new URLSearchParams({ template: template.id });
-      router.push(`/agent?${params.toString()}`);
-    }
+    router.push(templateChatPath(template, t));
   };
 
   const handleCategoryChange = (category: TemplateCategory | "all") => {
@@ -200,12 +190,6 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
             {t(CATEGORY_TAG[template.category])}
           </Badge>
         </div>
-        <div className="absolute bottom-3 right-3 flex gap-1">
-          <Badge variant="outline" className="bg-black/40 text-white border-none text-xs">
-            <StarIcon className="h-3 w-3 mr-1" />
-            {template.popularity}
-          </Badge>
-        </div>
       </div>
 
       <CardHeader className="space-y-2">
@@ -243,10 +227,6 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
           <h3 className="font-semibold text-sm">{t(template.name)}</h3>
           <Badge variant="secondary" className="text-xs">
             {t(CATEGORY_TAG[template.category])}
-          </Badge>
-          <Badge variant="outline" className="text-xs flex items-center gap-1">
-            <StarIcon className="h-3 w-3" />
-            {template.popularity}
           </Badge>
         </div>
         <p className="text-xs text-quill-muted line-clamp-2">{t(template.description)}</p>
@@ -432,15 +412,6 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
               <label className="block text-sm font-medium mb-2">{t("Sort by")}</label>
               <div className="flex gap-2">
                 <Button
-                  variant={sortOption === "popular" ? "default" : "outline"}
-                  onClick={() => setSortOption("popular")}
-                  size="sm"
-                  className="gap-2"
-                >
-                  <TrendingUpIcon className="h-4 w-4" />
-                  {t("Popular")}
-                </Button>
-                <Button
                   variant={sortOption === "newest" ? "default" : "outline"}
                   onClick={() => setSortOption("newest")}
                   size="sm"
@@ -488,18 +459,15 @@ export function TemplateGallery({ onTemplateSelect, selectedCategory, compact = 
           <div className="text-quill-muted mb-4">
             <SparklesIcon className="h-12 w-12 mx-auto mb-4" />
           </div>
-          <h3 className="text-lg font-semibold mb-2">{t("No templates found")}</h3>
-          <p className="text-quill-muted mb-6">
-            {t("Try adjusting your search criteria or browse our popular templates below.")}
-          </p>
+          <p className="text-quill-muted mb-6">{t("No templates found. Try adjusting your search or filters.")}</p>
           <Button
             onClick={() => {
               setSelectedCategoryState("all");
               setSearchQuery("");
-              setSortOption("popular");
+              setSortOption("newest");
             }}
           >
-            {t("Show Popular Templates")}
+            {t("Show all")}
           </Button>
         </div>
       )}
