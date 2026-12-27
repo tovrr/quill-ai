@@ -214,17 +214,23 @@ function decodeJsonStringValue(rawValue: string): string {
   try {
     return JSON.parse(`"${rawValue}"`) as string;
   } catch {
-    return rawValue
-      .replace(/\\n/g, "\n")
-      .replace(/\\t/g, "\t")
-      .replace(/\\r/g, "\r")
-      .replace(/\\\"/g, '"')
-      .replace(/\\\\/g, "\\");
+    return rawValue.replace(/\\(?:u([0-9a-f]{4})|([\s\S]))/gi, (escape, code?: string, char?: string) => {
+      if (code) return String.fromCharCode(parseInt(code, 16));
+      if (char === "n") return "\n";
+      if (char === "t") return "\t";
+      if (char === "r") return "\r";
+      return /["'`$\\/]/.test(char ?? "") ? (char ?? "") : escape;
+    });
   }
 }
 
 function coerceLooseToArtifact(candidate: unknown): BuilderArtifact | null {
   if (!hasRecord(candidate)) return null;
+
+  // Shape: { type: "page" | <unknown>, title?, payload: { files: { ... } } }: the files are the truth.
+  if (hasRecord(candidate.payload) && isStringRecord(candidate.payload.files)) {
+    return coerceLooseToArtifact({ title: candidate.title, ...candidate.payload });
+  }
 
   // Shape: { files: { ... }, entry?: ... }
   if (isStringRecord(candidate.files)) {
@@ -263,29 +269,146 @@ function coerceLooseToArtifact(candidate: unknown): BuilderArtifact | null {
   return null;
 }
 
+const FILE_KEY = String.raw`"([^"\n\r]+\.(?:tsx|ts|jsx|js|mjs|cjs|css|scss|json|md|html|svg))"\s*:`;
+
+/** A project's file map ("files", or a quoted path followed by code), even inside broken JSON. */
+function looksLikeFileMap(content: string): boolean {
+  return (
+    /"type"\s*:\s*"(?:react-app|nextjs-bundle)"/i.test(content) ||
+    /"files"\s*:\s*[[{]/i.test(content) ||
+    new RegExp(`${FILE_KEY}\\s*"`, "i").test(content)
+  );
+}
+
+function isEscaped(text: string, at: number): boolean {
+  let slashes = 0;
+  while (text[at - 1 - slashes] === "\\") slashes += 1;
+  return slashes % 2 === 1;
+}
+
+const FILE_PATH = /^[^\s:*?<>|]*(?:\.[\w-]+|(?:^|[/\\])(?:Dockerfile|Makefile|Procfile|LICENSE|README))$/i;
+
+/** How many braces are open at the end of `text`, those in its strings left out. */
+function openBraces(text: string): number {
+  const marks = text.slice(Math.max(0, text.indexOf("{"))).match(/"(?:\\[\s\S]|[^"\\])*"|[{}]/g) ?? [];
+  return marks.reduce((depth, mark) => depth + (mark === "{" ? 1 : mark === "}" ? -1 : 0), 0);
+}
+
+/** What follows the JSON whose last `depth` braces close after `start`, or null when it is cut. */
+function textAfterJson(source: string, start: number, depth: number): string | null {
+  let open = depth;
+  let inString = false;
+  for (let at = start; at < source.length; at += 1) {
+    const char = source[at];
+    if (inString && char === "\\") at += 1;
+    else if (char === '"') inString = !inString;
+    else if (!inString && char === "{") open += 1;
+    else if (!inString && char === "}") {
+      open -= 1;
+      if (open === 0) return source.slice(at + 1);
+    }
+  }
+  return inString ? null : "";
+}
+
+/**
+ * Last resort for a file map in broken JSON. All the files or nothing: a project shown without one
+ * of its files looks finished, and nothing would then repair it. So each quote that could end a
+ * file must have one possible reading, whatever the names of the files and of the other fields.
+ */
 function salvageFileMapFromRawText(content: string): BuilderArtifact | null {
-  const fileEntryRegex = /"([^"\n\r]+\.(?:tsx|ts|jsx|js|css|scss|json|md|html))"\s*:\s*"([\s\S]*?)"(?=\s*,\s*"[^"\n\r]+\.(?:tsx|ts|jsx|js|css|scss|json|md|html)"\s*:|\s*}\s*$|\s*$)/gi;
+  const tagged = extractTaggedArtifactJson(content);
+  const source = tagged ?? content;
   const files: Record<string, string> = {};
 
-  let match: RegExpExecArray | null = null;
-  while ((match = fileEntryRegex.exec(content)) !== null) {
-    const path = match[1]?.trim();
-    const rawValue = match[2] ?? "";
-    if (!path || !looksLikeFilePath(path)) continue;
-    files[path] = decodeJsonStringValue(rawValue);
+  const filesKey = /"files"\s*:\s*(?=\{)/i.exec(source);
+  let first: RegExpExecArray | null = null;
+  if (filesKey) {
+    const firstFile = /\{\s*"([^"\n\r]+)"\s*:\s*"/y;
+    firstFile.lastIndex = filesKey.index + filesKey[0].length;
+    first = firstFile.exec(source);
+  } else {
+    for (const match of source.matchAll(/\{\s*"([^"\n\r]+)"\s*:\s*"/g)) {
+      if (!FILE_PATH.test(match[1].trim())) continue;
+      first = match;
+      break;
+    }
+  }
+  if (!first) return null;
+
+  const head = source.slice(0, first.index + 1);
+  const depth = openBraces(head);
+  // Fewer braces than needed are accepted at the end of a finished answer only.
+  const isFinished = tagged === null || /<\/quill-artifact>/i.test(content);
+  let path = first[1].trim();
+  let start = first.index + first[0].length;
+  let after: string | null = null;
+  /** The most braces after a quote that was read as code. */
+  let skipped = 0;
+
+  for (let at = source.indexOf('"', start); at >= 0; at = source.indexOf('"', at + 1)) {
+    if (isEscaped(source, at)) continue;
+
+    const nextKey = /"\s*(?:,\s*)?"([^"\n\r]+)"\s*:(\s*")?/y;
+    nextKey.lastIndex = at;
+    const next = nextKey.exec(source);
+    if (next) {
+      if (!next[2] || !FILE_PATH.test(next[1].trim())) return null;
+      files[path] = decodeJsonStringValue(source.slice(start, at));
+      path = next[1].trim();
+      start = nextKey.lastIndex;
+      at = start - 1;
+      continue;
+    }
+
+    // The name of another file inside this one: the quote between them is missing.
+    const innerKey = /"([^"\n\r]+)"\s*:\s*"/y;
+    innerKey.lastIndex = at;
+    const inner = innerKey.exec(source);
+    if (inner && FILE_PATH.test(inner[1].trim())) return null;
+
+    const mapEnd = /"\s*(?:,\s*)?(\}[\s}]*)(,\s*"([^"\n\r]+)"\s*:)?/y;
+    mapEnd.lastIndex = at;
+    const end = mapEnd.exec(source);
+    if (!end) {
+      // A quote and a comma separate two files: here, the name of the next one cannot be read.
+      if (/^"\s*,/.test(source.slice(at, at + 20))) return null;
+      continue;
+    }
+    if (end[3] && FILE_PATH.test(end[3].trim())) return null;
+    const closed = end[1].replace(/\s/g, "").length;
+    const isLast = mapEnd.lastIndex === source.length && isFinished;
+    if (!end[2] && closed < depth && !isLast) {
+      skipped = Math.max(skipped, closed);
+      continue;
+    }
+    // One brace short, that code could be the real end; a short end leaves the same doubt.
+    if (skipped > 0 && (skipped >= depth - 1 || (!end[2] && closed < depth))) return null;
+    files[path] = decodeJsonStringValue(source.slice(start, at));
+    after = textAfterJson(source, at + 1, depth);
+    break;
   }
 
-  if (Object.keys(files).length === 0) return null;
+  // Another end after this one: either could be the right one.
+  if (after === null || /"\s*(?:,\s*)?\}/.test(after)) return null;
+  const hasText = after.replace(/^[\s}]+/, "") !== "";
+  if (hasText && tagged === null && !/"artifactVersion"\s*:/i.test(source)) return null;
 
-  const inferredType = inferBundleTypeFromFiles(files);
+  // Root files (package.json) count, but only next to a real path: one quoted name proves nothing.
+  if (!Object.keys(files).some(looksLikeFilePath)) return null;
+
+  const titleMatch = head.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/i);
+  const title = titleMatch?.[1] ? decodeLooseJsonString(titleMatch[1]).trim() : "";
+  const declared = /"type"\s*:\s*"(react-app|nextjs-bundle)"/.exec(head)?.[1] as FileBundleArtifact["type"] | undefined;
+  const type = declared ?? inferBundleTypeFromFiles(files);
 
   return {
     artifactVersion: 1,
-    type: inferredType,
-    title: inferredType === "nextjs-bundle" ? "Next.js Bundle" : "React App",
+    type,
+    title: title || (type === "nextjs-bundle" ? "Next.js Bundle" : "React App"),
     payload: {
       files,
-      entry: inferredType === "react-app" ? inferEntryFromFiles(files) : undefined,
+      entry: type === "react-app" ? inferEntryFromFiles(files) : undefined,
     },
   };
 }
@@ -345,16 +468,77 @@ function unwrapEnvelope(parsed: unknown): unknown {
 }
 
 function extractTaggedArtifactJson(content: string): string | null {
-  const tagged = content.match(/<quill-artifact>\s*([\s\S]*?)\s*<\/quill-artifact>/i);
-  if (tagged?.[1]) return tagged[1].trim();
-
+  const open = /<quill-artifact>/i.exec(content);
+  if (!open) return null;
+  const start = open.index + open[0].length;
   // Tolerate truncated outputs where the opening tag exists but closing tag is missing.
-  const openTagIndex = content.search(/<quill-artifact>/i);
-  if (openTagIndex >= 0) {
-    return content.slice(openTagIndex).replace(/<quill-artifact>/i, "").trim();
+  const length = content.slice(start).search(/<\/quill-artifact>/i);
+  const body = content.slice(start, length < 0 ? undefined : start + length).trim();
+  return body.replace(/^```\w*\s*/, "").replace(/```$/, "").trim() || null;
+}
+
+/**
+ * Fixes the usual slips of a model in a finished artifact: raw line breaks and invalid escapes
+ * (\', \`, \$) in strings, trailing commas, wrong number of closing braces. A text that ends inside
+ * a string is cut: it is left alone.
+ */
+function repairLooseJson(input: string): string | null {
+  const open: string[] = [];
+  const out: string[] = [];
+  let inString = false;
+  /** Where the last comma is in `out`, while only spaces follow it. */
+  let comma = -1;
+
+  for (let i = Math.max(0, input.indexOf("{")); i < input.length; i += 1) {
+    const char = input[i];
+    if (inString) {
+      if (char === "\\") {
+        const next = input[i + 1] ?? "";
+        const valid = next === "u" ? /^[0-9a-f]{4}$/i.test(input.slice(i + 2, i + 6)) : next !== "" && '"\\/bfnrt'.includes(next);
+        if (valid) {
+          out.push(char, next);
+          i += 1;
+        } else if (!/^['`$]$/.test(next)) {
+          out.push("\\\\");
+        }
+      } else if (char < " ") {
+        out.push(JSON.stringify(char).slice(1, -1));
+      } else {
+        if (char === '"') inString = false;
+        out.push(char);
+      }
+      continue;
+    }
+
+    if (char === "}" || char === "]") {
+      if (open.pop() !== char) return null;
+      if (comma >= 0) out[comma] = "";
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === "{" || char === "[") {
+      open.push(char === "{" ? "}" : "]");
+    }
+    out.push(char);
+    if (char === ",") comma = out.length - 1;
+    else if (!/\s/.test(char)) comma = -1;
+    if (open.length === 0 && char === "}") return out.join("");
   }
 
-  return null;
+  if (inString || open.length === 0) return null;
+  if (comma >= 0) out[comma] = "";
+  return out.join("") + open.reverse().join("");
+}
+
+function parseLooseJson(input: string): unknown {
+  const repaired = repairLooseJson(input);
+  const parsed = repaired === null ? null : safeJsonParse(repaired);
+  const artifact = unwrapEnvelope(parsed);
+  const owner = hasRecord(artifact) && hasRecord(artifact.payload) ? artifact.payload : artifact;
+  if (!hasRecord(artifact) || !hasRecord(owner) || !hasRecord(owner.files)) return parsed;
+  // A file beside "files", or another field in it: a brace is missing or in the wrong place.
+  const isFile = (key: string) => FILE_PATH.test(key.trim());
+  const isSplit = [...Object.keys(artifact), ...Object.keys(owner)].some(isFile) || !Object.keys(owner.files).every(isFile);
+  return isSplit ? null : parsed;
 }
 
 function decodeLooseJsonString(input: string): string {
@@ -388,6 +572,9 @@ function salvagePageArtifactFromRawText(content: string): BuilderArtifact | null
 
     const htmlEnd = lower.indexOf("</html>", htmlStart);
     if (htmlEnd < 0) return null;
+    // The <html> of a project is its layout file, not a page: shown alone, it is a blank preview.
+    // Only what surrounds it counts: a page can talk about files.
+    if (looksLikeFileMap(`${content.slice(0, htmlStart)}\n${content.slice(htmlEnd)}`)) return null;
     html = content.slice(htmlStart, htmlEnd + "</html>".length).trim();
   }
 
@@ -424,15 +611,19 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
 
   const tagged = extractTaggedArtifactJson(content);
   if (tagged) {
-    const parsed = unwrapEnvelope(safeJsonParse(tagged));
-    const artifact = validateArtifact(parsed);
+    // Only a finished block is repaired: while the answer streams in, it is just not complete yet.
+    const finished = /<\/quill-artifact>/i.test(content);
+    const json = safeJsonParse(tagged) ?? (finished ? parseLooseJson(tagged) : null);
+    const parsed = unwrapEnvelope(json);
+    const artifact = validateArtifact(parsed) ?? coerceLooseToArtifact(parsed);
     if (artifact) return artifact;
   }
 
   const jsonFence = extractJsonFence(content);
   if (jsonFence) {
-    const parsed = unwrapEnvelope(safeJsonParse(jsonFence));
-    const artifact = validateArtifact(parsed);
+    const parsed = unwrapEnvelope(safeJsonParse(jsonFence) ?? parseLooseJson(jsonFence));
+    // Without a version, a fence with files in it may only be an example.
+    const artifact = validateArtifact(parsed) ?? (/"artifactVersion"\s*:/.test(jsonFence) ? coerceLooseToArtifact(parsed) : null);
     if (artifact) return artifact;
   }
 
