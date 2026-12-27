@@ -92,8 +92,9 @@ describe("the projects shown to the model", () => {
     expect(parseBuilderArtifact(toTaggedFiles(artifact)!)).toEqual(artifact);
   });
 
-  it("stay in JSON for a React app", () => {
-    expect(toTaggedFiles({ ...artifact, type: "react-app" } as BuilderArtifact)).toBeNull();
+  it("are written so for a React app too", () => {
+    const app = { ...artifact, type: "react-app", payload: { ...artifact.payload, entry: "src/main.jsx" } } as BuilderArtifact;
+    expect(parseBuilderArtifact(toTaggedFiles(app)!)).toEqual(app);
   });
 
   it("stay in JSON when the tags cannot carry a file", () => {

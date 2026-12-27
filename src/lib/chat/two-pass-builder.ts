@@ -7,6 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { paleTitles } from "@/lib/builder/pale-title";
@@ -86,6 +87,8 @@ function safeRecordBuilderMetric(input: {
   }
 }
 
+const CHANGES_ONLY = `Return only the changes to the files below. ${PROJECT_CHANGES_RULE}`;
+
 const BLOCK_FORMAT =
   " wrapped in <quill-artifact>...</quill-artifact>: valid JSON, and for a nextjs-bundle a JSON header, then one <quill-file> tag per file.";
 
@@ -107,10 +110,10 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
   ].join("\n");
 }
 
-function buildBuilderRewritePrompt(input: string | null, critic: string, draft: string): string {
+function buildBuilderRewritePrompt(input: string | null, critic: string, draft: string, isProjectDraft: boolean): string {
   return [
     "Improve the draft using the critic feedback.",
-    `Return only one final artifact block${BLOCK_FORMAT}`,
+    isProjectDraft ? CHANGES_ONLY : `Return only one final artifact block${BLOCK_FORMAT}`,
     "Do not include analysis text before the artifact.",
     "Ensure the artifact is internally consistent and renderable.",
     "The user request wins over the critic feedback.",
@@ -200,7 +203,7 @@ export function buildValidationRepairPrompt(
     "The generated code has errors that stop it from running. Fix every one of them.",
     "Keep the same artifact type, files, layout, colours, section order and copy; change only what the fixes need.",
     "If an import points at a missing file, add that file or remove the import.",
-    `Return only one corrected artifact block${BLOCK_FORMAT}`,
+    CHANGES_ONLY,
     "Do not include commentary.",
     REQUEST_FIDELITY_RULES,
     `Requested target: ${requestedTarget}`,
@@ -419,6 +422,11 @@ export function builderQuality(artifact: BuilderArtifact, threshold: number): Ar
   };
 }
 
+/** A creation as the model must write it. */
+function toModelText(artifact: BuilderArtifact): string {
+  return toTaggedFiles(artifact) ?? toArtifactEnvelopeText(artifact);
+}
+
 /** The projects of the chat, saved as JSON, in the format the model must write: it copies what it sees. */
 export function withTaggedProjects(messages: ModelMessage[]): ModelMessage[] {
   const tagged = (text: string) => {
@@ -524,11 +532,14 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       let isRestarted = false;
       let draftStartedAt = Date.now();
-      let draft = await runPass("draft", { system: systemPrompt, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
+      // Asked to change a project, the model writes only the files it changes.
+      const base = currentProject(safeModelMessages);
+      const draftSystem = base ? `${systemPrompt}\n\n${PROJECT_CHANGES_RULE}` : systemPrompt;
+      let draft = await runPass("draft", { system: draftSystem, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
       if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS) {
         draftStartedAt = Date.now();
         isRestarted = true;
-        const system = `${systemPrompt}\n\n${SECOND_DRAFT_RULE}`;
+        const system = `${draftSystem}\n\n${SECOND_DRAFT_RULE}`;
         draft = await runPass("second-draft", { system, messages: safeModelMessages });
       }
 
@@ -561,7 +572,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         writer.write({ type: "finish", finishReason: "stop" });
         return;
       }
-      const draftText = draft.text;
+      const draftArtifact = readCreation(draft.text, base);
+      const draftProject = isProject(draftArtifact) ? draftArtifact : null;
+      const draftText = draftProject ? toModelText(draftProject) : draft.text;
       // A pass that writes the whole creation again takes about as long as the draft did.
       const fullPassMs = (Date.now() - draftStartedAt) * 1.2;
       const hasTimeFor = (ms: number, until = improveUntil) => !stopSignal?.aborted && until - Date.now() > ms;
@@ -575,12 +588,13 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         if (!hasTimeFor(fullPassMs)) return null;
         return runPass("rewrite", {
           system: systemPrompt,
-          prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText),
+          prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText, draftProject !== null),
         }, improveUntil);
       };
       const rewrite = await improve();
 
-      let finalText = rewrite?.text ?? draftText;
+      const rewritten = rewrite && !rewrite.incomplete ? readCreation(rewrite.text, draftProject) : null;
+      let finalText = isProject(rewritten) ? toModelText(rewritten) : (rewrite?.text ?? draftText);
       let finalMetadata = rewrite ? rewrite.providerMetadata : draft.providerMetadata;
 
       // A rewrite that is cut, empty, or the same as the draft adds nothing: keep the draft,
@@ -595,15 +609,16 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         console.warn(JSON.stringify({ event: "builder.loop_guard.rewrite_stopped", code: rewriteStop }));
         finalText = draftText;
       }
-      let artifact = parseBuilderArtifact(finalText);
+      let artifact = rewriteStop ? draftArtifact : rewritten;
 
       // The draft is a whole answer too: when it can be read, it is better than an unreadable rewrite.
       if (!artifact && !rewriteStop) {
-        artifact = parseBuilderArtifact(draftText);
+        artifact = draftArtifact;
         if (artifact) finalText = draftText;
       }
 
-      if (!artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
+      // Changes that cannot be read are not repaired: without the project, the model would make another one.
+      if (!artifact && !hasChanges(finalText) && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
         logUnreadable(rewriteStop ? "draft" : "rewrite", finalText);
         const repair = await runPass("repair", {
           system: systemPrompt,
@@ -620,12 +635,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       }
 
       // The repair works from the broken text and often keeps its fault: start again from the request, once.
-      if (!artifact && !isRestarted && readSharedCreation(finalText) && hasTimeFor(fullPassMs, deadlineAt)) {
+      if (!artifact && !isRestarted && (hasChanges(finalText) || readSharedCreation(finalText)) && hasTimeFor(fullPassMs, deadlineAt)) {
         const system = `${systemPrompt}\n\n${UNREADABLE_DRAFT_RULE}`;
         const restart = await runPass("restart", { system, messages: safeModelMessages });
-        artifact = restart.incomplete ? null : parseBuilderArtifact(restart.text);
+        artifact = restart.incomplete ? null : readCreation(restart.text, base);
         if (artifact) {
-          finalText = restart.text;
+          finalText = isProject(artifact) ? toModelText(artifact) : restart.text;
           finalMetadata = restart.providerMetadata;
         } else if (!restart.incomplete) {
           logUnreadable("restart", restart.text);
@@ -640,7 +655,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             `Current score: ${quality.score}/100. Target: >= ${qualityRetryThreshold}.`,
             quality.issues.length > 0 ? `Critical issues: ${quality.issues.join("; ")}` : "",
             quality.recommendations.length > 0 ? `Recommendations: ${quality.recommendations.join("; ")}` : "",
-            `Return only one corrected artifact block${BLOCK_FORMAT}`,
+            isProject(artifact) ? CHANGES_ONLY : `Return only one corrected artifact block${BLOCK_FORMAT}`,
             "Do not include commentary.",
             REQUEST_FIDELITY_RULES,
             "",
@@ -654,7 +669,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             .join("\n");
 
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
-          const retriedArtifact = retry.incomplete ? null : parseBuilderArtifact(retry.text);
+          const retriedArtifact = retry.incomplete ? null : readCreation(retry.text, isProject(artifact) ? artifact : null);
           if (retriedArtifact) {
             const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({
@@ -667,7 +682,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               threshold: qualityRetryThreshold,
             });
             if (acceptRetry) {
-              finalText = retry.text;
+              finalText = isProject(retriedArtifact) ? toModelText(retriedArtifact) : retry.text;
               artifact = retriedArtifact;
               finalMetadata = retry.providerMetadata;
             }
@@ -696,9 +711,13 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         try {
           const repair = await runPass("validation-repair", {
             system: systemPrompt,
-            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toTaggedFiles(artifact) ?? finalText, before.issues ?? [], issueCount(before)),
+            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toModelText(artifact), before.issues ?? [], issueCount(before)),
           });
-          const repaired = repair.incomplete ? null : parseBuilderArtifact(repair.text);
+          const repaired = repair.incomplete
+            ? null
+            : hasChanges(repair.text)
+              ? readCreation(repair.text, isProject(artifact) ? artifact : null)
+              : parseBuilderArtifact(repair.text);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
           if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
@@ -712,13 +731,23 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           console.warn("[two-pass-builder] validation repair failed:", errorForLog(err));
         }
       }
+      // The rewrite broke what the draft had right, and the repair did not mend it: the draft runs.
+      if (draftProject && artifact !== draftProject && artifactValidationResult && !artifactValidationResult.success) {
+        const draftValidation = await validateBundle(draftProject);
+        if (draftValidation?.success) {
+          artifact = draftProject;
+          finalText = toArtifactEnvelopeText(draftProject);
+          artifactValidationResult = draftValidation;
+          finalMetadata = draft.providerMetadata;
+        }
+      }
       const validationNote =
         artifact && artifactValidationResult && isRepairableValidation(artifactValidationResult)
           ? formatValidationNote(artifactValidationResult)
           : null;
 
       if (!artifact) {
-        if (readSharedCreation(finalText)) {
+        if (hasChanges(finalText) || readSharedCreation(finalText)) {
           console.warn(JSON.stringify({ event: "builder.unreadable_artifact", provider, model: modelId }));
           finalText = BUILD_FAILED_TEXT;
         } else {

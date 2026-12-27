@@ -57,9 +57,12 @@ export function splitTaggedFiles(body: string): { header: string; files: Record<
   return { header: body.slice(0, opens[0].index).trim(), files: Object.fromEntries(files) };
 }
 
-/** A Next.js project in the format above, to show it to the model. Null for the rest, which stays in JSON. */
+/**
+ * A project in the format above, to show it to the model, which writes its changes the same way
+ * (project-changes.ts). Null for a page or a document, which stay in JSON.
+ */
 export function toTaggedFiles(artifact: BuilderArtifact): string | null {
-  if (artifact.type !== "nextjs-bundle") return null;
+  if (artifact.type !== "react-app" && artifact.type !== "nextjs-bundle") return null;
   const { files, ...payload } = artifact.payload;
   const { artifactVersion, type, title, metadata } = artifact;
   const text = [
