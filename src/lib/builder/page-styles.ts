@@ -31,7 +31,7 @@ export function classNamesOf(html: string): string[] {
   return [...names];
 }
 
-const TAILWIND_LOADED = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*tailwind|type\s*=\s*["']text\/tailwindcss|\btailwind\.config\s*=/i;
+const TAILWIND_LOADED = /<script\b[^<>]*\bsrc\s*=\s*["'][^"']*tailwind|type\s*=\s*["']text\/tailwindcss|\btailwind\.config\s*=/i;
 /** Bootstrap shares names with Tailwind (`mt-4`, `text-center`), with other sizes. */
 const BOOTSTRAP_LOADED = /<(?:link|script)\b[^>]{0,500}\b(?:href|src)\s{0,9}=\s{0,9}["'][^"']{0,500}bootstrap/i;
 /** Class names people do not write by hand: a scale step, a palette colour, a breakpoint. */
