@@ -298,7 +298,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Daily limits",
         text: [
-          "Each plan has a number of messages and web searches a day. The Pricing page lists them, and Settings shows how many you have used today.",
+          "Each plan has a number of messages and web searches a day. Settings shows how many you have used today.",
         ],
       },
       {
