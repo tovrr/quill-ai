@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   userId: null as string | null,
   sent: [] as string[],
   file: null as null | { id: string; owner: string },
+  mediaType: "image/png",
 }));
 
 vi.mock("@neondatabase/serverless", async (importOriginal) => ({
@@ -15,7 +16,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) => ({
       const { file } = mocks;
       if (!file || !params.includes(file.id)) return { rows: [], fields: [], rowCount: 0 };
       if (query.includes("dataBase64")) {
-        return { rows: [[file.id, "chat-1", "image/png", "generated-image", 3, "AAAA", null]], fields: [], rowCount: 1 };
+        return { rows: [[file.id, "chat-1", mocks.mediaType, "generated-image", 3, "AAAA", null]], fields: [], rowCount: 1 };
       }
       const ofChat = !query.includes('"message_file"."chatId" = $') || params.includes("chat-1");
       const rows = params.includes(file.owner) && ofChat ? [[file.id]] : [];
@@ -38,6 +39,7 @@ const readBytes = () => mocks.sent.some((query) => query.includes("dataBase64"))
 beforeEach(() => {
   mocks.userId = "owner";
   mocks.sent = [];
+  mocks.mediaType = "image/png";
   mocks.file = { id: "img-1", owner: "owner" };
 });
 
@@ -97,5 +99,19 @@ describe("/api/files/[fileId]: copy kept by the browser", () => {
     const res = await get({ "If-None-Match": '"img-1"' });
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("/api/files/[fileId]: a file opened alone in a tab", () => {
+  it.each([
+    ["image/png", "inline"],
+    ["image/svg+xml", "inline"],
+    ["text/html", "attachment"],
+    ["application/pdf", "attachment"],
+  ])("runs nothing (%s, %s)", async (type, disposition) => {
+    mocks.mediaType = type;
+    const res = await get();
+    expect(res.headers.get("content-disposition")).toMatch(new RegExp(`^${disposition};`));
+    expect(res.headers.get("content-security-policy")).toMatch(/default-src 'none';.*sandbox$/);
   });
 });

@@ -71,13 +71,17 @@ export async function GET(req: Request, { params }: Params) {
 
   const bytes = Buffer.from(file.dataBase64, "base64");
   const filename = sanitizeFilename(file.filename);
+  // Shown in the app only as an image; any other file is saved to disk.
+  const disposition = file.mediaType.startsWith("image/") ? "inline" : "attachment";
 
   return new Response(bytes, {
     status: 200,
     headers: {
       "Content-Type": file.mediaType,
       "Content-Length": String(bytes.length),
-      "Content-Disposition": `inline; filename=\"${filename}\"`,
+      "Content-Disposition": `${disposition}; filename="${filename}"`,
+      // Opened alone in a tab, a file runs nothing.
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       "Cache-Control": CACHE_CONTROL,
       ETag: etag,
     },
