@@ -1,11 +1,12 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UIMessage } from "ai";
-import { describe, expect, it, vi } from "vitest";
-import { RealMessageBubble, answerToCopy } from "@/components/agent/RealMessageBubble";
-import { ClampedText, withLinkedImages } from "@/components/ui/clamped-text";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MarkdownText, RealMessageBubble, answerToCopy } from "@/components/agent/RealMessageBubble";
+import { ClampedText } from "@/components/ui/clamped-text";
 import { losesLayout, plainTextOfMarkdown } from "@/lib/ai/markdown-plain";
-import { announceSavedChat, onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
+import { announceSavedChat, onSavedChat, showSavedChatOnce, withSavedChat } from "@/lib/chat/saved-chat-event";
 
 const render = (text: string) =>
   renderToStaticMarkup(
@@ -66,6 +67,15 @@ describe("copying an answer", () => {
     expect(files).not.toContain("quill-artifact");
   });
 
+  it("keeps the text around the creation", () => {
+    const creation = { type: "document", title: "D", payload: { markdown: "# Plan" } };
+    const json = JSON.stringify({ artifactVersion: 1, artifact: creation });
+    const expected = "Here is {your} plan:\n\n# Plan\n\nAnything else?";
+    for (const block of [envelope(creation), `\`\`\`json\n${json}\n\`\`\``, json]) {
+      expect(answerToCopy(`Here is {your} plan:\n${block}\nAnything else?`)).toBe(expected);
+    }
+  });
+
   it("keeps an ordinary answer as it is", () => {
     const text = "**Yes**\n\n```html\n<p>Hi</p>\n```";
     expect(answerToCopy(text)).toBe(text);
@@ -82,10 +92,30 @@ describe("the result of an Autopilot run", () => {
     expect(plainTextOfMarkdown("5 * 3 * 2 = 30, a_b_c")).toBe("5 * 3 * 2 = 30, a_b_c");
   });
 
-  it("links an image instead of loading it", () => {
-    expect(withLinkedImages("![a chart](https://example.com/a.png) and wow! [x](https://example.com)")).toBe(
-      "[a chart](https://example.com/a.png) and wow! [x](https://example.com)",
-    );
+  it.each([
+    ["![a chart](https://example.com/a.png)", ">a chart</a>"],
+    ["![](https://example.com/a.png)", ">https://example.com/a.png</a>"],
+    ["!![a](https://example.com/a.png)", ">a</a>"],
+    ['![a](https://example.com/a.png "Title")', 'href="https://example.com/a.png"'],
+    ["![a [b](https://example.com/a.png)", 'href="https://example.com/a.png"'],
+    ["| A |\n|---|\n| ![a](https://example.com/a.png) |", ">a</a>"],
+  ])("shows a link for the image %s", (text, link) => {
+    const html = renderToStaticMarkup(<MarkdownText text={text} images="link" />);
+    expect(html).toContain(link);
+    expect(html).not.toContain("<img");
+  });
+
+  it("opens with links for its images", () => {
+    expect(readFileSync("src/components/ui/clamped-text.tsx", "utf8")).toContain('<MarkdownText text={text} images="link" />');
+  });
+
+  it.each(["![", "![a", "![a](", "[", "**a", "*a ", "`a", "|", " "])("shows a long text of %j quickly", (piece) => {
+    const text = `${piece.repeat(Math.ceil(100_000 / piece.length))}x|`;
+    const start = performance.now();
+    plainTextOfMarkdown(text);
+    losesLayout(text);
+    renderToStaticMarkup(<MarkdownText text={text} images="link" />);
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 
   it("can be opened when its layout is lost, even if it fits", () => {
@@ -113,5 +143,62 @@ describe("a new chat in the sidebar", () => {
     announceSavedChat({ id: "b", title: "B" });
     expect(show.mock.calls).toEqual([[{ id: "a", title: "A" }]]);
     vi.unstubAllGlobals();
+  });
+
+  describe("once the server has saved it", () => {
+    const announced = vi.fn();
+    let title = "New chat";
+    const screen = { isAuthenticated: true, updateTitle: (update: (shown: string) => string) => void (title = update(title)) };
+    const answerWith = (saved: string) =>
+      vi.fn(async () => Response.json({ chat: { title: saved }, messages: [{ id: "m1" }] }));
+
+    beforeEach(() => {
+      title = "New chat";
+      announced.mockClear();
+      vi.stubGlobal("window", new EventTarget());
+      onSavedChat(announced);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("is read once, then shown in the header and the list", async () => {
+      const fetchMock = answerWith("Coffee club");
+      vi.stubGlobal("fetch", fetchMock);
+      const isListed = { current: false };
+      await Promise.all([showSavedChatOnce("a", isListed, screen), showSavedChatOnce("a", isListed, screen)]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(title).toBe("Coffee club");
+      expect(announced.mock.calls).toEqual([[{ id: "a", title: "Coffee club" }]]);
+    });
+
+    it("is not read for a guest, nor when the list already has it", async () => {
+      const fetchMock = answerWith("Coffee club");
+      vi.stubGlobal("fetch", fetchMock);
+      await showSavedChatOnce("a", { current: false }, { ...screen, isAuthenticated: false });
+      await showSavedChatOnce("a", { current: true }, screen);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("is read again at the next answer when the read failed", async () => {
+      const isListed = { current: false };
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+      await showSavedChatOnce("a", isListed, screen);
+      expect(announced).not.toHaveBeenCalled();
+      vi.stubGlobal("fetch", answerWith("Coffee club"));
+      await showSavedChatOnce("a", isListed, screen);
+      expect(title).toBe("Coffee club");
+    });
+
+    it("keeps a title the person typed", async () => {
+      title = "Mine";
+      vi.stubGlobal("fetch", answerWith("Coffee club"));
+      await showSavedChatOnce("a", { current: false }, screen);
+      expect(title).toBe("Mine");
+    });
+
+    it("is looked for when an answer starts and after a generated image", () => {
+      const page = readFileSync("src/app/agent/page.tsx", "utf8");
+      expect(page).toContain('if (status === "streaming") void showSavedChat();');
+      expect(page).toMatch(/if \(data\.warning\) setPageError\(data\.warning\);\s+void showSavedChat\(\);/);
+    });
   });
 });

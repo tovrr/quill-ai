@@ -241,25 +241,27 @@ function ToolCallBadge({
 
 const INLINE_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
 
+/** Only a web link becomes clickable; anything else (javascript:, data:…) stays text. */
+function WebLink({ label, href }: { label: string; href: string }) {
+  if (!/^https?:\/\//i.test(href)) return label;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="text-quill-accent underline underline-offset-2"
+    >
+      {label}
+    </a>
+  );
+}
+
 function renderInline(text: string) {
   const parts = text.split(/(\[[^[\]]+\]\([^)\s]{1,2048}\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, i) => {
     const link = part.match(INLINE_LINK);
     if (link) {
-      const [, label, href] = link;
-      // Only web links become clickable; anything else (javascript:, data:…) stays text.
-      if (!/^https?:\/\//i.test(href)) return label;
-      return (
-        <a
-          key={i}
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer nofollow"
-          className="text-quill-accent underline underline-offset-2"
-        >
-          {label}
-        </a>
-      );
+      return <WebLink key={i} label={link[1]} href={link[2]} />;
     }
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
@@ -338,8 +340,8 @@ const LIST_INDENT_CLASS = ["pl-2", "pl-7", "pl-12", "pl-17", "pl-22", "pl-27"];
 /** Columns before the text, a tab counting for four. */
 const indentOf = (space: string) => space.replace(/\t/g, "    ").length;
 
-/** `images={false}`: an image is named, not shown. */
-export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
+/** `images={false}`: an image is named, not shown. `images="link"`: a link to it is shown. */
+export function MarkdownText({ text, images = true }: { text: string; images?: boolean | "link" }) {
   const t = useT();
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
@@ -373,8 +375,9 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
     const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imageMatch) {
       const [, alt, src] = imageMatch;
-      if (!images) {
-        elements.push(<p key={i}>{imageNotSharedText(alt)}</p>);
+      if (images !== true) {
+        const link = <WebLink label={alt.trim() || src} href={src.trim().split(/\s/)[0]} />;
+        elements.push(<p key={i}>{images === "link" ? link : imageNotSharedText(alt)}</p>);
         i++;
         continue;
       }
@@ -466,9 +469,31 @@ export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, Message> = {
   document: "Document",
 };
 
-/** What "Copy" gives for an answer: the page, document or files it holds, never the envelope around them. */
+/** The start and end of the creation in an answer: its tags, its JSON block or its bare JSON. */
+function creationSpan(text: string): [start: number, end: number] | null {
+  const open = text.search(/<quill-artifact>/i);
+  if (open >= 0) {
+    const length = text.slice(open).search(/<\/quill-artifact>/i);
+    return [open, length < 0 ? text.length : open + length + "</quill-artifact>".length];
+  }
+  const version = text.indexOf('"artifactVersion"');
+  const fence = version < 0 ? -1 : text.lastIndexOf("```json", version);
+  const fenceEnd = fence < 0 ? -1 : text.indexOf("```", fence + 3);
+  if (fenceEnd > version) return [fence, fenceEnd + 3];
+  const start = version < 0 ? -1 : text.lastIndexOf("{", version);
+  return start < 0 ? null : [start, Math.max(text.lastIndexOf("}") + 1, version)];
+}
+
+/**
+ * What "Copy" gives for an answer: the page, document or files it holds, without the envelope, and
+ * the text around them.
+ */
 export function answerToCopy(text: string): string {
-  return parseBuilderArtifact(text) ? canvasSource(text).copy : text;
+  if (!parseBuilderArtifact(text)) return text;
+  const { copy } = canvasSource(text);
+  const span = creationSpan(text);
+  if (!span) return copy;
+  return [text.slice(0, span[0]).trim(), copy, text.slice(span[1]).trim()].filter(Boolean).join("\n\n");
 }
 
 function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {

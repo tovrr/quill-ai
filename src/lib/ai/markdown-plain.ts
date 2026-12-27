@@ -2,7 +2,7 @@ import { containsMarkdownTable, splitTableRow } from "@/lib/ai/markdown-table";
 
 const FENCE = /^\s*(?:`{3,}|~{3,})/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
-const TABLE_DIVIDER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const TABLE_DIVIDER = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const BLOCK_MARK = /^\s*(?:#{1,6}\s+|>\s?)/;
 const BULLET = /^\s*[-*+]\s+/;
@@ -29,7 +29,7 @@ export function plainTextOfMarkdown(text: string): string {
       lines.push(line);
       continue;
     }
-    if (line.includes("|") && TABLE_DIVIDER.test(line)) {
+    if (line.includes("|") && TABLE_DIVIDER.test(line.trim())) {
       // The line above was the header of the table.
       const header = lines.pop();
       if (header !== undefined) lines.push(splitTableRow(header).join(" · "));

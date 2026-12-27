@@ -19,11 +19,6 @@ const MarkdownText = lazy(() =>
   ),
 );
 
-/** An image of the text is only linked: opening a result loads nothing from another site. */
-export function withLinkedImages(text: string): string {
-  return text.replace(/!(?=\[[^\]\n]+\]\()/g, "");
-}
-
 /** The label of the button under the text; null when the text fits and needs no button. */
 export function clampedTextLabel(state: { isCut: boolean; open: boolean }): "Show all" | "Show less" | null {
   if (state.open) return "Show less";
@@ -61,7 +56,7 @@ export function ClampedText({ text, markdown = false, className }: { text: strin
     <div className={className}>
       {open && markdown ? (
         <Suspense fallback={<WholeText text={text} />}>
-          <MarkdownText text={withLinkedImages(text)} />
+          <MarkdownText text={text} images="link" />
         </Suspense>
       ) : (
         <p ref={ref} className={cn("break-words", open ? "whitespace-pre-wrap" : "line-clamp-2")}>

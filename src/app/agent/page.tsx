@@ -72,8 +72,8 @@ import {
 } from "@/lib/chat/web-search-offer";
 import { watchEnd } from "@/lib/mascot/animation";
 import { beeMood } from "@/lib/mascot/bee-art";
-import { conversationLoadErrorText, fetchSavedConversation, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
-import { announceSavedChat } from "@/lib/chat/saved-chat-event";
+import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { announceSavedChat, showSavedChatOnce } from "@/lib/chat/saved-chat-event";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
@@ -1029,23 +1029,14 @@ export default function AgentPage() {
   // The server saves a new chat, with its title, before the first answer starts. The header and the
   // sidebar then show it: neither reads the list again on its own.
   const showSavedChat = useCallback(async () => {
-    if (!isAuthenticated || savedChatShownRef.current) return;
-    savedChatShownRef.current = true;
-    try {
-      const { title } = await fetchSavedConversation(chatId);
-      if (!title) return;
-      // A title the person is typing, or has just saved, stays.
-      const unlessNamed = (shown: string) => (shown === UNNAMED_CHAT_TITLE ? title : shown);
-      setChatTitle(unlessNamed);
-      setChatTitleDraft(unlessNamed);
-      announceSavedChat({ id: chatId, title });
-    } catch {
-      savedChatShownRef.current = false; // The next answer tries again.
-    }
+    const updateTitle = (update: (shown: string) => string) => {
+      setChatTitle(update);
+      setChatTitleDraft(update);
+    };
+    await showSavedChatOnce(chatId, savedChatShownRef, { isAuthenticated, updateTitle });
   }, [chatId, isAuthenticated]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the title is set after the request, not during the effect
     if (status === "streaming") void showSavedChat();
   }, [status, showSavedChat]);
 
