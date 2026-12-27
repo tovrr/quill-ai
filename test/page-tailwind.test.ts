@@ -7,6 +7,8 @@ import { withTailwindStyles } from "@/lib/builder/page-tailwind";
 import { TAILWIND_PREFLIGHT, TAILWIND_THEME } from "@/lib/builder/page-tailwind-css";
 
 const BODY = '<section class="bg-gray-900 text-white py-20 px-6 md:py-32"><h1 class="text-5xl font-bold hover:text-red-500">Hi</h1></section>';
+// The site's own Tailwind reads this file: "~" stands for "[", so that it does not build these classes.
+const classes = (text: string) => text.replaceAll("~", "[");
 const page = (head = "", body = BODY) => `<!DOCTYPE html><html lang="en"><head>${head}</head><body>${body}</body></html>`;
 
 describe("withTailwindStyles", () => {
@@ -88,10 +90,61 @@ describe("withTailwindStyles", () => {
     expect(variable).not.toContain(amber);
   });
 
-  it("keeps one direction in a gradient the page writes for Tailwind 3", async () => {
-    const head = "<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops, #92400e, #eab308))}</style>";
-    const html = await withTailwindStyles(page(head));
-    expect(html).toContain("linear-gradient(var(--tw-gradient-stops, to right, #92400e, #eab308))");
+  it("gives a colour to a missing name written without a shade", async () => {
+    const html = await withTailwindStyles(page("", `<div class="bg-navy text-cream">${BODY}</div>`));
+    expect(html).toContain(`--color-navy: ${/--color-blue-950: ([^;]+);/.exec(TAILWIND_THEME)?.[1]};`);
+    expect(html).toContain(".text-cream {");
+  });
+
+  it("keeps one direction in a gradient a page's rule writes for Tailwind 3, for its from- and to- classes too", async () => {
+    const own = (value: string) => `<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops${value}))}</style>`;
+    const body = `<div class="hero from-blue-700 to-red-900">${BODY}</div>`;
+    expect(await withTailwindStyles(page(own(", #92400e, #eab308"), body))).toContain(
+      ".hero{--tw-gradient-position: to right; background-image:linear-gradient(var(--tw-gradient-stops, to right, #92400e, #eab308))}",
+    );
+    expect(await withTailwindStyles(page(own(""), body))).toContain(
+      ".hero{--tw-gradient-position: to right; background-image:linear-gradient(var(--tw-gradient-stops, to right))}",
+    );
+  });
+
+  it("leaves a gradient written in a class as it is", async () => {
+    const names = [
+      "bg-~linear-gradient(to_right,var(--tw-gradient-stops,#fff,#000))]",
+      "bg-~radial-gradient(ellipse_at_top,var(--tw-gradient-stops))]",
+    ].map(classes);
+    const html = await withTailwindStyles(page("", `<div class="${names.join(" ")}">${BODY}</div>`));
+    expect(html).toContain(`class="${names.join(" ")}"`);
+    expect(html).toContain("background-image: linear-gradient(to right,var(--tw-gradient-stops,#fff,#000))");
+    expect(html).toContain("background-image: radial-gradient(ellipse at top,var(--tw-gradient-stops))");
+  });
+
+  it("reads the classes that hold quotes or signs, and those a script adds", async () => {
+    const names = classes("font-~'Playfair_Display'] data-~state=open]:flex ~&amp;>p]:mt-4 ~&>a]:mt-6 before:content-~'x'] bg-~url('/a.jpg')]");
+    const body = `<div class="${names}">${BODY}</div><script>document.body.classList.add('bg-pink-300')</script>`;
+    const html = await withTailwindStyles(page("", body));
+    for (const rule of ["font-family: 'Playfair Display'", '[data-state="open"]', ">p", ">a", "--tw-content: 'x'", "url('/a.jpg')", ".bg-pink-300 {"]) {
+      expect(html.replace(body, ""), rule).toContain(rule);
+    }
+  });
+
+  it("knows the page's own colours and utilities behind a breakpoint, and writes its rules once", async () => {
+    const head = `<style type="text/tailwindcss">
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+      @import "tailwindcss";
+      @theme { --color-brand: #a40000; }
+      @utility glow { box-shadow: 0 0 9px red; }
+      .btn { @apply bg-brand px-4; }
+    </style>`;
+    const html = await withTailwindStyles(page(head, `<a class="btn bg-brand md:bg-brand md:glow">x</a>${BODY}`));
+    for (const rule of [".bg-brand {", ".md\\:bg-brand {", ".md\\:glow {"]) expect(html, rule).toContain(rule);
+    expect(html.match(/\.btn \{/g)).toHaveLength(1);
+    expect(html).not.toContain("@import");
+  });
+
+  it("draws a bare ring as Tailwind 3 did", async () => {
+    const html = await withTailwindStyles(page("", `<a class="ring">x</a>${BODY}`));
+    expect(html).toMatch(/\.ring \{[^}]*calc\(3px/);
+    expect(html).toContain("rgb(59 130 246 / 0.5)");
   });
 
   it("replaces the baseline of an unstyled page", async () => {
