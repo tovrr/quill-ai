@@ -28,6 +28,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -149,6 +150,8 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
       })
       .catch(() => setSessionStatus("unauthenticated"));
   }, []);
+
+  useEffect(() => onSavedChat((saved) => setRecentChats((chats) => withSavedChat(chats, saved))), []);
 
   const navigateTo = useCallback(
     (href: string) => {

@@ -35,6 +35,7 @@ import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotic
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
 import { imageNotSharedText } from "@/lib/chat/shared-message";
 import { copyText } from "@/lib/clipboard";
+import { canvasSource } from "@/components/agent/canvas-utils";
 import { useAnswerText, useSystemText, useT } from "@/components/LocaleProvider";
 import type { Message, Translate } from "@/lib/i18n/translate";
 
@@ -329,26 +330,41 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
+const FENCE = /^(\s*)```(.*)$/;
+const LIST_ITEM = /^(\s*)(?:[-*]|(\d+[.)]))\s+(.*)$/;
+/** Left space of a list item, by depth. */
+const LIST_INDENT_CLASS = ["pl-2", "pl-7", "pl-12", "pl-17", "pl-22", "pl-27"];
+
+/** Columns before the text, a tab counting for four. */
+const indentOf = (space: string) => space.replace(/\t/g, "    ").length;
+
 /** `images={false}`: an image is named, not shown. */
 export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
   const t = useT();
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
+  // The indents of the lists around the current line: a deeper one opens a sub-list.
+  let listIndents: number[] = [];
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
+    const item = line.match(LIST_ITEM);
+    // A line that is not indented ends the list. An empty one may only separate two items.
+    if (!item && /^\S/.test(line)) listIndents = [];
 
     // Fenced code block
-    if (line.startsWith("```")) {
-      const lang = line.slice(3).trim();
+    const fence = line.match(FENCE);
+    if (fence) {
+      const [, indent, lang] = fence;
       const codeLines: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith("```")) {
-        codeLines.push(lines[i]);
+      // A block inside a list item is indented with it, and so is its end.
+      while (i < lines.length && !(indent ? lines[i].trimStart() : lines[i]).startsWith("```")) {
+        codeLines.push(lines[i].startsWith(indent) ? lines[i].slice(indent.length) : lines[i].trimStart());
         i++;
       }
-      elements.push(<CodeBlock key={i} lang={lang} code={codeLines.join("\n")} />);
+      elements.push(<CodeBlock key={i} lang={lang.trim()} code={codeLines.join("\n")} />);
       i++;
       continue;
     }
@@ -402,23 +418,21 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
           {renderInline(line.slice(4))}
         </h3>,
       );
-    } else if (line.startsWith("- ") || line.startsWith("* ")) {
+    } else if (item) {
+      const [, space, number, content] = item;
+      const indent = indentOf(space);
+      listIndents = [...listIndents.filter((open) => open < indent), indent];
+      const depth = Math.min(listIndents.length, LIST_INDENT_CLASS.length) - 1;
       elements.push(
-        <div key={i} className="flex gap-2 pl-2">
-          <span className="text-quill-accent mt-0.5 shrink-0">•</span>
-          <span className="min-w-0">{renderInline(line.slice(2))}</span>
+        <div key={i} className={`flex gap-2 ${LIST_INDENT_CLASS[depth]}`}>
+          {number ? (
+            <span className="text-quill-accent shrink-0 tabular-nums">{number}</span>
+          ) : (
+            <span className="text-quill-accent mt-0.5 shrink-0">{depth === 0 ? "•" : "◦"}</span>
+          )}
+          <span className="min-w-0">{renderInline(content)}</span>
         </div>,
       );
-    } else if (/^\d+\. /.test(line)) {
-      const match = line.match(/^(\d+)\. (.*)/);
-      if (match) {
-        elements.push(
-          <div key={i} className="flex gap-2 pl-2">
-            <span className="text-quill-accent shrink-0 tabular-nums">{match[1]}.</span>
-            <span className="min-w-0">{renderInline(match[2])}</span>
-          </div>,
-        );
-      }
     } else if (line.startsWith("> ")) {
       elements.push(
         <blockquote key={i} className="pl-3 border-l-2 border-quill-accent text-quill-muted italic my-1">
@@ -451,6 +465,11 @@ export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, Message> = {
   "nextjs-bundle": "Next.js bundle",
   document: "Document",
 };
+
+/** What "Copy" gives for an answer: the page, document or files it holds, never the envelope around them. */
+export function answerToCopy(text: string): string {
+  return parseBuilderArtifact(text) ? canvasSource(text).copy : text;
+}
 
 function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {
   const t = useT();
@@ -546,7 +565,9 @@ export const RealMessageBubble = memo(function RealMessageBubble({
 
   const handleCopy = async () => {
     if (!assistantPlainText) return;
-    if (await copyText(assistantPlainText)) {
+    // Part by part, as on screen: the text next to a creation is copied too.
+    const shown = parts.map((part) => (part.type === "text" ? { ...part, text: answerToCopy(part.text) } : part));
+    if (await copyText(extractTextFromMessageParts(shown as unknown[]))) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }
