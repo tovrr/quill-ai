@@ -1,0 +1,98 @@
+name: android-release
+
+# Builds the signed Android app bundle for Google Play. Started by hand, on main only. It uploads
+# nothing to Google: the owner adds the bundle in the Play Console (mobile/README.md).
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Version shown to users, for example 1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release-bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the version and the signing secrets
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::error::The version must look like 1.0 or 1.0.0."
+            exit 1
+          fi
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::A signing secret is missing: $name (see mobile/README.md)."
+              exit 1
+            fi
+          done
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      # No NIRLO_APP_URL here: the app for Google Play always opens production.
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Unit-test and build the signed bundle
+        working-directory: mobile/android
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: ${{ inputs.version_name }}
+          ANDROID_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$ANDROID_RELEASE_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 -d > "$ANDROID_RELEASE_KEYSTORE_PATH"
+          ./gradlew testReleaseUnitTest bundleRelease --no-daemon
+
+      # jarsigner exits with 0 on an unsigned file, so its answer is read.
+      - name: Check that the bundle is signed
+        working-directory: mobile/android
+        run: |
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tee /tmp/signature.txt
+          grep -q "jar verified" /tmp/signature.txt
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: nirlo-release-aab
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14

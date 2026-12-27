@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+// Release signing comes from the environment only (.github/workflows/android-release.yml), never
+// from a file in this public repository. Without it, a release build stays unsigned.
+def releaseKeystore = System.getenv('ANDROID_RELEASE_KEYSTORE_PATH')
+// Google Play refuses a version code that was already uploaded: the release workflow passes a new one.
+def releaseVersionCode = System.getenv('ANDROID_VERSION_CODE')
+def releaseVersionName = System.getenv('ANDROID_VERSION_NAME')
+
 android {
     namespace = "app.nirlo"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +14,8 @@ android {
         applicationId "app.nirlo"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode releaseVersionCode ? releaseVersionCode.toInteger() : 1
+        versionName releaseVersionName ?: "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +23,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('ANDROID_RELEASE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeystore) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
