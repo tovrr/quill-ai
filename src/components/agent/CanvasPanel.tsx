@@ -21,7 +21,7 @@ import {
 } from "@/lib/builder/artifacts";
 import { canvasSource, isCanvasRenderableContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
-import { embedPageImages } from "@/lib/builder/page-images-client";
+import { savedFileText } from "@/lib/builder/page-tailwind-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
@@ -372,7 +372,7 @@ export function CanvasPanel({
   };
 
   const saveFile = async (file: CanvasFile) => {
-    const blob = new Blob([await embedPageImages(file.text, chatId)], { type: file.mime });
+    const blob = new Blob([await savedFileText(file, chatId)], { type: file.mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
