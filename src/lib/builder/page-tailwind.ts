@@ -1,5 +1,5 @@
 import { compile } from "tailwindcss";
-import { parseJsLiteral } from "@/lib/builder/js-literal";
+import { parseJsLiteral, readJsLiteral } from "@/lib/builder/js-literal";
 import { PAGE_BASELINE_STYLE, classNamesOf, usesTailwind } from "@/lib/builder/page-styles";
 import { TAILWIND_PREFLIGHT, TAILWIND_THEME } from "@/lib/builder/page-tailwind-css";
 
@@ -175,23 +175,37 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
   };
 }
 
-/** The script or the stylesheet of a CDN: the address names Tailwind. */
-const TAILWIND_SCRIPT = /<script\b(?=[^<>]*\bsrc\s{0,9}=\s{0,9}["']?[^"'\s<>]*tailwind)[^<>]*>\s*<\/script>/gi;
-const TAILWIND_SHEET = /<link\b(?=[^<>]*\bhref\s{0,9}=\s{0,9}["']?[^"'\s<>]*tailwind)[^<>]*>/gi;
+/** Tailwind itself, not a file that only has its name: `cdn.tailwindcss.com`, `npm/tailwindcss@2/dist/tailwind.min.css`. */
+const TAILWIND_ADDRESS = String.raw`\s{0,9}=\s{0,9}["']?[^"'\s<>]{0,2000}(?:(?<!@)tailwindcss(?![\w-])|@tailwindcss\/browser|\/tailwind(?:\.min)?\.(?:css|js))`;
+const TAILWIND_SCRIPT = new RegExp(String.raw`<script\b(?=[^<>]{0,2000}\bsrc${TAILWIND_ADDRESS})[^<>]*>\s*<\/script>`, "gi");
+const TAILWIND_SHEET = new RegExp(
+  String.raw`<link\b(?=[^<>]{0,2000}\brel\s{0,9}=\s{0,9}["']?stylesheet)(?=[^<>]{0,2000}\bhref${TAILWIND_ADDRESS})[^<>]*>`,
+  "gi",
+);
 const INLINE_SCRIPT = /(<script\b[^<>]*>)((?:(?!<script\b)[\s\S])*?)<\/script>/gi;
-const ONLY_CONFIG = /^\s*(?:window\.)?tailwind\.config\s*=\s*\{[^;]*\}\s*;?\s*$/;
+/** A script that holds data: a line of code would break it. */
+const DATA_SCRIPT = /\btype\s{0,9}=\s{0,9}["']?(?!module|[\w/-]*(?:javascript|babel|jsx))/i;
+
+/** True when the script sets the config and does nothing else. */
+function isOnlyConfig(code: string): boolean {
+  const start = /^\s*(?:window\.)?tailwind\.config\s*=\s*(?=\{)/.exec(code);
+  if (!start) return false;
+  const literal = readJsLiteral(code.slice(start[0].length));
+  return literal !== null && ["", ";"].includes(code.slice(start[0].length + literal.end).trim());
+}
 
 /**
  * Outside of the Canvas the CDN would answer, and run another version of Tailwind over these styles:
- * gradients would disappear and moves count twice. A script that also does something else stays.
+ * gradients would disappear and moves count twice. A script that also does something else stays
+ * whole, with an object to hold the config it sets.
  */
 function withoutTailwindScripts(html: string): string {
   return html
     .replace(TAILWIND_SCRIPT, "")
     .replace(TAILWIND_SHEET, "")
     .replace(INLINE_SCRIPT, (script, tag: string, code: string) => {
-      if (!/\btailwind\.config\s*=/.test(code)) return script;
-      return ONLY_CONFIG.test(code) ? "" : `${tag}window.tailwind = window.tailwind || {};${code}</script>`;
+      if (!/\btailwind\.config\b/.test(code) || DATA_SCRIPT.test(tag)) return script;
+      return isOnlyConfig(code) ? "" : `${tag}window.tailwind = window.tailwind || { config: {} };${code}</script>`;
     });
 }
 

@@ -20,6 +20,13 @@ describe("withTailwindStyles", () => {
     expect(html).toContain("bg-black/50 bg-opacity-50 hover:bg-white/25 ");
   });
 
+  it("reads a page with a long tag and a long script", async () => {
+    const tail = `<script>tailwind.config = {}${" ".repeat(60_000)}start()</script><link rel="stylesheet" ${"href=".repeat(30_000)}`;
+    const start = performance.now();
+    expect(await withTailwindStyles(page("", `${BODY}${tail}`))).toContain("start()</script>");
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it("leaves no other Tailwind in the page, and keeps a script that does something else", async () => {
     const html = await withTailwindStyles(
       page(
@@ -33,8 +40,37 @@ describe("withTailwindStyles", () => {
     );
     expect(html).not.toMatch(/<link|tailwindcss@|@tailwindcss|colors: \{/);
     expect(html).toContain("lucide@latest");
-    expect(html).toContain("<script>window.tailwind = window.tailwind || {};tailwind.config = {}; document.title = 'Hi';</script>");
+    expect(html).toContain("<script>window.tailwind = window.tailwind || { config: {} };tailwind.config = {}; document.title = 'Hi';</script>");
     expect(html).toContain(".bg-brand {");
+  });
+
+  it.each([
+    "tailwind.config = { darkMode: 'class' }\nfunction toggle() { document.documentElement.classList.toggle('dark') }",
+    "tailwind.config = { darkMode: 'class' }\nif (window.dark) { toggle() };",
+    "window.tailwind.config = { theme: {} }, start({})",
+    "tailwind.config.darkMode = 'class'; start();",
+    "tailwind.config = { plugins: [forms({})] }",
+  ])("keeps the code around a config: %s", async (code) => {
+    const html = await withTailwindStyles(page(`<script src="https://cdn.tailwindcss.com?plugins=forms"></script><script>${code}</script>`));
+    expect(html).toContain(`<script>window.tailwind = window.tailwind || { config: {} };${code}</script>`);
+    expect(html).not.toContain("cdn.tailwindcss.com");
+  });
+
+  it.each(["tailwind.config = {}", "\n window.tailwind.config = { darkMode: 'class', content: ['a;}'] } ;\n"])(
+    "removes a script that only sets the config: %s",
+    async (code) => {
+      expect(await withTailwindStyles(page(`<script>${code}</script>`))).not.toContain("<script");
+    },
+  );
+
+  it.each([
+    '<script src="https://cdn.jsdelivr.net/npm/@tailwindplus/elements@1" type="module"></script>',
+    '<link rel="canonical" href="https://example.com/tailwindcss/guide">',
+    '<link rel="icon" href="tailwind.png">',
+    '<link rel="stylesheet" href="/tailwind-guide.css">',
+    '<script type="application/json">{"note":"tailwind.config = {}"}</script>',
+  ])("leaves what only names Tailwind: %s", async (tag) => {
+    expect(await withTailwindStyles(page(tag))).toContain(tag);
   });
 
   it("adds the CSS of the classes a Tailwind page uses, and only those", async () => {

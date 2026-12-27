@@ -4,6 +4,11 @@
  * template with `${}` makes the whole literal unreadable, and the result is null.
  */
 export function parseJsLiteral(source: string): unknown {
+  return readJsLiteral(source)?.value ?? null;
+}
+
+/** The same, with the place where the literal ends in the source. */
+export function readJsLiteral(source: string): { value: unknown; end: number } | null {
   let at = 0;
   let depth = 0;
 
@@ -64,7 +69,8 @@ export function parseJsLiteral(source: string): unknown {
   };
 
   try {
-    return value();
+    const read = value();
+    return { value: read, end: at };
   } catch {
     return null;
   }
