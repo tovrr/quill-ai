@@ -233,6 +233,41 @@ export const EDITS = [
   "Change the background to blue",
 ];
 
+// Said while a page or an app is open: each one asks for a repair, or is another subject.
+export const DEFECTS = [
+  "page needs work preview shows blankl page",
+  "The preview is blank",
+  "The page is empty",
+  "It's blank",
+  "It doesn't work",
+  "This is broken",
+  "The button does not work",
+  "Nothing shows in the preview",
+  "Why is the page blank?",
+  "La page est blanche",
+  "L'aperçu est vide",
+  "Ça ne marche pas",
+  "Ça marche pas",
+  "C'est vide",
+  "Le menu ne fonctionne plus",
+  "Les images ne s'affichent pas",
+  "La page n'affiche rien",
+  "Pourquoi l'aperçu est vide ?",
+];
+
+export const NOT_DEFECTS = [
+  "What is blank verse?",
+  "My bank account is empty",
+  "Mon frigo est vide",
+  "How do I print a blank page?",
+  "Explain why websites break",
+  "Write a poem about an empty page",
+  "It works, thanks",
+  "Ça marche, merci",
+  "That works better on an empty stomach",
+  "This week I am not working",
+];
+
 export const NOT_EDITS = [
   "Merci !",
   "Explique la photosynthèse",

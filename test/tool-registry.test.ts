@@ -79,6 +79,12 @@ describe("buildToolsForRequest", () => {
     }
   });
 
+  it("leaves search_knowledge_base out when the server cannot search", () => {
+    const ctx = { userId: "user-1", canRunCode: true, tier: "free" as const };
+    expect(Object.keys(buildToolsForRequest({ ...ctx, knowledgeBase: false }))).toEqual(["run_code"]);
+    expect(buildToolsForRequest({ ...ctx, knowledgeBase: true })).toHaveProperty("search_knowledge_base");
+  });
+
   it("does not give a guest search_knowledge_base", () => {
     for (const canRunCode of [false, true]) {
       for (const tier of TIERS) {

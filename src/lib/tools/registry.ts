@@ -33,6 +33,11 @@ export type ToolContext = {
   /** Web search is on and allowed for this request. Absent means no. */
   webSearch?: boolean;
   /**
+   * False when the server cannot search the knowledge base (isKnowledgeBaseAvailable): a tool that
+   * always fails only sends the model on a detour. Absent means yes.
+   */
+  knowledgeBase?: boolean;
+  /**
    * Set when Quill turned search on by itself: the tool charges the user's daily search quota
    * at its first search and refuses past the limit. Absent: the quota was charged up front.
    */
@@ -104,6 +109,8 @@ function isToolAllowed(spec: ToolSpec, ctx: ToolContext): boolean {
   if (spec.requires.paid && ctx.tier !== "pro") return false;
   if (spec.requires.codeExecution && !ctx.canRunCode) return false;
   if (spec.requires.webSearch && !ctx.webSearch) return false;
+  // By name, not in `requires`: that is part of the Autopilot policy hash.
+  if (spec.name === "search_knowledge_base" && ctx.knowledgeBase === false) return false;
   if (spec.approval === "required" && (ctx.userId === GUEST_USER_ID || !ctx.approvals)) return false;
   return true;
 }

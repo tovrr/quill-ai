@@ -139,6 +139,30 @@ const DOCUMENT_PART =
   "doc|docs|document|report|rapport|outline|brief|proposal|plan|presentation|pr[ée]sentation|spreadsheet|sheet|deck|slides?|" +
   "tables?|tableaux?|sections?|title|titre|heading|introduction|conclusion|paragraphs?|paragraphes?|lists?|listes?";
 
+/**
+ * "The preview is blank", "ça ne marche pas": said while a page or an app is open, it asks for a
+ * repair. The chat would only ask the user for code that Nirlo wrote itself.
+ */
+const DEFECT =
+  "needs?\\s+(?:more\\s+|some\\s+)?work|blank|empty|broken|crash(?:e[sd])?|bugs?|bugg(?:y|[ée]e?s?)|" +
+  "(?:(?:is|are|does|do)n['’]?t|(?:is|are|does|do)\\s+not)\\s+(?:work|load|show|display|render|appear|open)(?:ing)?|" +
+  "shows?\\s+nothing|nothing\\s+(?:shows?|appears?|displays?|loads?|works?)|" +
+  "blanc(?:he)?s?|vides?|cass[ée]e?s?|(?:affiche|montre)\\s+rien|rien\\s+ne\\s+(?:s['’]affiche|marche|fonctionne)|" +
+  "(?:marche|fonctionne|charge|affiche|ouvre)(?:nt)?\\s+(?:pas|plus)";
+const HAS_DEFECT = word(DEFECT);
+const DEFECT_SUBJECT = word(`preview|aper[çc]u|canvas|screen|[ée]cran|${PAGE_PART}`);
+/** "It's blank": a pronoun counts only as the subject of the sentence, right before the defect. */
+const IT_HAS_DEFECT = new RegExp(
+  `^\\W*(?:(?:it|this|that)(?:\\s+(?:is|looks)|['’]s)?|(?:c['’]est|(?:[çc]a|cela|il|elle)(?:\\s+(?:est|ne|n['’]))?))\\s*(?:(?:still|all|just|encore|toujours|tout|toute|s['’])\\s*)?(?:${DEFECT})${END}`,
+  "iu",
+);
+const WHY = word("why|pourquoi");
+
+function reportsDefect(sentence: string): boolean {
+  if (ABOUT_BUILDING.test(sentence) && !WHY.test(sentence)) return false;
+  return IT_HAS_DEFECT.test(sentence) || (HAS_DEFECT.test(sentence) && DEFECT_SUBJECT.test(sentence));
+}
+
 /** Sent by a button of the chat, not typed: there is nothing to guess. */
 export function isRefineRequest(text: string): boolean {
   return REFINE_ARTIFACT.test(text);
@@ -192,6 +216,7 @@ export function detectBuildIntent(text: string | null | undefined, openArtifact?
   const newPart = openArtifact ? word(part) : null;
 
   return sentencesOf(text).some((sentence) => {
+    if (openArtifact && openArtifact !== "document" && reportsDefect(sentence)) return true;
     if (ABOUT_BUILDING.test(sentence)) return false;
     return (
       hasNearTarget(sentence, BUILD_VERB, BUILD_TARGET) ||

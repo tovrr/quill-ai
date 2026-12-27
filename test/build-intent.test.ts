@@ -4,7 +4,7 @@ import { asksForCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
 import { STARTER_PROMPTS } from "@/components/HeroInput";
 import { HOME_SUGGESTIONS } from "@/components/agent/ChatHome";
 import { FR } from "@/lib/i18n/fr";
-import { EDITS, FOR_THE_CANVAS, NOT_EDITS, NOT_FOR_THE_CANVAS, PAGES, TEXTS } from "./helpers/build-intent-sentences";
+import { DEFECTS, EDITS, FOR_THE_CANVAS, NOT_DEFECTS, NOT_EDITS, NOT_FOR_THE_CANVAS, PAGES, TEXTS } from "./helpers/build-intent-sentences";
 
 describe("detectBuildIntent", () => {
   it.each(TEXTS)("answers in the chat: %s", (text) => {
@@ -21,6 +21,17 @@ describe("detectBuildIntent", () => {
   });
 
   it.each(NOT_EDITS)("leaves the open page alone: %s", (text) => {
+    expect(detectBuildIntent(text, "page")).toBe(false);
+  });
+
+  it.each(DEFECTS)("repairs the open page or app: %s", (text) => {
+    expect(detectBuildIntent(text, "page")).toBe(true);
+    expect(detectBuildIntent(text, "nextjs-bundle")).toBe(true);
+    expect(detectBuildIntent(text, "document")).toBe(false);
+    expect(detectBuildIntent(text)).toBe(false);
+  });
+
+  it.each(NOT_DEFECTS)("sees no problem to repair: %s", (text) => {
     expect(detectBuildIntent(text, "page")).toBe(false);
   });
 

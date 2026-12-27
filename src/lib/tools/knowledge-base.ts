@@ -22,6 +22,11 @@ export const searchKnowledgeBaseInputSchema = jsonSchema<{ query: string; limit?
   required: ["query"],
 });
 
+/** Searching needs embeddings (src/lib/rag/embed.ts), so a server without that key has no knowledge base. */
+export function isKnowledgeBaseAvailable(): boolean {
+  return Boolean(process.env.OPENAI_API_KEY?.trim());
+}
+
 export function buildSearchKnowledgeBaseTool(userId: string) {
   return tool({
     description: SEARCH_KNOWLEDGE_BASE_DESCRIPTION,
