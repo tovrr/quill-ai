@@ -48,6 +48,25 @@ export function usesTailwind(html: string): boolean {
   return TAILWIND_LOADED.test(html) || (found >= MIN_TAILWIND_CLASSES && !BOOTSTRAP_LOADED.test(html));
 }
 
+/** A project says that it uses Tailwind in its CSS, its config or its package.json. */
+const PROJECT_TAILWIND = /@tailwind\s|@import\s{0,9}["']tailwindcss|"tailwindcss"|\btailwind\.config\b|cdn\.tailwindcss\.com/;
+const BOOTSTRAP_IMPORT = /["'](?:react-bootstrap|bootstrap)["'/]/;
+
+/** The same for the files of a React project, where a class is any word of the code. */
+export function projectUsesTailwind(files: Record<string, string>): boolean {
+  const found = new Set<string>();
+  for (const [path, text] of Object.entries(files)) {
+    if (/\.(?:css|scss|json)$/i.test(path)) continue;
+    for (const word of text.split(/[\s"'`]+/)) if (word.length <= 100 && TAILWIND_CLASS.test(word)) found.add(word);
+  }
+  if (found.size === 0) return false;
+  const texts = Object.values(files);
+  return (
+    texts.some((text) => PROJECT_TAILWIND.test(text)) ||
+    (found.size >= MIN_TAILWIND_CLASSES && !texts.some((text) => BOOTSTRAP_IMPORT.test(text)))
+  );
+}
+
 export const PAGE_BASELINE_STYLE = `<style id="quill-baseline">
 :root { color-scheme: light; }
 body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #1a1a1a; background: #ffffff; }

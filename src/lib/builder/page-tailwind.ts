@@ -1,6 +1,6 @@
 import { compile } from "tailwindcss";
 import { parseJsLiteral, readJsLiteral } from "@/lib/builder/js-literal";
-import { PAGE_BASELINE_STYLE, classNamesOf, usesTailwind } from "@/lib/builder/page-styles";
+import { PAGE_BASELINE_STYLE, classNamesOf, projectUsesTailwind, usesTailwind } from "@/lib/builder/page-styles";
 import { TAILWIND_PREFLIGHT, TAILWIND_THEME } from "@/lib/builder/page-tailwind-css";
 
 /**
@@ -19,7 +19,7 @@ button:where(:not(:disabled)), :where([role="button"]:not(:disabled)) { cursor: 
 
 /** `bg-black bg-opacity-50` is gone in Tailwind 4: written `bg-black/50`, or the colour would be opaque. */
 function withOpacitySuffix(html: string): string {
-  return html.replace(/(\sclass\s*=\s*)("[^"]*"|'[^']*')/gi, (attribute, start: string, quoted: string) => {
+  return html.replace(/(\sclass(?:Name)?\s*=\s*)("[^"]*"|'[^']*')/gi, (attribute, start: string, quoted: string) => {
     if (!/-opacity-\d/.test(quoted)) return attribute;
     const names = quoted.slice(1, -1).split(/\s+/);
     const opacities = new Map<string, string>();
@@ -81,8 +81,7 @@ function withOneGradientDirection(html: string): string {
 }
 
 /** The page's own `tailwind.config = {...}`: its colours, fonts and animations. */
-function configOf(html: string): Record<string, unknown> | null {
-  const start = /tailwind\.config\s*=\s*(?=\{)/.exec(html);
+function configOf(html: string, start = /tailwind\.config\s*=\s*(?=\{)/.exec(html)): Record<string, unknown> | null {
   if (!start) return null;
   const config = parseJsLiteral(html.slice(start.index + start[0].length));
   if (typeof config !== "object" || config === null) return null;
@@ -175,6 +174,15 @@ async function compilePage(html: string, config: Record<string, unknown> | null,
   };
 }
 
+/** A mistake in the page's own config or rules must not cost it all its styles. */
+async function compileWithFallback(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss | null> {
+  for (const [pageConfig, pageCss] of [[config, own], [config, ""], [null, ""]] as const) {
+    const css = await compilePage(html, pageConfig, pageCss).catch(() => null);
+    if (css) return css;
+  }
+  return null;
+}
+
 /** Tailwind itself, not a file that only has its name: `cdn.tailwindcss.com`, `npm/tailwindcss@2/dist/tailwind.min.css`. */
 const TAILWIND_ADDRESS = String.raw`\s{0,9}=\s{0,9}["']?[^"'\s<>]{0,2000}(?:(?<!@)tailwindcss(?:-cdn)?(?![\w-])|@tailwindcss\/browser|\/tailwind(?:\.min)?\.(?:css|js))`;
 const TAILWIND_SCRIPT = new RegExp(String.raw`<script\b(?=[^<>]{0,2000}\bsrc${TAILWIND_ADDRESS})[^<>]*>\s*<\/script>`, "gi");
@@ -215,13 +223,7 @@ export async function withTailwindStyles(source: string): Promise<string> {
   const page = takeTailwindBlocks(withOneGradientDirection(withOpacitySuffix(source.replace(PAGE_BASELINE_STYLE, ""))));
   if (classNamesOf(page.html).length === 0) return source;
 
-  let css: PageCss | null = null;
-  const config = configOf(page.html);
-  // A mistake in the page's own config or rules must not cost it all its styles.
-  for (const [pageConfig, own] of [[config, page.css], [config, ""], [null, ""]] as const) {
-    css = await compilePage(page.html, pageConfig, own).catch(() => null);
-    if (css) break;
-  }
+  const css = await compileWithFallback(page.html, configOf(page.html), page.css);
   if (!css) return source;
 
   // The page's own rules win over the plain classes (`hero-text text-4xl`), and `md:flex` or
@@ -239,4 +241,55 @@ export async function withTailwindStyles(source: string): Promise<string> {
 function withoutHead(html: string, style: string): string {
   const start = /^\s*(?:<!doctype[^>]*>)?\s*(?:<html\b[^>]*>)?/i.exec(html)?.[0] ?? "";
   return start + style + html.slice(start.length);
+}
+
+const CONFIG_FILE = /(?:^|\/)tailwind\.config\.(?:js|cjs|mjs|ts)$/;
+/** `module.exports = {`, `export default {` or `const config: Config = {`. */
+const CONFIG_OBJECT = /(?:\bmodule\.exports\s{0,9}=|\bexport\s{1,9}default|\bconst\s{1,9}\w{1,60}(?:\s{0,9}:\s{0,9}\w{1,60})?\s{0,9}=)\s{0,9}(?=\{)/;
+/** What only Tailwind can read in a CSS file. */
+const TAILWIND_CSS = /@(?:apply|tailwind|theme|layer|utility|custom-variant|config|plugin|source)\b|@import\s{0,9}["']tailwindcss/;
+
+/** The config of a project, without its plugins: they are packages, and the preview installs none. */
+function projectConfigOf(files: Record<string, string>): Record<string, unknown> | null {
+  const text = Object.entries(files).find(([path]) => CONFIG_FILE.test(path))?.[1];
+  const page = Object.entries(files).find(([path]) => /(?:^|\/)index\.html$/.test(path))?.[1];
+  if (text === undefined) return page === undefined ? null : configOf(page);
+  const code = text.replace(/\brequire\([^()]{0,200}\)(?:\([^()]{0,500}\))?/g, "null");
+  return configOf(code, CONFIG_OBJECT.exec(code));
+}
+
+export type StyledProject = {
+  files: Record<string, string>;
+  /** For the end of the head: the page's own CSS files come after it, and win over the plain classes. */
+  head: string;
+  /** For the start of the body, after those files: `md:flex` wins over a `.hidden` of the page. */
+  body: string;
+};
+
+/** The files of a React project and the CSS of their Tailwind classes, or null when it uses none. */
+export async function styleProject(files: Record<string, string>): Promise<StyledProject | null> {
+  if (!projectUsesTailwind(files)) return null;
+  const styled: Record<string, string> = {};
+  let own = "";
+  let code = "";
+  let plainCss = "";
+  for (const [path, text] of Object.entries(files)) {
+    if (/\.css$/i.test(path)) {
+      const block = TAILWIND_CSS.test(text) ? takeTailwindBlocks(`<style type="text/tailwindcss">${text}</style>`) : null;
+      own += block?.css ?? "";
+      plainCss += `\n${text}`;
+      styled[path] = block ? "" : text;
+    } else {
+      styled[path] = /\.(?:[jt]sx?|html)$/i.test(path) ? withOpacitySuffix(text) : text;
+      if (!CONFIG_FILE.test(path)) code += `\n${styled[path]}`;
+    }
+  }
+  const css = await compileWithFallback(`<style>${plainCss}</style>${code}`, projectConfigOf(files), own);
+  if (!css) return null;
+  return {
+    files: styled,
+    // The frame of the React preview is dark: a project made with Tailwind expects a white page.
+    head: `<style id="nirlo-tailwind">\nbody { background: #fff; color: #000; }\n${css.base}\n${css.plain}</style>`,
+    body: `<style id="nirlo-tailwind-variants">\n${css.variants}</style>`,
+  };
 }

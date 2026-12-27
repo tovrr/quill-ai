@@ -65,7 +65,7 @@ describe("isolated preview of generated pages", () => {
     const script = generatePreviewHtml(files, "src/index.js").match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
     const modules: string[] = [];
     const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
-    const run = new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", ""));
+    const run = new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"));
     await run(
       { getElementById: () => ({ style: {} }) },
       { addEventListener: () => {} },
@@ -79,5 +79,41 @@ describe("isolated preview of generated pages", () => {
     expect(modules[1]).toContain('import React from "react"');
     expect(modules[1]).toContain('import "blob:0"');
     expect(modules[2]).toContain('from "blob:1"');
+  });
+
+  const settings = (files: Record<string, string>, entry?: string) => {
+    const html = generatePreviewHtml(files, entry);
+    return [/const entry = (.*);/.exec(html)?.[1], /if \((true|false) && typeof app/.exec(html)?.[1]];
+  };
+  const APP = "export default function App() { return <p>Hi</p>; }";
+  const INDEX = 'import App from "./App";\ncreateRoot(document.getElementById("root")).render(<App />);';
+
+  it("runs the file that starts the app, or shows the app itself when none does", () => {
+    expect(settings({ "src/App.js": APP, "src/index.js": INDEX }, "src/index.js")).toEqual(['"src/index.js"', "false"]);
+    expect(settings({ "src/App.js": APP, "src/index.js": INDEX }, "src/App.js")).toEqual(['"src/index.js"', "false"]);
+    expect(settings({ "src/App.js": APP, "README.md": "createRoot" }, "src/App.js")).toEqual(['"src/App.js"', "true"]);
+    expect(settings({})).toEqual(['""', "false"]);
+  });
+
+  it("finds a stylesheet that is in another folder, and does without a missing one", async () => {
+    const files = { "src/index.js": 'import "./index.css";\nimport "./gone.css";\ncreateRoot();', "index.css": "h1 { color: red }" };
+    const script = generatePreviewHtml(files, "src/index.js").match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
+    const parts: string[] = [];
+    const errorEl = { style: {}, textContent: "" };
+    const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
+    await new AsyncFunction("document", "window", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"))(
+      { getElementById: () => errorEl },
+      { addEventListener: () => {} },
+      { transform: (code: string) => ({ code }) },
+      class {
+        constructor([text]: string[]) {
+          parts.push(text);
+        }
+      },
+      { createObjectURL: () => "blob:x" },
+    );
+    expect(errorEl.textContent).toBe("");
+    expect(parts[0]).toContain('const css = "h1 { color: red }"');
+    expect(parts[1]).toContain('const css = ""');
   });
 });

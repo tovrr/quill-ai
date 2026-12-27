@@ -43,6 +43,17 @@ function getBundleEntry(files: Record<string, string>, preferred?: string): stri
   return fallbackSource ?? null;
 }
 
+const MOUNTS = /\b(?:createRoot|hydrateRoot)\b/;
+
+/** The file to run, and whether it only exports the app: the preview then shows its default export. */
+function getPreviewEntry(files: Record<string, string>, preferred?: string): { entry: string; mount: boolean } | null {
+  const entry = getBundleEntry(files, preferred);
+  if (!entry || MOUNTS.test(files[entry])) return entry ? { entry, mount: false } : null;
+  // The model named App.js as the entry although index.js starts the app.
+  const starter = Object.keys(files).find((path) => /\.[jt]sx?$/.test(path) && MOUNTS.test(files[path]));
+  return starter ? { entry: starter, mount: false } : { entry, mount: true };
+}
+
 /**
  * Embed a JS value as JSON inside a <script> block without the risk of
  * "</script>" appearing in the literal and breaking the HTML parser.
@@ -55,9 +66,9 @@ export function generatePreviewHtml(
   files: Record<string, string>,
   entry?: string,
 ): string {
-  const resolvedEntry = getBundleEntry(files, entry);
+  const resolvedEntry = getPreviewEntry(files, entry);
   const filesJson = toEmbeddedJson(files);
-  const entryJson = toEmbeddedJson(resolvedEntry ?? "");
+  const entryJson = toEmbeddedJson(resolvedEntry?.entry ?? "");
 
   return `<!doctype html>
 <html>
@@ -155,9 +166,32 @@ export function generatePreviewHtml(
         return code;
       };
 
+      // JSX takes an object, and React stops the whole app on style="color: red".
+      const styleStrings = ({ types: t }) => ({
+        visitor: {
+          JSXAttribute({ node }) {
+            if (node.name.name !== "style" || !t.isStringLiteral(node.value)) return;
+            const rules = node.value.value.split(";").flatMap((rule) => {
+              const colon = rule.indexOf(":");
+              if (colon < 1) return [];
+              const name = rule.slice(0, colon).trim();
+              const key = name.startsWith("--") ? name : name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+              return [t.objectProperty(t.stringLiteral(key), t.stringLiteral(rule.slice(colon + 1).trim()))];
+            });
+            node.value = t.jsxExpressionContainer(t.objectExpression(rules));
+          },
+        },
+      });
+
+      // A stylesheet in another folder than the import says is found by its name; without it, the app still shows.
+      const stylesheet = (filePath) => {
+        const name = "/" + filePath.split("/").pop();
+        return files[Object.keys(files).find((path) => ("/" + path).endsWith(name))] ?? "";
+      };
+
       const toModuleUrl = (filePath) => {
         if (moduleUrlCache.has(filePath)) return moduleUrlCache.get(filePath);
-        const source = files[filePath];
+        const source = files[filePath] ?? (/\\.(css|scss)$/i.test(filePath) ? stylesheet(filePath) : undefined);
         if (typeof source !== "string") throw new Error("Missing module: " + filePath);
 
         if (/\\.(css|scss)$/i.test(filePath)) {
@@ -179,7 +213,8 @@ export function generatePreviewHtml(
 
         const transformed = Babel.transform(source, {
           sourceType: "module",
-          presets: ["typescript", "react"],
+          presets: ["typescript", ["react", { runtime: "automatic" }]],
+          plugins: [styleStrings],
           filename: filePath,
         }).code;
         const rewritten = rewriteImports(transformed, filePath);
@@ -194,7 +229,11 @@ export function generatePreviewHtml(
       } else {
         try {
           const entryUrl = toModuleUrl(entry);
-          await import(entryUrl);
+          const app = (await import(entryUrl)).default;
+          if (${resolvedEntry?.mount ?? false} && typeof app === "function") {
+            const [{ createElement }, { createRoot }] = await Promise.all([import("react"), import("react-dom/client")]);
+            createRoot(document.getElementById("root")).render(createElement(app));
+          }
         } catch (err) {
           showError("Preview error: " + (err instanceof Error ? err.message : String(err)));
         }
