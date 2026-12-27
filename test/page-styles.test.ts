@@ -63,6 +63,15 @@ describe("usesTailwind", () => {
     expect(usesTailwind('<script src="https://cdn.tailwindcss.com"></script><h1 class="text-xl">x</h1>')).toBe(true);
   });
 
+  it("does not take a Bootstrap page for a Tailwind one, unless it loads Tailwind too", () => {
+    const body = '<div class="mt-4 mb-3 p-4 text-center text-white">x</div>';
+    const link = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">';
+    expect(usesTailwind(body)).toBe(true);
+    expect(usesTailwind(link + body)).toBe(false);
+    expect(usesTailwind(`${link}<script src="https://cdn.tailwindcss.com"></script>${body}`)).toBe(true);
+    expect(analyzeArtifactQuality(page(`<html><head>${link}</head><body>${body}</body></html>`)).score).toBeLessThanOrEqual(UNSTYLED_PAGE_MAX_SCORE);
+  });
+
   it("leaves a page with its own class names alone", () => {
     expect(usesTailwind(BARE_PAGE)).toBe(false);
     expect(usesTailwind('<div class="container hero flex grid hidden btn card title"><p class="mt-4">x</p></div>')).toBe(false);

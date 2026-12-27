@@ -9,7 +9,7 @@ import { TAILWIND_PREFLIGHT, TAILWIND_THEME } from "@/lib/builder/page-tailwind-
  * Loaded on demand (page-tailwind-client.ts): Tailwind itself weighs about 260 KB.
  */
 
-const STYLE_BLOCK = /<style\b([^>]*)>([\s\S]*?)<\/style>/gi;
+const STYLE_BLOCK = /<style\b([^<>]*)>((?:(?!<style\b)[\s\S])*?)<\/style>/gi;
 
 /** Models write Tailwind 3, where a border without a colour is light grey and a button has a hand cursor. */
 const VERSION_3_DEFAULTS = `
@@ -34,23 +34,46 @@ function withOpacitySuffix(html: string): string {
 
 /**
  * Colour names models write although Tailwind has none: the class did nothing, and white text stayed
- * on a light page. Each takes the shades of a colour Tailwind has; a page's own colour wins.
+ * on a light page. Each takes the shades of a colour Tailwind has, and one of them for the bare name
+ * (`bg-navy`). A page's own colour wins.
  */
-const MISSING_COLORS = { brown: "amber", coffee: "amber", cream: "amber", beige: "stone", gold: "yellow", navy: "blue", burgundy: "red" };
-const MISSING_COLORS_THEME = `@theme default {\n${Object.entries(MISSING_COLORS)
-  .flatMap(([name, real]) =>
-    [...TAILWIND_THEME.matchAll(new RegExp(`--color-${real}-(\\d+): ([^;]+);`, "g"))].map(
-      ([, shade, value]) => `--color-${name}-${shade}: ${value};`,
-    ),
+const MISSING_COLORS: Record<string, [real: string, bareShade: string]> = {
+  brown: ["amber", "800"],
+  coffee: ["amber", "900"],
+  cream: ["amber", "50"],
+  beige: ["stone", "100"],
+  gold: ["yellow", "500"],
+  navy: ["blue", "950"],
+  burgundy: ["red", "900"],
+};
+const MISSING_COLORS_THEME = Object.entries(MISSING_COLORS)
+  .flatMap(([name, [real, bareShade]]) =>
+    [...TAILWIND_THEME.matchAll(new RegExp(`--color-${real}-(\\d+): ([^;]+);`, "g"))].flatMap(([, shade, value]) => [
+      `--color-${name}-${shade}: ${value};`,
+      ...(shade === bareShade ? [`--color-${name}: ${value};`] : []),
+    ]),
   )
-  .join("\n")}\n}`;
+  .join("\n");
+
+/** `ring` alone was a 3px blue line in Tailwind 3. */
+const DEFAULT_THEME = `@theme default {
+--default-ring-width: 3px;
+--default-ring-color: rgb(59 130 246 / 0.5);
+${MISSING_COLORS_THEME}
+}`;
 
 /**
- * `linear-gradient(to right, var(--tw-gradient-stops, ...))` in a page's own rule: in Tailwind 4 the
- * stops hold the direction too, and a second one makes the gradient invalid. It is kept as the fallback.
+ * `background: linear-gradient(to right, var(--tw-gradient-stops, ...))` in a page's own rule: in
+ * Tailwind 4 the stops hold the direction too, and a second one makes the gradient invalid. The rule
+ * gives its direction to the stops, and keeps it in the fallback. Classes are left as they are.
  */
 function withOneGradientDirection(html: string): string {
-  return html.replace(/(gradient\()([^(),]{1,60}),\s*var\(--tw-gradient-stops/g, "$1var(--tw-gradient-stops, $2");
+  return html.replace(STYLE_BLOCK, (block) =>
+    block.replace(
+      /(background(?:-image)?\s{0,9}:[^;{}]{0,200}?gradient\()([^(),;{}]{1,60}),\s*var\(--tw-gradient-stops/gi,
+      "--tw-gradient-position: $2; $1var(--tw-gradient-stops, $2",
+    ),
+  );
 }
 
 /** The page's own `tailwind.config = {...}`: its colours, fonts and animations. */
@@ -63,13 +86,17 @@ function configOf(html: string): Record<string, unknown> | null {
   return { ...(theme ? { theme } : {}), ...(darkMode ? { darkMode } : {}) };
 }
 
+/** Up to its own semicolon: the address of a font can hold one (`wght@400;700`). */
+const TAILWIND_STATEMENT =
+  /@(?:import|tailwind|config|plugin|source)\b(?:"[^"]{0,2000}"|'[^']{0,2000}'|\([^)]{0,2000}\)|[^;"'(]){0,500};/g;
+
 /** Style blocks only Tailwind can read (`@apply`, `type="text/tailwindcss"`) leave the page to be compiled. */
 function takeTailwindBlocks(html: string): { html: string; css: string } {
   let css = "";
   const rest = html.replace(STYLE_BLOCK, (block, attributes: string, content: string) => {
     if (!/text\/tailwindcss/i.test(attributes) && !/@apply\b/.test(content)) return block;
     css += `\n${content
-      .replace(/@(?:import|tailwind|config|plugin|source)\b[^;]*;/g, "")
+      .replace(TAILWIND_STATEMENT, "")
       // Inside a layer these rules would lose to every rule outside of one.
       .replace(/@layer\s+(?:base|components|utilities)\s*\{/g, "@media all {")}`;
     return "";
@@ -98,18 +125,49 @@ function pageColors(styles: string): string {
   return lines.length > 0 ? `@theme reference inline {\n${lines.join("\n")}\n}` : "";
 }
 
+/** The colours, utilities and variants a page's Tailwind block defines, without its rules. */
+function definitionsOf(css: string): string {
+  const start = /@(?:theme|utility|custom-variant)\b/g;
+  let found = "";
+  for (let match = start.exec(css); match; match = start.exec(css)) {
+    let depth = 0;
+    let end = match.index;
+    for (; end < css.length; end += 1) {
+      if (css[end] === "{") depth += 1;
+      else if (css[end] === "}") depth -= 1;
+      if ((css[end] === "}" && depth === 0) || (css[end] === ";" && depth === 0)) break;
+    }
+    if (end === css.length) break;
+    found += `${css.slice(match.index, end + 1)}\n`;
+    start.lastIndex = end + 1;
+  }
+  return found;
+}
+
+/**
+ * Every text that can be a class: whole names from the `class` attributes, as `font-['Inter']` or
+ * `[&>p]:mt-4` hold quotes and signs, and words from the rest, as a script can add a class.
+ */
+function candidatesOf(html: string): string[] {
+  const names = classNamesOf(html).map((name) =>
+    name.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, entity: string) => ENTITIES[entity]),
+  );
+  // Longer than any class: an image in the page, or a text that is not a class.
+  return [...new Set([...names, ...html.split(/[\s"'`<>=;]+/)])].filter((name) => name.length <= 500);
+}
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" };
+
 type PageCss = { base: string; plain: string; variants: string };
 
 async function compilePage(html: string, config: Record<string, unknown> | null, own: string): Promise<PageCss> {
   const styles = [...html.matchAll(STYLE_BLOCK)].map((block) => block[2]).join("\n");
-  // Longer than any class: an image in the page, or a text that is not a class.
-  const candidates = html.split(/[\s"'`<>=;]+/).filter((name) => name.length <= 500);
+  const candidates = candidatesOf(html);
   const isVariant = (name: string) => name.replace(/\[[^\]]*\]/g, "").includes(":");
-  const css = `${TAILWIND_THEME}\n${MISSING_COLORS_THEME}\n${pageColors(styles)}`;
+  const css = `${TAILWIND_THEME}\n${DEFAULT_THEME}\n${pageColors(styles)}`;
   return {
     base: await buildCss(`${css}\n${TAILWIND_PREFLIGHT}\n${VERSION_3_DEFAULTS}`, config, []),
     plain: await buildCss(`${css}\n${own}\n@tailwind utilities;`, config, candidates.filter((name) => !isVariant(name))),
-    variants: await buildCss(`${css}\n@tailwind utilities;`, config, candidates.filter(isVariant)),
+    variants: await buildCss(`${css}\n${definitionsOf(own)}\n@tailwind utilities;`, config, candidates.filter(isVariant)),
   };
 }
 

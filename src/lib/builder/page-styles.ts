@@ -32,6 +32,8 @@ export function classNamesOf(html: string): string[] {
 }
 
 const TAILWIND_LOADED = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*tailwind|type\s*=\s*["']text\/tailwindcss|\btailwind\.config\s*=/i;
+/** Bootstrap shares names with Tailwind (`mt-4`, `text-center`), with other sizes. */
+const BOOTSTRAP_LOADED = /<(?:link|script)\b[^>]{0,500}\b(?:href|src)\s{0,9}=\s{0,9}["'][^"']{0,500}bootstrap/i;
 /** Class names people do not write by hand: a scale step, a palette colour, a breakpoint. */
 const TAILWIND_CLASS =
   /^(?:[a-z][a-z0-9-]*:)*-?(?:(?:[pm][trblxy]?|gap(?:-[xy])?|space-[xy]|[wh]|size|inset(?:-[xy])?|top|left|right|bottom|z|leading|rounded|duration|opacity|scale|grid-cols|col-span)-(?:\d+(?:\.5)?|\[[^\]]+\]|px|auto|full|screen|lg|xl|[2-9]xl)|(?:max|min)-[wh]-(?:\w+|\[[^\]]+\])|(?:bg|text|border|from|via|to|ring|fill|stroke)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|white|black|transparent)(?:\/\d+)?|text-(?:xs|sm|base|lg|xl|\dxl|center)|font-(?:light|medium|semibold|bold|extrabold)|items-(?:start|center|end)|justify-(?:center|between|around)|bg-gradient-to-[trbl]{1,2}|shadow-(?:sm|md|lg|xl|2xl)|tracking-(?:tight|wide|wider|widest))$/;
@@ -42,7 +44,8 @@ const MIN_TAILWIND_CLASSES = 5;
 export function usesTailwind(html: string): boolean {
   let found = 0;
   for (const name of classNamesOf(html)) if (TAILWIND_CLASS.test(name)) found += 1;
-  return found >= MIN_TAILWIND_CLASSES || (found > 0 && TAILWIND_LOADED.test(html));
+  if (found === 0) return false;
+  return TAILWIND_LOADED.test(html) || (found >= MIN_TAILWIND_CLASSES && !BOOTSTRAP_LOADED.test(html));
 }
 
 export const PAGE_BASELINE_STYLE = `<style id="quill-baseline">
