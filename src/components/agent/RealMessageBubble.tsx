@@ -27,7 +27,7 @@ import {
   resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
-import { parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { isUnreadableCreation, parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
@@ -585,6 +585,11 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         >
           {hasArtifact ? (
             <ArtifactSummary text={text} onOpenCanvas={onOpenCanvasFromMessage} />
+          ) : !isStreaming && isUnreadableCreation(text) ? (
+            <div className="w-full rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
+              <p className="text-sm font-semibold text-quill-text">{t("Builder artifact could not be parsed")}</p>
+              <p className="mt-1 text-xs text-quill-muted">{t("Ask Nirlo to build it again.")}</p>
+            </div>
           ) : hasMarkdownSyntax(text) ? (
             <MarkdownText text={answerText(text)} />
           ) : (

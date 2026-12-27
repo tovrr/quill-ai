@@ -83,6 +83,46 @@ function isStringRecord(value: unknown): value is Record<string, string> {
   return Object.values(value).every((entry) => typeof entry === "string");
 }
 
+/** The fields of a file written as an object, `{ "content": "..." }`. */
+const FILE_TEXT_KEYS = ["content", "contents", "code"];
+const FILE_INFO_KEYS = [...FILE_TEXT_KEYS, "type", "language", "path", "name", "encoding"];
+
+/** The text of a file, or null when the model gave something that is not one. */
+function fileText(path: string, value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (!hasRecord(value)) return null;
+  const textKey = FILE_TEXT_KEYS.find((key) => value[key] !== undefined);
+  if (textKey && Object.keys(value).every((key) => FILE_INFO_KEYS.includes(key))) return fileText(path, value[textKey]);
+  // package.json and tsconfig.json often come as the object itself.
+  return /\.json$/i.test(path.trim()) ? JSON.stringify(value, null, 2) : null;
+}
+
+/** All the files as text, or null: a project without one of its files must not look finished. */
+function filesAsText(files: Record<string, unknown>): Record<string, string> | null {
+  const entries = Array.isArray(files)
+    ? files.map((file: unknown) => (hasRecord(file) ? [file.path ?? file.name, file] : [null, null]))
+    : Object.entries(files);
+  const result: Record<string, string> = {};
+  for (const [path, value] of entries) {
+    const text = typeof path === "string" && path.trim() ? fileText(path, value) : null;
+    if (text === null) return null;
+    result[path as string] = text;
+  }
+  return result;
+}
+
+/** The same candidate, with the files the model wrote as objects or as a list turned into text. */
+function withTextFiles(candidate: unknown): unknown {
+  if (!hasRecord(candidate)) return candidate;
+  if (hasRecord(candidate.payload) && hasRecord(candidate.payload.files)) {
+    const files = filesAsText(candidate.payload.files);
+    return files ? { ...candidate, payload: { ...candidate.payload, files } } : candidate;
+  }
+  if (!hasRecord(candidate.files)) return candidate;
+  const files = filesAsText(candidate.files);
+  return files ? { ...candidate, files } : candidate;
+}
+
 export function inferEntryFromFiles(files: Record<string, string>): string | undefined {
   const candidates = [
     "src/main.ts",
@@ -492,10 +532,10 @@ function extractTaggedArtifactJson(content: string): string | null {
 
 /**
  * Fixes the usual slips of a model in a finished artifact: raw line breaks and invalid escapes
- * (\', \`, \$) in strings, trailing commas, wrong number of closing braces. A text that ends inside
+ * (\', \`, \$, a backslash before a space) in strings, trailing commas, wrong number of closing braces. A text that ends inside
  * a string is cut: it is left alone.
  */
-function repairLooseJson(input: string): string | null {
+function repairLooseJson(input: string, mustBeClosed = false): string | null {
   const open: string[] = [];
   const out: string[] = [];
   let inString = false;
@@ -511,7 +551,7 @@ function repairLooseJson(input: string): string | null {
         if (valid) {
           out.push(char, next);
           i += 1;
-        } else if (!/^['`$]$/.test(next)) {
+        } else if (!/^['`$ ]$/.test(next)) {
           out.push("\\\\");
         }
       } else if (char < " ") {
@@ -537,20 +577,20 @@ function repairLooseJson(input: string): string | null {
     if (open.length === 0 && char === "}") return out.join("");
   }
 
-  if (inString || open.length === 0) return null;
+  if (inString || open.length === 0 || mustBeClosed) return null;
   if (comma >= 0) out[comma] = "";
   return out.join("") + open.reverse().join("");
 }
 
-function parseLooseJson(input: string): unknown {
-  const repaired = repairLooseJson(input);
+function parseLooseJson(input: string, mustBeClosed = false): unknown {
+  const repaired = repairLooseJson(input, mustBeClosed);
   const parsed = repaired === null ? null : safeJsonParse(repaired);
   const artifact = unwrapEnvelope(parsed);
   const owner = hasRecord(artifact) && hasRecord(artifact.payload) ? artifact.payload : artifact;
   if (!hasRecord(artifact) || !hasRecord(owner) || !hasRecord(owner.files)) return parsed;
   // A file beside "files", or another field in it: a brace is missing or in the wrong place.
   const isFile = (key: string) => FILE_PATH.test(key.trim());
-  const isSplit = [...Object.keys(artifact), ...Object.keys(owner)].some(isFile) || !Object.keys(owner.files).every(isFile);
+  const isSplit = [...Object.keys(artifact), ...Object.keys(owner)].some(isFile) || !(Array.isArray(owner.files) || Object.keys(owner.files).every(isFile));
   return isSplit ? null : parsed;
 }
 
@@ -627,20 +667,28 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
     // Only a finished block is repaired: while the answer streams in, it is just not complete yet.
     const finished = /<\/quill-artifact>/i.test(content);
     const json = safeJsonParse(tagged) ?? (finished ? parseLooseJson(tagged) : null);
-    const parsed = unwrapEnvelope(json);
+    const parsed = withTextFiles(unwrapEnvelope(json));
     const artifact = validateArtifact(parsed) ?? coerceLooseToArtifact(parsed);
     if (artifact) return artifact;
   }
 
   const jsonFence = extractJsonFence(content);
   if (jsonFence) {
-    const parsed = unwrapEnvelope(safeJsonParse(jsonFence) ?? parseLooseJson(jsonFence));
+    const parsed = withTextFiles(unwrapEnvelope(safeJsonParse(jsonFence) ?? parseLooseJson(jsonFence)));
     // Without a version, a fence with files in it may only be an example.
     const artifact = validateArtifact(parsed) ?? (/"artifactVersion"\s*:/.test(jsonFence) ? coerceLooseToArtifact(parsed) : null);
     if (artifact) return artifact;
   }
 
-  const direct = unwrapEnvelope(safeJsonParse(content.trim()));
+  // Without its tag, only a block whose braces all close is read: another one is not finished.
+  const envelope = tagged ? -1 : content.search(/\{\s{0,99}"artifactVersion"\s{0,99}:/);
+  if (envelope >= 0) {
+    const parsed = withTextFiles(unwrapEnvelope(parseLooseJson(content.slice(envelope), true)));
+    const artifact = validateArtifact(parsed) ?? coerceLooseToArtifact(parsed);
+    if (artifact) return artifact;
+  }
+
+  const direct = withTextFiles(unwrapEnvelope(safeJsonParse(content.trim())));
   const validatedDirect = validateArtifact(direct);
   if (validatedDirect) return validatedDirect;
 
@@ -652,6 +700,11 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
 
   // Last-resort salvage for partial file-map outputs that are not valid standalone JSON.
   return salvageFileMapFromRawText(content);
+}
+
+/** An answer that is a creation, whole or not, that `parseBuilderArtifact` cannot read. */
+export function isUnreadableCreation(content: string): boolean {
+  return /^\s*(?:```\w*\s*)?(?:<quill-artifact>|\{\s*"artifactVersion"\s*:)/i.test(content) && !parseBuilderArtifact(content);
 }
 
 export function shouldAutoOpenCanvas(content: string): boolean {

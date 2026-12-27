@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { BUILD_FAILED_TEXT, failedCreationType } from "@/lib/chat/failed-creation";
+import { detectBuildIntent } from "@/lib/chat/build-intent";
+
+const user = (content: string) => ({ role: "user", content });
+const assistant = (content: string) => ({ role: "assistant", content });
+const BROKEN = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"nextjs-bundle","payload":{"files":{"app/page.tsx":12}}}}</quill-artifact>';
+
+describe("failedCreationType", () => {
+  it("gives the kind of a creation that cannot be read", () => {
+    expect(failedCreationType([user("Build it"), assistant(BROKEN), user("page is blank")])).toBe("nextjs-bundle");
+  });
+
+  it("gives the kind that was asked for after a failed build", () => {
+    for (const text of [BUILD_FAILED_TEXT, BUILDER_INCOMPLETE_TEXT.length]) {
+      expect(failedCreationType([user("Build a Next.js app"), assistant(text), user("again")])).toBe("nextjs-bundle");
+      expect(failedCreationType([user("Build a landing page"), assistant(text)])).toBe("page");
+    }
+  });
+
+  it("gives nothing for any other last answer", () => {
+    expect(failedCreationType([])).toBeUndefined();
+    expect(failedCreationType([user("Hi"), assistant("Hello")])).toBeUndefined();
+    expect(failedCreationType([user("Build it"), assistant(BROKEN), user("why?"), assistant("Because.")])).toBeUndefined();
+  });
+});
+
+describe("a request about the creation of this chat", () => {
+  it.each(["Build it again", "build it again please", "Try again", "Rebuild it", "Please make the page again.", "Refais-la", "refais la page", "Recommence", "réessaie !"])(
+    "%s builds again, only when there is one",
+    (text) => {
+      expect(detectBuildIntent(text, "nextjs-bundle")).toBe(true);
+      expect(detectBuildIntent(text)).toBe(false);
+    },
+  );
+
+  it.each(["Tell me again how it works", "Don't build it again", "I tried it again and it was fine", "Recommence à m'expliquer le SEO"])("%s does not", (text) => {
+    expect(detectBuildIntent(text, "nextjs-bundle")).toBe(false);
+  });
+});
+
+describe("projects the builder did not get", () => {
+  it.each([
+    "Create a Next.js to-do list app with Tailwind",
+    "Create a to-do list app",
+    "Build a Next.js pricing page with three plans",
+    "Build a small Next.js pricing page",
+  ])("%s", (text) => expect(detectBuildIntent(text)).toBe(true));
+
+  it.each(["Write my to-do list for Monday", "How do I build a Next.js pricing page?"])("%s stays in the chat", (text) => {
+    expect(detectBuildIntent(text)).toBe(false);
+  });
+});

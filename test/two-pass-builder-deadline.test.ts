@@ -11,6 +11,7 @@ vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: vi.fn(async (
 
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { EXPECTED_OUTPUT_TOKENS } from "@/lib/chat/budget-reservations";
+import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
 const page = (title: string) =>
@@ -131,5 +132,11 @@ describe("a creation nobody can read", () => {
   it("keeps a readable draft", async () => {
     const run = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: UNREADABLE, ms: 1 }]);
     expect(await finish(run)).toContain("Draft");
+  });
+
+  it("never fills the chat with code", async () => {
+    const run = build([{ text: UNREADABLE, ms: 1 }, { text: "- better", ms: 1 }, { text: `${UNREADABLE} `.repeat(2), ms: 1 }, { text: UNREADABLE, ms: 1 }]);
+    expect(await finish(run)).toBe(BUILD_FAILED_TEXT);
+    expect(run.calls()).toBe(4);
   });
 });
