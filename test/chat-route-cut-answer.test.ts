@@ -176,6 +176,16 @@ describe("chat route: an answer cut by the time limit", () => {
     if (provider === "google") expect(answers()[0].content).toBe(`Looking.\n\nFound it\n\n${CHAT_INCOMPLETE_TEXT.error}`);
   });
 
+  it.each(["google", "apex"])("counts a long text by its length (%s)", async (provider) => {
+    mocks.provider = provider;
+    const { model, waiting } = endlessModel(text("a".repeat(40_000)));
+    mocks.model = model;
+    const response = await POST(chatRequest());
+    void waiting.then(() => limit.abort());
+    await response.text();
+    expect(mocks.recordModelUsage.mock.calls[0][0].usage.outputTokens).toBe(10_000);
+  });
+
   it("says so when nothing was written", async () => {
     const { model, waiting } = endlessModel([]);
     mocks.model = model;

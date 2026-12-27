@@ -870,6 +870,9 @@ export async function POST(req: Request) {
       // this user's chat is refused before any tool runs.
       experimental_toolApprovalSecret: toolApprovalKey ?? undefined,
       stopWhen: [stepCountIs(maxSteps), loopGuard.stopWhen],
+      onChunk: ({ chunk }: { chunk: { type: string; text?: string } }) => {
+        if (chunk.type === "text-delta") stepTexts[stepTexts.length - 1] += chunk.text ?? "";
+      },
       onStepFinish: (step: Parameters<typeof loopGuard.onStepFinish>[0] & { usage: LanguageModelUsage }) => {
         stepDone = true;
         stepTexts.push("");
@@ -960,9 +963,6 @@ export async function POST(req: Request) {
 
     const result = streamText({
       ...streamParams,
-      onChunk: ({ chunk }) => {
-        if (chunk.type === "text-delta") stepTexts[stepTexts.length - 1] += chunk.text;
-      },
       // onFinish is not called for an answer that is cut: its cost counts, and what was written is kept.
       onAbort: async () => {
         try {
