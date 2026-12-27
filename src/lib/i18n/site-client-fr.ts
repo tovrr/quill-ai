@@ -24,8 +24,8 @@ export const HERO_FR = {
     "Le fichier n’a pas pu être préparé. Ouvrez le chat et joignez-le là-bas.",
 
   // Examples typed in the box
-  "Build a Next.js landing page with Tailwind and animations...":
-    "Crée une page d’accueil Next.js avec Tailwind et des animations…",
+  "Build a React landing page with Tailwind and animations...":
+    "Crée une page d’accueil React avec Tailwind et des animations…",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...":
     "Écris 5 versions d’un e-mail de prospection pour mon SaaS B2B, destiné à des directeurs techniques…",
   "Analyze my Q4 sales data and find growth opportunities...":

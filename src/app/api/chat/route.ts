@@ -237,8 +237,9 @@ function buildCanvasArtifactPrompt(
   const lower = (input ?? "").toLowerCase();
   // A text goes to the Canvas only when the user asks for it there, or changes one that is there.
   const mayBeDocument = requestedTarget === "auto" && (textInCanvas || openArtifact === "document");
-  const wantsFrameworkCode =
-    lower.includes("next.js") || lower.includes("nextjs") || lower.includes("react") || lower.includes("tsx");
+  const namesNext = lower.includes("next.js") || lower.includes("nextjs");
+  const namesReact = /\breact(?:js)?\b/.test(lower);
+  const wantsFrameworkCode = namesNext || namesReact || lower.includes("tsx");
 
   const targetHint =
     requestedTarget === "auto"
@@ -253,10 +254,26 @@ function buildCanvasArtifactPrompt(
   const pageQualityRules = shouldPrioritizePageQuality ? PAGE_QUALITY_RULES : [];
   const tailwindRules = lower.includes("tailwind") ? TAILWIND_PAGE_RULES : [];
 
+  // A new app is a React app unless the user names a technology; a site or a page stays a page.
+  const mayBeNewApp =
+    requestedTarget === "auto" && !openArtifact && !mayBeDocument && !wantsFrameworkCode && !shouldPrioritizePageQuality;
+  const appTypeRules =
+    requestedTarget !== "auto" || namesNext
+      ? []
+      : namesReact && !openArtifact
+        ? ["The user asks for React: use type=react-app, for a landing page too."]
+        : mayBeNewApp
+          ? [
+              "For an app (a tool, a dashboard, a tracker) with no technology named, use type=react-app.",
+              "Use type=nextjs-bundle only when the user names Next.js.",
+            ]
+          : [];
+
   const reactRuntimeRules =
-    requestedTarget === "react-app" || (requestedTarget === "auto" && lower.includes("react"))
+    requestedTarget === "react-app" ||
+    (requestedTarget === "auto" && (namesReact || mayBeNewApp || (openArtifact === "react-app" && !namesNext)))
       ? [
-          "React app requirements:",
+          "React app requirements, for type=react-app:",
           "- Provide payload.files with a runnable React app and set payload.entry explicitly.",
           "- The entry file must mount to document.getElementById('root') using react-dom/client.",
           "- Every import is react, react-dom or a file of payload.files: the preview installs no other package.",
@@ -269,7 +286,7 @@ function buildCanvasArtifactPrompt(
 
   const nextBundleRules =
     requestedTarget === "nextjs-bundle" ||
-    (requestedTarget === "auto" && (lower.includes("next.js") || lower.includes("nextjs") || openArtifact === "nextjs-bundle"))
+    (requestedTarget === "auto" && (namesNext || openArtifact === "nextjs-bundle"))
       ? [
           "Next.js bundle requirements (export-first):",
           "- Use type=nextjs-bundle and provide payload.files as a complete runnable project snapshot.",
@@ -310,6 +327,7 @@ function buildCanvasArtifactPrompt(
     wantsFrameworkCode
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
+    ...appTypeRules,
     ...documentRules,
     ...pageQualityRules,
     ...tailwindRules,

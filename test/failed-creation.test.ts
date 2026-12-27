@@ -15,6 +15,7 @@ describe("failedCreationType", () => {
   it("gives the kind that was asked for after a failed build", () => {
     for (const text of [BUILD_FAILED_TEXT, BUILDER_INCOMPLETE_TEXT.length]) {
       expect(failedCreationType([user("Build a Next.js app"), assistant(text), user("again")])).toBe("nextjs-bundle");
+      expect(failedCreationType([user("Build a React landing page"), assistant(text), user("again")])).toBe("react-app");
       expect(failedCreationType([user("Build a landing page"), assistant(text)])).toBe("page");
     }
   });

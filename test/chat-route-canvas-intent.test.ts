@@ -102,6 +102,53 @@ describe("chat route: chat or Canvas", () => {
     expect(systemPrompt.includes("Document artifact requirements:")).toBe(textInCanvas);
   });
 
+  describe("the kind of project, when the user picked none", () => {
+    const promptFor = async (text: string, body: Record<string, unknown> = {}) => {
+      mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas: false });
+      await POST(chatRequest(text, body));
+      return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt as string;
+    };
+    const REACT = "React app requirements";
+    const NEXT = "Next.js bundle requirements";
+    const APP_IS_REACT = "with no technology named, use type=react-app";
+    const ASKED_REACT = "The user asks for React: use type=react-app";
+
+    it.each(["Build an expense tracker app", "Crée une application de suivi des dépenses"])("is React for a new app: %s", async (text) => {
+      const prompt = await promptFor(text);
+      expect(prompt).toContain(APP_IS_REACT);
+      expect(prompt).toContain(REACT);
+      expect(prompt).not.toContain(NEXT);
+    });
+
+    it("is React when the user names it, for a landing page too", async () => {
+      const prompt = await promptFor("Build a React landing page with Tailwind and animations...");
+      expect(prompt).toContain(ASKED_REACT);
+      expect(prompt).toContain(REACT);
+      expect(prompt).not.toContain(NEXT);
+    });
+
+    it("stays Next.js on request", async () => {
+      const prompt = await promptFor("Build a Next.js to-do app");
+      expect(prompt).toContain(NEXT);
+      for (const text of [APP_IS_REACT, ASKED_REACT, REACT]) expect(prompt).not.toContain(text);
+    });
+
+    it("stays a page for a site, and for a word that only contains react", async () => {
+      for (const text of ["Build a landing page for a dentist", "Build a website about chemical reactions"]) {
+        const prompt = await promptFor(text);
+        for (const rule of [APP_IS_REACT, ASKED_REACT, REACT, NEXT]) expect(prompt, text).not.toContain(rule);
+      }
+    });
+
+    it("keeps the kind of the creation that is open", async () => {
+      const open = (lastArtifactType: string) => promptFor("Add a dark mode button", { builderSession: { lastArtifactType } });
+      const page = await open("page");
+      for (const rule of [APP_IS_REACT, REACT, NEXT]) expect(page).not.toContain(rule);
+      expect(await open("react-app")).toContain(REACT);
+      expect(await open("nextjs-bundle")).toContain(NEXT);
+    });
+  });
+
   describe("after a build that failed", () => {
     const conversation = (answer: string) => ({
       messages: [

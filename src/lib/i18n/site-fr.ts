@@ -108,8 +108,8 @@ export const SITE_FR = {
   "A few examples to start from.": "Quelques exemples pour commencer.",
   "Research all Series A AI startups from Q1 2026 and create a competitive landscape report":
     "Recherche les start-up IA en série A du 1er trimestre 2026 et rédige un rapport sur la concurrence",
-  "Build me a full Next.js landing page with Tailwind, animations, and a waitlist form":
-    "Crée une page d’accueil Next.js complète avec Tailwind, des animations et un formulaire de liste d’attente",
+  "Build me a full React landing page with Tailwind, animations, and a waitlist form":
+    "Crée une page d’accueil React complète avec Tailwind, des animations et un formulaire de liste d’attente",
   "Create a React dashboard app with auth UI and preview it live in canvas":
     "Crée un tableau de bord React avec un écran de connexion et montre l’aperçu dans Canvas",
   "Analyze my Q4 sales CSV and identify the top 3 revenue growth opportunities":
