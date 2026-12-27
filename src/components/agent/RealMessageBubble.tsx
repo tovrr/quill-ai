@@ -329,6 +329,9 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
+/** Images of the conversation: saved, or not saved yet (data:). Any other is linked, as in the Canvas. */
+const OWN_IMAGE = /^(?:\/api\/files\/[\w-]+$|data:image\/)/;
+
 /** `images={false}`: an image is named, not shown. */
 export function MarkdownText({ text, images = true }: { text: string; images?: boolean }) {
   const t = useT();
@@ -359,6 +362,11 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
       const [, alt, src] = imageMatch;
       if (!images) {
         elements.push(<p key={i}>{imageNotSharedText(alt)}</p>);
+        i++;
+        continue;
+      }
+      if (!OWN_IMAGE.test(src)) {
+        elements.push(<p key={i}>{renderInline(`[${alt || src}](${src})`)}</p>);
         i++;
         continue;
       }
