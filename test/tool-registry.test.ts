@@ -12,6 +12,7 @@ vi.mock("@/lib/execution/service", () => ({ executeCode: mocks.executeCode }));
 vi.mock("@/lib/rag/embed", () => ({ embedText: mocks.embedText }));
 vi.mock("@/lib/rag/search", () => ({ searchChunks: mocks.searchChunks }));
 
+import { isKnowledgeBaseAvailable } from "@/lib/tools/knowledge-base";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs, TOOL_REGISTRY, type ToolContext, type ToolSpec } from "@/lib/tools/registry";
 
 const ALLOWED_RISKS = ["read", "network", "exec", "write"];
@@ -77,6 +78,23 @@ describe("buildToolsForRequest", () => {
     for (const tier of TIERS) {
       expect(Object.keys(buildToolsForRequest({ userId, canRunCode, tier }))).toEqual(names);
     }
+  });
+
+  it("leaves search_knowledge_base out when the server cannot search", () => {
+    const ctx = { userId: "user-1", canRunCode: true, tier: "free" as const };
+    expect(Object.keys(buildToolsForRequest({ ...ctx, knowledgeBase: false }))).toEqual(["run_code"]);
+    expect(buildToolsForRequest({ ...ctx, knowledgeBase: true })).toHaveProperty("search_knowledge_base");
+  });
+
+  it.each([
+    [undefined, false],
+    ["", false],
+    ["  ", false],
+    ["key", true],
+  ])("knows whether the server can search: key %j", (key, available) => {
+    vi.stubEnv("OPENAI_API_KEY", key);
+    expect(isKnowledgeBaseAvailable()).toBe(available);
+    vi.unstubAllEnvs();
   });
 
   it("does not give a guest search_knowledge_base", () => {

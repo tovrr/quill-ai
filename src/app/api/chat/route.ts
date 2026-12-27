@@ -58,6 +58,7 @@ import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
 import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { compactConversation } from "@/lib/chat/context-compaction";
 import { isAutoMode, resolveAutoMode, type RequestedChatMode } from "@/lib/chat/auto-mode";
+import { isKnowledgeBaseAvailable } from "@/lib/tools/knowledge-base";
 import { buildToolsForRequest, GUEST_USER_ID, selectToolSpecs } from "@/lib/tools/registry";
 import { logToolCall, recordApprovalAnswers } from "@/lib/agent/action-log";
 import { APPROVAL_TURN_CONTENT, APPROVAL_TURN_PARTS } from "@/lib/chat/approval-turn";
@@ -676,6 +677,7 @@ export async function POST(req: Request) {
       canRunCode,
       tier: userTier,
       webSearch: webSearchAsTool,
+      knowledgeBase: isKnowledgeBaseAvailable(),
       chargeWebSearch: webSearchAuto
         ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
         : undefined,
