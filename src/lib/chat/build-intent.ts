@@ -143,24 +143,77 @@ const DOCUMENT_PART =
  * "The preview is blank", "ça ne marche pas": said while a page or an app is open, it asks for a
  * repair. The chat would only ask the user for code that Nirlo wrote itself.
  */
-const DEFECT =
-  "needs?\\s+(?:more\\s+|some\\s+)?work|blank|empty|broken|crash(?:e[sd])?|bugs?|bugg(?:y|[ée]e?s?)|" +
-  "(?:(?:is|are|does|do)n['’]?t|(?:is|are|does|do)\\s+not)\\s+(?:work|load|show|display|render|appear|open)(?:ing)?|" +
-  "shows?\\s+nothing|nothing\\s+(?:shows?|appears?|displays?|loads?|works?)|" +
-  "blanc(?:he)?s?|vides?|cass[ée]e?s?|(?:affiche|montre)\\s+rien|rien\\s+ne\\s+(?:s['’]affiche|marche|fonctionne)|" +
-  "(?:marche|fonctionne|charge|affiche|ouvre)(?:nt)?\\s+(?:pas|plus)";
-const HAS_DEFECT = word(DEFECT);
-const DEFECT_SUBJECT = word(`preview|aper[çc]u|canvas|screen|[ée]cran|${PAGE_PART}`);
-/** "It's blank": a pronoun counts only as the subject of the sentence, right before the defect. */
-const IT_HAS_DEFECT = new RegExp(
-  `^\\W*(?:(?:it|this|that)(?:\\s+(?:is|looks)|['’]s)?|(?:c['’]est|(?:[çc]a|cela|il|elle)(?:\\s+(?:est|ne|n['’]))?))\\s*(?:(?:still|all|just|encore|toujours|tout|toute|s['’])\\s*)?(?:${DEFECT})${END}`,
+const DEFECT_STATE =
+  "needs?\\s+(?:more\\s+|some\\s+)?work|blank|empty|broken|crash(?:e[sd])?|bugs?(?!\\s+(?:plus|pas))|bugg(?:y|[ée]e?s?)|blanc(?:he)?s?|vides?|cass[ée]e?s?";
+// Something that does not happen: the negation is part of the defect.
+const FAILS_TO = "(?:work|load|show|display|render|appear|open|start)(?:s|ing|ed)?";
+const FAILS_FR = "(?:marche|fonctionne|charge|affiche|ouvre|appara[iî]t|d[ée]marre)(?:nt)?";
+const NOTHING_HAPPENS =
+  "nothing\\s+(?:shows?|appears?|displays?|loads?|works?|happens?|opens?)|(?:see|shows?|displays?)\\s+nothing|" +
+  `(?:can['’]?t|cannot|don['’]?t|do\\s+not)\\s+see\\s+anything|rien\\s+(?:ne\\s+)?(?:s['’]|se\\s+)?(?:${FAILS_FR}|passe)|(?:vois|voit)\\s+rien|` +
+  "bugs?\\s+(?:is|are|est|sont)\\s+(?:still|toujours|encore)\\s+(?:there|l[àa])|not\\s+(?:been\\s+)?fixed|isn['’]?t\\s+fixed|pas\\s+(?:[ée]t[ée]\\s+)?(?:corrig|r[ée]par)[ée]e?s?";
+const FAILURE =
+  `${NOTHING_HAPPENS}|(?:(?:is|are|was|does|do|did|wo|ca|could)n['’]?t|not|cannot|never|no\\s+longer|stopped)\\s+` +
+  `(?:(?:even|really|properly|correctly)\\s+)?${FAILS_TO}|(?:${FAILS_FR}|montre(?:nt)?)\\s+rien|${FAILS_FR}\\s+(?:toujours\\s+|m[êe]me\\s+|vraiment\\s+)?pas(?!\\s+mal)|` +
+  // "Ça marche plus" is a failure, "ça marche plus vite" is good news.
+  `n(?:e\\s+|['’])(?:s['’]|se\\s+)?${FAILS_FR}\\s+plus|${FAILS_FR}\\s+plus(?=\\s*$|\\s+du\\s+tout)`;
+const STATE = word(DEFECT_STATE, "giu");
+const HAS_FAILURE = word(FAILURE);
+/** "No longer broken", "not blank anymore", "no bugs", "n'est plus vide", "pas de bug": good news. */
+const DENIED = new RegExp(
+  `(?:${START}(?:(?:is|are|was|does|do|did)n['’]?t|not|never|no\\s+longer|nothing|rien)(?!\\s+(?:only|just|want))(?:\\s+[\\p{L}'’]+){0,3}` +
+    `|${START}(?:do\\s+not|don['’]?t)\\s+think(?:\\s+[\\p{L}'’]+){0,5}` +
+    `|${START}(?:(?<!(?:veux|voulais)\\s+)pas(?!\\s+(?:que|seulement))|(?<!(?:en|de)\\s+)plus)(?:\\s+[\\p{L}'’]+){0,2}` +
+    `|${START}(?:no|without|zero|sans|aucune?)(?:\\s+(?:more|any|visible|known|single|autre))?)\\s+(?:d['’])?$`,
   "iu",
 );
-const WHY = word("why|pourquoi");
+/** "It was blank but it works now": said of the whole sentence, unless a new problem follows. */
+const SOLVED = word(
+  "(?:is|are|got|been|was|now)\\s+(?:now\\s+)?(?:fixed|solved|resolved|repaired|gone)|(?:ha(?:s|ve)\\s+)?disappeared|(?:a|ont)\\s+disparu|works?\\s+(?:fine\\s+|again\\s+|well\\s+)?now|" +
+    "now\\s+(?:it\\s+|everything\\s+)?works?|works?\\s+again|(?:est|sont|[ée]t[ée])\\s+(?:corrig|r[ée]gl|r[ée]par)[ée]e?s?|" +
+    "(?:marche|fonctionne)(?:nt)?\\s+(?:bien\\s+)?(?:maintenant|[àa]\\s+nouveau)|maintenant\\s+(?:[çc]a|tout|il|elle)\\s+(?:marche|fonctionne)(?!\\s+(?:pas|plus))",
+);
+const CLAUSE_END = new RegExp(`[,;:]|${START}(?:but|however|although|and\\s+now|mais|cependant|et\\s+maintenant)${END}`, "iu");
+const DEFECT_SUBJECT = word(`preview|aper[çc]u|canvas|screen|[ée]cran|${PAGE_PART}`);
+/** A file or a machine of the user, not the creation. */
+const OTHER_THING = word("excel|google\\s+sheets?|word\\s+(?:doc(?:ument)?|file)|fichier\\s+word|printers?|prints?|imprimantes?|imprime");
+/** "It's blank", "still not working", "nothing works": the creation is what the message is about. */
+const ABOUT_IT = new RegExp(
+  `^\\W*(?:(?:and|et|now|still|also|maintenant|toujours|encore|aussi)\\s+)*` +
+    `(?:(?:(?:it|this|that|everything)(?:\\s+(?:is|are|looks|was|does|will|just)|['’]s)?|(?:c['’]est|(?:[çc]a|cela|il|elle|tout)(?:\\s+(?:est|ne|n['’]))?))\\s*)?` +
+    `(?:(?:there(?:\\s+(?:is|are)|['’]s)|i\\s+(?:have|get|see)|il\\s+y\\s+a|j['’]ai)\\s+(?:still\\s+|encore\\s+)?(?:an?|some|many|une?|des|plusieurs)\\s+)?` +
+    `(?:(?:still|all|just|completely|encore|toujours|tout|toute|s['’]|se)\\s*)*$`,
+  "iu",
+);
+const PRONOUN = /^\W*(?:(?:and|et|now|still|maintenant|toujours|encore)\s+)*(?:it|this|that|everything|c['’]est|[çc]a|cela|il|elle|tout)(?![\p{L}\p{N}])/iu;
+/** "Why is it blank?" and "when I click, nothing happens" tell a problem; "how do I …" does not. */
+const TELLS = /(?<![\p{L}\p{N}])(?:why|pourquoi)(?![\p{L}\p{N}])|^\W*(?:when|quand)\s+(?:i|the|je|on|la|le|les)\s/iu;
+const REFUSED_ORDER = /^\W*(?:please\s+)?(?:do\s+not|don['’]?t)\s+(?!work|load|start)/iu;
+
+function clauseReportsDefect(clause: string): boolean {
+  if (OTHER_THING.test(clause)) return false;
+  const isAbout = (before: string, after: string) => {
+    if (DEFECT_SUBJECT.test(clause)) return true;
+    // Without a subject at all, "still blank" is the whole clause; "empty the bin" is not a report.
+    return ABOUT_IT.test(before) && (PRONOUN.test(before) || /^\W*$/.test(after));
+  };
+
+  const failure = HAS_FAILURE.exec(clause);
+  if (failure && !REFUSED_ORDER.test(clause)) {
+    const before = clause.slice(0, failure.index);
+    if (word(NOTHING_HAPPENS).test(failure[0]) || isAbout(before, clause.slice(failure.index + failure[0].length))) return true;
+  }
+  return [...clause.matchAll(STATE)].some((state) => {
+    const before = clause.slice(0, state.index);
+    return !DENIED.test(before) && isAbout(before, clause.slice(state.index + state[0].length));
+  });
+}
 
 function reportsDefect(sentence: string): boolean {
-  if (ABOUT_BUILDING.test(sentence) && !WHY.test(sentence)) return false;
-  return IT_HAS_DEFECT.test(sentence) || (HAS_DEFECT.test(sentence) && DEFECT_SUBJECT.test(sentence));
+  if (ABOUT_BUILDING.test(sentence) && !TELLS.test(sentence)) return false;
+  const solved = SOLVED.exec(sentence);
+  const rest = solved ? sentence.slice(solved.index + solved[0].length) : sentence;
+  return rest.split(CLAUSE_END).some(clauseReportsDefect);
 }
 
 /** Sent by a button of the chat, not typed: there is nothing to guess. */

@@ -189,3 +189,13 @@ describe("falls back to the word rule", () => {
     expect(mocks.releaseBudget).not.toHaveBeenCalled();
   });
 });
+
+it("tells the small model that a problem with the open page is a repair", async () => {
+  vi.stubEnv("NIRLO_CANVAS_INTENT_MODEL_ENABLED", "true");
+  answers("BUILD");
+  expect(await decide({ text: "The preview is blank", openArtifact: "page" })).toEqual({ build: true, textInCanvas: false });
+  const { system, prompt } = mocks.generateText.mock.calls[0][0];
+  expect(system).toMatch(/- BUILD:.*reports a problem with it/);
+  expect(system).toMatch(/- CHAT:.*a problem is gone/);
+  expect(prompt).toContain('type "page"');
+});

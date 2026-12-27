@@ -11,8 +11,10 @@ import { INTENT_TIMEOUT_MS, askIntentModel, isAmbiguous } from "@/lib/chat/canva
 import { resolveIntentModel } from "@/lib/chat/model-selection";
 import { estimateTextCostUsd } from "@/lib/observability/model-prices";
 import {
+  DEFECTS,
   EDITS,
   FOR_THE_CANVAS,
+  NOT_DEFECTS,
   NOT_EDITS,
   NOT_FOR_THE_CANVAS,
   PAGES,
@@ -26,6 +28,8 @@ type Example = { text: string; open?: "page"; expected: Kind | "canvas" };
 const examples: Example[] = [
   ...TEXTS.map((text) => ({ text, expected: "chat" as const })),
   ...PAGES.map((text) => ({ text, expected: "build" as const })),
+  ...DEFECTS.map((text) => ({ text, open: "page" as const, expected: "build" as const })),
+  ...NOT_DEFECTS.map((text) => ({ text, open: "page" as const, expected: "chat" as const })),
   ...EDITS.map((text) => ({ text, open: "page" as const, expected: "build" as const })),
   ...NOT_EDITS.map((text) => ({ text, open: "page" as const, expected: "chat" as const })),
   ...FOR_THE_CANVAS.map((text) => ({ text, expected: "text" as const })),

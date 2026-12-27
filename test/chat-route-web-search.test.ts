@@ -382,3 +382,15 @@ describe("chat route: requested length and format", () => {
     expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).not.toContain(FORMAT_RULE);
   });
 });
+
+describe("chat route: knowledge base", () => {
+  it.each([
+    ["", false],
+    ["key", true],
+  ])("offers search_knowledge_base only when the server can search: key %j", async (key, offered) => {
+    vi.stubEnv("OPENAI_API_KEY", key);
+    await POST(chatRequest(undefined, false));
+    expect(Object.keys(mocks.streamText.mock.calls[0][0].tools).includes("search_knowledge_base")).toBe(offered);
+    vi.unstubAllEnvs();
+  });
+});
