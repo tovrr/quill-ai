@@ -122,7 +122,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Approve it",
         steps: [
-          "Open Agents and read the past results in Run history. Choose Show all to open a long one. Nirlo keeps the first 2,000 characters of each result.",
+          "Open Agents and read the past results in Run history. Choose Show all to open a long one. Nirlo keeps the first 20,000 characters of each result.",
           "Open Approvals. Workflows that are still a dry run are listed there.",
           "Choose Turn on when you are happy with it. From the next run, each result is saved as a chat.",
         ],

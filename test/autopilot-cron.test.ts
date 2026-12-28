@@ -126,8 +126,9 @@ vi.mock("@/lib/data/db-helpers", () => ({
 import { jsonSchema, tool } from "ai";
 import { CronExpressionParser } from "cron-parser";
 import { GET, POST } from "@/app/api/autopilot/cron/route";
-import { MAX_WORKFLOWS_PER_INVOCATION } from "@/lib/autopilot/run-workflow";
+import { MAX_WORKFLOWS_PER_INVOCATION, SUMMARY_MAX_CHARS } from "@/lib/autopilot/run-workflow";
 import { AUTOPILOT_TOOL_ALLOWLIST, currentAutopilotPolicyHash } from "@/lib/autopilot/tool-policy";
+import { GUIDES } from "@/lib/docs/guides";
 import { buildLoopGuardMessage } from "@/lib/agent/loop-guards";
 import { TOOL_REGISTRY, type ToolSpec } from "@/lib/tools/registry";
 import { AUTOPILOT_MIGRATION_FILE } from "@/lib/autopilot/schema-guard";
@@ -246,6 +247,23 @@ describe("autopilot cron: running a due workflow as its owner", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ran: 0 });
     expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["whole", SUMMARY_MAX_CHARS],
+    ["up to the limit", SUMMARY_MAX_CHARS + 500],
+  ])("keeps a long answer %s in the run history", async (_, length) => {
+    mocks.dueRows = [workflow(1)];
+    const long = "A line of the result. ".repeat(SUMMARY_MAX_CHARS).slice(0, length - 1) + ".";
+    mocks.generateText.mockResolvedValueOnce({ ...(await mocks.generateText()), text: long });
+    mocks.generateText.mockClear();
+    await GET(cronRequest("GET", `Bearer ${SECRET}`));
+    expect(mocks.createAutopilotRun.mock.calls[0][0].summary).toBe(long.slice(0, SUMMARY_MAX_CHARS));
+  });
+
+  it("the guide gives the real length of a result in the run history", () => {
+    const steps = GUIDES.find((guide) => guide.slug === "autopilot")?.blocks.flatMap((block) => block.steps ?? []).join(" ");
+    expect(steps).toContain(`Nirlo keeps the first ${SUMMARY_MAX_CHARS.toLocaleString("en-US")} characters of each result.`);
   });
 
   it("creates the chat for workflow.userId, saves the assistant text and stores the model text as the run summary", async () => {
