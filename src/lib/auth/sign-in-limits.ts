@@ -147,8 +147,14 @@ export const beforeAuthRequest = (next: (ctx: never) => Promise<unknown>) =>
     await next(ctx as never);
   });
 
+/** The requests that have just set a new password, for the `after` hook: Better Auth does not tell it whose. */
+const passwordResets = new WeakMap<Request, string>();
+
 /** The `after` hook. A session was opened or renewed, in any way: this browser is known from now on. */
 export const afterAuthRequest = createAuthMiddleware(async (ctx) => {
+  // So is the browser where the owner chose a new password, with the link of the e-mail.
+  const resetEmail = ctx.request && passwordResets.get(ctx.request);
+  if (resetEmail) await knownBrowserCookie(ctx, resetEmail).write(randomUUID());
   if (!ctx.context.newSession) return;
   const { email } = ctx.context.newSession.user;
   const cookie = knownBrowserCookie(ctx, email);
@@ -161,8 +167,10 @@ export const afterAuthRequest = createAuthMiddleware(async (ctx) => {
 });
 
 /** For `onPasswordReset`: the owner has a new password. */
-export const forgetAfterReset = (user: { email: string }, request: Request | undefined) =>
-  forgetWrongPasswords(user.email, networkOf(request, {}, IPV6_BLOCK.account));
+export const forgetAfterReset = (user: { email: string }, request: Request | undefined) => {
+  if (request) passwordResets.set(request, user.email);
+  return forgetWrongPasswords(user.email, networkOf(request, {}, IPV6_BLOCK.account));
+};
 
 type UserCreateHook = NonNullable<NonNullable<NonNullable<NonNullable<BetterAuthOptions["databaseHooks"]>["user"]>["create"]>["before"]>;
 
