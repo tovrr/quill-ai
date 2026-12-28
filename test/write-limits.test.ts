@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ userId: "u0", saveMessage: vi.fn(), saved: [] as Record<string, unknown>[] }));
+const mocks = vi.hoisted(() => ({ userId: "u0", saveMessage: vi.fn(), entitlement: null as object | null, saved: [] as Record<string, unknown>[] }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => ({ user: { id: mocks.userId } }) } } }));
+vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.entitlement !== null }) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: async () => ({ id: "c1" }),
   getChatById: async () => undefined,
   getChatsByUserId: async () => [],
+  getUserEntitlementByUserId: async () => mocks.entitlement,
   saveMessage: mocks.saveMessage,
   updateChatTitle: async () => {},
 }));
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.userId = `writer-${++user}`;
   mocks.saved = [];
+  mocks.entitlement = null;
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -60,6 +63,17 @@ describe("import of a guest conversation", () => {
 
     mocks.userId = `writer-${++user}`;
     expect((await importGuest(request({ messages: messages(1) }))).status).toBe(200);
+  });
+
+  it.each([
+    ["Free", null, 20_000_000],
+    ["a trial", { status: "active", plan: "trial", trialEndsAt: new Date(Date.now() + 86_400_000) }, 20_000_000],
+    ["Pro", { status: "active", plan: "pro" }, 100_000_000],
+  ])("gives its files the limit of the account: %s", async (_name, entitlement, maxBytes) => {
+    mocks.entitlement = entitlement;
+    const parts = [{ type: "file", url: "data:text/plain;base64,YQ==" }];
+    expect((await importGuest(request({ messages: [{ role: "user", content: "", parts }] }))).status).toBe(200);
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ fileOwner: { userId: mocks.userId, maxBytes } }));
   });
 
   it.each([

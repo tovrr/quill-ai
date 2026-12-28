@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   saveMessage: vi.fn(),
   getChatById: vi.fn(),
   countSavedImages: vi.fn(),
-  getStoredImageBytes: vi.fn(),
+  getStoredFileBytes: vi.fn(),
   saveGeneratedImage: vi.fn(),
   paid: false,
 }));
@@ -25,7 +25,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   saveMessage: mocks.saveMessage,
   getChatById: mocks.getChatById,
   countSavedImages: mocks.countSavedImages,
-  getStoredImageBytes: mocks.getStoredImageBytes,
+  getStoredFileBytes: mocks.getStoredFileBytes,
   saveGeneratedImage: mocks.saveGeneratedImage,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
@@ -57,7 +57,7 @@ beforeEach(() => {
   mocks.paid = false;
   for (const level of ["info", "log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
   mocks.countSavedImages.mockResolvedValue(0);
-  mocks.getStoredImageBytes.mockResolvedValue(0);
+  mocks.getStoredFileBytes.mockResolvedValue(0);
   mocks.saveMessage.mockResolvedValue({});
   mocks.saveGeneratedImage.mockResolvedValue(SAVED);
   mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "AAAA" }, usage: {} });
@@ -145,17 +145,17 @@ describe("/api/generate-image: storage brake for the whole app", () => {
   };
 
   it("saves the image just under 500 MB", async () => {
-    mocks.getStoredImageBytes.mockResolvedValue(499_999_999);
+    mocks.getStoredFileBytes.mockResolvedValue(499_999_999);
     expect(await (await send({ prompt: "a", chatId: "chat-1" })).json()).toMatchObject(SAVED);
   });
 
   it("shows the image once without saving it from 500 MB", async () => {
-    mocks.getStoredImageBytes.mockResolvedValue(500_000_000);
+    mocks.getStoredFileBytes.mockResolvedValue(500_000_000);
     await expectShownOnce(await send({ prompt: "a", chatId: "chat-1" }));
   });
 
   it("follows MAX_STORED_IMAGE_BYTES, and ignores a value that is not a number", async () => {
-    mocks.getStoredImageBytes.mockResolvedValue(1000);
+    mocks.getStoredFileBytes.mockResolvedValue(1000);
     vi.stubEnv("MAX_STORED_IMAGE_BYTES", "abc");
     expect(await (await send({ prompt: "a", chatId: "chat-1" })).json()).toMatchObject(SAVED);
     mocks.saveGeneratedImage.mockClear();
@@ -204,7 +204,7 @@ describe("/api/generate-image: failures", () => {
 
     it("still shows it once when it cannot be saved, within the response limit", async () => {
       mocks.generateImage.mockResolvedValue(await bigPng());
-      mocks.getStoredImageBytes.mockResolvedValue(500_000_000);
+      mocks.getStoredFileBytes.mockResolvedValue(500_000_000);
       const res = await send({ prompt: "a", chatId: "chat-1" });
       const body = await res.text();
       expect(res.status).toBe(200);

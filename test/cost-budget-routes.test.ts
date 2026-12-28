@@ -50,7 +50,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   getChatById: vi.fn(async () => null),
   listChatImages: vi.fn(async () => []),
   countSavedImages: vi.fn(async () => 0),
-  getStoredImageBytes: vi.fn(async () => 0),
+  getStoredFileBytes: vi.fn(async () => 0),
   saveGeneratedImage: vi.fn(async () => ({ url: "/api/files/img-1", text: "![a red bicycle](/api/files/img-1)" })),
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));

@@ -28,7 +28,7 @@ import {
   countSavedImages,
   createChat,
   getChatById,
-  getStoredImageBytes,
+  getStoredFileBytes,
   saveGeneratedImage,
   saveMessage,
 } from "@/lib/data/db-helpers";
@@ -230,9 +230,9 @@ export async function POST(req: Request) {
     }
 
     try {
-      const storedBytes = await getStoredImageBytes();
+      const storedBytes = await getStoredFileBytes();
       if (storedBytes >= maxStoredImageBytes()) {
-        throw new Error(`storage brake, ${storedBytes} bytes of images in the database`);
+        throw new Error(`storage brake, ${storedBytes} bytes of files in the database`);
       }
       const saved = await saveGeneratedImage({ chatId, prompt, ...picture });
       logApiCompletion(requestContext, { status: 200 });

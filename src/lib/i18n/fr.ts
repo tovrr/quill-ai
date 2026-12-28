@@ -611,6 +611,8 @@ export const FR = {
   "This image was shown once but could not be saved.": "Cette image a été affichée une fois, mais n’a pas pu être enregistrée.",
   "This image is too large to be saved or shown. Please try again with a simpler description.": "Cette image est trop lourde pour être enregistrée ou affichée. Réessayez avec une description plus simple.",
   "You have reached your limit of {n} saved images. Delete a conversation that contains images to make room.": "Vous avez atteint votre limite de {n} images enregistrées. Supprimez une conversation qui contient des images pour faire de la place.",
+  "Your files were read for this answer but not saved: you have reached your limit of {n} MB of saved files. Delete a conversation that contains files to make room.": "Vos fichiers ont été lus pour cette réponse, mais pas enregistrés : vous avez atteint votre limite de {n} Mo de fichiers. Supprimez une conversation qui contient des fichiers pour faire de la place.",
+  "Your files were read for this answer but could not be saved. Attach them again if you need them later.": "Vos fichiers ont été lus pour cette réponse, mais n'ont pas pu être enregistrés. Joignez-les de nouveau si vous en avez besoin plus tard.",
   "Daily image limit reached": "Limite d’images du jour atteinte",
   "Monthly usage limit reached": "Limite du mois atteinte",
   "Too many image requests. Please retry shortly.": "Trop de demandes d’images. Réessayez dans un instant.",
