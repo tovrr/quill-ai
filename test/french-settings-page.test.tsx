@@ -146,6 +146,20 @@ describe("/settings", () => {
     expect(html).not.toMatch(/14[.,]99|\/month/);
   });
 
+  it("shows no button to a billing portal that cannot open", async () => {
+    entitlement.current = { plan: "trial", status: "active", trialEndsAt: new Date("2027-01-15T12:00:00Z"), stripeCustomerId: "cus_old" } as typeof entitlement.current;
+    const neverPaid = await renderPage();
+    expect(neverPaid).not.toContain("/api/stripe/portal");
+    expect(neverPaid).toContain("See plans");
+
+    // Back from the portal: Stripe does not know this customer.
+    entitlement.current = { plan: "pro", status: "active", stripeSubscriptionId: "sub_old", stripeCustomerId: "cus_old" } as typeof entitlement.current;
+    expect(await renderPage()).toContain("/api/stripe/portal");
+    expect(await renderPage({ billing: "missing" })).not.toContain("/api/stripe/portal");
+    // An error of the moment does not hide it.
+    expect(await renderPage({ billing: "error" })).toContain("/api/stripe/portal");
+  });
+
   it("shows an access given by Nirlo as Pro with nothing to pay, whatever its row says", async () => {
     entitlement.source = "env";
     for (const row of [

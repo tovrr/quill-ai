@@ -7,9 +7,13 @@ type EntitlementForDisplay = {
   stripeSubscriptionId?: string | null;
 } | null | undefined;
 
-/** The Stripe billing portal opens only for an account Stripe knows. */
+/**
+ * The Stripe billing portal, only for an account that has, or had, something to bill. A customer id
+ * alone is not enough: opening the payment page saves one, and so did the Stripe test mode.
+ */
 export function canManageBilling(entitlement: EntitlementForDisplay): boolean {
-  return Boolean(entitlement?.stripeCustomerId);
+  if (!entitlement?.stripeCustomerId) return false;
+  return Boolean(entitlement.stripeSubscriptionId) || entitlement.plan === "pro" || entitlement.plan === "team";
 }
 
 /**
