@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
+import { TrialLink } from "@/components/pricing/TrialLink";
 import { PLANS, PRO_SALES_OPEN } from "@/lib/stripe/types";
 import { FooterLinks } from "@/components/site/FooterLinks";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
@@ -122,13 +123,8 @@ export function PricingView({ locale }: { locale: Locale }) {
               <CheckoutButton plan="pro" locale={locale} className="mb-6" />
             ) : (
               <div className="mb-6">
-                <Link
-                  href="/login?tab=signup"
-                  className="flex items-center justify-center h-10 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all"
-                >
-                  {t("Try Pro free for 7 days")}
-                </Link>
-                <p className="mt-2 text-xs text-quill-muted leading-relaxed">
+                <TrialLink>{t("Try Pro free for 7 days")}</TrialLink>
+                <p className="text-xs text-quill-muted leading-relaxed">
                   {t("Pro is not on sale yet. Every new account gets 7 days of Pro, no card required.")}
                 </p>
               </div>

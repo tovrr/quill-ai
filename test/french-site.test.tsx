@@ -122,6 +122,7 @@ describe("French texts of the site", () => {
 
   it("explains a refused payment in French, whatever the server answers", () => {
     expect(checkoutText("fr", "You already have a subscription. Manage it from Settings > Plan and usage.")).toContain("déjà un abonnement");
+    expect(checkoutText("fr", "Pro is not on sale yet.")).toBe("Pro n’est pas encore en vente.");
     expect(checkoutText("fr", "Plan is not configured for checkout")).toBe(CHECKOUT_FR["Failed to create checkout session"]);
     expect(checkoutText("en", "Plan is not configured for checkout")).toBe("Plan is not configured for checkout");
   });

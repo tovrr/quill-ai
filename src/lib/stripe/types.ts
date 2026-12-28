@@ -104,6 +104,10 @@ export const PLANS = {
  * /pricing offers the free trial instead: Stripe still holds the old price. Set it to true only once
  * STRIPE_PRICE_ID_PRO is the price shown here (PLANS.PRO.price, in euros, VAT included). The trial,
  * the billing portal and the webhook do not read it.
+ *
+ * Before setting it to true: Settings then shows PLANS.PRO.price to every Pro subscriber. Someone who
+ * subscribed at the old price would read a wrong amount, so either compare their stored stripePriceId
+ * with the current price there, or move them to the new price in Stripe first.
  */
 export const PRO_SALES_OPEN: boolean = false;
 

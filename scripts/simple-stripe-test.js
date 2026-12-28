@@ -13,9 +13,9 @@ const PLANS = {
 };
 
 console.log('\n2. Testing plan configuration:');
-console.log(`   ✅ Free plan: $${PLANS.FREE.price}/mo`);
-console.log(`   ✅ Pro plan: $${PLANS.PRO.price}/mo (${PLANS.PRO.priceId})`);
-console.log(`   ✅ Team plan: $${PLANS.TEAM.price}/mo (${PLANS.TEAM.priceId})`);
+console.log(`   ✅ Free plan: €${PLANS.FREE.price}/mo`);
+console.log(`   ✅ Pro plan: €${PLANS.PRO.price}/mo (${PLANS.PRO.priceId})`);
+console.log(`   ✅ Team plan: €${PLANS.TEAM.price}/mo (${PLANS.TEAM.priceId})`);
 
 // Test checkout configuration
 const checkoutConfig = {
