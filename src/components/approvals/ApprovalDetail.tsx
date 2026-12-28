@@ -122,7 +122,7 @@ export function ApprovalDetail({
                   <td className="py-3 pr-4">{formatDateTime(run.startedAt, locale)}</td>
                   <td className={`py-3 pr-4 ${RUN_STATUS[run.status].className}`}>{t(RUN_STATUS[run.status].label)}</td>
                   <td className="py-3">
-                    <ClampedText text={runText((run.status === "success" ? run.summary : (run.errorMessage ?? run.summary)) ?? "—")} />
+                    <ClampedText markdown={run.status === "success"} text={runText((run.status === "success" ? run.summary : (run.errorMessage ?? run.summary)) ?? "—")} />
                   </td>
                 </tr>
               ))}

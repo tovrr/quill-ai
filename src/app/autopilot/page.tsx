@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { ClampedText } from "@/components/ui/clamped-text";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { plainTextOfMarkdown } from "@/lib/ai/markdown-plain";
 import { authClient } from "@/lib/auth/client";
 import { readApiError } from "@/lib/autopilot/api-error";
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
@@ -701,7 +702,7 @@ export default function AutopilotPage() {
                       {/* Last run summary inline */}
                       {!isRunning && lastRun?.summary && (
                         <p className="mt-1 rounded-lg border border-quill-border bg-quill-bg px-2 py-1.5 text-xs text-quill-muted line-clamp-2">
-                          {runText(lastRun.summary)}
+                          {plainTextOfMarkdown(runText(lastRun.summary))}
                         </p>
                       )}
                     </div>
@@ -780,7 +781,7 @@ export default function AutopilotPage() {
                           {run.mode === "observe" && <span className="text-xs text-quill-muted">{t("dry run")}</span>}
                         </div>
                         {run.summary && (
-                          <ClampedText text={runText(run.summary)} className="mt-0.5 text-xs text-quill-muted" />
+                          <ClampedText text={runText(run.summary)} markdown className="mt-0.5 text-xs text-quill-muted" />
                         )}
                         {run.toolCalls && run.toolCalls.length > 0 && (
                           <p className="mt-0.5 text-xs text-quill-muted line-clamp-1">

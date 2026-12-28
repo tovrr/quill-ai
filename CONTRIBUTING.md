@@ -1,10 +1,12 @@
 # Contributing to Quill AI
 
-Thanks for your interest in contributing.
+Outside contributions are closed: the code is under "all rights reserved", see [LICENSE](./LICENSE). You can still report a problem in an issue, or a vulnerability as described in [SECURITY.md](./SECURITY.md).
+
+The rest of this page is for people who have the owner's written permission to work on the code. To ask for it, write to legal@nirlo.app.
 
 ## Development Setup
 
-1. Fork the repository
+1. Clone the repository
 2. Create a feature branch from `main`
 3. Install dependencies
 
