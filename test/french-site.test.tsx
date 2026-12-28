@@ -38,7 +38,7 @@ const SAME = new Set(Object.entries({ ...FR, ...SITE_FR, ...HERO_FR }).flatMap((
 /** Every text and every spoken or hovered attribute of a page, one by one. */
 function shown(html: string): string[] {
   const attributes = [...html.matchAll(/ (?:alt|title|aria-label)="([^"]*)"/g)].map((match) => match[1]);
-  return [...html.replace(/<[^>]*>/g, "\n").split("\n"), ...attributes].map((text) => text.trim()).filter(Boolean);
+  return [...html.replace(/<script\b[^>]*>.*?<\/script>/gs, "").replace(/<[^>]*>/g, "\n").split("\n"), ...attributes].map((text) => text.trim()).filter(Boolean);
 }
 
 describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata }) => {
@@ -60,7 +60,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "© 2026 Nirlo", ...KILLERS.map(({ name }) => name)];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "© 2026 Nirlo", "LinkedIn", ...KILLERS.map(({ name }) => name)];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 

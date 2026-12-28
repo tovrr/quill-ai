@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { siteTranslator } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
@@ -86,13 +87,14 @@ export function DeleteAccountView({ locale }: { locale: Locale }) {
           </Part>
         </div>
 
-        <div className="mt-16 flex gap-4 border-t border-quill-border pt-8 text-xs text-quill-muted">
+        <div className="mt-16 flex flex-wrap gap-x-4 gap-y-1 border-t border-quill-border pt-8 text-xs text-quill-muted">
           <Link href="/privacy" className="hover:text-quill-text transition-colors">
             {t("Privacy")}
           </Link>
           <Link href="/terms" className="hover:text-quill-text transition-colors">
             {t("Terms")}
           </Link>
+          <SocialLinks locale={locale} />
         </div>
       </main>
     </div>

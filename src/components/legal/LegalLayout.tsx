@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 
 interface Section {
@@ -72,10 +73,11 @@ export function LegalLayout({ title, subtitle, lastUpdated, sections }: LegalLay
               legal@nirlo.app
             </a>
           </p>
-          <div className="flex gap-4 mt-4">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-4">
             <Link href="/privacy" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Privacy Policy</Link>
             <Link href="/terms" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Terms of Service</Link>
             <Link href="/docs" className="text-xs text-quill-muted hover:text-quill-text transition-colors">Documentation</Link>
+            <SocialLinks locale="en" />
           </div>
         </div>
       </main>

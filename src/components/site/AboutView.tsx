@@ -18,6 +18,7 @@ import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { KILLERS, type KillerIconKey } from "@/lib/ai/killers";
 import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
@@ -433,6 +434,7 @@ export function AboutView({ locale }: { locale: Locale }) {
             <Link href="/docs" className="hover:text-quill-text transition-colors">{t("Docs")}</Link>
             <Link href="/privacy" className="hover:text-quill-text transition-colors">{t("Privacy")}</Link>
             <Link href="/terms" className="hover:text-quill-text transition-colors">{t("Terms")}</Link>
+            <SocialLinks locale={locale} />
             <LanguageLink locale={locale} page="/about" />
           </div>
         </div>

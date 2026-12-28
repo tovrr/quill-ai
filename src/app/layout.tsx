@@ -9,6 +9,7 @@ import { DeviceAwareness } from "@/components/DeviceAwareness";
 import { NativeSignInListener } from "@/components/auth/NativeSignInListener";
 import { getLocaleMessages, getTranslator } from "@/lib/i18n/server";
 import { isAndroidApp, viewportFitFor } from "@/lib/mobile-app";
+import { X_HANDLE } from "@/lib/seo/organization";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -112,6 +113,7 @@ const METADATA: Metadata = {
 
   twitter: {
     card: "summary_large_image",
+    site: X_HANDLE,
     title: "Nirlo",
     description: "Secure control center for AI agents",
     images: ["/twitter-image"],

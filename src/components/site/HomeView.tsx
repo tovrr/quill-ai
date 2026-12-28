@@ -6,9 +6,11 @@ import { HeroInput } from "@/components/HeroInput";
 import { ActivityPreview } from "@/components/home/ActivityPreview";
 import { ControlPreview } from "@/components/home/ControlPreview";
 import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { siteTranslator } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
+import { ORGANIZATION } from "@/lib/seo/organization";
 
 // What Nirlo sells is the control of agents, so their activity log comes first and the chat last.
 // The other features are at /about.
@@ -17,6 +19,7 @@ export function HomeView({ locale }: { locale: Locale }) {
   return (
     <div lang={locale} className="relative flex min-h-screen flex-col overflow-x-clip bg-quill-bg text-quill-text">
       <SiteLanguage locale={locale} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORGANIZATION) }} />
       {/* Nav */}
       <nav className="shrink-0 border-b border-quill-border">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
@@ -151,6 +154,7 @@ export function HomeView({ locale }: { locale: Locale }) {
             <Link href="/terms" className="hover:text-quill-text transition-colors">
               {t("Terms")}
             </Link>
+            <SocialLinks locale={locale} />
             <LanguageLink locale={locale} page="/" />
           </div>
         </div>

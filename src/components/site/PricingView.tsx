@@ -4,6 +4,7 @@ import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
 import { PLANS } from "@/lib/stripe/types";
 import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
@@ -185,6 +186,7 @@ export function PricingView({ locale }: { locale: Locale }) {
             <Link href="/terms" className="hover:text-quill-text transition-colors">
               {t("Terms")}
             </Link>
+            <SocialLinks locale={locale} />
             <LanguageLink locale={locale} page="/pricing" />
           </div>
         </div>
