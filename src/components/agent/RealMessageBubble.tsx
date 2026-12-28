@@ -27,7 +27,7 @@ import {
   resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
-import { isUnreadableCreation, parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
@@ -482,31 +482,14 @@ export const ARTIFACT_KIND_LABELS: Record<BuilderArtifactType, Message> = {
   document: "Document",
 };
 
-/** The start and end of the creation in an answer: its tags, its JSON block or its bare JSON. */
-function creationSpan(text: string): [start: number, end: number] | null {
-  const open = text.search(/<quill-artifact>/i);
-  if (open >= 0) {
-    const length = text.slice(open).search(/<\/quill-artifact>/i);
-    return [open, length < 0 ? text.length : open + length + "</quill-artifact>".length];
-  }
-  const version = text.indexOf('"artifactVersion"');
-  const fence = version < 0 ? -1 : text.lastIndexOf("```json", version);
-  const fenceEnd = fence < 0 ? -1 : text.indexOf("```", fence + 3);
-  if (fenceEnd > version) return [fence, fenceEnd + 3];
-  const start = version < 0 ? -1 : text.lastIndexOf("{", version);
-  return start < 0 ? null : [start, Math.max(text.lastIndexOf("}") + 1, version)];
-}
-
 /**
  * What "Copy" gives for an answer: the page, document or files it holds, without the envelope, and
- * the text around them.
+ * the text around them. The whole answer when it is not sure where the creation ends.
  */
 export function answerToCopy(text: string): string {
-  if (!parseBuilderArtifact(text)) return text;
-  const { copy } = canvasSource(text);
-  const span = creationSpan(text);
-  if (!span) return copy;
-  return [text.slice(0, span[0]).trim(), copy, text.slice(span[1]).trim()].filter(Boolean).join("\n\n");
+  const around = textAroundCreation(text);
+  if (!around) return text;
+  return [around[0].trim(), canvasSource(text).copy, around[1].trim()].filter(Boolean).join("\n\n");
 }
 
 function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {

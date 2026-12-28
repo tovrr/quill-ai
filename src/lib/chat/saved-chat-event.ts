@@ -29,14 +29,21 @@ export async function showSavedChatOnce(
 ): Promise<void> {
   if (!screen.isAuthenticated || isListed.current) return;
   isListed.current = true;
+  let isRenamed = false;
+  const stopListening = onSavedChat((chat) => {
+    if (chat.id === chatId) isRenamed = true;
+  });
   try {
     const { title } = await fetchSavedConversation(chatId);
-    if (!title) return;
+    // A name saved during the read is newer than the one just read, and the sidebar already has it.
+    if (!title || isRenamed) return;
     // A title the person is typing, or has just saved, stays.
     screen.updateTitle((shown) => (shown === UNNAMED_CHAT_TITLE ? title : shown));
     announceSavedChat({ id: chatId, title });
   } catch {
     isListed.current = false;
+  } finally {
+    stopListening();
   }
 }
 

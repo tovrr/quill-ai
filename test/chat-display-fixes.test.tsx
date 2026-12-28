@@ -76,6 +76,36 @@ describe("copying an answer", () => {
     }
   });
 
+  it("ends the creation where its JSON closes", () => {
+    const markdown = "# Plan\n\n```js\nconst a = { b: 1 };\n```\n\nThe end }";
+    const json = JSON.stringify({ artifactVersion: 1, artifact: { type: "document", title: "D", payload: { markdown } } });
+    const after = "Use {name} here, or:\n\n```js\nrun({});\n```";
+    const blocks = [json, `${json}}`, `<quill-artifact>${json}</quill-artifact>`];
+    const fenced = blocks.flatMap((block) => [`\`\`\`json\n${block}\n\`\`\``, `\`\`\`\n${block}\n\`\`\``]);
+    for (const block of [...blocks, ...fenced]) {
+      expect(answerToCopy(`Before {this}:\n${block}\n${after}`)).toBe(`Before {this}:\n\n${markdown}\n\n${after}`);
+      expect(answerToCopy(block)).toBe(markdown);
+    }
+  });
+
+  it("gives the whole answer when the end of the creation is not sure", () => {
+    const json = JSON.stringify({ artifactVersion: 1, artifact: { type: "document", title: "D", payload: { markdown: "# Plan" } } });
+    for (const text of [
+      `\`\`\`json\n${json.slice(0, -1)}\n\`\`\`\nUse {name} here}`,
+      `<quill-artifact>${json}\nA note</quill-artifact>`,
+      `<quill-artifact>${json}\nA note`,
+      `Before\n${json.slice(0, -9)}`,
+    ]) {
+      expect(answerToCopy(text)).toBe(text);
+    }
+  });
+
+  it("leaves the code blocks beside a creation whole", () => {
+    const block = envelope({ type: "document", title: "D", payload: { markdown: "# Plan" } });
+    const code = "```js\na();\n```";
+    expect(answerToCopy(`${code}\n${block}\n${code}`)).toBe(`${code}\n\n# Plan\n\n${code}`);
+  });
+
   it("keeps an ordinary answer as it is", () => {
     const text = "**Yes**\n\n```html\n<p>Hi</p>\n```";
     expect(answerToCopy(text)).toBe(text);
@@ -193,6 +223,15 @@ describe("a new chat in the sidebar", () => {
       vi.stubGlobal("fetch", answerWith("Coffee club"));
       await showSavedChatOnce("a", { current: false }, screen);
       expect(title).toBe("Mine");
+    });
+
+    it("keeps a name saved during the read", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => {
+        announceSavedChat({ id: "a", title: "Mine" });
+        return Response.json({ chat: { title: "Coffee club" }, messages: [{ id: "m1" }] });
+      }));
+      await showSavedChatOnce("a", { current: false }, screen);
+      expect(announced.mock.calls).toEqual([[{ id: "a", title: "Mine" }]]);
     });
 
     it("is looked for when an answer starts and after a generated image", () => {

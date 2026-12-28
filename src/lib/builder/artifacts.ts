@@ -720,6 +720,61 @@ export function parseBuilderArtifact(content: string): BuilderArtifact | null {
   return salvageFileMapFromRawText(content);
 }
 
+/** `before` and `after` without the code block that opens at the end of one and closes at the start of the other. */
+function withoutFence(before: string, after: string): [before: string, after: string] {
+  const fence = before.trimEnd().lastIndexOf("```");
+  const isOpen = fence >= 0 && /^```\w*$/.test(before.slice(fence).trimEnd());
+  const rest = after.trimStart();
+  return isOpen && /^```(?!\w)/.test(rest) ? [before.slice(0, fence), rest.slice(3)] : [before, after];
+}
+
+/** The text before and after the JSON that starts at `start`, or null when its end is not sure. A brace too many is not text. */
+function aroundJson(content: string, start: number): [before: string, after: string] | null {
+  const after = start < 0 ? null : textAfterJson(content, start, 0);
+  if (after === null || parseLooseJson(content.slice(start, content.length - after.length), true) === null) return null;
+  return withoutFence(content.slice(0, start), after.replace(/^\s*[}\]]+/, ""));
+}
+
+function aroundTags(content: string): [before: string, after: string] | null {
+  const open = /<quill-artifact>/i.exec(content);
+  if (!open) return null;
+  const start = open.index + open[0].length;
+  const length = content.slice(start).search(/<\/quill-artifact>/i);
+  if (length < 0) return null;
+  const body = content.slice(start, start + length);
+  const json = body.indexOf("{");
+  if (json < 0) return null;
+  // Something else than the JSON between the tags would be lost.
+  const inside = withoutFence(body.slice(0, json), (textAfterJson(body, json, 0) ?? "?").replace(/^[\s}\]]+/, ""));
+  if (inside.some((text) => text.trim())) return null;
+  return withoutFence(content.slice(0, open.index), content.slice(start + length + "</quill-artifact>".length));
+}
+
+/**
+ * The text before and after the creation that `parseBuilderArtifact` reads in an answer, without its
+ * tags or code block. Null when there is none, or when a part of the text could be lost.
+ */
+export function textAroundCreation(content: string): [before: string, after: string] | null {
+  const shown = parseBuilderArtifact(content);
+  if (!shown) return null;
+  const isShown = (around: [string, string] | null): around is [string, string] =>
+    around !== null &&
+    JSON.stringify(parseBuilderArtifact(content.slice(around[0].length, content.length - around[1].length))) === JSON.stringify(shown);
+
+  const tagged = aroundTags(content);
+  if (tagged) return isShown(tagged) ? tagged : null;
+  if (/<quill-artifact>/i.test(content)) return null;
+  const starts = [
+    content.search(/\{\s{0,99}"artifactVersion"\s{0,99}:/),
+    content.indexOf("{", Math.max(0, content.search(/```json\n/i))),
+  ];
+  for (const start of starts) {
+    const around = aroundJson(content, start);
+    if (isShown(around)) return around;
+  }
+  return null;
+}
+
 /** What JSON.parse stops on, in words of our own: its message quotes the text. */
 const JSON_FAULTS: ReadonlyArray<[RegExp, string]> = [
   [/bad control character/i, "raw_line_break"],
