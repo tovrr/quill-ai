@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { editableFields, saveWorkflowEdit } from "@/lib/autopilot/edit-workflow";
+import { editableFields, isKnownTimezone, saveWorkflowEdit } from "@/lib/autopilot/edit-workflow";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/autopilot/status-change";
 import { inEnglish } from "@/lib/i18n/translate";
 
@@ -46,5 +46,23 @@ describe("editing a workflow from the page", () => {
     expect(await save()).toEqual({ error: 'Could not update "Digest". Please try again.' });
     answer(async () => Promise.reject(new TypeError("Failed to fetch")));
     expect(await save()).toEqual({ error: NETWORK_ERROR_MESSAGE });
+  });
+
+  it("refuses a mistyped timezone before it is sent", async () => {
+    const fetch = answer(async () => Response.json({ workflow }));
+    for (const timezone of ["Europe/Brussel", " "]) {
+      expect(await saveWorkflowEdit(workflow, { ...workflow, timezone }, inEnglish)).toEqual({ error: "Invalid payload" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps a saved timezone that this browser does not know", async () => {
+    const old = { ...workflow, timezone: "Not/Known" };
+    answer(async () => Response.json({ workflow: old }));
+    expect(await saveWorkflowEdit(old, { ...old, name: "New" }, inEnglish)).toEqual({ workflow: old });
+  });
+
+  it("knows real timezones", () => {
+    for (const timezone of ["UTC", "Europe/Brussels", " America/New_York "]) expect(isKnownTimezone(timezone)).toBe(true);
   });
 });

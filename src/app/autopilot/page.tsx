@@ -31,7 +31,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { plainTextOfMarkdown } from "@/lib/ai/markdown-plain";
 import { authClient } from "@/lib/auth/client";
 import { readApiError } from "@/lib/autopilot/api-error";
-import { editableFields, saveWorkflowEdit, type WorkflowFields } from "@/lib/autopilot/edit-workflow";
+import { isKnownTimezone, saveWorkflowEdit, type WorkflowFields } from "@/lib/autopilot/edit-workflow";
+import { afterDelete, closeForm, openNewForm, startEdit, type WorkflowForm } from "@/lib/autopilot/workflow-form";
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
@@ -120,10 +121,10 @@ export default function AutopilotPage() {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loadingWorkflows, setLoadingWorkflows] = useState(true);
-  const [showNewForm, setShowNewForm] = useState(false);
-  const [form, setForm] = useState<WorkflowFields>(DEFAULT_FORM);
-  // The workflow the form edits, with the draft of a new one to put back afterwards.
-  const [editing, setEditing] = useState<{ workflow: Workflow; draft: WorkflowFields } | null>(null);
+  const [formState, setFormState] = useState<WorkflowForm<Workflow>>({ open: false, fields: DEFAULT_FORM, editing: null });
+  const { open: showNewForm, fields: form, editing } = formState;
+  const setForm = (change: (fields: WorkflowFields) => WorkflowFields) =>
+    setFormState((state) => ({ ...state, fields: change(state.fields) }));
   const [formError, setFormError] = useState<string | null>(null);
   const [formSaving, setFormSaving] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
@@ -223,33 +224,23 @@ export default function AutopilotPage() {
     setRequestHint(null);
     setFormError(null);
     focusFormRef.current = true;
-    setShowNewForm(true);
+    setFormState(openNewForm);
   }
 
   function handleEdit(workflow: Workflow) {
-    setEditing({ workflow, draft: editing?.draft ?? form });
-    setForm(editableFields(workflow));
+    setFormState((state) => startEdit(state, workflow));
     setFormError(null);
     focusFormRef.current = true;
-    setShowNewForm(true);
   }
 
-  function stopEditing() {
-    if (!editing) return;
-    setForm(editing.draft);
-    setEditing(null);
-  }
-
-  function openNewForm() {
-    stopEditing();
+  function handleOpenNewForm() {
+    setFormState(openNewForm);
     setFormError(null);
-    setShowNewForm(true);
   }
 
-  function closeForm() {
-    stopEditing();
+  function handleCloseForm() {
+    setFormState(closeForm);
     setFormError(null);
-    setShowNewForm(false);
   }
 
   async function handleSaveEdit(workflow: Workflow) {
@@ -262,13 +253,17 @@ export default function AutopilotPage() {
       return;
     }
     setWorkflows((prev) => prev.map((w) => (w.id === workflow.id ? result.workflow : w)));
-    closeForm();
+    handleCloseForm();
     showToast(t('"{name}" updated', { name: result.workflow.name }));
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (editing) return handleSaveEdit(editing.workflow);
+    if (!isKnownTimezone(form.timezone)) {
+      setFormError("Invalid payload");
+      return;
+    }
     setFormError(null);
     setFormSaving(true);
     try {
@@ -285,10 +280,9 @@ export default function AutopilotPage() {
       if (data.workflow) {
         setWorkflows((prev) => [data.workflow!, ...prev]);
       }
-      setForm(DEFAULT_FORM);
+      setFormState({ open: false, fields: DEFAULT_FORM, editing: null });
       setRequestText("");
       setRequestHint(null);
-      setShowNewForm(false);
       showToast(t('"{name}" created as a dry run', { name: form.name }));
     } catch {
       setFormError(NETWORK_ERROR_MESSAGE);
@@ -387,7 +381,7 @@ export default function AutopilotPage() {
       });
       if (res.ok) {
         setWorkflows((prev) => prev.filter((w) => w.id !== workflow.id));
-        if (editing?.workflow.id === workflow.id) closeForm();
+        setFormState((state) => afterDelete(state, workflow.id));
         showToast(t('"{name}" deleted', { name: workflow.name }));
       }
     } finally {
@@ -458,7 +452,8 @@ export default function AutopilotPage() {
           <Button
             type="button"
             className="h-8 shrink-0 items-center gap-1.5 rounded-lg bg-quill-accent px-3 text-xs font-medium text-white hover:opacity-90"
-            onClick={openNewForm}
+            onClick={handleOpenNewForm}
+            disabled={formSaving}
           >
             <PlusIcon className="h-3.5 w-3.5" />
             <span className="max-sm:sr-only">{t("New workflow")}</span>
@@ -479,7 +474,7 @@ export default function AutopilotPage() {
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 rounded-md text-quill-muted hover:text-quill-text"
-                  onClick={closeForm}
+                  onClick={handleCloseForm}
                   disabled={formSaving}
                 >
                   <XMarkIcon className="h-4 w-4" />
@@ -593,7 +588,7 @@ export default function AutopilotPage() {
                     type="button"
                     variant="outline"
                     className="h-auto rounded-lg px-4 py-2 text-xs font-medium text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
-                    onClick={closeForm}
+                    onClick={handleCloseForm}
                     disabled={formSaving}
                   >
                     {t("Cancel")}
@@ -620,7 +615,8 @@ export default function AutopilotPage() {
               <Button
                 type="button"
                 className="mt-2 h-auto items-center gap-1.5 rounded-lg bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
-                onClick={openNewForm}
+                onClick={handleOpenNewForm}
+                disabled={formSaving}
               >
                 <PlusIcon className="h-3.5 w-3.5" />
                 {t("Create your first workflow")}
