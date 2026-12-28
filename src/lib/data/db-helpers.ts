@@ -168,9 +168,10 @@ async function insertFiles(chatId: string, files: NewFile[], owner: FileOwner): 
   return Number(size.rows[0]?.bytes ?? 0) + added > owner.maxBytes ? "account" : "all";
 }
 
-export async function getUserEmailById(userId: string): Promise<string | null> {
-  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { email: true } });
-  return user?.email ?? null;
+/** The account's e-mail address, or null while it is not confirmed. */
+export async function getConfirmedEmailByUserId(userId: string): Promise<string | null> {
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { email: true, emailVerified: true } });
+  return user?.emailVerified === true ? user.email : null;
 }
 
 export async function getChatsByUserId(userId: string) {

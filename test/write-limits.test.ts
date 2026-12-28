@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ userId: "u0", saveMessage: vi.fn(), entitlement: null as object | null, saved: [] as Record<string, unknown>[] }));
+const mocks = vi.hoisted(() => ({ userId: "u0", saveMessage: vi.fn(), entitlement: null as object | null, fromSettings: false, saved: [] as Record<string, unknown>[] }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => ({ user: { id: mocks.userId } }) } } }));
 vi.mock("@/lib/auth/entitlements", () => ({
-  hasAccessFromSettings: async () => false,
+  isListedAsPaid: async () => mocks.fromSettings,
   resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.entitlement !== null }),
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -77,6 +77,14 @@ describe("import of a guest conversation", () => {
     const parts = [{ type: "file", url: "data:text/plain;base64,YQ==" }];
     expect((await importGuest(request({ messages: [{ role: "user", content: "", parts }] }))).status).toBe(200);
     expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ fileOwner: { userId: mocks.userId, maxBytes } }));
+  });
+
+  it("gives the files of a trial with access from the server's settings Pro's limit", async () => {
+    mocks.entitlement = { status: "active", plan: "trial", trialEndsAt: new Date(Date.now() + 86_400_000) };
+    mocks.fromSettings = true;
+    await importGuest(request({ messages: [{ role: "user", content: "", parts: [{ type: "file", url: "data:text/plain;base64,YQ==" }] }] }));
+    mocks.fromSettings = false;
+    expect(mocks.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ fileOwner: { userId: mocks.userId, maxBytes: 100_000_000 } }));
   });
 
   it.each([
