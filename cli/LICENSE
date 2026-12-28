@@ -1,0 +1,29 @@
+Copyright (c) 2026 tovrr. All rights reserved.
+
+The source code in this repository is published for reading. Except as stated
+below, no permission is given to use, copy, modify, publish, distribute,
+sublicense or sell it, in whole or in part, without prior written permission
+from the copyright holder. To ask for permission: legal@nirlo.app.
+
+1. Tools for your computer. You may download, install and run, free of
+   charge, the Claude Code plugin in integrations/claude-code and the command
+   line tool in cli, to use them with Nirlo. The Hermes skill in
+   src/lib/integrations/hermes-skill stays under the MIT License, as stated in
+   its file.
+
+2. Evaluation. You may download the source code, install it and run it on your
+   own computer, only to evaluate Nirlo. Production use, commercial use and
+   offering it to other people are not permitted.
+
+3. Earlier versions. Versions of this repository published under the MIT License
+   stay available under that license. This notice applies to the versions that
+   contain it.
+
+4. Third-party software. Third-party components keep their own licenses.
+
+5. GitHub. Nothing here limits the rights that GitHub's Terms of Service give to
+   its users for public repositories, such as viewing and forking.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR
+ANY CLAIM OR DAMAGE ARISING FROM THE SOFTWARE OR ITS USE.
