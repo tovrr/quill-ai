@@ -35,6 +35,17 @@ export function failedBuildRequest(messages: Messages): string | null {
   return [request.slice(0, MAX_QUOTED_REQUEST - later.length), later].filter(Boolean).join("\n");
 }
 
+/**
+ * What the next creation is, to choose its type: the last message, with the failed request before it
+ * when it only changes that request or speaks of the failure.
+ */
+export function requestForType(messages: Messages): string {
+  const last = messages.at(-1)?.content ?? "";
+  const before = beforeFailure(messages);
+  if (!before || detectBuildIntent(last)) return last;
+  return [...requestBefore(before).asks, last].join("\n");
+}
+
 /** The reason the user read, without the advice on what to select, and an end to the request. */
 function closedBuildText(answer: string): string {
   const reason = BUILDER_NOTICES.has(answer.trim()) ? answer.trim().split(". ")[0] : "Nothing was built: the result could not be read";

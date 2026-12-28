@@ -43,6 +43,17 @@ function getBundleEntry(files: Record<string, string>, preferred?: string): stri
   return fallbackSource ?? null;
 }
 
+const MOUNTS = /\b(?:createRoot|hydrateRoot)\b/;
+
+/** The file to run, and whether it only exports the app: the preview then shows its default export. */
+function getPreviewEntry(files: Record<string, string>, preferred?: string): { entry: string; mount: boolean } | null {
+  const entry = getBundleEntry(files, preferred);
+  if (!entry || MOUNTS.test(files[entry])) return entry ? { entry, mount: false } : null;
+  // The model named App.js as the entry although index.js starts the app.
+  const starter = Object.keys(files).find((path) => /\.[jt]sx?$/.test(path) && MOUNTS.test(files[path]));
+  return starter ? { entry: starter, mount: false } : { entry, mount: true };
+}
+
 /**
  * Embed a JS value as JSON inside a <script> block without the risk of
  * "</script>" appearing in the literal and breaking the HTML parser.
@@ -55,9 +66,9 @@ export function generatePreviewHtml(
   files: Record<string, string>,
   entry?: string,
 ): string {
-  const resolvedEntry = getBundleEntry(files, entry);
+  const resolvedEntry = getPreviewEntry(files, entry);
   const filesJson = toEmbeddedJson(files);
-  const entryJson = toEmbeddedJson(resolvedEntry ?? "");
+  const entryJson = toEmbeddedJson(resolvedEntry?.entry ?? "");
 
   return `<!doctype html>
 <html>
@@ -78,8 +89,10 @@ export function generatePreviewHtml(
     </script>
     <style>
       html, body, #root { height: 100%; margin: 0; }
+      /* No app to show: the message below would be out of sight. */
+      #root:empty { height: 0; }
       body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b0b13; color: #e7e7f0; }
-      .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); color: #f7b0b0; font-size: 12px; white-space: pre-wrap; font-family: monospace; }
+      .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: #22111a; color: #f7b0b0; font-size: 12px; white-space: pre-wrap; font-family: monospace; }
     </style>
   </head>
   <body>
@@ -155,9 +168,43 @@ export function generatePreviewHtml(
         return code;
       };
 
+      // On an HTML tag, JSX takes an object: React stops the whole app on style="color: red".
+      const styleStrings = ({ types: t }) => ({
+        visitor: {
+          JSXAttribute({ node, parent }) {
+            if (node.name.name !== "style" || !/^[a-z]/.test(parent.name.name ?? "")) return;
+            const value = t.isJSXExpressionContainer(node.value) ? node.value.expression : node.value;
+            const text = t.isTemplateLiteral(value) && value.quasis.length === 1 ? value.quasis[0].value.cooked : t.isStringLiteral(value) ? value.value : null;
+            if (text === null) return;
+            // A semicolon inside url(data:image/png;base64,...) does not end the rule.
+            const parts = [];
+            let open = false;
+            for (const part of text.split(";")) {
+              if (open) parts[parts.length - 1].push(part);
+              else parts.push([part]);
+              if (/[()]/.test(part)) open = part.lastIndexOf("(") > part.lastIndexOf(")");
+            }
+            const rules = parts.map((part) => part.join(";")).flatMap((rule) => {
+              const colon = rule.indexOf(":");
+              if (colon < 1) return [];
+              const name = rule.slice(0, colon).trim();
+              const key = name.startsWith("--") ? name : name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+              return [t.objectProperty(t.stringLiteral(key), t.stringLiteral(rule.slice(colon + 1).trim()))];
+            });
+            node.value = t.jsxExpressionContainer(t.objectExpression(rules));
+          },
+        },
+      });
+
+      // A stylesheet in another folder than the import says is found by its name; without it, the app still shows.
+      const stylesheet = (filePath) => {
+        const name = "/" + filePath.split("/").pop();
+        return files[Object.keys(files).find((path) => ("/" + path).endsWith(name))] ?? "";
+      };
+
       const toModuleUrl = (filePath) => {
         if (moduleUrlCache.has(filePath)) return moduleUrlCache.get(filePath);
-        const source = files[filePath];
+        const source = files[filePath] ?? (/\\.(css|scss)$/i.test(filePath) ? stylesheet(filePath) : undefined);
         if (typeof source !== "string") throw new Error("Missing module: " + filePath);
 
         if (/\\.(css|scss)$/i.test(filePath)) {
@@ -179,7 +226,8 @@ export function generatePreviewHtml(
 
         const transformed = Babel.transform(source, {
           sourceType: "module",
-          presets: ["typescript", "react"],
+          presets: ["typescript", ["react", { runtime: "automatic" }]],
+          plugins: [styleStrings],
           filename: filePath,
         }).code;
         const rewritten = rewriteImports(transformed, filePath);
@@ -194,7 +242,14 @@ export function generatePreviewHtml(
       } else {
         try {
           const entryUrl = toModuleUrl(entry);
-          await import(entryUrl);
+          const elements = document.body.childElementCount;
+          const app = (await import(entryUrl)).default;
+          const root = document.getElementById("root");
+          // React itself names the mistake when there is no app, and the file drew nothing on its own.
+          if (${resolvedEntry?.mount ?? false} && !root.hasChildNodes() && (app || document.body.childElementCount === elements)) {
+            const [{ createElement }, { createRoot }] = await Promise.all([import("react"), import("react-dom/client")]);
+            createRoot(root).render(createElement(app));
+          }
         } catch (err) {
           showError("Preview error: " + (err instanceof Error ? err.message : String(err)));
         }

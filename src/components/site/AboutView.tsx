@@ -71,7 +71,7 @@ const killerIconMap: Record<KillerIconKey, ComponentType<SVGProps<SVGSVGElement>
 
 const exampleTasks: SiteMessage[] = [
   "Research all Series A AI startups from Q1 2026 and create a competitive landscape report",
-  "Build me a full Next.js landing page with Tailwind, animations, and a waitlist form",
+  "Build me a full React landing page with Tailwind, animations, and a waitlist form",
   "Create a React dashboard app with auth UI and preview it live in canvas",
   "Analyze my Q4 sales CSV and identify the top 3 revenue growth opportunities",
   "Write 5 cold email variants for my B2B SaaS product targeting CTOs",

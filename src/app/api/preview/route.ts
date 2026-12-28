@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   const userId = sessionData?.user?.id ?? null;
   const requestIp = getRequestIp(req);
   const allowGuestPreview = process.env.API_PREVIEW_ALLOW_GUEST !== "false";
-  const guestFreeAttempts = getPositiveIntEnv("API_PREVIEW_GUEST_FREE_ATTEMPTS", 2);
+  const guestFreeAttempts = getPositiveIntEnv("API_PREVIEW_GUEST_FREE_ATTEMPTS", 20);
   const guestWindowMs = getPositiveIntEnv("API_PREVIEW_GUEST_WINDOW_MS", 86_400_000);
 
   if (!userId && (!allowGuestPreview || guestFreeAttempts <= 0)) {
