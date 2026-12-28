@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { createChat, getChatById, saveMessage, updateChatTitle } from "@/lib/data/db-helpers";
-import { refuseWrite } from "@/lib/data/write-limits";
+import { refuseWrite, retryHeaders, type WriteRefusal } from "@/lib/data/write-limits";
 import {
   createApiRequestContext,
   logApiCompletion,
@@ -79,13 +79,13 @@ export async function POST(req: Request) {
       return withRequestHeaders(badReq, context.requestId);
     }
 
-    const refusal =
+    const refusal: WriteRefusal | null =
       messages.length > MAX_IMPORTED_MESSAGES
         ? { status: 413, error: "Too many messages" }
         : await refuseWrite("guestImport", userId, messages);
     if (refusal) {
       logApiCompletion(context, { status: refusal.status, error: "import_limit" });
-      return withRequestHeaders(NextResponse.json({ error: refusal.error }, { status: refusal.status }), context.requestId);
+      return withRequestHeaders(NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) }), context.requestId);
     }
 
     let chatId = body.chatId;

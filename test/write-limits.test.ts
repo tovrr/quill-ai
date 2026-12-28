@@ -53,7 +53,9 @@ describe("import of a guest conversation", () => {
     for (let i = 0; i < WRITE_LIMITS.guestImport.perDay; i += 1) {
       expect((await importGuest(request({ messages: messages(20) }))).status).toBe(200);
     }
-    expect((await importGuest(request({ messages: messages(1) }))).status).toBe(429);
+    const refused = await importGuest(request({ messages: messages(1) }));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(mocks.saveMessage).toHaveBeenCalledTimes(20 * WRITE_LIMITS.guestImport.perDay);
 
     mocks.userId = `writer-${++user}`;
@@ -75,7 +77,9 @@ describe("sessions sent by an agent", () => {
       if (i % 2) expect((await ingest(request(session))).status).toBe(201);
       else expect((await sendSession(session)).result).toBeDefined();
     }
-    expect((await ingest(request(session))).status).toBe(429);
+    const refused = await ingest(request(session));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await sendSession(session)).error.message).toMatch(/^Too many requests/);
     expect(mocks.saved).toHaveLength(WRITE_LIMITS.agentSession.perDay);
   });

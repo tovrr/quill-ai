@@ -20,6 +20,11 @@ export const WRITE_LIMITS = {
 
 export type WriteRefusal = { status: 413 | 429; error: string; retryAfterSeconds?: number };
 
+/** The `Retry-After` header of a refusal that ends by itself. */
+export function retryHeaders({ retryAfterSeconds }: WriteRefusal): Record<string, string> {
+  return retryAfterSeconds === undefined ? {} : { "Retry-After": String(retryAfterSeconds) };
+}
+
 /** Null when `value` may be saved; it then counts as one of the day. */
 export async function refuseWrite(kind: keyof typeof WRITE_LIMITS, userId: string, value: unknown): Promise<WriteRefusal | null> {
   const { perDay, maxChars } = WRITE_LIMITS[kind];

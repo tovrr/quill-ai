@@ -23,7 +23,7 @@ import { externalSessions, userApiKeys } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createHash } from "crypto";
 import type { SessionSource } from "@/db/schema";
-import { refuseWrite } from "@/lib/data/write-limits";
+import { refuseWrite, retryHeaders } from "@/lib/data/write-limits";
 import { AGENT_MISSION_SOURCES, isAgentMissionSource } from "@/lib/missions/source-policy";
 
 export const dynamic = "force-dynamic";
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
   }
 
   const refusal = await refuseWrite("agentSession", apiKey.userId, metadata);
-  if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+  if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) });
 
   const resolvedSource: SessionSource =
     typeof source === "string" && ALLOWED_SOURCES.includes(source as SessionSource)
