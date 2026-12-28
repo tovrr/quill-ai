@@ -28,6 +28,7 @@ import {
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
@@ -436,6 +437,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
       );
     } else if (item) {
       const [, space, number, content] = item;
+      const task = number ? null : taskItem(content);
       const indent = indentOf(space);
       listIndents = [...listIndents.filter((open) => open < indent), indent];
       const depth = Math.min(listIndents.length, LIST_INDENT_CLASS.length) - 1;
@@ -444,9 +446,9 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
           {number ? (
             <span className="text-quill-accent shrink-0 tabular-nums">{number}</span>
           ) : (
-            <span className="text-quill-accent mt-0.5 shrink-0">{depth === 0 ? "•" : "◦"}</span>
+            <span className="text-quill-accent mt-0.5 shrink-0">{task ? task.box : depth === 0 ? "•" : "◦"}</span>
           )}
-          <span className="min-w-0">{renderInline(content)}</span>
+          <span className="min-w-0">{renderInline(task ? task.text : content)}</span>
         </div>,
       );
     } else if (line.startsWith("> ")) {

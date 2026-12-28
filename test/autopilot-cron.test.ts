@@ -248,6 +248,15 @@ describe("autopilot cron: running a due workflow as its owner", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
+  it("keeps a long answer whole in the run history", async () => {
+    mocks.dueRows = [workflow(1)];
+    const long = "A line of the result. ".repeat(500).trim();
+    mocks.generateText.mockResolvedValueOnce({ ...(await mocks.generateText()), text: long });
+    mocks.generateText.mockClear();
+    await GET(cronRequest("GET", `Bearer ${SECRET}`));
+    expect(mocks.createAutopilotRun.mock.calls[0][0].summary).toBe(long);
+  });
+
   it("creates the chat for workflow.userId, saves the assistant text and stores the model text as the run summary", async () => {
     const due = workflow(1);
     mocks.dueRows = [due];

@@ -33,6 +33,15 @@ describe("lists in an answer", () => {
     expect(html).toContain("2.</span>");
   });
 
+  it("shows the boxes of a task list, also with escaped brackets", () => {
+    const html = render("- [ ] Open the **till**\n- [x] Lights\n- \\[ ] Door\n- [link](https://example.com)\n1. [ ] Numbered");
+    expect(html.match(/☐/g)).toHaveLength(2);
+    expect(html).toContain("☑");
+    expect(html).toContain("till</strong>");
+    expect(html).toContain("[ ] Numbered");
+    expect(plainTextOfMarkdown("- [ ] Till\n- [X] Lights\n- Door")).toBe("☐ Till\n☑ Lights\n• Door");
+  });
+
   it("starts again at the first level after a paragraph", () => {
     expect(indents(render("- a\n  - b\nText\n  - c"))).toEqual([2, 7, 2]);
   });

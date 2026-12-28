@@ -35,6 +35,7 @@ import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { NETWORK_ERROR_MESSAGE, sendWorkflowStatus } from "@/lib/autopilot/status-change";
 import { describeCron, parseWorkflowRequest, UNNAMED_WORKFLOW } from "@/lib/autopilot/natural-language";
+import { showSavedChatOnce } from "@/lib/chat/saved-chat-event";
 import type { Message, Translate } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
@@ -335,6 +336,10 @@ export default function AutopilotPage() {
       setWorkflows((prev) =>
         prev.map((w) => (w.id === workflow.id ? { ...w, lastRunAt: run.startedAt, lastRunStatus: run.status } : w))
       );
+      if (data.chatId) {
+        // The run saved its result in a new chat: the sidebar shows it without a reload.
+        void showSavedChatOnce(data.chatId, { current: false }, { isAuthenticated: true, updateTitle: () => {} });
+      }
       const { message, tone } = runNowToast(workflow.name, run, Boolean(data.chatId), t);
       showToast(message, tone);
     } catch {
