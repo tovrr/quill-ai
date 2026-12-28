@@ -78,12 +78,7 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
   const asks: string[] = [];
   let brokenType: BuilderArtifactType | undefined;
   let hasOnlyFailed = true;
-  const askedType = () => {
-    const text = asks.join("\n");
-    if (/next\.?js/i.test(text)) return "nextjs-bundle";
-    return /\breact(?:js)?\b/i.test(text) ? "react-app" : "page";
-  };
-  const found = () => ({ type: brokenType ?? askedType(), asks }) as const;
+  const found = () => ({ type: brokenType ?? (/next\.?js/i.test(asks.join("\n")) ? "nextjs-bundle" : "page"), asks }) as const;
   for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
       if (BUILDER_NOTICES.has(content.trim())) continue;

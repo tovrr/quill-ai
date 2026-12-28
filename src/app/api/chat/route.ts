@@ -8,6 +8,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
+import { asksForCanvas } from "@/lib/chat/build-intent";
 import { failedBuildPrompt, failedBuildRequest, failedCreationType, withClosedBuild } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
@@ -228,18 +229,40 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
   return ["Builder iteration context:", ...lines].join("\n");
 }
 
+const PAGE_REQUEST_WORDS = ["landing page", "website", "hero", "marketing", "tailwind"];
+const namesPage = (lower: string) => PAGE_REQUEST_WORDS.some((word) => lower.includes(word));
+const namesNextJs = (lower: string) => lower.includes("next.js") || lower.includes("nextjs");
+
+/**
+ * Whether to tell the model how to choose between a page and a React app. The rule leaves the choice
+ * to the model, which reads "no React" or "react to a click" better than a list of words.
+ */
+function choosesProjectType(request: string | null): boolean {
+  if (!request) return false;
+  const lower = request.toLowerCase();
+  return !asksForCanvas(request) && !namesNextJs(lower) && (!namesPage(lower) || lower.includes("react"));
+}
+
+const PROJECT_TYPE_RULES = [
+  "How to choose the type:",
+  "- A site or a page is type=page. If the user asks to build it with React, it is type=react-app, a landing page too.",
+  "- An app (a tool, a dashboard, a tracker) is type=react-app, unless the user wants plain HTML, no React, or another technology.",
+  "- Use type=nextjs-bundle only when the user asks for Next.js.",
+];
+
 function buildCanvasArtifactPrompt(
   input: string | null,
   textInCanvas: boolean,
   requestedTarget: BuilderTarget,
   openArtifact?: BuilderSessionContext["lastArtifactType"],
+  /** What to build from nothing: the message, or the request that failed before it. */
+  newRequest: string | null = null,
 ): string {
   const lower = (input ?? "").toLowerCase();
   // A text goes to the Canvas only when the user asks for it there, or changes one that is there.
   const mayBeDocument = requestedTarget === "auto" && (textInCanvas || openArtifact === "document");
-  const namesNext = lower.includes("next.js") || lower.includes("nextjs");
-  const namesReact = /\breact(?:js)?\b/.test(lower);
-  const wantsFrameworkCode = namesNext || namesReact || lower.includes("tsx");
+  const wantsFrameworkCode =
+    lower.includes("next.js") || lower.includes("nextjs") || lower.includes("react") || lower.includes("tsx");
 
   const targetHint =
     requestedTarget === "auto"
@@ -247,31 +270,18 @@ function buildCanvasArtifactPrompt(
       : `Use artifact type=${requestedTarget}.`;
 
   const shouldPrioritizePageQuality =
-    requestedTarget === "page" ||
-    (requestedTarget === "auto" &&
-      ["landing page", "website", "hero", "marketing", "tailwind"].some((token) => lower.includes(token)));
+    requestedTarget === "page" || (requestedTarget === "auto" && namesPage(lower));
 
   const pageQualityRules = shouldPrioritizePageQuality ? PAGE_QUALITY_RULES : [];
   const tailwindRules = lower.includes("tailwind") ? TAILWIND_PAGE_RULES : [];
 
-  // A new app is a React app unless the user names a technology; a site or a page stays a page.
-  const mayBeNewApp =
-    requestedTarget === "auto" && !openArtifact && !mayBeDocument && !wantsFrameworkCode && !shouldPrioritizePageQuality;
-  const appTypeRules =
-    requestedTarget !== "auto" || namesNext
-      ? []
-      : namesReact && !openArtifact
-        ? ["The user asks for React: use type=react-app, for a landing page too."]
-        : mayBeNewApp
-          ? [
-              "For an app (a tool, a dashboard, a tracker) with no technology named, use type=react-app.",
-              "Use type=nextjs-bundle only when the user names Next.js.",
-            ]
-          : [];
+  const projectTypeRules =
+    requestedTarget === "auto" && !mayBeDocument && choosesProjectType(newRequest) ? PROJECT_TYPE_RULES : [];
 
   const reactRuntimeRules =
     requestedTarget === "react-app" ||
-    (requestedTarget === "auto" && (namesReact || mayBeNewApp || (openArtifact === "react-app" && !namesNext)))
+    (requestedTarget === "auto" &&
+      (lower.includes("react") || projectTypeRules.length > 0 || (openArtifact === "react-app" && !mayBeDocument && !namesNextJs(lower))))
       ? [
           "React app requirements, for type=react-app:",
           "- Provide payload.files with a runnable React app and set payload.entry explicitly.",
@@ -286,7 +296,7 @@ function buildCanvasArtifactPrompt(
 
   const nextBundleRules =
     requestedTarget === "nextjs-bundle" ||
-    (requestedTarget === "auto" && (namesNext || openArtifact === "nextjs-bundle"))
+    (requestedTarget === "auto" && (namesNextJs(lower) || openArtifact === "nextjs-bundle"))
       ? [
           "Next.js bundle requirements (export-first):",
           "- Use type=nextjs-bundle and provide payload.files as a complete runnable project snapshot.",
@@ -327,7 +337,7 @@ function buildCanvasArtifactPrompt(
     wantsFrameworkCode
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
-    ...appTypeRules,
+    ...projectTypeRules,
     ...documentRules,
     ...pageQualityRules,
     ...tailwindRules,
@@ -453,6 +463,8 @@ export async function POST(req: Request) {
     // A creation that failed is one too: "it is blank" or "build it again" is about it.
     const openArtifact = builderSession.lastArtifactType ?? failedCreationType(textMsgs);
     const failedRequest = builderSession.lastArtifactType ? null : failedBuildRequest(textMsgs);
+    // After a failed page or React app, the type is chosen again, from what the user asked for.
+    const isNewBuild = !builderSession.lastArtifactType && openArtifact !== "document" && openArtifact !== "nextjs-bundle";
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
     const killerId = body.killerId as string | undefined;
@@ -689,6 +701,7 @@ export async function POST(req: Request) {
           canvasIntent.textInCanvas,
           requestedBuilderTarget,
           openArtifact,
+          isNewBuild ? (failedRequest ?? summarizedUserInput ?? textMsgs.at(-1)?.content ?? null) : null,
         ),
       );
 
