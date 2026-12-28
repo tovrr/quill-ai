@@ -34,7 +34,7 @@ async function customerHasRenewingSubscription(customer: string): Promise<boolea
 /**
  * Closes the payment pages this account left open: paid after the deletion, one would start a
  * subscription without an account. Only the pages this account opened (checkout writes its id in
- * the metadata), since a customer can be found by e-mail alone. A page paid at this very moment
+ * the metadata), since the customers below are found by e-mail alone. A page paid at this very moment
  * makes Stripe refuse: the deletion stops, and the next try finds the subscription.
  */
 async function closeOpenPaymentPages(customerIds: Iterable<string>, userId: string): Promise<void> {
@@ -50,7 +50,7 @@ async function closeOpenPaymentPages(customerIds: Iterable<string>, userId: stri
 
 /**
  * Read in Stripe, not in the database: a payment or a cancellation made a moment ago is not in
- * the database until the webhook lands. The e-mail lookup finds what checkout would reuse.
+ * the database until the webhook lands. The e-mail lookup finds what checkout looks at.
  *
  * "linked": on the customer stored for this account, which the billing portal opens. "unlinked":
  * on another customer with the same e-mail. The portal is not opened for that one: the e-mail of
@@ -62,7 +62,7 @@ async function closePaymentPagesAndFindRenewingSubscription(user: { id: string; 
   // Without Stripe (local development), an account that never paid can still be deleted.
   if (!process.env.STRIPE_SECRET_KEY && !storedCustomerId) return null;
 
-  const byEmail = await stripeClient.stripe.customers.list({ email: user.email, limit: 10 });
+  const byEmail = await stripeClient.stripe.customers.list({ email: user.email, limit: 100 });
   const customerIds = new Set(byEmail.data.map(({ id }) => id));
   if (storedCustomerId) customerIds.add(storedCustomerId);
 

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   createCheckoutSession: vi.fn(async (_input: Record<string, unknown>) => ({ url: "https://checkout.stripe.test/s" })),
   createCustomer: vi.fn(async (_user: Record<string, unknown>) => ({ id: "cus_new" })),
   customers: [] as Array<{ id: string; metadata?: Record<string, string> }>,
+  listCustomers: vi.fn(),
   retrieve: vi.fn(async (id: string) => ({ id }) as { id: string; deleted?: boolean }),
   subscriptions: [] as Array<{ status: string }>,
   listedCustomer: null as string | null,
@@ -24,7 +25,7 @@ vi.mock("@/lib/stripe/client", () => ({
     createCheckoutSession: mocks.createCheckoutSession,
     createCustomer: mocks.createCustomer,
     stripe: {
-      customers: { list: async () => ({ data: mocks.customers }), retrieve: mocks.retrieve },
+      customers: { list: mocks.listCustomers, retrieve: mocks.retrieve },
       checkout: {
         sessions: {
           list: async () => {
@@ -76,6 +77,11 @@ beforeEach(() => {
   mocks.expired = [];
   mocks.createCheckoutSession.mockClear();
   mocks.createCustomer.mockClear();
+  // Like Stripe: the customers with this e-mail, `limit` at most.
+  mocks.listCustomers.mockReset();
+  mocks.listCustomers.mockImplementation(async ({ email, limit = 10 }: { email?: string; limit?: number }) => ({
+    data: email === "buyer@example.test" ? mocks.customers.slice(0, limit) : [],
+  }));
   mocks.retrieve.mockReset();
   mocks.retrieve.mockImplementation(async (id: string) => ({ id }));
 });
@@ -119,7 +125,7 @@ describe("stripe checkout", () => {
     expect(mocks.createCheckoutSession.mock.calls[0][0]).toMatchObject({ customerId: "cus_new", previousSessionId: null });
 
     mocks.subscriptions = [];
-    mocks.customers = [...others, { id: "cus_mine", metadata: { userId: "user_1" } }];
+    mocks.customers = [...others, ...Array.from({ length: 96 }, (_, i) => ({ id: `cus_old_${i}` })), { id: "cus_mine", metadata: { userId: "user_1" } }];
     expect((await POST(checkout())).status).toBe(200);
     expect(mocks.createCheckoutSession.mock.calls[1][0]).toMatchObject({ customerId: "cus_mine" });
   });
