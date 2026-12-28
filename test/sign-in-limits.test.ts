@@ -142,6 +142,34 @@ describe("sign-in limits", () => {
     expect(shared.counts.get(accountKey)).toBe(500);
   }, 30_000);
 
+  it("starts a known browser again after a new password", async () => {
+    const send = await startServer();
+    const cookie = kept(await signUp(send, email));
+    const from = (given: string) => send("/sign-in/email", { email, password: given }, "203.0.113.1", cookie);
+    for (let i = 0; i < 10; i += 1) await from("wrong-one");
+    expect((await from(password)).status).toBe(429);
+    await send("/request-password-reset", { email });
+    const { token } = sendPasswordReset.mock.calls.at(-1)![0];
+    // The link may be opened on another device.
+    expect((await send("/reset-password", { token, newPassword: "another-password" }, "198.51.100.7")).status).toBe(200);
+    const entered = await from("another-password");
+    expect(entered.status).toBe(200);
+    // The cookie from before the new password no longer counts, the one just given does.
+    shared.counts.set(accountKey, 500);
+    expect((await from("another-password")).status).toBe(429);
+    expect(kept(entered)).not.toBe(cookie);
+    expect((await send("/sign-in/email", { email, password: "another-password" }, "203.0.113.1", kept(entered))).status).toBe(200);
+  }, 30_000);
+
+  it("remembers the browser when its session is renewed", async () => {
+    const send = await startServer();
+    const session = (await signUp(send, email)).headers.getSetCookie().find((line) => line.includes("session_token="))!.split(";")[0];
+    const read = () => send("/get-session", undefined, "203.0.113.1", session);
+    expect(kept(await read())).toBe("");
+    store.tables.session[0].expiresAt = new Date(Date.now() + 2 * 24 * 3_600_000);
+    expect(kept(await read())).toContain("known_browser_");
+  }, 30_000);
+
   it("does not take the cookie of another account, nor a changed one", async () => {
     const send = await startServer();
     const cookie = kept(await signUp(send, email));

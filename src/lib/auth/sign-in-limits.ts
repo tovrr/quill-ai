@@ -84,20 +84,30 @@ type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 /**
  * The signed cookie of a browser where this account has signed in. It opens nothing: it only
- * chooses which count a wrong password goes to. One per account, and its value names the account,
- * so that the cookie of one account is worth nothing for another.
+ * chooses which count a wrong password goes to. One per account, and its value holds a mark of the
+ * account and of its password, so that it is worth nothing for another account, nor after a new password.
  */
-function knownBrowserCookie(ctx: AuthContext, email: string) {
+function knownBrowserCookie(ctx: AuthContext, givenEmail: string) {
   const { secret } = ctx.context;
-  const account = createHmac("sha256", secret).update(`known-browser:${email.trim().toLowerCase()}`).digest("hex");
-  const { name, attributes } = ctx.context.createAuthCookie(`known_browser_${account.slice(0, 16)}`, { maxAge: KNOWN_BROWSER_SECONDS });
+  const email = givenEmail.trim().toLowerCase();
+  const digest = (text: string) => createHmac("sha256", secret).update(`known-browser:${text}`).digest("hex");
+  const { name, attributes } = ctx.context.createAuthCookie(`known_browser_${digest(email).slice(0, 16)}`, { maxAge: KNOWN_BROWSER_SECONDS });
+
+  async function currentMark(): Promise<string> {
+    const found = await ctx.context.internalAdapter.findUserByEmail(email, { includeAccounts: true });
+    const password = found?.accounts.find(({ providerId }) => providerId === "credential")?.password ?? "";
+    return digest(`${email}:${password}`);
+  }
+
   return {
-    /** The id of this browser, or null when the account has not signed in here. */
+    /** The id of this browser, or null when the account has not signed in here with its current password. */
     async read(): Promise<string | null> {
       const value = await ctx.getSignedCookie(name, secret);
-      return value && value.startsWith(`${account}.`) ? value.slice(account.length + 1) : null;
+      if (!value) return null;
+      const [mark, id] = value.split(".");
+      return id && mark === (await currentMark()) ? id : null;
     },
-    write: (id: string) => ctx.setSignedCookie(name, `${account}.${id}`, secret, attributes),
+    write: async (id: string) => ctx.setSignedCookie(name, `${await currentMark()}.${id}`, secret, attributes),
   };
 }
 
