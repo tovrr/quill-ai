@@ -21,7 +21,7 @@ import {
 } from "@/lib/builder/artifacts";
 import { canvasSource, isCanvasRenderableContent } from "@/components/agent/canvas-utils";
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
-import { savedFileText } from "@/lib/builder/page-tailwind-client";
+import { savedFileText, styledReactPreview } from "@/lib/builder/page-tailwind-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
@@ -271,14 +271,15 @@ export function CanvasPanel({
     }
 
     previewDebounceRef.current = setTimeout(() => {
-      fetch("/api/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          files: bundle.payload.files,
-          entry: bundle.payload.entry,
-        }),
-      })
+      const styled = styledReactPreview(bundle.payload.files);
+      styled
+        .then(({ files }) =>
+          fetch("/api/preview", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ files, entry: bundle.payload.entry }),
+          }),
+        )
         .then(async (r) => {
           if (!r.ok) {
             const data = (await r.json().catch(() => null)) as { error?: string } | null;
@@ -286,7 +287,7 @@ export function CanvasPanel({
             error.status = r.status;
             throw error;
           }
-          return r.text();
+          return (await styled).addStyles(await r.text());
         })
         .then((html) => {
           if (cancelled) return;
