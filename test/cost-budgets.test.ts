@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn(), e
 
 vi.mock("@/lib/data/db-helpers", () => ({
   getUserEntitlementByUserId: mocks.entitlement,
-  getUserEmailById: mocks.email,
+  getConfirmedEmailByUserId: mocks.email,
 }));
 
 // A minimal stand-in for the Drizzle query chains these modules use.
@@ -140,6 +140,8 @@ describe("dollar budget", () => {
     vi.stubEnv("PAID_USER_EMAILS", "ana@example.com");
     expect(await resolveBudgetPlan("u1", "pro")).toBe("pro");
     vi.stubEnv("PAID_USER_EMAILS", "bob@example.com");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("trial");
+    vi.stubEnv("ALLOW_ALL_AUTH_MODES", "true");
     expect(await resolveBudgetPlan("u1", "pro")).toBe("trial");
   });
 
