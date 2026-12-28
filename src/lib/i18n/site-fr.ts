@@ -123,8 +123,8 @@ export const SITE_FR = {
   "Create a 30-day social media content calendar for my AI startup":
     "Prépare un calendrier de 30 jours pour les réseaux sociaux de ma start-up IA",
   "Start free today": "Commencez gratuitement aujourd’hui",
-  "Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.":
-    "Commencez avec 7 jours d’essai de Pro. Passez à Pro pour des réponses plus réfléchies et des limites plus élevées.",
+  "Start free with a 7-day Pro trial, with deeper reasoning and higher limits.":
+    "Commencez avec 7 jours d’essai de Pro, avec des réponses plus réfléchies et des limites plus élevées.",
 
   // Specialists (src/lib/ai/killers.ts): their names stay in English, as in the app
   "Full-stack engineering": "Développement full-stack",
@@ -145,8 +145,8 @@ export const SITE_FR = {
 
   // Pricing
   "Simple pricing": "Des tarifs simples",
-  "Start free. Upgrade when you need deeper reasoning and higher daily limits.":
-    "Commencez gratuitement. Passez à Pro pour des réponses plus réfléchies et des limites par jour plus élevées.",
+  "Start free. Pro adds deeper reasoning and higher daily limits.":
+    "Commencez gratuitement. Pro ajoute des réponses plus réfléchies et des limites par jour plus élevées.",
   "No hidden fees. Every new account gets a 7-day Pro trial.":
     "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro.",
   "€{price}": "{price}\u00a0€",

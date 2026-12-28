@@ -77,7 +77,7 @@ export function PricingView({ locale }: { locale: Locale }) {
       >
         <h1 className="text-3xl sm:text-5xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] mb-4">{t("Simple pricing")}</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-lg mx-auto">
-          {t("Start free. Upgrade when you need deeper reasoning and higher daily limits.")}
+          {t("Start free. Pro adds deeper reasoning and higher daily limits.")}
         </p>
         <p className="mt-3 text-xs text-quill-accent font-medium">
           {t("No hidden fees. Every new account gets a 7-day Pro trial.")}

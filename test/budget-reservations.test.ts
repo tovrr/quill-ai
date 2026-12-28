@@ -63,7 +63,7 @@ describe("reserving the monthly budget", () => {
     mocks.batch.mockResolvedValue([{ rows: [{}] }, { rows: [] }]);
     expect(await reserveDollarBudget("u1", "free", 0.01)).toEqual({
       allowed: false,
-      reason: "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+      reason: "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
       reservation: null,
     });
     expect(await reserveCliDollarBudget(0.01)).toEqual({

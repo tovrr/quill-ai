@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const REASON = "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).";
+const REASON = "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
 
 const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),

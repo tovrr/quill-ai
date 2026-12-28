@@ -78,7 +78,7 @@ describe("token budgets", () => {
     mocks.rows = [{ total: TOKEN_BUDGETS.free.daily - 500 }];
     const check = await checkTokenBudget("user-1", "free", 1_000);
     expect(check.allowed).toBe(false);
-    expect(check.reason).toContain("Upgrade to Pro for higher limits.");
+    expect(check.reason).toMatch(/^Daily token limit reached \(.+\)\. Try again tomorrow\.$/);
   });
 
   it("refuses a request that would go over the monthly limit", async () => {
