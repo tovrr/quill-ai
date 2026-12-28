@@ -328,6 +328,20 @@ export function asksForCanvas(text: string | null | undefined): boolean {
   return false;
 }
 
+/** "Write a report in the canvas" wants a text there, "build an app in the canvas" does not. */
+export function asksForTextInCanvas(text: string | null | undefined): boolean {
+  return !!text && asksForCanvas(text) && !sentencesOf(text).some(ordersPageOrApp);
+}
+
+function ordersPageOrApp(sentence: string): boolean {
+  return (
+    !ABOUT_BUILDING.test(sentence) &&
+    (hasNearTarget(sentence, BUILD_VERB, BUILD_TARGET) ||
+      hasNearTarget(sentence, BUILD_VERB, ELEMENT_IN_FRAMEWORK) ||
+      hasNearTarget(sentence, WISH, WISH_TARGET, WISH_OTHER_SUBJECT, STATE_AFTER))
+  );
+}
+
 /**
  * `openArtifact`: the creation this chat already works on. "Make the table wider" then changes it,
  * where the same words in a chat without one get a plain answer.
@@ -345,9 +359,7 @@ export function detectBuildIntent(text: string | null | undefined, openArtifact?
     if (openArtifact && openArtifact !== "document" && reportsDefect(sentence)) return true;
     if (ABOUT_BUILDING.test(sentence)) return false;
     return (
-      hasNearTarget(sentence, BUILD_VERB, BUILD_TARGET) ||
-      hasNearTarget(sentence, BUILD_VERB, ELEMENT_IN_FRAMEWORK) ||
-      hasNearTarget(sentence, WISH, WISH_TARGET, WISH_OTHER_SUBJECT, STATE_AFTER) ||
+      ordersPageOrApp(sentence) ||
       (openPart !== null && hasNearTarget(sentence, EDIT_VERB, openPart)) ||
       (newPart !== null && hasNearTarget(sentence, ADD_VERB, newPart))
     );

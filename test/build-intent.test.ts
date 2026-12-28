@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { asksForCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
+import { asksForCanvas, asksForTextInCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
 import { STARTER_PROMPTS } from "@/components/HeroInput";
 import { HOME_SUGGESTIONS } from "@/components/agent/ChatHome";
 import { FR } from "@/lib/i18n/fr";
@@ -66,6 +66,31 @@ describe("detectBuildIntent", () => {
   it("handles no text", () => {
     expect(detectBuildIntent(null)).toBe(false);
     expect(detectBuildIntent("")).toBe(false);
+  });
+});
+
+describe("asksForTextInCanvas", () => {
+  it.each([
+    "Build an expense tracker app in the canvas",
+    "Create a React dashboard app with auth UI and preview it live in canvas",
+    "Crée une appli de recettes dans le canvas",
+    "Fais un site pour mon club dans le Canvas",
+    "Use the canvas to build a to-do app",
+    "Build an expense tracker app",
+  ])("%s asks for no text there", (text) => {
+    expect(asksForTextInCanvas(text)).toBe(false);
+  });
+
+  it.each([
+    "Write a report on bees in the canvas",
+    "Écris un article sur React dans le canvas",
+    "Write my landing page copy in the canvas",
+    "Create a report about dashboard apps in the canvas",
+    "Crée un cahier des charges pour mon appli dans le canvas",
+    "Create a user guide for my app in the canvas",
+    "Mets ce texte dans le canvas",
+  ])("%s asks for a text there", (text) => {
+    expect(asksForTextInCanvas(text)).toBe(true);
   });
 });
 
