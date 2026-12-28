@@ -28,6 +28,7 @@ import {
   budgetRefusalMessage,
   describeDollarBudget,
   reportBudgetAlertIfCrossed,
+  resolveBudgetPlan,
   startOfUtcMonth,
 } from "@/lib/chat/cost-budgets";
 import {
@@ -103,6 +104,23 @@ describe("dollar budget", () => {
     mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
     mocks.total = MONTHLY_BUDGET_USD.team * 0.9;
     expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 90, alert: true, exhausted: false });
+  });
+
+  it("gives a running trial its own line, and a paid Pro plan keeps Pro's", async () => {
+    const day = 86_400_000;
+    const plans = [
+      [{ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + day) }, "trial"],
+      // Access given by the server's settings: the old trial row stays.
+      [{ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() - day) }, "pro"],
+      [{ plan: "pro", status: "active", trialEndsAt: new Date(Date.now() + day) }, "pro"],
+      [undefined, "pro"],
+    ] as const;
+    for (const [entitlement, line] of plans) {
+      mocks.entitlement.mockResolvedValue(entitlement);
+      expect(await resolveBudgetPlan("u1", "pro")).toBe(line);
+    }
+    expect(MONTHLY_BUDGET_USD).toEqual({ free: 1, trial: 2, pro: 15, team: 15 });
+    expect(budgetRefusalMessage("trial")).toBe(budgetRefusalMessage("free"));
   });
 
   it("reports the 80 % alert for a Team member against the Team line", async () => {

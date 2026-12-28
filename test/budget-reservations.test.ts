@@ -88,6 +88,13 @@ describe("reserving the monthly budget", () => {
     expect(mocks.entitlement).not.toHaveBeenCalled();
   });
 
+  it("holds a trial to its own line", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
+    await reserveDollarBudget("u1", "pro", 0.01);
+    // The limit is the last value of the statement.
+    expect(compiled()[1].params.at(-1)).toBe(MONTHLY_BUDGET_USD.trial);
+  });
+
   it("keeps the CLI on its own budget and spend", async () => {
     await reserveCliDollarBudget(0.01);
     const [lock, insert] = compiled();
