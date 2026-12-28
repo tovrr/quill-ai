@@ -470,11 +470,11 @@ export default function AutopilotPage() {
 
           <Button
             type="button"
-            className="h-8 items-center gap-1.5 rounded-lg bg-quill-accent px-3 text-xs font-medium text-white hover:opacity-90"
+            className="h-8 shrink-0 items-center gap-1.5 rounded-lg bg-quill-accent px-3 text-xs font-medium text-white hover:opacity-90"
             onClick={openNewForm}
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            {t("New workflow")}
+            <span className="max-sm:sr-only">{t("New workflow")}</span>
           </Button>
 
           <AccountMenu compact />
