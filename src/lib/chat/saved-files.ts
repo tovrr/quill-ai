@@ -19,21 +19,34 @@ export function unsavedFilesText(reason: UnsavedReason, limitBytes: number): str
 }
 
 const UNSAVED_FILES_TEXT =
-  /^Your files were read for this answer but (not saved: you have reached your limit of \d+ MB of saved files\. Delete a conversation that contains files to make room|could not be saved\. Attach them again if you need them later)\.$/;
+  /Your files were read for this answer but (not saved: you have reached your limit of \d+ MB of saved files\. Delete a conversation that contains files to make room|could not be saved\. Attach them again if you need them later)\.$/;
 
 export function isUnsavedFilesText(text: string): boolean {
-  return UNSAVED_FILES_TEXT.test(text.trim());
+  return text.trim() !== "" && withoutFilesNote(text) === "";
+}
+
+/** The text of an answer without the note that ends it. */
+export function withoutFilesNote(text: string): string {
+  const kept = text.trimEnd().replace(UNSAVED_FILES_TEXT, "");
+  return kept.length < text.trimEnd().length ? kept.trimEnd() : text;
 }
 
 type UiChunk = { type: string; [key: string]: unknown };
 
-/** Adds a note, as a text part of its own, at the end of an answer. `getNote` is asked at that time. */
+/**
+ * Adds a note, as a text part of its own, at the end of an answer. `getNote` is asked at that time.
+ * An answer that waits for an approval gets none: the browser goes on only when the request is in
+ * the last step.
+ */
 export function withFilesNote<T extends UiChunk>(stream: ReadableStream<T>, getNote: () => string | null): ReadableStream<T> {
   const id = "unsaved-files-note";
+  let awaitingApproval = false;
   return stream.pipeThrough(
     new TransformStream<T, T>({
       transform(chunk, controller) {
-        const note = chunk.type === "finish" ? getNote() : null;
+        if (chunk.type === "start-step") awaitingApproval = false;
+        else if (chunk.type === "tool-approval-request") awaitingApproval = true;
+        const note = chunk.type === "finish" && !awaitingApproval ? getNote() : null;
         if (note) {
           for (const part of [
             { type: "start-step" },

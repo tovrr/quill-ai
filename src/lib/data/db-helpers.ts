@@ -20,6 +20,7 @@ import {
   users,
   verifications,
 } from "@/db/schema";
+import { createHash } from "node:crypto";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 import { eq, desc, and, gte, count, inArray, like, lt, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
@@ -104,18 +105,45 @@ async function persistDurableFileParts(
     return { part: rawPart, key, file };
   });
 
-  const refused = owner && files.length > 0 ? await insertFiles(chatId, files, owner) : null;
+  if (files.length > 0) await reuseSavedCopies(chatId, files);
+  const added = files.filter((file) => !file.isSaved);
+  const refused = owner && added.length > 0 ? await insertFiles(chatId, added, owner) : null;
   return {
     parts: parts.map(({ part, key, file }) =>
-      file ? { ...(part as Record<string, unknown>), [key]: refused ? "" : `/api/files/${file.id}` } : part,
+      file
+        ? { ...(part as Record<string, unknown>), [key]: refused && !file.isSaved ? "" : `/api/files/${file.id}` }
+        : part,
     ),
     unsaved: refused ?? unsaved,
   };
 }
 
-type NewFile = Pick<typeof messageFiles.$inferSelect, "id" | "mediaType" | "filename" | "byteSize" | "dataBase64">;
+type NewFile = Pick<typeof messageFiles.$inferSelect, "id" | "mediaType" | "filename" | "byteSize" | "dataBase64"> & { isSaved?: boolean };
 
-/** Null once saved. The sizes are read under a lock: two requests at once cannot both take the last room. */
+/** "Regenerate" sends the files of a message again: a file already saved in this conversation is not saved twice. */
+async function reuseSavedCopies(chatId: string, files: NewFile[]): Promise<void> {
+  const rows = await db
+    .select({
+      id: messageFiles.id,
+      mediaType: messageFiles.mediaType,
+      filename: messageFiles.filename,
+      byteSize: messageFiles.byteSize,
+      hash: sql<string>`md5(${messageFiles.dataBase64})`,
+    })
+    .from(messageFiles)
+    .where(and(eq(messageFiles.chatId, chatId), inArray(messageFiles.byteSize, files.map((file) => file.byteSize))));
+  const keyOf = (file: Omit<NewFile, "dataBase64">, hash: string) => JSON.stringify([file.mediaType, file.filename, file.byteSize, hash]);
+  const saved = new Map(rows.map((row) => [keyOf(row, row.hash), row.id]));
+  for (const file of files) {
+    const id = saved.get(keyOf(file, createHash("md5").update(file.dataBase64).digest("hex")));
+    if (id) Object.assign(file, { id, isSaved: true });
+  }
+}
+
+/**
+ * Null once saved. The sizes are read under a lock: two requests of an account cannot both take its
+ * last room. The limit of all accounts can be passed by the files of a few requests at once.
+ */
 async function insertFiles(chatId: string, files: NewFile[], owner: FileOwner): Promise<UnsavedReason | null> {
   const added = files.reduce((total, file) => total + file.byteSize, 0);
   const kept = sql`(

@@ -1,5 +1,6 @@
 import type { BuilderArtifactType } from "@/lib/builder/artifacts";
 import { MAX_CAPTION_CHARS } from "@/lib/chat/generated-images";
+import { withoutFilesNote } from "@/lib/chat/saved-files";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 
 export type SharedMessage =
@@ -30,7 +31,8 @@ export function toSharedMessage(role: "user" | "assistant", content: string, par
 
   const creation = readSharedCreation(content);
   if (creation) return { role, kind: "artifact", ...creation };
-  return { role, kind: "text", text: withoutMedia(content) };
+  // The note about files that were not saved is for the owner.
+  return { role, kind: "text", text: withoutMedia(withoutFilesNote(content)) };
 }
 
 /** What the user typed: the text parts of the message, without its attachments. */
