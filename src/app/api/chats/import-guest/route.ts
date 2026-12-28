@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { createChat, getChatById, saveMessage, updateChatTitle } from "@/lib/data/db-helpers";
-import { refuseWrite, retryHeaders, type WriteRefusal } from "@/lib/data/write-limits";
+import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { fileOwnerOf, refuseWrite, retryHeaders, type WriteRefusal } from "@/lib/data/write-limits";
 import {
   createApiRequestContext,
   logApiCompletion,
@@ -103,12 +104,21 @@ export async function POST(req: Request) {
       chatId = created.id;
     }
 
+    const hasFiles = messages.some((message) => message.parts?.some((part) => /^(file|image)$/.test(String((part as { type?: unknown } | null)?.type))));
+    const fileOwner = hasFiles
+      ? await fileOwnerOf(
+          userId,
+          (await resolveUserEntitlements({ userId, email: sessionData.user.email ?? undefined })).canUsePaidModes ? "pro" : "free",
+        )
+      : undefined;
+
     for (const message of messages) {
       await saveMessage({
         chatId,
         role: message.role,
         content: message.content,
         parts: message.parts,
+        fileOwner,
       });
     }
 

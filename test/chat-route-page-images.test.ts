@@ -91,6 +91,7 @@ beforeEach(() => {
   let saved: { id: string; filename: string }[] = [];
   mocks.saveMessage.mockImplementation(async () => {
     saved = [{ id: ADDRESS.split("/").pop()!, filename: "logo.png" }];
+    return { id: "m1", unsavedFiles: null };
   });
   mocks.listChatImages.mockImplementation(async () => saved);
   mocks.streamText.mockImplementation(() => ({ toUIMessageStream: emptyStream }));

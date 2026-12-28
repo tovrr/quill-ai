@@ -28,7 +28,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { messageFiles } from "@/db/schema";
 import { MAX_GENERATED_IMAGE_BYTES, generatedImageMarkdown } from "@/lib/chat/generated-images";
-import { countSavedImages, countUserMessagesToday, getStoredImageBytes, saveGeneratedImage } from "@/lib/data/db-helpers";
+import { countSavedImages, countUserMessagesToday, getStoredFileBytes, saveGeneratedImage } from "@/lib/data/db-helpers";
 
 const last = (): Query => neon.sent[neon.sent.length - 1];
 
@@ -72,10 +72,9 @@ describe("counting", () => {
     expect(last().params).toEqual(["user-1", "img-%"]);
   });
 
-  it("adds up the images of every user, at its size in base64", async () => {
-    expect(await getStoredImageBytes()).toBe(4); // The fake database answers 3.
-    expect(last().query).toBe('select sum("byteSize") from "message_file" where "message_file"."mediaType" like $1');
-    expect(last().params).toEqual(["image/%"]);
+  it("adds up the files of every user, at its size in base64", async () => {
+    expect(await getStoredFileBytes()).toBe(4); // The fake database answers 3.
+    expect(last().query).toBe('select sum("byteSize") from "message_file"');
   });
 
   it("leaves image requests out of the daily chat messages", async () => {

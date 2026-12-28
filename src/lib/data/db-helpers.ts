@@ -20,6 +20,7 @@ import {
   users,
   verifications,
 } from "@/db/schema";
+import { createHash } from "node:crypto";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 import { eq, desc, and, gte, count, inArray, like, lt, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
@@ -30,8 +31,10 @@ import {
   MAX_GENERATED_IMAGE_BYTES,
   generatedImageCaption,
   generatedImageMarkdown,
+  maxStoredImageBytes,
   newGeneratedImageRowId,
 } from "@/lib/chat/generated-images";
+import type { UnsavedReason } from "@/lib/chat/saved-files";
 
 const MAX_DB_FILE_BYTES = Number(process.env.MAX_DB_FILE_BYTES ?? "5242880");
 
@@ -40,12 +43,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseDataUrl(url: string): { mediaType: string; base64: string } | null {
-  const match = url.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/);
-  if (!match) return null;
-  return {
-    mediaType: match[1] || "application/octet-stream",
-    base64: match[2].replace(/\s+/g, ""),
-  };
+  const comma = url.indexOf(",");
+  if (!/^data:/i.test(url) || comma === -1) return null;
+  const header = url.slice(5, comma);
+  const payload = url.slice(comma + 1);
+  try {
+    const bytes = /;\s*base64$/i.test(header) ? Buffer.from(payload, "base64") : Buffer.from(decodeURIComponent(payload));
+    return { mediaType: header.split(";")[0].trim() || "application/octet-stream", base64: bytes.toString("base64") };
+  } catch {
+    return null;
+  }
 }
 
 function extractTextFromParts(parts: unknown[]): string {
@@ -58,57 +65,107 @@ function extractTextFromParts(parts: unknown[]): string {
     .trim();
 }
 
-async function persistDurableFileParts(chatId: string, rawParts: unknown[] | undefined): Promise<unknown[] | null> {
-  if (!Array.isArray(rawParts) || rawParts.length === 0) return null;
+/** Whose files these are, and how many bytes of them the account can keep. */
+export type FileOwner = { userId: string; maxBytes: number };
 
-  const nextParts: unknown[] = [];
+/**
+ * Moves the files of a message to `message_file`: all of them, or none when they do not fit. A file
+ * that is not saved keeps its name in the message, with an empty address: its bytes never stay there.
+ */
+async function persistDurableFileParts(
+  chatId: string,
+  rawParts: unknown[] | undefined,
+  owner: FileOwner | undefined,
+): Promise<{ parts: unknown[] | null; unsaved: UnsavedReason | null }> {
+  if (!Array.isArray(rawParts) || rawParts.length === 0) return { parts: null, unsaved: null };
 
-  for (const rawPart of rawParts) {
-    if (!isRecord(rawPart) || (rawPart.type !== "file" && rawPart.type !== "image")) {
-      nextParts.push(rawPart);
-      continue;
+  const files: NewFile[] = [];
+  let unsaved: UnsavedReason | null = null;
+  const parts = rawParts.map((rawPart) => {
+    if (!isRecord(rawPart) || (rawPart.type !== "file" && rawPart.type !== "image")) return { part: rawPart };
+    const key = typeof rawPart.url === "string" ? "url" : "image";
+    const url = rawPart[key];
+    // Other addresses (saved files, files of a provider) are kept as they are.
+    if (typeof url !== "string" || !/^\s*data:/i.test(url)) return { part: rawPart };
+
+    const parsed = parseDataUrl(url.trim());
+    const byteSize = parsed ? Buffer.byteLength(parsed.base64, "base64") : 0;
+    if (!parsed || !owner || byteSize > MAX_DB_FILE_BYTES) {
+      unsaved = "all";
+      return { part: { ...rawPart, [key]: "" } };
     }
+    const file: NewFile = {
+      id: crypto.randomUUID(),
+      mediaType: typeof rawPart.mediaType === "string" ? rawPart.mediaType : parsed.mediaType,
+      filename: typeof rawPart.filename === "string" ? rawPart.filename : null,
+      byteSize,
+      dataBase64: parsed.base64,
+    };
+    files.push(file);
+    return { part: rawPart, key, file };
+  });
 
-    const url = typeof rawPart.url === "string" ? rawPart.url : typeof rawPart.image === "string" ? rawPart.image : "";
-    if (!url || url.startsWith("/api/files/")) {
-      nextParts.push(rawPart);
-      continue;
-    }
+  if (files.length > 0) await reuseSavedCopies(chatId, files);
+  const added = files.filter((file) => !file.isSaved);
+  const refused = owner && added.length > 0 ? await insertFiles(chatId, added, owner) : null;
+  return {
+    parts: parts.map(({ part, key, file }) =>
+      file
+        ? { ...(part as Record<string, unknown>), [key]: refused && !file.isSaved ? "" : `/api/files/${file.id}` }
+        : part,
+    ),
+    unsaved: refused ?? unsaved,
+  };
+}
 
-    const parsed = parseDataUrl(url);
-    if (!parsed) {
-      // Keep non-data URLs as-is (remote/provider-hosted URLs).
-      nextParts.push(rawPart);
-      continue;
-    }
+type NewFile = Pick<typeof messageFiles.$inferSelect, "id" | "mediaType" | "filename" | "byteSize" | "dataBase64"> & { isSaved?: boolean };
 
-    const byteSize = Buffer.from(parsed.base64, "base64").length;
-    if (byteSize > MAX_DB_FILE_BYTES) {
-      // Too large for DB-backed storage; keep original URL to avoid dropping content.
-      nextParts.push(rawPart);
-      continue;
-    }
-
-    const [stored] = await db
-      .insert(messageFiles)
-      .values({
-        chatId,
-        mediaType: typeof rawPart.mediaType === "string" ? rawPart.mediaType : parsed.mediaType,
-        filename: typeof rawPart.filename === "string" ? rawPart.filename : null,
-        byteSize,
-        dataBase64: parsed.base64,
-      })
-      .returning({ id: messageFiles.id });
-
-    const replacementUrl = `/api/files/${stored.id}`;
-    if (rawPart.type === "image") {
-      nextParts.push({ ...rawPart, image: replacementUrl });
-    } else {
-      nextParts.push({ ...rawPart, url: replacementUrl });
-    }
+/** "Regenerate" sends the files of a message again: a file already saved in this conversation is not saved twice. */
+async function reuseSavedCopies(chatId: string, files: NewFile[]): Promise<void> {
+  const rows = await db
+    .select({
+      id: messageFiles.id,
+      mediaType: messageFiles.mediaType,
+      filename: messageFiles.filename,
+      byteSize: messageFiles.byteSize,
+      hash: sql<string>`md5(${messageFiles.dataBase64})`,
+    })
+    .from(messageFiles)
+    .where(and(eq(messageFiles.chatId, chatId), inArray(messageFiles.byteSize, files.map((file) => file.byteSize))));
+  const keyOf = (file: Omit<NewFile, "dataBase64">, hash: string) => JSON.stringify([file.mediaType, file.filename, file.byteSize, hash]);
+  const saved = new Map(rows.map((row) => [keyOf(row, row.hash), row.id]));
+  for (const file of files) {
+    const id = saved.get(keyOf(file, createHash("md5").update(file.dataBase64).digest("hex")));
+    if (id) Object.assign(file, { id, isSaved: true });
   }
+}
 
-  return nextParts;
+/**
+ * Null once saved. The sizes are read under a lock: two requests of an account cannot both take its
+ * last room. The limit of all accounts can be passed by the files of a few requests at once.
+ */
+async function insertFiles(chatId: string, files: NewFile[], owner: FileOwner): Promise<UnsavedReason | null> {
+  const added = files.reduce((total, file) => total + file.byteSize, 0);
+  const kept = sql`(
+    SELECT COALESCE(SUM(f."byteSize"), 0) FROM "message_file" AS f JOIN "chat" AS c ON c."id" = f."chatId"
+    WHERE c."userId" = ${owner.userId} AND f."id" NOT LIKE ${`${GENERATED_IMAGE_ID_PREFIX}%`}
+  )`;
+  const rows = files.map(
+    (file) =>
+      sql`(${file.id}::text, ${chatId}::text, ${file.mediaType}::text, ${file.filename}::text, ${file.byteSize}::int, ${file.dataBase64}::text)`,
+  );
+  const [, inserted, size] = await db.batch([
+    db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`saved-files:${owner.userId}`}, 0))`),
+    // base64 is a third larger than the file.
+    db.execute(sql`INSERT INTO "message_file" ("id", "chatId", "mediaType", "filename", "byteSize", "dataBase64")
+      SELECT * FROM (VALUES ${sql.join(rows, sql`, `)}) AS added
+      WHERE ${kept} + ${added}::bigint <= ${owner.maxBytes}::bigint
+        AND ((SELECT COALESCE(SUM("byteSize"), 0) FROM "message_file") + ${added}::bigint) * 4 / 3 <= ${maxStoredImageBytes()}::bigint
+      RETURNING "id"`),
+    db.execute(sql`SELECT ${kept} AS "bytes"`),
+  ]);
+  if (inserted.rows.length > 0) return null;
+  return Number(size.rows[0]?.bytes ?? 0) + added > owner.maxBytes ? "account" : "all";
 }
 
 export async function getChatsByUserId(userId: string) {
@@ -184,6 +241,8 @@ export async function saveMessage({
   content,
   parts,
   answerTo,
+  fileOwner,
+  note,
 }: {
   /** Only for ids made by the server, never one sent by a client. */
   id?: string;
@@ -193,8 +252,16 @@ export async function saveMessage({
   parts?: unknown[];
   /** For an answer: the id of the message it answers. */
   answerTo?: string;
+  /** Without it, files in `parts` are not saved. */
+  fileOwner?: FileOwner;
+  /** A text for the user, kept after the message as a part of its own. */
+  note?: string | null;
 }) {
-  const durableParts = await persistDurableFileParts(chatId, parts);
+  if (note) {
+    parts = [...(parts ?? [{ type: "text", text: content }]), { type: "text", text: note }];
+    content = `${content}\n\n${note}`;
+  }
+  const { parts: durableParts, unsaved } = await persistDurableFileParts(chatId, parts, fileOwner);
   const normalized = sanitizeStoredMessage({
     role,
     content,
@@ -226,6 +293,8 @@ export async function saveMessage({
   return {
     ...msg,
     partsJson: msg.partsJson && typeof msg.partsJson === "string" ? JSON.parse(msg.partsJson) : msg.partsJson,
+    /** Set when files of this message were not saved. */
+    unsavedFiles: unsaved,
   };
 }
 
@@ -303,12 +372,11 @@ export async function countSavedImages(userId: string): Promise<number> {
   return result[0]?.value ?? 0;
 }
 
-/** Bytes that all images of all users take in the database: base64 is a third larger than the file. */
-export async function getStoredImageBytes(): Promise<number> {
+/** Bytes that all files of all users take in the database: base64 is a third larger than the file. */
+export async function getStoredFileBytes(): Promise<number> {
   const result = await db
     .select({ value: sql<string | null>`sum(${messageFiles.byteSize})` })
-    .from(messageFiles)
-    .where(like(messageFiles.mediaType, "image/%"));
+    .from(messageFiles);
 
   return Math.ceil((Number(result[0]?.value ?? 0) * 4) / 3);
 }

@@ -7,6 +7,7 @@ import {
   attachmentMediaType,
 } from "@/lib/chat/attachment-types";
 import { reasonOfNotice } from "@/lib/agent/incomplete-answer";
+import { isUnsavedFilesText } from "@/lib/chat/saved-files";
 import { docxText, newUnpackBudget, xlsxText, type UnpackBudget } from "@/lib/chat/office-text";
 
 /**
@@ -249,7 +250,7 @@ function refusedNames(message: ChatRequestMessage): string | null {
 
 /** The model wrote something: it accepted every file sent before this message. */
 const isModelAnswer = (message: ChatRequestMessage): boolean =>
-  message.role === "assistant" && messageTexts(message).some((value) => reasonOfNotice(value) !== "error");
+  message.role === "assistant" && messageTexts(message).some((value) => reasonOfNotice(value) !== "error" && !isUnsavedFilesText(value));
 
 /** For a model that reads text only: older PDFs and images are named instead of sent. */
 export function withoutModelFiles(messages: readonly ModelMessage[]): ModelMessage[] {

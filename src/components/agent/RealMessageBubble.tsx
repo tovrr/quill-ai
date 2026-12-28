@@ -652,6 +652,21 @@ export const RealMessageBubble = memo(function RealMessageBubble({
     // File part (user attachments + generated images)
     if (part.type === "file") {
       const filePart = part as { type: "file"; mediaType: string; url: string; filename?: string };
+      // Read for the answer, and not saved: there is nothing to open.
+      if (!filePart.url) {
+        return {
+          kind: "file" as const,
+          node: (
+            <span
+              key={i}
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-quill-border border border-quill-border-2 text-xs text-quill-muted"
+            >
+              <PaperClipIcon className="h-3.25 w-3.25" aria-hidden="true" />
+              <span className="max-w-40 truncate">{filePart.filename ?? t("Attached file")}</span>
+            </span>
+          ),
+        };
+      }
       if (filePart.mediaType.startsWith("image/")) {
         return {
           kind: "file" as const,

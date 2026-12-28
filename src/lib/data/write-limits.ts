@@ -1,3 +1,7 @@
+import { resolveBudgetPlan } from "@/lib/chat/cost-budgets";
+import { SAVED_FILE_LIMITS } from "@/lib/chat/saved-files";
+import type { UserTier } from "@/lib/chat/token-budgets";
+import type { FileOwner } from "@/lib/data/db-helpers";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 
 // What one account may add in a day through the routes that save what the caller sends.
@@ -31,4 +35,9 @@ export async function refuseWrite(kind: keyof typeof WRITE_LIMITS, userId: strin
   if ((JSON.stringify(value) ?? "").length > maxChars) return { status: 413, error: "Too much data" };
   const { allowed, retryAfterSeconds } = await checkRateLimit({ key: `write:${kind}:user:${userId}`, max: perDay, windowMs: DAY_MS });
   return allowed ? null : { status: 429, error: "Too many requests. Please try again later.", retryAfterSeconds };
+}
+
+/** For `saveMessage`: a trial has its own limit, although its tier is 'pro'. */
+export async function fileOwnerOf(userId: string, tier: UserTier): Promise<FileOwner> {
+  return { userId, maxBytes: SAVED_FILE_LIMITS[await resolveBudgetPlan(userId, tier)] };
 }
