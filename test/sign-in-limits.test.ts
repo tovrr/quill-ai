@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Loaded here, once, so that their slow first import is not on the time of the first test.
 import "better-auth";
@@ -16,21 +17,33 @@ vi.mock("better-auth/adapters/drizzle", async () => {
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({ deleteApiKeysOfUser: vi.fn(), deleteVerificationsOfUser: vi.fn() }));
-vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset: vi.fn() }));
+const sendPasswordReset = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
+vi.mock("@/lib/email/send", () => ({ isEmailConfigured: () => true }));
 // The counter that every instance shares.
-vi.mock("@/lib/observability/rate-limit", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/observability/rate-limit")>()),
-  checkRateLimit: async ({ key, max }: { key: string; max: number }) => {
-    if (shared.down) return { allowed: false, limit: max, remaining: 0, retryAfterSeconds: 900, unavailable: true };
-    const count = (shared.counts.get(key) ?? 0) + 1;
-    shared.counts.set(key, count);
-    return { allowed: count <= max, limit: max, remaining: Math.max(0, max - count), retryAfterSeconds: 900 };
-  },
-}));
+vi.mock("@/lib/observability/rate-limit", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/observability/rate-limit")>();
+  return {
+    ...real,
+    checkRateLimit: async ({ key, max }: { key: string; max: number }) => {
+      if (shared.down) return { allowed: false, limit: max, remaining: 0, retryAfterSeconds: 900, unavailable: true };
+      const count = (shared.counts.get(key) ?? 0) + 1;
+      shared.counts.set(key, count);
+      return { allowed: count <= max, limit: max, remaining: Math.max(0, max - count), retryAfterSeconds: 900 };
+    },
+    releaseRateLimit: async (key: string) => {
+      shared.counts.delete(key);
+      await real.releaseRateLimit(key);
+    },
+  };
+});
 
 const SITE = "https://nirlo.app";
 const email = "ana@example.com";
 const password = "a-long-password";
+const accountKey = `auth:account:${createHash("sha256").update(email).digest("hex")}`;
+
+type Send = Awaited<ReturnType<typeof startServer>>;
 
 /** A new instance of the server: nothing in memory, the same shared counters. */
 async function startServer() {
@@ -55,6 +68,7 @@ beforeEach(() => {
   vi.stubEnv("BETTER_AUTH_URL", SITE);
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
   vi.stubEnv("VERCEL_URL", "");
+  vi.stubEnv("DATABASE_URL", "");
   vi.stubEnv("GOOGLE_CLIENT_ID", "id");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
 });
@@ -73,39 +87,101 @@ describe("sign-in limits", () => {
     expect(statuses[20]).toBe(429);
   }, 30_000);
 
-  it("counts the tries on one account from all networks, whatever the case of its address", async () => {
+  const signIn = (send: Send, ip: string, given = "wrong-one") => send("/sign-in/email", { email, password: given }, ip);
+  const signUp = (send: Send, address: string, ip?: string) => send("/sign-up/email", { email: address, password, name: "Ana" }, ip);
+
+  it("lets the owner in while another network tries passwords", async () => {
     const send = await startServer();
-    let last = 0;
-    for (let i = 0; i < 31; i += 1) {
-      last = (await send("/sign-in/email", { email: i % 2 ? email : "ANA@Example.com", password: "wrong-one" }, `198.51.100.${i}`)).status;
-      if (i === 29) expect(last).toBe(401);
+    await signUp(send, email);
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      statuses.push((await send("/sign-in/email", { email: i % 2 ? email : "ANA@Example.com", password: "wrong-one" }, "198.51.100.1")).status);
     }
-    expect(last).toBe(429);
+    expect(statuses).toEqual([...Array(10).fill(401), 429, 429]);
+    const refused = await signIn(send, "198.51.100.1", password);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("x-retry-after")).toBe("900");
+    expect((await signIn(send, "203.0.113.1", password)).status).toBe(200);
     expect([...shared.counts.keys()].join()).not.toMatch(/ana@example/i);
-    expect((await send("/sign-in/email", { email: "bob@example.com", password: "wrong-one" }, "198.51.100.99")).status).toBe(401);
   }, 30_000);
 
-  it("lets the right password in, also when the shared counter is down", async () => {
+  it("stops the tries on one account past the count of all networks", async () => {
     const send = await startServer();
-    expect((await send("/sign-up/email", { email, password, name: "Ana" })).status).toBe(200);
-    expect((await send("/sign-in/email", { email, password })).status).toBe(200);
-    shared.down = true;
-    expect((await send("/sign-in/email", { email, password })).status).toBe(200);
+    for (let i = 0; i < 12; i += 1) await signIn(send, "198.51.100.1");
+    // What this network was refused is not counted for the account.
+    expect(shared.counts.get(accountKey)).toBe(10);
+    shared.counts.set(accountKey, 99);
+    expect((await signIn(send, "198.51.100.2")).status).toBe(401);
+    expect((await signIn(send, "198.51.100.50")).status).toBe(429);
+    expect((await send("/sign-in/email", { email: "bob@example.com", password: "wrong-one" }, "198.51.100.50")).status).toBe(401);
   }, 30_000);
 
-  it("counts the new accounts of one network, and leaves the others alone", async () => {
+  it("counts only the wrong passwords in a row", async () => {
+    const send = await startServer();
+    await signUp(send, email);
+    for (let i = 0; i < 9; i += 1) await signIn(send, "203.0.113.1");
+    expect((await signIn(send, "203.0.113.1", password)).status).toBe(200);
+    expect([...shared.counts.keys()].filter((key) => key.startsWith("auth:account:"))).toEqual([]);
+  }, 30_000);
+
+  it("lets simultaneous tries pass no more than the count", async () => {
+    const send = await startServer();
+    const answers = await Promise.all(Array.from({ length: 15 }, () => signIn(send, "203.0.113.1")));
+    expect(answers.filter(({ status }) => status === 401)).toHaveLength(10);
+  }, 30_000);
+
+  it("starts again after a new password", async () => {
+    const send = await startServer();
+    await signUp(send, email);
+    for (let i = 0; i < 11; i += 1) await signIn(send, "203.0.113.1");
+    await send("/request-password-reset", { email });
+    const { token } = sendPasswordReset.mock.calls.at(-1)![0];
+    expect((await send("/reset-password", { token, newPassword: "another-password" })).status).toBe(200);
+    expect((await signIn(send, "203.0.113.1", "another-password")).status).toBe(200);
+  }, 30_000);
+
+  it("keeps the limits of an instance when the shared counter is down", async () => {
+    const send = await startServer();
+    await signUp(send, email);
+    shared.down = true;
+    expect((await signIn(send, "203.0.113.9", password)).status).toBe(200);
+    const network: number[] = [];
+    for (let i = 0; i < 21; i += 1) network.push((await send("/sign-in/email", { email: `${i}@example.com`, password: "wrong-one" })).status);
+    expect(network).toEqual([...Array(20).fill(401), 429]);
+    for (let i = 0; i < 10; i += 1) expect((await signIn(send, "198.51.100.1")).status).toBe(401);
+    expect((await signIn(send, "198.51.100.1")).status).toBe(429);
+    const { checkRateLimitInMemory } = await import("@/lib/observability/rate-limit");
+    for (let i = 0; i < 89; i += 1) checkRateLimitInMemory({ key: accountKey, max: 100, windowMs: 3_600_000 });
+    expect((await signIn(send, "198.51.100.49")).status).toBe(401);
+    expect((await signIn(send, "198.51.100.50")).status).toBe(429);
+  }, 30_000);
+
+  it("counts the sign-ups of one network in an hour", async () => {
     const statuses: number[] = [];
     for (let instance = 0; instance < 2; instance += 1) {
       const send = await startServer();
-      for (let i = 0; i < 6; i += 1) {
-        statuses.push((await send("/sign-up/email", { email: `${instance}-${i}@example.com`, password, name: "Ana" })).status);
-      }
-      if (instance) {
-        expect((await send("/sign-up/email", { email, password, name: "Ana" }, "198.51.100.7")).status).toBe(200);
-        expect((await send("/sign-in/email", { email: "0-0@example.com", password })).status).toBe(200);
-      }
+      for (let i = 0; i < 6; i += 1) statuses.push((await signUp(send, `${instance}-${i}@example.com`)).status);
+      if (instance) expect((await signUp(send, email, "198.51.100.7")).status).toBe(200);
     }
     expect(statuses).toEqual([...Array(10).fill(200), 429, 429]);
+  }, 30_000);
+
+  it("counts the accounts really made by one network in a day, also when they are simultaneous", async () => {
+    const send = await startServer();
+    const nextHour = () => void shared.counts.delete("auth:203.0.113.1|/sign-up/email");
+    const created = () => shared.counts.get("auth:new-accounts:203.0.113.1");
+    await signUp(send, email);
+    await signUp(send, email);
+    expect(created()).toBe(1);
+    for (let i = 0; i < 27; i += 1) {
+      nextHour();
+      await signUp(send, `${i}@example.com`);
+    }
+    nextHour();
+    const answers = await Promise.all(Array.from({ length: 6 }, (_, i) => signUp(send, `last-${i}@example.com`)));
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 200, 429, 429, 429, 429]);
+    expect(store.tables.user).toHaveLength(30);
+    expect((await signUp(send, "other@example.com", "198.51.100.7")).status).toBe(200);
   }, 30_000);
 
   it("writes nothing in the shared counters to read the session", async () => {

@@ -106,7 +106,7 @@ describe("GitHub sign-in", () => {
     const auth = await loadAuth();
     expect(Object.keys(auth.options.socialProviders)).toEqual(["google"]);
     expect(auth.options.user).not.toHaveProperty("validateUserInfo");
-    expect(auth.options.databaseHooks).toBeUndefined();
+    expect(auth.options.databaseHooks?.account).toBeUndefined();
     expect((await pressButton(auth)).ok).toBe(false);
   }, 20_000); // The first load of the auth settings can take over 5 s on a busy machine.
 
