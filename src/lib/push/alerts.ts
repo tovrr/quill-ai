@@ -79,6 +79,12 @@ export function alertText(alert: Alert, locale: Locale): string {
   });
 }
 
+/**
+ * The browser is gone (404, 410), or it accepts another key only (403), which happens once the secret
+ * of the site has changed. Forgotten, the device shows its alerts as off, and they can be turned on again.
+ */
+const UNREACHABLE = [403, 404, 410];
+
 /** The address of a device lets anyone who has it reach the push service: only its host is logged. */
 function logFailure(target: PushTarget, reason: string | number) {
   console.warn(JSON.stringify({ event: "push.send_failed", host: new URL(target.endpoint).hostname, reason }));
@@ -87,8 +93,8 @@ function logFailure(target: PushTarget, reason: string | number) {
 async function sendToDevice(target: PushTarget & { locale: Locale }, alert: Alert): Promise<void> {
   try {
     const status = await sendPush(target, alertText(alert, target.locale), { ...alert, topic: alert.tag });
-    if (status === 404 || status === 410) await forgetPushEndpoint(target.endpoint);
-    else if (status >= 300) logFailure(target, status);
+    if (status >= 300) logFailure(target, status);
+    if (UNREACHABLE.includes(status)) await forgetPushEndpoint(target.endpoint);
   } catch (error) {
     logFailure(target, error instanceof Error ? error.name : "unknown");
   }

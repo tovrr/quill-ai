@@ -125,6 +125,13 @@ describe("sendAlert", () => {
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("secret-address");
   });
 
+  it("forgets a device made with an older key, and keeps one whose push service fails for a while", async () => {
+    mocks.targets.mockResolvedValue([device(1), device(2), device(3)]);
+    mocks.send.mockResolvedValueOnce(403).mockResolvedValueOnce(429).mockResolvedValueOnce(503);
+    await sendAlert("u1", alert);
+    expect(mocks.forget.mock.calls).toEqual([[`${endpoint}-1`]]);
+  });
+
   it("never throws", async () => {
     mocks.targets.mockRejectedValue(new Error("no table"));
     await expect(sendAlert("u1", alert)).resolves.toBeUndefined();
