@@ -1,4 +1,4 @@
-// Writes src/lib/builder/page-tailwind-css.ts from the installed Tailwind: the browser cannot read
+// Writes src/lib/builder/page-tailwind-css.ts and public/third-party-licenses.txt from the installed Tailwind: the browser cannot read
 // the .css files of the package. Run it after a Tailwind update (test/page-tailwind.test.ts says so).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,3 +30,6 @@ export const TAILWIND_THEME = css(${read("theme.css")});
 export const TAILWIND_PREFLIGHT = css(${read("preflight.css")});
 `,
 );
+
+// The build drops the comment above, so the site also serves the notice as a file.
+writeFileSync(join(root, "public/third-party-licenses.txt"), `The page builder of Nirlo contains a copy of the theme and base styles of tailwindcss.\n\n${license}\n`);

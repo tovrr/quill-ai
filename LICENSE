@@ -7,9 +7,9 @@ from the copyright holder. To ask for permission: legal@nirlo.app.
 
 1. Tools for your computer. You may download, install and run, free of
    charge, the Claude Code plugin in integrations/claude-code and the command
-   line tool in cli, to use them with Nirlo. The Hermes skill in
-   src/lib/integrations/hermes-skill stays under the MIT License, as stated in
-   its file.
+   line tool in cli, to use them with Nirlo. The Hermes and
+   OpenClaw skills in src/lib/integrations stay under the MIT License, as stated
+   in their folders.
 
 2. Evaluation. You may download the source code, install it and run it on your
    own computer, only to evaluate Nirlo. Production use, commercial use and
