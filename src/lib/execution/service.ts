@@ -125,6 +125,7 @@ async function executeRemote(request: ExecuteCodeRequest & { timeoutMs: number }
         apiKey: config.apiKey,
         // The sandbox ends by itself if this instance stops before kill().
         timeoutMs: request.timeoutMs + REMOTE_MARGIN_MS,
+        allowInternetAccess: false,
       });
       try {
         const timeoutSec = Math.ceil(request.timeoutMs / 1_000);
