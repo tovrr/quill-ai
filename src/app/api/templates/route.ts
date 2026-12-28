@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { NextRequest } from "next/server";
 import { getTemplates, getTemplateById, searchTemplates, getTemplateCategories, generateBuilderPrompt } from "@/lib/builder/templates";
 import { getTranslator } from "@/lib/i18n/server";
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest) {
       templates,
     });
   } catch (error) {
-    console.error("[templates] Error:", error instanceof Error ? error.message : error);
+    console.error("[templates] Error:", errorForLog(error));
     return Response.json({ error: "Failed to fetch templates" }, { status: 500 });
   }
 }
@@ -98,7 +99,7 @@ export async function POST(request: NextRequest) {
       generatedPrompt: prompt,
     });
   } catch (error) {
-    console.error("[templates] Error:", error instanceof Error ? error.message : error);
+    console.error("[templates] Error:", errorForLog(error));
     return Response.json({ error: "Failed to generate template prompt" }, { status: 500 });
   }
 }

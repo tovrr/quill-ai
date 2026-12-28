@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { google } from "@ai-sdk/google";
 import { generateImage } from "ai";
 import { auth } from "@/lib/auth/server";
@@ -187,7 +188,7 @@ export async function POST(req: Request) {
     if (!existingChat) await createChat(sessionData.user.id, prompt.trim().slice(0, 60) || "Image", chatId);
     await saveMessage({ id: newGeneratedImageRowId(), chatId, role: "user", content: prompt });
   } catch (error) {
-    console.error("[generate-image] could not save the request:", error);
+    console.error("[generate-image] could not save the request:", errorForLog(error));
     await releaseBudget(costCheck.reservation);
     logApiCompletion(requestContext, { status: 500, error: "image_request_not_saved" });
     return jsonResponse({ error: IMAGE_FAILED_TEXT }, 500, { "x-request-id": requestContext.requestId });
@@ -195,7 +196,7 @@ export async function POST(req: Request) {
 
   const saveNotice = (content: string) =>
     saveMessage({ chatId, role: "assistant", content }).catch((saveError) => {
-      console.error("[generate-image] could not save the notice:", saveError);
+      console.error("[generate-image] could not save the notice:", errorForLog(saveError));
     });
 
   try {
@@ -239,7 +240,7 @@ export async function POST(req: Request) {
       return jsonResponse({ ...saved, mediaType: picture.mediaType, chatId }, 200, headers);
     } catch (error) {
       // The image is made and counted: show it once rather than lose it.
-      console.error("[generate-image] image not saved:", error);
+      console.error("[generate-image] image not saved:", errorForLog(error));
       logApiCompletion(requestContext, { status: 200, error: "image_not_saved" });
       await saveNotice(IMAGE_NOT_KEPT_TEXT);
       // Once only: a second copy of the image would go over the response limit.
@@ -247,7 +248,7 @@ export async function POST(req: Request) {
       return jsonResponse({ text, mediaType: picture.mediaType, chatId, warning: IMAGE_NOT_SAVED_TEXT }, 200, headers);
     }
   } catch (error) {
-    console.error("Image generation error:", error);
+    console.error("Image generation error:", errorForLog(error));
     const message = error instanceof Error ? error.message : "Failed to generate image";
     logApiCompletion(requestContext, { status: 500, error: message });
     await releaseBudget(costCheck.reservation);

@@ -4,6 +4,7 @@ import { desc, sql } from "drizzle-orm";
 import { estimateImageCostUsd, estimateTextCostUsd } from "@/lib/observability/model-prices";
 import { reportBudgetAlertIfCrossed } from "@/lib/chat/cost-budgets";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
+import { errorForLog } from "@/lib/observability/error-reporting";
 import type { UserTier } from "@/lib/chat/token-budgets";
 
 type ChatMode = "fast" | "thinking" | "advanced";
@@ -75,7 +76,7 @@ export async function recordModelUsage(input: ModelUsageInput) {
         route: input.route,
         provider: input.provider,
         model: input.model,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorForLog(error),
       })
     );
     // The reservation is kept: it stands for the cost that could not be saved, until it ends.

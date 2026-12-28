@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
     if ((error as { code?: string } | null)?.code === "resource_missing") {
       return NextResponse.redirect(new URL("/settings?billing=missing", req.nextUrl.origin));
     }
-    console.error("Billing portal route error:", error);
+    console.error("Billing portal route error:", errorForLog(error));
     return NextResponse.redirect(new URL("/settings?billing=error", req.nextUrl.origin));
   }
 }

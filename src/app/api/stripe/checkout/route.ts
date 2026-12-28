@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
@@ -136,7 +137,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ url: checkoutSession.url });
   } catch (error) {
-    console.error("Checkout route error:", error);
+    console.error("Checkout route error:", errorForLog(error));
     return NextResponse.json({ error: "Checkout session creation failed" }, { status: 500 });
   }
 }

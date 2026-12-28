@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { createUIMessageStream, streamText, type ModelMessage, type UIMessage } from "ai";
 import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
@@ -79,7 +80,7 @@ function safeRecordBuilderMetric(input: {
   try {
     recordBuilderMetric(input);
   } catch (error) {
-    console.warn("[chat] builder metric recording failed:", error instanceof Error ? error.message : error);
+    console.warn("[chat] builder metric recording failed:", errorForLog(error));
   }
 }
 
@@ -264,7 +265,7 @@ async function validateBundle(artifact: BuilderArtifact | null): Promise<Validat
     if (!files || Object.keys(files).length === 0) return undefined;
     return await validateGeneratedModule(files);
   } catch (err) {
-    console.warn("[two-pass-builder] artifact validation failed:", err instanceof Error ? err.message : err);
+    console.warn("[two-pass-builder] artifact validation failed:", errorForLog(err));
     return undefined;
   }
 }
@@ -666,7 +667,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             validationRepair.accepted = true;
           }
         } catch (err) {
-          console.warn("[two-pass-builder] validation repair failed:", err instanceof Error ? err.message : err);
+          console.warn("[two-pass-builder] validation repair failed:", errorForLog(err));
         }
       }
       const validationNote =
@@ -745,7 +746,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             payload: artifact.payload,
           });
         } catch (err) {
-          console.warn("[two-pass-builder] artifact version save failed:", err instanceof Error ? err.message : err);
+          console.warn("[two-pass-builder] artifact version save failed:", errorForLog(err));
         }
       }
 
