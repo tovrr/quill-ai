@@ -5,7 +5,7 @@ export const metadata = frenchMetadata({
   page: "/pricing",
   title: "Tarifs — Nirlo",
   description:
-    "Commencez gratuitement avec le mode Rapide, la recherche web avec sources et la création d’applications. Pro ajoute les modes Réflexion et Pro et des limites plus élevées.",
+    "Voyez gratuitement ce que fait Claude Code. Avec Pro, approuvez ses commandes risquées ou arrêtez-le. Chat, recherche web et création d’applications inclus.",
 });
 
 export default function FrenchPricingPage() {

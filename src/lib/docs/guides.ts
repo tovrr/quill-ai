@@ -33,12 +33,13 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "In short",
         text: [
-          "Nirlo is a hosted workspace where AI agents work for you and you keep control. You ask in plain words, Nirlo picks a model, and you can check what was done.",
+          "Nirlo shows you what Claude Code does on your computer. With Pro, you can approve the risky commands Nirlo recognises, or stop the agent before its next action. Nirlo also has its own chat and scheduled tasks.",
         ],
       },
       {
         heading: "What you can do",
         points: [
+          "Connect Claude Code and see its actions in one log.",
           "Research the web, with numbered sources you can open.",
           "Write emails, posts and documents.",
           "Build pages, React apps and Next.js projects, with a live preview.",
@@ -48,8 +49,9 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "What you control",
         points: [
+          "With Pro, the risky commands Nirlo recognises in Claude Code wait for your answer, and you can stop the agent.",
           "New Autopilot workflows start as a dry run and wait for your approval.",
-          "Tool calls are listed in Agent activity.",
+          "The actions of Claude Code and the tools used in your chats are listed in Agent activity.",
           "Each plan has daily limits and a monthly usage limit.",
         ],
       },
@@ -297,6 +299,13 @@ export const GUIDES: readonly Guide[] = [
     category: "Account & Billing",
     blocks: [
       {
+        heading: "What each plan controls",
+        points: [
+          "Free: see the actions of Claude Code in your activity log, and keep up to 3 active Autopilot workflows.",
+          "Pro and the trial: also approve or deny the risky commands Nirlo recognises, stop the agent, and keep up to 10 active workflows.",
+        ],
+      },
+      {
         heading: "Daily limits",
         text: [
           "Each plan has a number of messages and web searches a day. Settings shows how many you have used today.",
@@ -312,7 +321,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Trial",
         text: [
-          "Every new account gets 7 days of Pro, without a card. After that, the account moves to the Free plan unless you subscribe. The monthly usage limit is lower during the trial than on Pro.",
+          "Every new account gets 7 days of Pro, without a card. After that, the account moves to the Free plan. The monthly usage limit is lower during the trial than on Pro.",
         ],
       },
       {

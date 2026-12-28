@@ -66,6 +66,8 @@ export const PLANS = {
     name: "Free",
     price: 0,
     features: [
+      "Log of the actions of Claude Code and your chats, kept for 90 days",
+      "Autopilot: 3 active workflows",
       "Fast mode",
       "80 messages a day",
       "Web search with cited sources (20 a day)",
@@ -78,6 +80,9 @@ export const PLANS = {
     price: 14.99,
     features: [
       "Everything in Free",
+      "Approve or deny the risky commands Nirlo recognises in Claude Code",
+      "Stop Claude Code before its next action",
+      "Autopilot: 10 active workflows",
       "Think and Pro modes",
       "Auto mode picks the right one for each message",
       "Higher daily limits (up to 120 messages in Pro mode)",

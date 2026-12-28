@@ -47,27 +47,9 @@ export const SITE_FR = {
   // About
   "Your secure control center for AI agents": "Votre poste de contrôle sécurisé pour agents IA",
   "Features": "Fonctions",
-  "Agents": "Agents",
   "How it works": "Comment ça marche",
-  "Research, write and build in one chat.": "Recherchez, écrivez et créez dans un seul chat.",
-  "Ask in plain words. Nirlo searches the web with sources, writes, and builds pages and apps you can preview, and picks the right model for each message.":
-    "Demandez avec vos mots. Nirlo cherche sur le web avec ses sources, écrit, crée des pages et des applications avec un aperçu, et choisit le bon modèle pour chaque message.",
   "Start Free": "Commencer gratuitement",
   "Try the composer": "Essayer sans compte",
-  "Specialist Coworkers": "Agents spécialisés",
-  "Picks the model for each message": "Choisit le modèle pour chaque message",
-  "Policy-First": "Règles d’abord",
-  "Control Layer": "Couche de contrôle",
-  "Compare the top 3 project management tools and build me a landing page for the winner":
-    "Compare les 3 meilleurs outils de gestion de projet et crée une page d’accueil pour le gagnant",
-  "Web search": "Recherche web",
-  "Found 3 sources, cited in the answer": "3 sources trouvées, citées dans la réponse",
-  "Build page": "Création de page",
-  "Landing page drafted in Canvas": "Première version prête dans Canvas",
-  "Check code": "Contrôle du code",
-  "Validating the generated page": "Vérification de la page créée",
-  "Running": "En cours",
-  "One chat for research, writing and building": "Un seul chat pour chercher, écrire et créer",
   "Ask for a result, inspect it in Canvas, and iterate.": "Demandez un résultat, regardez-le dans Canvas, puis améliorez-le.",
   "Deep Research": "Recherche approfondie",
   "Web research with numbered, cited sources you can open.":
@@ -83,28 +65,32 @@ export const SITE_FR = {
     "Joignez un fichier et posez vos questions dessus, dans le même chat.",
   "Generate Images": "Création d’images",
   "Generate images from a description, in the same chat.": "Créez des images à partir d’une description, dans le même chat.",
-  "Specialist Agents": "Agents spécialisés",
-  "Specialist modes for coding, research and writing, in the same workspace.":
-    "Des modes dédiés au code, à la recherche et à l’écriture, au même endroit.",
-  "Switch to the right expert instantly": "Passez au bon expert en un clic",
-  "Each specialist is tuned for one kind of work.": "Chaque agent est réglé pour un type de travail.",
+  "Control": "Contrôle",
+  "Nirlo keeps a log of what Claude Code does. With Pro, approve the risky commands it recognises, or stop the agent. A chat to research, write and build is also included.":
+    "Nirlo tient le journal de ce que fait Claude Code. Avec Pro, approuvez les commandes risquées qu’il reconnaît, ou arrêtez l’agent. Un chat pour chercher, écrire et créer est aussi inclus.",
+  "What you control": "Ce que vous contrôlez",
+  "One activity log": "Un seul journal d’activité",
+  "The commands, file changes and web pages of Claude Code, and the tools used in your chats: what ran, when, and whether it worked.":
+    "Les commandes, les fichiers modifiés et les pages web de Claude Code, et les outils utilisés dans vos chats\u00a0: ce qui a tourné, quand, et si cela a marché.",
+  "Approve or stop, with Pro": "Approuver ou arrêter, avec Pro",
+  "Claude Code waits for your answer before a risky command Nirlo recognises. Without one in 5 minutes, it is denied. You can also stop it before its next action.":
+    "Claude Code attend votre réponse avant une commande risquée que Nirlo reconnaît. Sans réponse en 5 minutes, elle est refusée. Vous pouvez aussi l’arrêter avant sa prochaine action.",
+  "Recurring tasks": "Des tâches qui se répètent",
+  "A new Autopilot workflow starts as a dry run. It stays one until you turn it on, and you can pause it at any time.":
+    "Un nouveau workflow Autopilot commence par un essai à blanc. Il le reste tant que vous ne l’activez pas, et vous pouvez le mettre en pause à tout moment.",
+  "And a chat to research, write and build": "Et un chat pour chercher, écrire et créer",
+  "From your first agent to your first approval, in three steps.": "De votre premier agent à votre première approbation, en trois étapes.",
+  "Create a key in Nirlo and install the plugin. The guide shows you how.":
+    "Créez une clé dans Nirlo et installez le module. Le guide vous montre comment.",
+  "See what was done": "Voyez ce qui a été fait",
+  "Open Agent activity: each action, its time and whether it worked.":
+    "Ouvrez Activité des agents\u00a0: chaque action, son heure et si elle a marché.",
+  "Stay in charge": "Gardez la main",
+  "With Pro, approve risky commands from your computer or your phone.":
+    "Avec Pro, approuvez les commandes risquées depuis votre ordinateur ou votre téléphone.",
+  "Start with a 7-day Pro trial: approve or stop Claude Code, no card required.":
+    "Commencez avec 7 jours d’essai de Pro\u00a0: approuvez ou arrêtez Claude Code, sans carte bancaire.",
   "How Nirlo works": "Comment marche Nirlo",
-  "From a plain-words request to a result you can use, in three steps.":
-    "D’une demande avec vos mots à un résultat utilisable, en trois étapes.",
-  "Ask in plain words": "Demandez avec vos mots",
-  "Describe the result you want. Auto mode picks the right model for the message.":
-    "Décrivez le résultat voulu. Le mode Auto choisit le bon modèle pour le message.",
-  '"Research the top 5 AI coding assistants and compare them in a table"':
-    "«\u00a0Recherche les 5 meilleurs assistants de code IA et compare-les dans un tableau\u00a0»",
-  "Watch it work": "Suivez le travail",
-  "See the sources it found, the code it wrote and a live preview in Canvas.":
-    "Voyez les sources trouvées, le code écrit et un aperçu en direct dans Canvas.",
-  "Sources → code → live preview": "Sources → code → aperçu en direct",
-  "Iterate or schedule": "Améliorez ou programmez",
-  "Ask for changes, or turn a recurring task into an Autopilot workflow from one sentence.":
-    "Demandez des changements, ou transformez une tâche répétée en workflow Autopilot avec une seule phrase.",
-  '"Every Monday, draft a weekly update for my clients"':
-    "«\u00a0Chaque lundi, rédige un point hebdomadaire pour mes clients\u00a0»",
   "See Pricing": "Voir les tarifs",
   "What can you ask Nirlo?": "Que demander à Nirlo\u00a0?",
   "A few examples to start from.": "Quelques exemples pour commencer.",
@@ -123,30 +109,23 @@ export const SITE_FR = {
   "Create a 30-day social media content calendar for my AI startup":
     "Prépare un calendrier de 30 jours pour les réseaux sociaux de ma start-up IA",
   "Start free today": "Commencez gratuitement aujourd’hui",
-  "Start free with a 7-day Pro trial, with deeper reasoning and higher limits.":
-    "Commencez avec 7 jours d’essai de Pro, avec des réponses plus réfléchies et des limites plus élevées.",
-
-  // Specialists (src/lib/ai/killers.ts): their names stay in English, as in the app
-  "Full-stack engineering": "Développement full-stack",
-  "Expert programmer for any language or stack — writes, reviews, debugs, and architects code.":
-    "Écrit, relit, corrige et structure le code, dans tous les langages.",
-  "Peak performance & focus": "Organisation et concentration",
-  "Optimizes your workflows, habits, and systems — turns chaos into structured execution.":
-    "Améliore vos méthodes et vos habitudes, et met de l’ordre dans votre travail.",
-  "Creative ideation & innovation": "Idées et innovation",
-  "Unlocks unconventional thinking — pushes beyond the obvious to generate breakthrough ideas.":
-    "Sort des évidences pour trouver des idées nouvelles.",
-  "Research & deep analysis": "Recherche et analyse",
-  "Rigorous researcher who synthesizes complex information into clear, actionable insights.":
-    "Résume des informations complexes en conclusions claires et utiles.",
-  "Writing & content creation": "Écriture et contenu",
-  "Craft compelling narratives, sharp copy, and polished content for any audience or format.":
-    "Rédige des textes clairs et soignés, pour tous les publics et tous les formats.",
 
   // Pricing
+  "Log of the actions of Claude Code and your chats, kept for 90 days":
+    "Journal des actions de Claude Code et de vos chats, gardé 90 jours",
+  "Autopilot: 3 active workflows": "Autopilot\u00a0: 3 workflows actifs",
+  "Approve or deny the risky commands Nirlo recognises in Claude Code":
+    "Approuvez ou refusez les commandes risquées de Claude Code que Nirlo reconnaît",
+  "Stop Claude Code before its next action": "Arrêtez Claude Code avant sa prochaine action",
+  "Autopilot: 10 active workflows": "Autopilot\u00a0: 10 workflows actifs",
+  "Seeing what Claude Code does is free. With Pro, approve its risky commands or stop it.":
+    "Voir ce que fait Claude Code est gratuit. Avec Pro, approuvez ses commandes risquées ou arrêtez-le.",
+  "Every new account gets 7 days of Pro: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
+    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
+  "Does Nirlo block every risky command?": "Nirlo bloque-t-il toutes les commandes risquées\u00a0?",
+  "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions.":
+    "Non. Nirlo reconnaît les commandes courantes, comme git push, rm ou vercel, pas toutes. Si Nirlo ne répond pas, Claude Code continue avec ses propres autorisations.",
   "Simple pricing": "Des tarifs simples",
-  "Start free. Pro adds deeper reasoning and higher daily limits.":
-    "Commencez gratuitement. Pro ajoute des réponses plus réfléchies et des limites par jour plus élevées.",
   "No hidden fees. Every new account gets a 7-day Pro trial.":
     "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro.",
   "€{price}": "{price}\u00a0€",
@@ -178,8 +157,6 @@ export const SITE_FR = {
   "Yes. Cancel from Settings → Plan and usage at any time. Your plan stays active until the end of the current billing period — no partial refunds.":
     "Oui, dans Réglages → Offre et utilisation. Votre offre reste active jusqu’à la fin de la période en cours, sans remboursement partiel.",
   "What does the free trial include?": "Que comprend l’essai gratuit\u00a0?",
-  "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
-    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
   "What happens when I hit my message limit?": "Que se passe-t-il quand j’atteins ma limite de messages\u00a0?",
   "Limits are daily: you can send messages again the next day. Pro has higher limits, but it is not on sale yet.":
     "Les limites sont par jour\u00a0: vous pouvez écrire de nouveau le lendemain. Pro a des limites plus élevées, mais n’est pas encore en vente.",
@@ -190,9 +167,6 @@ export const SITE_FR = {
     "Oui. En plus des limites par jour, chaque offre a une limite mensuelle d’usage raisonnable. Votre utilisation du mois est visible dans les Réglages. Elle repart de zéro le 1er de chaque mois (UTC).",
   "Is there an annual discount?": "Y a-t-il une réduction à l’année\u00a0?",
   "Not yet. Plans are billed monthly.": "Pas encore. Les offres sont facturées chaque mois.",
-  "Can I customize output behavior?": "Puis-je personnaliser les réponses\u00a0?",
-  "Yes. Pick a preset or write your own instructions, and Nirlo applies them to your chats.":
-    "Oui. Choisissez un profil ou écrivez vos propres consignes, et Nirlo les applique à vos chats.",
   // Account deletion page
   "Delete your Nirlo account": "Supprimer votre compte Nirlo",
   "Delete it yourself on this website, or ask us by email. You do not need the app.":
