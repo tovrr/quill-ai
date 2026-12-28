@@ -8,6 +8,7 @@ import {
   textPriceRules,
   type TextPrice,
 } from "@/lib/observability/model-prices";
+import { hasAccessFromSettings } from "@/lib/auth/entitlements";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
@@ -155,14 +156,15 @@ export function cliMonthlySpendQuery(now: Date = new Date()) {
 
 /**
  * A running trial and an active Team plan have their own budget line (see the top of this file); both
- * have the 'pro' tier. A trial past its end is not one: its row stays when the server's settings give access.
+ * have the 'pro' tier. An account with access from the server's settings keeps Pro's line, whatever its trial row says.
  */
 export async function resolveBudgetPlan(userId: string, tier: UserTier): Promise<BudgetPlan> {
   if (tier !== "pro") return tier;
   const entitlement = await getUserEntitlementByUserId(userId);
   if (entitlement?.status !== "active") return tier;
   if (entitlement.plan === "team") return "team";
-  return entitlement.plan === "trial" && entitlement.trialEndsAt && entitlement.trialEndsAt > new Date() ? "trial" : tier;
+  const onTrial = entitlement.plan === "trial" && entitlement.trialEndsAt && entitlement.trialEndsAt > new Date();
+  return onTrial && !(await hasAccessFromSettings(userId)) ? "trial" : tier;
 }
 
 export async function getDollarBudgetStatus(userId: string, tier: UserTier): Promise<DollarBudgetStatus | null> {

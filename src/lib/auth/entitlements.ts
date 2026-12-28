@@ -1,4 +1,4 @@
-import { createUserEntitlement, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
+import { createUserEntitlement, getUserEmailById, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
 
 type ResolvedEntitlement = {
   canUsePaidModes: boolean;
@@ -41,6 +41,13 @@ function resolveFromEnv(userId: string, email?: string): ResolvedEntitlement {
     planLabel: canUsePaidModes ? "Paid access" : "Free",
     source: "env",
   };
+}
+
+/** Whether the server's settings give this account paid access, whatever its plan. */
+export async function hasAccessFromSettings(userId: string): Promise<boolean> {
+  if (resolveFromEnv(userId).canUsePaidModes) return true;
+  if (parseCsvEnv(process.env.PAID_USER_EMAILS).size === 0) return false;
+  return resolveFromEnv(userId, (await getUserEmailById(userId)) ?? undefined).canUsePaidModes;
 }
 
 export async function resolveUserEntitlements(input: { userId: string; email?: string }): Promise<ResolvedEntitlement> {

@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn(), entitlement: vi.fn() }));
+const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn(), entitlement: vi.fn(), email: vi.fn() }));
 
-vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: mocks.entitlement }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  getUserEntitlementByUserId: mocks.entitlement,
+  getUserEmailById: mocks.email,
+}));
 
 // A minimal stand-in for the Drizzle query chains these modules use.
 vi.mock("@/db", () => ({
@@ -112,6 +115,7 @@ describe("dollar budget", () => {
       [{ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + day) }, "trial"],
       // Access given by the server's settings: the old trial row stays.
       [{ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() - day) }, "pro"],
+      [{ plan: "trial", status: "expired", trialEndsAt: new Date(Date.now() + day) }, "pro"],
       [{ plan: "pro", status: "active", trialEndsAt: new Date(Date.now() + day) }, "pro"],
       [undefined, "pro"],
     ] as const;
@@ -121,6 +125,28 @@ describe("dollar budget", () => {
     }
     expect(MONTHLY_BUDGET_USD).toEqual({ free: 1, trial: 2, pro: 15, team: 15 });
     expect(budgetRefusalMessage("trial")).toBe(budgetRefusalMessage("free"));
+  });
+
+  it("keeps Pro's line for an account with access from the server's settings, even during its trial", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
+    mocks.email.mockResolvedValue("Ana@example.com");
+
+    vi.stubEnv("PAID_USER_IDS", "u1");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("pro");
+    expect(await resolveBudgetPlan("u2", "pro")).toBe("trial");
+    expect(mocks.email).not.toHaveBeenCalled();
+
+    vi.stubEnv("PAID_USER_IDS", "");
+    vi.stubEnv("PAID_USER_EMAILS", "ana@example.com");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("pro");
+    vi.stubEnv("PAID_USER_EMAILS", "bob@example.com");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("trial");
+  });
+
+  it("shows a trial its usage against its own line", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
+    mocks.total = MONTHLY_BUDGET_USD.trial / 2;
+    expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 50, alert: false, exhausted: false });
   });
 
   it("reports the 80 % alert for a Team member against the Team line", async () => {

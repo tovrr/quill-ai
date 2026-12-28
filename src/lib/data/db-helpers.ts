@@ -168,6 +168,11 @@ async function insertFiles(chatId: string, files: NewFile[], owner: FileOwner): 
   return Number(size.rows[0]?.bytes ?? 0) + added > owner.maxBytes ? "account" : "all";
 }
 
+export async function getUserEmailById(userId: string): Promise<string | null> {
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { email: true } });
+  return user?.email ?? null;
+}
+
 export async function getChatsByUserId(userId: string) {
   return db.query.chats.findMany({
     where: eq(chats.userId, userId),

@@ -19,7 +19,7 @@ const QUESTIONS: { q: SiteMessage; a: SiteMessage }[] = [
   },
   {
     q: "What does the free trial include?",
-    a: "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required.",
+    a: "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.",
   },
   {
     q: "What happens when I hit my message limit?",
