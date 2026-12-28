@@ -65,7 +65,7 @@ export const AUTOPILOT_MAX_STEPS = 5;
 export const AUTOPILOT_MAX_ATTEMPTS = 2;
 
 /** Enough for a whole answer. The guide gives this number (src/lib/docs/guides.ts). */
-const SUMMARY_MAX_CHARS = 20_000;
+export const SUMMARY_MAX_CHARS = 20_000;
 const CHAT_TITLE_MAX_CHARS = 80;
 
 export type WorkflowMode = "observe" | "active";
