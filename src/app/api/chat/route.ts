@@ -9,7 +9,7 @@ import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
 import { asksForCanvas } from "@/lib/chat/build-intent";
-import { failedBuildPrompt, failedBuildRequest, failedCreationType, withClosedBuild } from "@/lib/chat/failed-creation";
+import { failedBuildPrompt, failedBuildRequest, requestForType, failedCreationType, withClosedBuild } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import {
@@ -463,7 +463,8 @@ export async function POST(req: Request) {
     // A creation that failed is one too: "it is blank" or "build it again" is about it.
     const openArtifact = builderSession.lastArtifactType ?? failedCreationType(textMsgs);
     const failedRequest = builderSession.lastArtifactType ? null : failedBuildRequest(textMsgs);
-    // After a failed page or React app, the type is chosen again, from what the user asked for.
+    // After a failed build, the type is chosen again, from what the user asked for.
+    const typeRequest = builderSession.lastArtifactType ? null : requestForType(textMsgs);
     const isNewBuild = !builderSession.lastArtifactType && openArtifact !== "document" && openArtifact !== "nextjs-bundle";
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
@@ -698,10 +699,10 @@ export async function POST(req: Request) {
       systemPromptParts.push(
         buildCanvasArtifactPrompt(
           summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
-          canvasIntent.textInCanvas,
+          canvasIntent.textInCanvas || asksForCanvas(typeRequest),
           requestedBuilderTarget,
           openArtifact,
-          isNewBuild ? (failedRequest ?? summarizedUserInput ?? textMsgs.at(-1)?.content ?? null) : null,
+          isNewBuild ? typeRequest : null,
         ),
       );
 

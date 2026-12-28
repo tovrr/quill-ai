@@ -152,6 +152,31 @@ describe("chat route: chat or Canvas", () => {
       }
     });
 
+    it("chooses for a change after a failure as for the request that failed", async () => {
+      for (const change of ["Make the title blue", "Mets le titre en bleu"]) {
+        expect(await rulesOf(retry("Build a landing page for a dentist", change)), change).toEqual([]);
+        expect(await rulesOf(retry("Build an expense tracker app", change)), change).toEqual([CHOOSE, REACT]);
+        expect(await rulesOf(retry("Build a Next.js to-do app", change)), change).toEqual([NEXT]);
+      }
+      expect(await rulesOf(retry("Build a landing page for a dentist", "Do it with React"))).toEqual([CHOOSE, REACT]);
+    });
+
+    it("keeps a failed text in the Canvas a text", async () => {
+      const rule = "Prefer type=document";
+      const promptOf = async (turns: Turn[]) => {
+        await rulesOf(turns);
+        return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt;
+      };
+      for (const last of ["Make the title shorter", "Raccourcis le titre", "Build it again"]) {
+        for (const text of ["Write a report on bees in the canvas", "Écris un article sur React dans le canvas"]) {
+          const prompt = await promptOf(retry(text, last));
+          expect(prompt, last).toContain(rule);
+          expect(prompt, last).not.toContain(CHOOSE);
+        }
+      }
+      expect(await promptOf(retry("Write a report on bees in the canvas", "Build an expense tracker app"))).not.toContain(rule);
+    });
+
     it("chooses again for a new request after a failed one", async () => {
       expect(await rulesOf(retry("Build a landing page for a dentist", "Build an expense tracker app"))).toEqual([CHOOSE, REACT]);
       expect(await rulesOf(retry("Build a React app", "Build a landing page for a dentist"))).toEqual([]);
