@@ -7,6 +7,8 @@ import DeleteAccountPage, { metadata as deleteAccount } from "@/app/delete-accou
 import DocsPage, { metadata as docs } from "@/app/docs/page";
 import GuidePage, { generateMetadata as guideMetadata } from "@/app/docs/[slug]/page";
 import FrenchAboutPage, { metadata as frenchAbout } from "@/app/fr/about/page";
+import FrenchSecurityPage, { metadata as frenchSecurity } from "@/app/fr/security/page";
+import SecurityPage, { metadata as security } from "@/app/security/page";
 import FrenchDeleteAccountPage, { metadata as frenchDeleteAccount } from "@/app/fr/delete-account/page";
 import FrenchHomePage, { metadata as frenchHome } from "@/app/fr/page";
 import FrenchPricingPage, { metadata as frenchPricing } from "@/app/fr/pricing/page";
@@ -28,6 +30,7 @@ const PAGES: [string, "on" | "sur", () => ReactNode | Promise<ReactNode>, Metada
   ["/about", "on", AboutPage, about],
   ["/pricing", "on", PricingPage, pricing],
   ["/delete-account", "on", DeleteAccountPage, deleteAccount],
+  ["/security", "on", SecurityPage, security],
   ["/docs", "on", DocsPage, docs],
   ["/docs/[slug]", "on", () => GuidePage(guide), guideMetadata(guide)],
   ["/privacy", "on", PrivacyPage, privacy],
@@ -36,6 +39,7 @@ const PAGES: [string, "on" | "sur", () => ReactNode | Promise<ReactNode>, Metada
   ["/fr/about", "sur", FrenchAboutPage, frenchAbout],
   ["/fr/pricing", "sur", FrenchPricingPage, frenchPricing],
   ["/fr/delete-account", "sur", FrenchDeleteAccountPage, frenchDeleteAccount],
+  ["/fr/security", "sur", FrenchSecurityPage, frenchSecurity],
 ];
 
 const organizations = (html: string) =>
