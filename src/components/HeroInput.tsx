@@ -17,7 +17,7 @@ export function heroText(locale: Locale, message: HeroMessage, values?: Readonly
 }
 
 export const PLACEHOLDERS: readonly HeroMessage[] = [
-  "Build a Next.js landing page with Tailwind and animations...",
+  "Build a React landing page with Tailwind and animations...",
   "Write 5 cold email variants for my B2B SaaS targeting CTOs...",
   "Analyze my Q4 sales data and find growth opportunities...",
   "Create a 30-day social media content calendar for my startup...",
