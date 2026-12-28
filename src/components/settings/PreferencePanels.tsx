@@ -9,6 +9,7 @@ import {
   type AnswerLanguage,
   type UserInstructionProfile,
 } from "@/lib/extensions/customization";
+import { useDeviceAlerts } from "@/components/settings/DeviceAlerts";
 import { DownloadData } from "@/components/settings/DownloadData";
 import { Button } from "@/components/ui/button";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,13 +26,14 @@ import { useLocale, useT } from "@/components/LocaleProvider";
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
     // Touch screens give every button a 44 px minimum, which turns the switch into a disc: keep
     // its shape and extend the touch area around it instead.
     <Switch
       checked={on}
       aria-label={label}
+      disabled={disabled}
       onCheckedChange={onChange}
       className="relative min-h-0! min-w-0! before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']"
     />
@@ -110,11 +112,23 @@ function AppLanguageRow() {
   );
 }
 
+function DeviceAlertsRow() {
+  const t = useT();
+  const { on, hint, disabled, change } = useDeviceAlerts();
+  return (
+    <Row label={t("Alerts on this device")} hint={hint}>
+      <Toggle label={t("Alerts on this device")} on={on} disabled={disabled} onChange={(next) => void change(next)} />
+    </Row>
+  );
+}
+
 export function GeneralPanel({ settings, update }: PanelProps) {
   const t = useT();
   return (
     <div>
       <AppLanguageRow />
+
+      <DeviceAlertsRow />
 
       <Row
         label={t("Answer language")}

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   waiting: vi.fn(),
   isPro: vi.fn(),
+  scheduleAlert: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -32,6 +33,10 @@ vi.mock("@/lib/data/agent-control", () => ({
   answerAgentRequest: mocks.answer,
   updateAgentControl: mocks.update,
   hasWaitingRequest: mocks.waiting,
+}));
+vi.mock("@/lib/push/alerts", async (original) => ({
+  ...(await original<typeof import("@/lib/push/alerts")>()),
+  scheduleAlert: mocks.scheduleAlert,
 }));
 vi.mock("@/lib/agent/control-access", () => ({ canControlAgents: mocks.isPro }));
 
@@ -77,6 +82,16 @@ describe("POST /api/agent/check", () => {
     expect(await (await check(json({ agent: "claude-code", tool: "Edit" }))).json()).toEqual({ decision: "pass" });
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.recordAction).not.toHaveBeenCalled();
+    expect(mocks.scheduleAlert).not.toHaveBeenCalled();
+  });
+
+  it("alerts the owner of the key when an action waits, without the command", async () => {
+    await check(json(push));
+    expect(mocks.scheduleAlert).toHaveBeenCalledTimes(1);
+    const [userId, alert] = mocks.scheduleAlert.mock.calls[0];
+    expect(userId).toBe("u1");
+    expect(alert).toMatchObject({ title: "Claude Code is waiting for you", tag: "agent-request-r1" });
+    expect(JSON.stringify(alert)).not.toContain("git push");
   });
 
   it("makes a request for the owner of the key, with its secrets masked", async () => {

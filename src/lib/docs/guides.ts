@@ -137,6 +137,7 @@ export const GUIDES: readonly Guide[] = [
           "You can have up to 3 active workflows on Free and 10 on Pro. Dry runs count too.",
           "If you move from Pro to Free, or when your trial ends, your active workflows keep running, within the usage limits of Free. To start another one, you must have fewer than 3 active.",
           "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
+          "To be told on your phone when a scheduled run ends, open Nirlo there, then Settings, General, and turn on Alerts on this device.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
           "You can edit, pause or delete a workflow at any time.",
@@ -236,7 +237,7 @@ export const GUIDES: readonly Guide[] = [
         heading: "5. Approve or deny an action",
         text: [
           "Before it sends code (git push), deletes files or data, or puts something online, Claude Code waits for you. Open Approvals in Nirlo, on your computer or your phone, then choose Approve or Deny.",
-          "Without an answer within 5 minutes, the action is denied. Nirlo sends no notification yet, so keep Approvals open.",
+          "Without an answer within 5 minutes, the action is denied. To be told on your phone, open Nirlo there, then Settings, General, and turn on Alerts on this device.",
           "When Nirlo cannot show you the whole command, Claude Code can still ask you on your computer after you approve.",
         ],
       },

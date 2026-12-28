@@ -32,6 +32,8 @@
  * the due-workflows query fails: the route answers 503 and names the migration file
  * instead of a bare 500 (see src/lib/autopilot/schema-guard.ts).
  *
+ * Each run is then told to the devices where its owner turned alerts on (src/lib/push/alerts.ts).
+ *
  * Before the workflows, the same pass deletes the agent actions older than
  * AGENT_ACTIONS_RETENTION_DAYS (90 days, src/lib/data/agent-actions.ts). The purge is best
  * effort: when it fails, the workflows still run. It also deletes the rate limit counters whose
@@ -60,6 +62,7 @@ import {
 import { AUTOPILOT_MIGRATION_FILE, guardAutopilotSchema } from "@/lib/autopilot/schema-guard";
 import { purgeOldAgentActions } from "@/lib/data/agent-actions";
 import { purgeOldAgentRequests } from "@/lib/data/agent-control";
+import { autopilotAlert, scheduleAlert } from "@/lib/push/alerts";
 import { purgeExpiredRateLimitCounters } from "@/lib/observability/rate-limit-postgres";
 
 export const maxDuration = 300;
@@ -173,7 +176,8 @@ async function runDueWorkflows() {
       }
 
       // 2. Run.
-      const { status, summary, mode, reasonCode, toolCalls, deferred } = await runWorkflow(workflow);
+      const run = await runWorkflow(workflow);
+      const { status, summary, mode, reasonCode, toolCalls, deferred } = run;
 
       // No model was called: the workflow gets its date back and waits for the next pass. An
       // error, not a warning: while it lasts, no scheduled run happens.
@@ -211,6 +215,8 @@ async function runDueWorkflows() {
       if (workflowWrite.status === "rejected") {
         logBookkeepingFailure("autopilot.cron.workflow_update_failed", workflow.id, workflowWrite.reason);
       }
+
+      scheduleAlert(workflow.userId, autopilotAlert(workflow, run));
 
       // Anything not fully recorded counts as failed, so the response flags it.
       const recorded = runWrite.status === "fulfilled" && workflowWrite.status === "fulfilled";
