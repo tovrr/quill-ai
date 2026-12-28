@@ -8,6 +8,7 @@ import { githubSignInSettings } from "@/lib/auth/github-sign-in";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { afterPasswordReset, beforePasswordReset } from "@/lib/auth/password-reset-cleanup";
 import { resolveAuthSecret } from "@/lib/auth/secret";
+import { beforeAuthRequest, signInRateLimit } from "@/lib/auth/sign-in-limits";
 import { isEmailConfigured } from "@/lib/email/send";
 
 const secret = resolveAuthSecret();
@@ -99,7 +100,8 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     onPasswordReset: afterPasswordReset,
   },
-  hooks: { before: beforePasswordReset },
+  rateLimit: signInRateLimit,
+  hooks: { before: beforeAuthRequest(beforePasswordReset) },
   verification: {
     // A copy of the table gives no working link.
     storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },

@@ -88,7 +88,7 @@ curl -si -X POST https://yourdomain.com/api/chat \
 ## 5) Auth and Access Control
 
 - Guest can only use fast mode chat
-- Authenticated users default to fast-only unless `ALLOW_ALL_AUTH_MODES=true` or they are listed in `PAID_USER_EMAILS` / `PAID_USER_IDS`
+- Authenticated users default to fast-only unless `ALLOW_ALL_AUTH_MODES=true` or they are listed in `PAID_USER_IDS`, or in `PAID_USER_EMAILS` with an address that the account has confirmed (a Google or GitHub sign-in does; otherwise use the account's id)
 - Paid or allowlisted authenticated users can use fast/think/pro modes
 - Share route requires login and ownership
 - Chat delete endpoint rejects non-owner requests
