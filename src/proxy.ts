@@ -37,7 +37,8 @@ function buildCsp(nonce: string, isDev: boolean): string {
     "object-src 'none'",
     scriptSrc,
     "style-src 'self' 'unsafe-inline'", // styles still allow 'unsafe-inline' to avoid layout regressions
-    "img-src 'self' data: blob: https:",
+    // The one remote host serves the icons of Drive files (src/app/workspace).
+    "img-src 'self' data: blob: https://drive-thirdparty.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
