@@ -366,7 +366,7 @@ export default async function SettingsPage({
                             <a href="/api/stripe/portal">{t("Manage")}</a>
                           </Button>
                         ) : (
-                          (isFreePlan || isTrial) && (
+                          (isFreePlan || isTrial || (paidSubscriptionEnded && !hasGivenPro)) && (
                             <Button
                               asChild
                               className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
@@ -405,12 +405,14 @@ export default async function SettingsPage({
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
-                      <WebsiteOnly>
-                        <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">{t("Payment method")}</span>
-                          <span className="text-sm">{t("Managed in Stripe portal")}</span>
-                        </div>
-                      </WebsiteOnly>
+                      {canManageBilling && (
+                        <WebsiteOnly>
+                          <div className="flex justify-between">
+                            <span className="text-sm text-quill-muted">{t("Payment method")}</span>
+                            <span className="text-sm">{t("Managed in Stripe portal")}</span>
+                          </div>
+                        </WebsiteOnly>
+                      )}
                       <div className="flex justify-between">
                         <span className="text-sm text-quill-muted">{t("Billing email")}</span>
                         <span className="text-sm">{sessionData.user.email ?? "—"}</span>

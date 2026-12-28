@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getStoredFileBytes: vi.fn(),
   saveGeneratedImage: vi.fn(),
   paid: false,
+  imagesToday: 0,
 }));
 
 vi.mock("ai", () => ({ generateImage: mocks.generateImage }));
@@ -19,7 +20,7 @@ vi.mock("@/lib/auth/server", () => ({
   auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "" } }) } },
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }) } }));
+vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ where: async () => [{ count: mocks.imagesToday }] }) }) } }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
@@ -55,6 +56,7 @@ const SAVED = { url: "/api/files/img-1", text: "![a red bicycle](/api/files/img-
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.paid = false;
+  mocks.imagesToday = 0;
   for (const level of ["info", "log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
   mocks.countSavedImages.mockResolvedValue(0);
   mocks.getStoredFileBytes.mockResolvedValue(0);
@@ -221,5 +223,18 @@ describe("/api/generate-image: failures", () => {
       expect(await res.json()).toEqual({ error: IMAGE_TOO_LARGE_TEXT });
       expect(mocks.saveMessage).toHaveBeenLastCalledWith({ chatId: "chat-1", role: "assistant", content: IMAGE_TOO_LARGE_TEXT });
     });
+  });
+});
+
+describe("/api/generate-image once the images of the day are used", () => {
+  it.each([false, true])("says to come back tomorrow and sells nothing (paid: %s)", async (paid) => {
+    mocks.paid = paid;
+    mocks.imagesToday = 1000;
+    const res = await send({ prompt: "a" });
+    expect(res.status).toBe(429);
+    const { message } = await res.json();
+    expect(message).toContain("Try again tomorrow.");
+    expect(message).not.toMatch(/upgrade|\bPro\b/i);
+    expect(mocks.generateImage).not.toHaveBeenCalled();
   });
 });
