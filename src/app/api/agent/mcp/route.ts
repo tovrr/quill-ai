@@ -22,6 +22,7 @@ import { chats, externalSessions, userApiKeys } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { createHash } from "crypto";
 import { getChatsByUserId } from "@/lib/data/db-helpers";
+import { refuseWrite } from "@/lib/data/write-limits";
 import type { SessionSource } from "@/db/schema";
 import {
   AGENT_MISSION_SOURCES,
@@ -186,6 +187,9 @@ async function handleSendSession(userId: string, args: Record<string, unknown>) 
     throw new Error("source must be one of: hermes, openclaw, agent, custom");
   }
 
+  const refusal = await refuseWrite("agentSession", userId, metadata);
+  if (refusal) throw new Error(refusal.error);
+
   const resolvedSource: SessionSource =
     typeof source === "string" && ALLOWED_SOURCES.includes(source as SessionSource)
       ? (source as SessionSource)
@@ -196,7 +200,7 @@ async function handleSendSession(userId: string, args: Record<string, unknown>) 
     .values({
       userId,
       source: resolvedSource,
-      sourceId: typeof sourceId === "string" ? sourceId : null,
+      sourceId: typeof sourceId === "string" ? sourceId.slice(0, 255) : null,
       title: title.trim().slice(0, 255),
       summary: typeof summary === "string" ? summary.slice(0, 2000) : null,
       externalUrl: typeof externalUrl === "string" ? externalUrl.slice(0, 2048) : null,

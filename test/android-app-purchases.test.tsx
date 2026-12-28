@@ -11,7 +11,6 @@ import { DeletionProblemNotice } from "@/components/settings/DeleteAccount";
 import { AboutView } from "@/components/site/AboutView";
 import { HomeView } from "@/components/site/HomeView";
 import { ACCOUNT_DELETION_CODES, deletionProblem } from "@/lib/account/deletion-messages";
-import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
 import { FR } from "@/lib/i18n/fr";
 import { isAndroidApp, withoutUpgrade } from "@/lib/mobile-app";
 import { proxy } from "@/proxy";
@@ -77,8 +76,8 @@ describe("no purchase in the Android app (Google Play)", () => {
       </>
     );
     for (const text of [
-      budgetRefusalMessage("free"),
-      `I hit an error while responding: ${budgetRefusalMessage("free")}`,
+      "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+      "I hit an error while responding: Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
       "Daily token limit reached (50,000 / 50,000). Upgrade to Pro for higher limits.",
       "Think and Pro are paid modes. Upgrade your account to use them.",
     ]) {
@@ -87,6 +86,13 @@ describe("no purchase in the Android app (Google Play)", () => {
       expect(render(<Shown text={text} />, true, FR)).not.toMatch(/Upgrade|limit reached|paid modes|Passez/);
     }
     expect(render(<AboutView locale="en" />, true)).not.toContain("Upgrade");
+  });
+
+  it("does not speak of sales when a paid mode is refused", () => {
+    const refusal = "Think and Pro are part of the Pro plan, which is not on sale yet.";
+    expect(withoutUpgrade(refusal)).toBe("Think and Pro are paid modes.");
+    const answer = `Your notes say: ${refusal}`;
+    expect(withoutUpgrade(answer)).toBe(answer);
   });
 
   it("leaves an answer of the model as it is", () => {
@@ -123,9 +129,10 @@ describe("no purchase in the Android app (Google Play)", () => {
       "components/layout/Sidebar.tsx": 2,
       "components/pricing/CheckoutButton.tsx": 2,
       "components/settings/DeleteAccount.tsx": 1,
-      "components/site/AboutView.tsx": 2,
-      "components/site/HomeView.tsx": 2,
-      "components/site/PricingView.tsx": 2,
+      "components/site/AboutView.tsx": 1,
+      "components/site/FooterLinks.tsx": 2,
+      "components/site/HomeView.tsx": 1,
+      "components/site/PricingView.tsx": 1,
       "components/ui/SettingsModal.tsx": 1,
       "lib/docs/guides.ts": 1,
       "lib/i18n/site-path.ts": 1,

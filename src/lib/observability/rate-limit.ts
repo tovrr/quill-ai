@@ -36,11 +36,17 @@ const globalStore = globalThis as typeof globalThis & {
 const store = globalStore.__quillRateLimitStore__ ?? new Map<string, Bucket>();
 globalStore.__quillRateLimitStore__ = store;
 
-function checkRateLimitInMemory(input: CheckRateLimitInput): RateLimitResult {
+/** Past this many counters, the ended ones are removed before another is added. */
+const MAX_BUCKETS = 10_000;
+
+export function checkRateLimitInMemory(input: CheckRateLimitInput): RateLimitResult {
   const now = Date.now();
   const existing = store.get(input.key);
 
   if (!existing || existing.resetAt <= now) {
+    if (store.size >= MAX_BUCKETS) {
+      for (const [key, bucket] of store) if (bucket.resetAt <= now) store.delete(key);
+    }
     const next: Bucket = {
       count: 1,
       resetAt: now + input.windowMs,

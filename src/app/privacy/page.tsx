@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 27, 2026"
+      lastUpdated="December 28, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -70,7 +70,7 @@ export default function PrivacyPage() {
         {
           title: "Cookies and Tracking",
           content: [
-            "We use a session cookie set by Better Auth to keep you signed in, and a cookie to remember the language you choose for the app. No advertising cookies.",
+            "We use a session cookie set by Better Auth to keep you signed in, a cookie to recognize a browser where you have already signed in or chosen a new password, which protects your account, and a cookie to remember the language you choose for the app. No advertising cookies.",
             "We use Vercel Web Analytics and Vercel Speed Insights to count page views and measure page performance. They do not use cookies. You can turn both off for the browser you are using in Settings → Privacy. We do not use advertising trackers (Google Analytics, Meta Pixel, etc.).",
             "We collect minimal server-side logs for security and error monitoring.",
           ],

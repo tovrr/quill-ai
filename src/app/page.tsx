@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HomeView } from "@/components/site/HomeView";
+import { X_HANDLE } from "@/lib/seo/organization";
 import { siteAlternates } from "@/lib/seo/site";
 
 export const metadata: Metadata = {
@@ -31,6 +32,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
+    site: X_HANDLE,
     title: "Nirlo — Secure Control Center for AI Agents",
     description: "See what your AI agents do: connect Claude Code, approve scheduled tasks and keep one activity log.",
     images: ["/twitter-image"],

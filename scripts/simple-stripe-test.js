@@ -8,14 +8,14 @@ console.log(`   ✅ Publishable Key: ${publishableKey ? 'Present' : 'Missing'}`)
 // Test price configuration
 const PLANS = {
   FREE: { id: 'free', name: 'Free', price: 0 },
-  PRO: { id: 'pro', name: 'Pro Control', price: 29, priceId: 'price_1P5J8bLxyz123abc' },
+  PRO: { id: 'pro', name: 'Pro Control', price: 14.99, priceId: 'price_1P5J8bLxyz123abc' },
   TEAM: { id: 'team', name: 'Team Ops', price: 99, priceId: 'price_1P5J8cLxyz123def' }
 };
 
 console.log('\n2. Testing plan configuration:');
-console.log(`   ✅ Free plan: $${PLANS.FREE.price}/mo`);
-console.log(`   ✅ Pro plan: $${PLANS.PRO.price}/mo (${PLANS.PRO.priceId})`);
-console.log(`   ✅ Team plan: $${PLANS.TEAM.price}/mo (${PLANS.TEAM.priceId})`);
+console.log(`   ✅ Free plan: €${PLANS.FREE.price}/mo`);
+console.log(`   ✅ Pro plan: €${PLANS.PRO.price}/mo (${PLANS.PRO.priceId})`);
+console.log(`   ✅ Team plan: €${PLANS.TEAM.price}/mo (${PLANS.TEAM.priceId})`);
 
 // Test checkout configuration
 const checkoutConfig = {
@@ -50,7 +50,7 @@ console.log('   5. Configure billing portal in settings page');
 
 console.log('\n🎉 Stripe integration implementation completed!');
 console.log('\nThis implementation includes:');
-console.log('• Stripe checkout integration for Pro ($29) and Team ($99) plans');
+console.log('• Stripe checkout integration for Pro (€14.99) and Team (€99) plans');
 console.log('• Webhook handling for payment confirmation');
 console.log('• Subscription tracking in database');
 console.log('• Entitlement service for feature access control');

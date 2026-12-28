@@ -17,7 +17,8 @@ import { SparklesIcon } from "@heroicons/react/20/solid";
 import { NirloWordmark, QuillLogo } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { KILLERS, type KillerIconKey } from "@/lib/ai/killers";
-import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
+import { FooterLinks } from "@/components/site/FooterLinks";
+import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
@@ -407,7 +408,7 @@ export function AboutView({ locale }: { locale: Locale }) {
           </h2>
           <WebsiteOnly>
             <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
-              {t("Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.")}
+              {t("Start free with a 7-day Pro trial, with deeper reasoning and higher limits.")}
             </p>
           </WebsiteOnly>
           <Link
@@ -421,20 +422,12 @@ export function AboutView({ locale }: { locale: Locale }) {
 
       {/* Footer */}
       <footer className="border-t border-quill-border px-4 sm:px-6 py-8">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto flex flex-col xl:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <NirloWordmark height={20} />
           </div>
-          <p className="text-xs text-quill-muted text-center">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
-          <div className="flex flex-wrap justify-center gap-x-5 text-xs text-quill-muted">
-            <WebsiteOnly>
-              <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">{t("Pricing")}</Link>
-            </WebsiteOnly>
-            <Link href="/docs" className="hover:text-quill-text transition-colors">{t("Docs")}</Link>
-            <Link href="/privacy" className="hover:text-quill-text transition-colors">{t("Privacy")}</Link>
-            <Link href="/terms" className="hover:text-quill-text transition-colors">{t("Terms")}</Link>
-            <LanguageLink locale={locale} page="/about" />
-          </div>
+          <p className="order-last text-xs text-quill-muted xl:order-none text-center">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
+          <FooterLinks locale={locale} page="/about" />
         </div>
       </footer>
     </div>

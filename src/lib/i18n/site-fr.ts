@@ -9,6 +9,8 @@ export const SITE_FR = {
   "Docs": "Documentation (en anglais)",
   "Privacy": "Confidentialité (en anglais)",
   "Terms": "Conditions (en anglais)",
+  "Nirlo on LinkedIn": "Nirlo sur LinkedIn",
+  "Nirlo on X": "Nirlo sur X",
   "Sign in": "Se connecter",
   "Try Free": "Essai gratuit",
   "Home": "Accueil",
@@ -121,8 +123,8 @@ export const SITE_FR = {
   "Create a 30-day social media content calendar for my AI startup":
     "Prépare un calendrier de 30 jours pour les réseaux sociaux de ma start-up IA",
   "Start free today": "Commencez gratuitement aujourd’hui",
-  "Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.":
-    "Commencez avec 7 jours d’essai de Pro. Passez à Pro pour des réponses plus réfléchies et des limites plus élevées.",
+  "Start free with a 7-day Pro trial, with deeper reasoning and higher limits.":
+    "Commencez avec 7 jours d’essai de Pro, avec des réponses plus réfléchies et des limites plus élevées.",
 
   // Specialists (src/lib/ai/killers.ts): their names stay in English, as in the app
   "Full-stack engineering": "Développement full-stack",
@@ -143,15 +145,18 @@ export const SITE_FR = {
 
   // Pricing
   "Simple pricing": "Des tarifs simples",
-  "Start free. Upgrade when you need deeper reasoning and higher daily limits.":
-    "Commencez gratuitement. Passez à Pro pour des réponses plus réfléchies et des limites par jour plus élevées.",
+  "Start free. Pro adds deeper reasoning and higher daily limits.":
+    "Commencez gratuitement. Pro ajoute des réponses plus réfléchies et des limites par jour plus élevées.",
   "No hidden fees. Every new account gets a 7-day Pro trial.":
     "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro.",
-  "${price}": "{price}\u00a0$",
+  "€{price}": "{price}\u00a0€",
   "/mo": "/mois",
   "No credit card required": "Sans carte bancaire",
   "Get started": "Commencer",
-  "Billed monthly · Cancel anytime": "Facturé chaque mois · Résiliable à tout moment",
+  "VAT included · Billed monthly · Cancel anytime": "TVA comprise · Facturé chaque mois · Résiliable à tout moment",
+  "Try Pro free for 7 days": "Essayer Pro 7 jours gratuitement",
+  "Pro is not on sale yet. Every new account gets 7 days of Pro, no card required.":
+    "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, sans carte bancaire.",
   "Team features are not available yet": "Les fonctions d’équipe ne sont pas encore disponibles",
   "Coming soon": "Bientôt",
   "Fast mode": "Mode Rapide",
@@ -173,9 +178,11 @@ export const SITE_FR = {
   "Yes. Cancel from Settings → Plan and usage at any time. Your plan stays active until the end of the current billing period — no partial refunds.":
     "Oui, dans Réglages → Offre et utilisation. Votre offre reste active jusqu’à la fin de la période en cours, sans remboursement partiel.",
   "What does the free trial include?": "Que comprend l’essai gratuit\u00a0?",
-  "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required.":
-    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire.",
+  "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
+    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
   "What happens when I hit my message limit?": "Que se passe-t-il quand j’atteins ma limite de messages\u00a0?",
+  "Limits are daily: you can send messages again the next day. Pro has higher limits, but it is not on sale yet.":
+    "Les limites sont par jour\u00a0: vous pouvez écrire de nouveau le lendemain. Pro a des limites plus élevées, mais n’est pas encore en vente.",
   "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.":
     "Les limites sont par jour\u00a0: vous pouvez écrire de nouveau le lendemain, ou passer à Pro pour des limites plus élevées tout de suite.",
   "Is there a monthly limit too?": "Y a-t-il aussi une limite par mois\u00a0?",

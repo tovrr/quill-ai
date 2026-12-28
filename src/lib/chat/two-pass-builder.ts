@@ -57,6 +57,8 @@ type TwoPassBuilderParams = {
   reservation?: BudgetReservation | null;
   /** The saved message the page answers. */
   questionId?: string;
+  /** Saved after the answer, when the attached files were not saved. */
+  filesNote?: string | null;
   /** When the build must be over (ms): the platform stops the request soon after, and everything is lost. */
   deadlineAt?: number;
   /** Until when a creation that can already be shown is still improved (ms). The deadline by default. */
@@ -405,6 +407,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     userId,
     chatId,
     questionId,
+    filesNote,
     deadlineAt = Infinity,
     improveUntil = deadlineAt,
     stopSignal,
@@ -510,7 +513,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           providerMetadata: { ...draft.providerMetadata, builderTwoPass: true, builderIncomplete: draft.incomplete },
         });
         if (shouldPersist && chatId) {
-          await saveMessage({ chatId, role: "assistant", answerTo: questionId, content: notice, parts: [{ type: "text", text: notice }] });
+          await saveMessage({ chatId, role: "assistant", answerTo: questionId, note: fileRefusal?.() ? null : filesNote, content: notice, parts: [{ type: "text", text: notice }] });
         }
         writer.write({ type: "finish-step" });
         writer.write({ type: "finish", finishReason: "stop" });
@@ -721,6 +724,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           chatId,
           role: "assistant",
           answerTo: questionId,
+          note: filesNote,
           content: validationNote ? `${finalText}\n\n${validationNote}` : finalText,
           parts: validationNote
             ? [

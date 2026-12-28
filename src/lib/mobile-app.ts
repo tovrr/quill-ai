@@ -20,11 +20,15 @@ export function isPricePage(pathname: string): boolean {
   return pathname === "/pricing" || pathname === "/fr/pricing";
 }
 
-/** Server texts that end by asking to upgrade, and what the Android app says instead. */
+/**
+ * Server texts about buying a plan, and what the Android app says instead. The ones the server no
+ * longer writes stay: they are saved in older conversations.
+ */
 const UPGRADE_TEXTS: readonly [RegExp, string][] = [
   [/(Monthly usage limit reached\.) Upgrade to Pro .+$/, "$1 It resets on the 1st of next month (UTC)."],
   [/(Daily token limit reached \([^()]*\)\.) Upgrade to Pro .+$/, "$1 Try again tomorrow."],
   [/(Think and Pro are paid modes\.) Upgrade .+$/, "$1"],
+  [/Think and Pro are part of the Pro plan, which is not on sale yet\.$/, "Think and Pro are paid modes."],
 ];
 const ERROR_START = /^((I hit an error while responding|Usage limit reached|Token budget exhausted): )?$/;
 

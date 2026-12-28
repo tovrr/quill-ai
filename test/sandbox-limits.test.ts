@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: null as null | { user: { id: string } },
   executeCode: vi.fn(),
-  enhancedExecute: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => mocks.session } } }));
@@ -14,11 +13,9 @@ vi.mock("@/lib/execution/service", () => ({
   SUPPORTED_LANGUAGES: ["python"],
   MAX_EXECUTION_TIMEOUT_MS: 20_000,
 }));
-vi.mock("@/lib/execution/enhanced-service", () => ({ enhancedExecutionService: { execute: mocks.enhancedExecute } }));
 
 import { buildRunCodeTool } from "@/lib/tools/run-code";
 import { POST as execute } from "@/app/api/sandbox/execute/route";
-import { POST as enhancedExecute } from "@/app/api/sandbox/enhanced-execute/route";
 
 const RESULT = { ok: true, stdout: "1", stderr: "", exitCode: 0, durationMs: 1 };
 const request = (body: object = { code: "print(1)", language: "python" }) =>
@@ -26,7 +23,6 @@ const request = (body: object = { code: "print(1)", language: "python" }) =>
 
 const routes = [
   { name: "execute", post: execute, run: mocks.executeCode },
-  { name: "enhanced-execute", post: enhancedExecute, run: mocks.enhancedExecute },
 ];
 
 let user = 0;
@@ -35,7 +31,6 @@ beforeEach(() => {
   // A new user per test: the counters live in memory for the whole file.
   mocks.session = { user: { id: `sandbox-user-${++user}` } };
   mocks.executeCode.mockResolvedValue(RESULT);
-  mocks.enhancedExecute.mockResolvedValue(RESULT);
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -112,20 +107,8 @@ describe("run_code", () => {
   });
 });
 
-it("shares the quota between both routes", async () => {
-  vi.stubEnv("SANDBOX_DAILY_EXECUTIONS", "1");
-  expect((await execute(request())).status).toBe(200);
-  expect((await enhancedExecute(request())).status).toBe(429);
-});
-
 it("gives the slot back when an execution throws", async () => {
-  mocks.enhancedExecute.mockRejectedValueOnce(new Error("boom"));
-  expect((await enhancedExecute(request())).status).toBe(500);
-  expect((await enhancedExecute(request())).status).toBe(200);
-});
-
-it("does not count a validation without execution", async () => {
-  vi.stubEnv("SANDBOX_DAILY_EXECUTIONS", "0");
-  const res = await enhancedExecute(request({ code: "print(1)", language: "python", validateOnly: true }));
-  expect(res.status).toBe(200);
+  mocks.executeCode.mockRejectedValueOnce(new Error("boom"));
+  await execute(request()).catch(() => null);
+  expect((await execute(request())).status).toBe(200);
 });

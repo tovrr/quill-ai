@@ -184,7 +184,8 @@ function estimateTokens(prompt: string): number {
 }
 
 // The workflow row carries no e-mail, so a paid plan granted only through
-// PAID_USER_EMAILS resolves as free here (the stricter budget).
+// PAID_USER_EMAILS resolves as free here (the stricter budget), except while its trial runs: the
+// trial resolves as paid, and resolveBudgetPlan then gives it Pro's line.
 async function resolveTier(userId: string): Promise<"free" | "pro"> {
   const entitlement = await resolveUserEntitlements({ userId });
   return entitlement.canUsePaidModes ? "pro" : "free";

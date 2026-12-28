@@ -43,7 +43,6 @@ export const FR = {
   "Account menu, {name}": "Menu du compte, {name}",
   "User": "Utilisateur",
   "{used}/{limit} today": "{used}/{limit} aujourd’hui",
-  "Upgrade": "Passer à Pro",
   "Sign out": "Se déconnecter",
   "Could not sign out. Please try again.": "La déconnexion a échoué. Veuillez réessayer.",
 
@@ -182,7 +181,7 @@ export const FR = {
   "Free trial of Pro, ends {date}": "Essai gratuit de Pro, jusqu’au {date}",
   "No card, no charge: when the trial ends, your account moves to the Free plan.": "Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.",
   "Subscription ended. Your account is on the Free plan.": "Abonnement terminé. Votre compte est sur l’offre Free.",
-  "${price}/month": "{price}\u00a0$/mois",
+  "€{price}/month": "{price}\u00a0€/mois",
   "Next billing date": "Prochaine facturation",
   "Current period ends": "Fin de la période en cours",
   "Pro access given by Nirlo, nothing to pay.": "Accès Pro offert par Nirlo, rien à payer.",
@@ -223,6 +222,7 @@ export const FR = {
   "Available": "Disponible",
   "Coming soon": "Bientôt",
   "Upgrade to Pro": "Passer à Pro",
+  "Pro is coming soon": "Pro arrive bientôt",
   "Think and Pro modes, with up to {n} messages a day.": "Modes Réflexion et Pro, jusqu’à {n} messages par jour.",
   "Think and Pro modes, with higher daily limits.": "Modes Réflexion et Pro, avec des limites par jour plus élevées.",
 
@@ -355,6 +355,8 @@ export const FR = {
   "Remove {file}": "Retirer {file}",
   "Nirlo cannot read {file}. Attach a PDF, an image, a Word (.docx) or Excel (.xlsx) file, or a text file (TXT, Markdown, CSV, JSON).":
     "Nirlo ne peut pas lire {file}. Joignez un PDF, une image, un fichier Word (.docx) ou Excel (.xlsx), ou un fichier texte (TXT, Markdown, CSV, JSON).",
+  "{file} was not saved in this conversation. Attach it again.":
+    "{file} n’a pas été enregistré dans cette conversation. Joignez-le de nouveau.",
   "Nirlo could not open {file}. It may be empty, damaged or password-protected. Check it, then attach it again.":
     "Nirlo n’a pas pu ouvrir {file}. Il est peut-être vide, abîmé ou protégé par un mot de passe. Vérifiez-le, puis joignez-le à nouveau.",
   "Your files are too large: {n} MB at most per message. Attach a smaller file.":
@@ -595,7 +597,7 @@ export const FR = {
   "Daily guest limit reached ({n} messages/day). Sign in to keep chatting.": "Limite du jour atteinte pour les invités ({n} messages par jour). Connectez-vous pour continuer.",
   "Daily web search limit reached ({n}/day).": "Limite de recherches web atteinte ({n} par jour).",
   "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).": "Limite du mois atteinte. Passez à Pro pour une limite plus élevée, ou attendez le 1er du mois prochain (UTC).",
-  "Monthly usage limit reached. It resets on the 1st of next month (UTC).": "Limite du mois atteinte. Remise à zéro le 1er du mois prochain (UTC).",
+  "Monthly usage limit reached. It resets on the 1st of next month (UTC).": "Limite du mois atteinte. Elle repart à zéro le 1er du mois prochain (UTC).",
   "Daily token limit reached ({used} / {limit}). Upgrade to Pro for higher limits.": "Limite de jetons du jour atteinte ({used} / {limit}). Passez à Pro pour des limites plus élevées.",
   "Daily token limit reached ({used} / {limit}). Try again tomorrow.": "Limite de jetons du jour atteinte ({used} / {limit}). Réessayez demain.",
   "Monthly token limit reached ({used} / {limit}).": "Limite de jetons du mois atteinte ({used} / {limit}).",
@@ -604,6 +606,7 @@ export const FR = {
   "Web search is not configured yet.": "La recherche web n’est pas encore configurée.",
   "Think and Pro are paid modes. Upgrade your account to use them.": "Réflexion et Pro sont des modes payants. Changez d’offre pour les utiliser.",
   "Think and Pro are paid modes.": "Réflexion et Pro sont des modes payants.",
+  "Think and Pro are part of the Pro plan, which is not on sale yet.": "Réflexion et Pro font partie de l’offre Pro, qui n’est pas encore en vente.",
   "Too many requests. Please retry shortly.": "Trop de demandes. Réessayez dans un instant.",
   "You do not have access to this chat.": "Vous n’avez pas accès à ce chat.",
   "Image generation failed. Please try again.": "La création de l’image a échoué. Veuillez réessayer.",
@@ -611,6 +614,8 @@ export const FR = {
   "This image was shown once but could not be saved.": "Cette image a été affichée une fois, mais n’a pas pu être enregistrée.",
   "This image is too large to be saved or shown. Please try again with a simpler description.": "Cette image est trop lourde pour être enregistrée ou affichée. Réessayez avec une description plus simple.",
   "You have reached your limit of {n} saved images. Delete a conversation that contains images to make room.": "Vous avez atteint votre limite de {n} images enregistrées. Supprimez une conversation qui contient des images pour faire de la place.",
+  "Your files were read for this answer but not saved: you have reached your limit of {n} MB of saved files. Delete a conversation that contains files to make room.": "Vos fichiers ont été lus pour cette réponse, mais pas enregistrés : vous avez atteint votre limite de {n} Mo de fichiers. Supprimez une conversation qui contient des fichiers pour faire de la place.",
+  "Your files were read for this answer but could not be saved. Attach them again if you need them later.": "Vos fichiers ont été lus pour cette réponse, mais n’ont pas pu être enregistrés. Joignez-les de nouveau si vous en avez besoin plus tard.",
   "Daily image limit reached": "Limite d’images du jour atteinte",
   "Monthly usage limit reached": "Limite du mois atteinte",
   "Too many image requests. Please retry shortly.": "Trop de demandes d’images. Réessayez dans un instant.",

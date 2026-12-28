@@ -28,6 +28,7 @@ import { initialSettingsView, settingsViewAfterBack, type SettingsSection } from
 import { useAndroidApp } from "@/components/AndroidApp";
 import { useLocale, usePlanText, useT } from "@/components/LocaleProvider";
 import { sitePath } from "@/lib/i18n/site-path";
+import { PRO_SALES_OPEN } from "@/lib/stripe/types";
 import type { Message } from "@/lib/i18n/translate";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -365,7 +366,7 @@ export function SettingsModal({ open, onClose, initialSection }: SettingsModalPr
 
                 {planLabel === "Free" && !inAndroidApp && (
                   <div className="mt-3 p-4 rounded-xl border border-quill-glow-22 bg-quill-glow-05">
-                    <p className="text-sm font-semibold text-quill-text">{t("Upgrade to Pro")}</p>
+                    <p className="text-sm font-semibold text-quill-text">{t(PRO_SALES_OPEN ? "Upgrade to Pro" : "Pro is coming soon")}</p>
                     <p className="text-xs text-quill-muted mt-1 mb-3">
                       {usageData
                         ? t("Think and Pro modes, with up to {n} messages a day.", { n: usageData.limits.advanced })

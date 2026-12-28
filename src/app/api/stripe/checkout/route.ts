@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
-import { getProPriceId, type PlanId } from "@/lib/stripe/types";
+import { getProPriceId, PRO_SALES_OPEN, type PlanId } from "@/lib/stripe/types";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { hasOpenPaidSubscription, isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
 
@@ -19,7 +19,7 @@ const SUBSCRIPTION_EXISTS = {
 /**
  * Whether the stored customer still exists for the current Stripe key. A customer created with
  * the test keys does not exist in live mode (and a deleted one is gone): checkout must not fail
- * on it, it falls back to the e-mail lookup instead.
+ * on it, it looks for another customer of the account instead.
  */
 async function storedCustomerExists(customerId: string): Promise<boolean> {
   try {
@@ -31,12 +31,18 @@ async function storedCustomerExists(customerId: string): Promise<boolean> {
   }
 }
 
-/** The Stripe customer of this account: the stored one, or the one checkout reuses for the e-mail. */
-async function findStripeCustomerId(storedCustomerId: string | null, email: string | null): Promise<string | null> {
+/**
+ * The Stripe customer of this account: the stored one, or the one a previous checkout created, which is
+ * stored only once paid. The e-mail finds it, and the account id written by createCustomer decides.
+ */
+async function findStripeCustomerId(
+  storedCustomerId: string | null,
+  user: { id: string; email: string | null },
+): Promise<string | null> {
   if (storedCustomerId && (await storedCustomerExists(storedCustomerId))) return storedCustomerId;
-  if (!email) return null;
-  const customers = await stripeClient.stripe.customers.list({ email, limit: 1 });
-  return customers.data[0]?.id ?? null;
+  if (!user.email) return null;
+  const customers = await stripeClient.stripe.customers.list({ email: user.email, limit: 100 });
+  return customers.data.find((customer) => customer.metadata?.userId === user.id)?.id ?? null;
 }
 
 /**
@@ -87,6 +93,10 @@ export async function POST(req: NextRequest) {
     if (plan !== "pro") {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
     }
+    // Here too, not only on the page: an old tab or a direct call must not pay the old price.
+    if (!PRO_SALES_OPEN) {
+      return NextResponse.json({ error: "Pro is not on sale yet.", code: "sales_paused" }, { status: 503 });
+    }
     const priceId = getProPriceId();
     if (!priceId) {
       return NextResponse.json({ error: "Plan is not configured for checkout" }, { status: 503 });
@@ -99,7 +109,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }
     const email = sessionData.user.email ?? null;
-    const existingCustomerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, email);
+    const existingCustomerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, {
+      id: sessionData.user.id,
+      email,
+    });
     if (existingCustomerId && (await stripeHasOpenSubscription(existingCustomerId))) {
       return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }

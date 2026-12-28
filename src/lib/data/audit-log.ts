@@ -2,7 +2,6 @@ import { after } from "next/server";
 import { recordAction } from "@/lib/agent/action-log";
 
 type AuditAction =
-  | "artifact.version.created"
   | "artifact.version.deleted"
   | "mcp.server.created"
   | "mcp.server.updated"

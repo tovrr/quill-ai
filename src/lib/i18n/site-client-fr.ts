@@ -48,6 +48,7 @@ export const HERO_FR = {
 
 export const CHECKOUT_FR = {
   "Start Pro": "Choisir Pro",
+  "Pro is not on sale yet.": "Pro n’est pas encore en vente.",
   "Processing...": "Un instant…",
   "Failed to create checkout session": "Le paiement n’a pas pu s’ouvrir. Veuillez réessayer.",
   "You already have a subscription. Manage it from Settings > Plan and usage.":

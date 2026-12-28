@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn(), entitlement: vi.fn() }));
+const mocks = vi.hoisted(() => ({ total: 0 as number | Error, insert: vi.fn(), entitlement: vi.fn(), email: vi.fn() }));
 
-vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: mocks.entitlement }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  getUserEntitlementByUserId: mocks.entitlement,
+  getConfirmedEmailByUserId: mocks.email,
+}));
 
 // A minimal stand-in for the Drizzle query chains these modules use.
 vi.mock("@/db", () => ({
@@ -28,6 +31,7 @@ import {
   budgetRefusalMessage,
   describeDollarBudget,
   reportBudgetAlertIfCrossed,
+  resolveBudgetPlan,
   startOfUtcMonth,
 } from "@/lib/chat/cost-budgets";
 import {
@@ -92,17 +96,54 @@ describe("model prices", () => {
 
 describe("dollar budget", () => {
   it("tells the user the limit is reached without an amount", () => {
-    expect(budgetRefusalMessage("pro")).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
-    expect(budgetRefusalMessage("free")).toBe(
-      "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
-    );
-    expect(`${budgetRefusalMessage("pro")} ${budgetRefusalMessage("free")}`).not.toMatch(/[$%]|\d\.\d/);
+    expect(budgetRefusalMessage()).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
   });
 
   it("shows a Team member their usage against the Team line", async () => {
     mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
     mocks.total = MONTHLY_BUDGET_USD.team * 0.9;
     expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 90, alert: true, exhausted: false });
+  });
+
+  it("gives a running trial its own line, and a paid Pro plan keeps Pro's", async () => {
+    const day = 86_400_000;
+    const plans = [
+      [{ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + day) }, "trial"],
+      // Access given by the server's settings: the old trial row stays.
+      [{ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() - day) }, "pro"],
+      [{ plan: "trial", status: "expired", trialEndsAt: new Date(Date.now() + day) }, "pro"],
+      [{ plan: "pro", status: "active", trialEndsAt: new Date(Date.now() + day) }, "pro"],
+      [undefined, "pro"],
+    ] as const;
+    for (const [entitlement, line] of plans) {
+      mocks.entitlement.mockResolvedValue(entitlement);
+      expect(await resolveBudgetPlan("u1", "pro")).toBe(line);
+    }
+    expect(MONTHLY_BUDGET_USD).toEqual({ free: 1, trial: 2, pro: 15, team: 15 });
+  });
+
+  it("keeps Pro's line for an account with access from the server's settings, even during its trial", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
+    mocks.email.mockResolvedValue("Ana@example.com");
+
+    vi.stubEnv("PAID_USER_IDS", "u1");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("pro");
+    expect(await resolveBudgetPlan("u2", "pro")).toBe("trial");
+    expect(mocks.email).not.toHaveBeenCalled();
+
+    vi.stubEnv("PAID_USER_IDS", "");
+    vi.stubEnv("PAID_USER_EMAILS", "ana@example.com");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("pro");
+    vi.stubEnv("PAID_USER_EMAILS", "bob@example.com");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("trial");
+    vi.stubEnv("ALLOW_ALL_AUTH_MODES", "true");
+    expect(await resolveBudgetPlan("u1", "pro")).toBe("trial");
+  });
+
+  it("shows a trial its usage against its own line", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
+    mocks.total = MONTHLY_BUDGET_USD.trial / 2;
+    expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 50, alert: false, exhausted: false });
   });
 
   it("reports the 80 % alert for a Team member against the Team line", async () => {

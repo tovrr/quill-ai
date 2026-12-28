@@ -6,6 +6,7 @@ import { consumeGuestMessageQuota } from "@/lib/chat/guest-quota";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
 import type { RequestedChatMode } from "@/lib/chat/auto-mode";
 import { checkTokenBudget, type UserTier } from "@/lib/chat/token-budgets";
+import { PRO_SALES_OPEN } from "@/lib/stripe/types";
 
 const ALL_MODES: ChatMode[] = ["fast", "thinking", "advanced"];
 /** What the token check of the route counts for the shortest message. */
@@ -127,7 +128,9 @@ export async function evaluateChatAccess(input: EvaluateChatAccessInput): Promis
       failure: {
         status: 402,
         errorCode: "paid_mode_required",
-        message: "Think and Pro are paid modes. Upgrade your account to use them.",
+        message: PRO_SALES_OPEN
+          ? "Think and Pro are paid modes. Upgrade your account to use them."
+          : "Think and Pro are part of the Pro plan, which is not on sale yet.",
       },
     };
   }

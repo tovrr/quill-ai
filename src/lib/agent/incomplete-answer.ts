@@ -10,8 +10,10 @@
  * and the browser finds it with `findIncompleteReason` to offer Continue / Try again. Changing
  * a CHAT or BUILDER text therefore drops the buttons on messages saved with the old one.
  *
- * Pure: imports types only, and is used by the server and the browser.
+ * Pure: used by the server and the browser.
  */
+
+import { isUnsavedFilesText } from "@/lib/chat/saved-files";
 
 export type IncompleteReason = "length" | "content-filter" | "error" | "step-limit";
 
@@ -120,6 +122,8 @@ const ALL_NOTICES: ReadonlySet<string> = new Set([
   ]),
 ]);
 
+const isNotice = (text: string) => ALL_NOTICES.has(text) || isUnsavedFilesText(text);
+
 type HistoryMessage = { role?: unknown; content?: unknown; parts?: unknown };
 
 /**
@@ -134,16 +138,17 @@ export function withoutNotices<M extends HistoryMessage>(messages: readonly M[])
     let changed = false;
 
     if (typeof message.content === "string") {
-      const content = message.content.trimEnd();
-      const notice = [...ALL_NOTICES].find((text) => content === text || content.endsWith(`\n\n${text}`));
-      if (notice) {
-        next.content = content.slice(0, -notice.length).trimEnd();
+      let content = message.content.trimEnd();
+      // One paragraph each, at the end.
+      for (let last = content.split("\n\n").at(-1) ?? ""; isNotice(last); last = content.split("\n\n").at(-1) ?? "") {
+        content = content.slice(0, -last.length).trimEnd();
+        next.content = content;
         changed = true;
       }
     }
     if (Array.isArray(message.parts)) {
       const parts = (message.parts as Array<{ type?: unknown; text?: unknown } | null>).filter(
-        (part) => !(part?.type === "text" && typeof part.text === "string" && ALL_NOTICES.has(part.text.trim())),
+        (part) => !(part?.type === "text" && typeof part.text === "string" && isNotice(part.text.trim())),
       );
       if (parts.length < message.parts.length) {
         next.parts = parts;

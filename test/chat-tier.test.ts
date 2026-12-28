@@ -21,15 +21,17 @@ vi.mock("@/db", () => ({
 }));
 
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
+import { FR } from "@/lib/i18n/fr";
+import { systemText } from "@/lib/i18n/system-texts";
 import { CONTEXT_TOKEN_BUDGETS, TOKEN_BUDGETS, getContextTokenBudget, getTokenUsageStats } from "@/lib/chat/token-budgets";
 
-const access = () =>
+const access = (selectedMode: "fast" | "thinking" = "fast") =>
   evaluateChatAccess({
     userId: "u1",
     userEmail: "u1@example.com",
     clientIp: "203.0.113.1",
     shouldPersist: true,
-    selectedMode: "fast",
+    selectedMode,
     effectiveWebSearchRequested: false,
   });
 
@@ -58,6 +60,13 @@ describe("budget tier of a signed-in user", () => {
     expect(result.userTier).toBe("free");
     expect(getContextTokenBudget(result.userTier, "fast")).toBe(CONTEXT_TOKEN_BUDGETS.free.fast);
   });
+});
+
+it("refuses a paid mode to a free user without inviting them to buy, while Pro is not on sale", async () => {
+  mocks.resolveUserEntitlements.mockResolvedValue({ canUsePaidModes: false, planLabel: "Free", source: "db" });
+  const { failure } = await access("thinking");
+  expect(failure).toMatchObject({ status: 402, message: "Think and Pro are part of the Pro plan, which is not on sale yet." });
+  expect(systemText(FR, failure?.message ?? "")).toBe("Réflexion et Pro font partie de l’offre Pro, qui n’est pas encore en vente.");
 });
 
 describe("getTokenUsageStats", () => {
