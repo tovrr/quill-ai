@@ -19,7 +19,7 @@ const SUBSCRIPTION_EXISTS = {
 /**
  * Whether the stored customer still exists for the current Stripe key. A customer created with
  * the test keys does not exist in live mode (and a deleted one is gone): checkout must not fail
- * on it, it falls back to the e-mail lookup instead.
+ * on it, it looks for another customer of the account instead.
  */
 async function storedCustomerExists(customerId: string): Promise<boolean> {
   try {
@@ -31,12 +31,18 @@ async function storedCustomerExists(customerId: string): Promise<boolean> {
   }
 }
 
-/** The Stripe customer of this account: the stored one, or the one checkout reuses for the e-mail. */
-async function findStripeCustomerId(storedCustomerId: string | null, email: string | null): Promise<string | null> {
+/**
+ * The Stripe customer of this account: the stored one, or the one a previous checkout created, which is
+ * stored only once paid. The e-mail finds it, and the account id written by createCustomer decides.
+ */
+async function findStripeCustomerId(
+  storedCustomerId: string | null,
+  user: { id: string; email: string | null },
+): Promise<string | null> {
   if (storedCustomerId && (await storedCustomerExists(storedCustomerId))) return storedCustomerId;
-  if (!email) return null;
-  const customers = await stripeClient.stripe.customers.list({ email, limit: 1 });
-  return customers.data[0]?.id ?? null;
+  if (!user.email) return null;
+  const customers = await stripeClient.stripe.customers.list({ email: user.email, limit: 100 });
+  return customers.data.find((customer) => customer.metadata?.userId === user.id)?.id ?? null;
 }
 
 /**
@@ -99,7 +105,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }
     const email = sessionData.user.email ?? null;
-    const existingCustomerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, email);
+    const existingCustomerId = await findStripeCustomerId(entitlement?.stripeCustomerId ?? null, {
+      id: sessionData.user.id,
+      email,
+    });
     if (existingCustomerId && (await stripeHasOpenSubscription(existingCustomerId))) {
       return NextResponse.json(SUBSCRIPTION_EXISTS, { status: 409 });
     }
