@@ -3,8 +3,8 @@ import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
 import { PLANS } from "@/lib/stripe/types";
-import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
-import { SocialLinks } from "@/components/site/SocialLinks";
+import { FooterLinks } from "@/components/site/FooterLinks";
+import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
@@ -168,27 +168,12 @@ export function PricingView({ locale }: { locale: Locale }) {
         </div>
 
         {/* Footer links */}
-        <div className="mt-14 pt-8 border-t border-quill-border flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="mt-14 pt-8 border-t border-quill-border flex flex-col xl:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <NirloWordmark height={18} />
           </div>
-          <p className="text-xs text-quill-muted">© 2026 Nirlo</p>
-          <div className="flex flex-wrap justify-center gap-x-5 text-xs text-quill-muted">
-            <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">
-              {t("Pricing")}
-            </Link>
-            <Link href="/docs" className="hover:text-quill-text transition-colors">
-              {t("Docs")}
-            </Link>
-            <Link href="/privacy" className="hover:text-quill-text transition-colors">
-              {t("Privacy")}
-            </Link>
-            <Link href="/terms" className="hover:text-quill-text transition-colors">
-              {t("Terms")}
-            </Link>
-            <SocialLinks locale={locale} />
-            <LanguageLink locale={locale} page="/pricing" />
-          </div>
+          <p className="order-last text-xs text-quill-muted xl:order-none">© 2026 Nirlo</p>
+          <FooterLinks locale={locale} page="/pricing" />
         </div>
       </div>
     </div>

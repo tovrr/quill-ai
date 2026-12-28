@@ -5,8 +5,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 import { ActivityPreview } from "@/components/home/ActivityPreview";
 import { ControlPreview } from "@/components/home/ControlPreview";
-import { LanguageLink, SiteLanguage } from "@/components/site/SiteLanguage";
-import { SocialLinks } from "@/components/site/SocialLinks";
+import { FooterLinks } from "@/components/site/FooterLinks";
+import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
@@ -134,29 +134,9 @@ export function HomeView({ locale }: { locale: Locale }) {
 
       {/* Minimal footer */}
       <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 sm:flex-row">
-          <p className="text-xs text-quill-muted">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
-          <div className="flex flex-wrap justify-center gap-x-5 text-xs text-quill-muted">
-            <Link href={sitePath(locale, "/about")} className="hover:text-quill-text transition-colors">
-              {t("About")}
-            </Link>
-            <WebsiteOnly>
-              <Link href={sitePath(locale, "/pricing")} className="hover:text-quill-text transition-colors">
-                {t("Pricing")}
-              </Link>
-            </WebsiteOnly>
-            <Link href="/docs" className="hover:text-quill-text transition-colors">
-              {t("Docs")}
-            </Link>
-            <Link href="/privacy" className="hover:text-quill-text transition-colors">
-              {t("Privacy")}
-            </Link>
-            <Link href="/terms" className="hover:text-quill-text transition-colors">
-              {t("Terms")}
-            </Link>
-            <SocialLinks locale={locale} />
-            <LanguageLink locale={locale} page="/" />
-          </div>
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 xl:flex-row">
+          <p className="order-last text-xs text-quill-muted xl:order-none">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
+          <FooterLinks locale={locale} page="/" />
         </div>
       </footer>
     </div>
