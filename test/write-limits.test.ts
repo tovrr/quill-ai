@@ -4,7 +4,10 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ userId: "u0", saveMessage: vi.fn(), entitlement: null as object | null, saved: [] as Record<string, unknown>[] }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => ({ user: { id: mocks.userId } }) } } }));
-vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.entitlement !== null }) }));
+vi.mock("@/lib/auth/entitlements", () => ({
+  hasAccessFromSettings: async () => false,
+  resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.entitlement !== null }),
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: async () => ({ id: "c1" }),

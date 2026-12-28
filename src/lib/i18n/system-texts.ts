@@ -10,6 +10,7 @@ import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 const SYSTEM_TEXTS: readonly Message[] = [
   ATTACHMENT_TEXT.unsupported,
   ATTACHMENT_TEXT.unreadable,
+  ATTACHMENT_TEXT.notSaved,
   ATTACHMENT_TEXT.tooLarge,
   ATTACHMENT_TEXT.tooManyFiles,
   ATTACHMENT_TEXT.imageTooLarge,

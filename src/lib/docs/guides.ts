@@ -312,7 +312,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Trial",
         text: [
-          "Every new account gets 7 days of Pro, without a card. After that, the account moves to the Free plan unless you subscribe.",
+          "Every new account gets 7 days of Pro, without a card. After that, the account moves to the Free plan unless you subscribe. The monthly usage limit is lower during the trial than on Pro.",
         ],
       },
       {

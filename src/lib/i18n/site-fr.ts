@@ -173,8 +173,8 @@ export const SITE_FR = {
   "Yes. Cancel from Settings → Plan and usage at any time. Your plan stays active until the end of the current billing period — no partial refunds.":
     "Oui, dans Réglages → Offre et utilisation. Votre offre reste active jusqu’à la fin de la période en cours, sans remboursement partiel.",
   "What does the free trial include?": "Que comprend l’essai gratuit\u00a0?",
-  "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required.":
-    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire.",
+  "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
+    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
   "What happens when I hit my message limit?": "Que se passe-t-il quand j’atteins ma limite de messages\u00a0?",
   "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.":
     "Les limites sont par jour\u00a0: vous pouvez écrire de nouveau le lendemain, ou passer à Pro pour des limites plus élevées tout de suite.",

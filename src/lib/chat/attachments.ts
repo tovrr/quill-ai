@@ -345,7 +345,8 @@ export async function prepareAttachments(
           read === "tooManyFiles"
             ? ATTACHMENT_TEXT.tooManyFiles.replace("{n}", String(MAX_FILES_READ))
             : ATTACHMENT_TEXT[
-                read ?? (attachmentKind({ filename: name, mediaType }) ? "unreadable" : "unsupported")
+                // Without an address, only the name of the file was kept (saved-files.ts).
+                read ?? (url === "" ? "notSaved" : attachmentKind({ filename: name, mediaType }) ? "unreadable" : "unsupported")
               ].replace("{file}", () => name);
       }
       parts.push(text(unavailable(name)));
