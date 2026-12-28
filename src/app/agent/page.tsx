@@ -73,6 +73,7 @@ import {
 import { watchEnd } from "@/lib/mascot/animation";
 import { beeMood } from "@/lib/mascot/bee-art";
 import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
+import { announceSavedChat, showSavedChatOnce } from "@/lib/chat/saved-chat-event";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
@@ -380,6 +381,8 @@ export default function AgentPage() {
   const guestSessionImportTriedRef = useRef(false);
   const answerTurnRef = useRef(NO_TURN);
   const chatTitleInputRef = useRef<HTMLInputElement>(null);
+  /** True when the sidebar already lists this chat: it was opened from there, or added since. */
+  const savedChatShownRef = useRef(urlChatId !== null);
   const historyExpansionScrollRef = useRef<{ previousScrollHeight: number; previousScrollTop: number } | null>(null);
   const streamTelemetryRef = useRef<{
     startedAt: number | null;
@@ -1023,6 +1026,20 @@ export default function AgentPage() {
     }
   }, [canUsePaidModes, selectedMode]);
 
+  // The server saves a new chat, with its title, before the first answer starts. The header and the
+  // sidebar then show it: neither reads the list again on its own.
+  const showSavedChat = useCallback(async () => {
+    const updateTitle = (update: (shown: string) => string) => {
+      setChatTitle(update);
+      setChatTitleDraft(update);
+    };
+    await showSavedChatOnce(chatId, savedChatShownRef, { isAuthenticated, updateTitle });
+  }, [chatId, isAuthenticated]);
+
+  useEffect(() => {
+    if (status === "streaming") void showSavedChat();
+  }, [status, showSavedChat]);
+
   // Sync URL with chatId once first message is sent
   useEffect(() => {
     if (messages.length > 0 && typeof window !== "undefined") {
@@ -1424,6 +1441,7 @@ export default function AgentPage() {
           },
         ]);
         if (data.warning) setPageError(data.warning);
+        void showSavedChat();
         setAnswerArrived(true);
         setAgentStatus("done");
         setTimeout(() => setAgentStatus("idle"), 3000);
@@ -1445,7 +1463,7 @@ export default function AgentPage() {
         setIsGeneratingImage(false);
       }
     },
-    [chatId, setMessages, t],
+    [chatId, setMessages, showSavedChat, t],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
@@ -1500,6 +1518,7 @@ export default function AgentPage() {
 
       setChatTitle(nextTitle);
       setChatTitleDraft(nextTitle);
+      announceSavedChat({ id: chatId, title: nextTitle });
       setPageError(null);
     } catch {
       setPageError("Could not update chat title. Please try again.");
