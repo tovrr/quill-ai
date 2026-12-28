@@ -139,6 +139,13 @@ describe("/settings", () => {
     expect(french).not.toContain("Fin de la période en cours");
   });
 
+  it("keeps the billing portal of a subscriber while sales are paused, without the new price", async () => {
+    entitlement.current = { ...entitlement.current, plan: "pro", status: "active", stripeSubscriptionId: "sub_test", stripeCustomerId: "cus_test" } as typeof entitlement.current;
+    const html = await renderPage();
+    expect(html).toContain('href="/api/stripe/portal"');
+    expect(html).not.toMatch(/14[.,]99|\/month/);
+  });
+
   it("shows an access given by Nirlo as Pro with nothing to pay, whatever its row says", async () => {
     entitlement.source = "env";
     for (const row of [

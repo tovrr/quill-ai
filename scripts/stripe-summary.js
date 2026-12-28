@@ -21,9 +21,9 @@ console.log('• Settings Page: src/app/settings/page.tsx');
 console.log('• Success Page: src/app/success/page.tsx');
 
 console.log('\n📊 PRICING PLANS IMPLEMENTED:');
-console.log('• Free: $0/month (existing features)');
-console.log('• Pro Control: $29/month (new Stripe integration)');
-console.log('• Team Ops: $99/month (new Stripe integration)');
+console.log('• Free: €0/month (existing features)');
+console.log('• Pro Control: €14.99/month (new Stripe integration)');
+console.log('• Team Ops: €99/month (new Stripe integration)');
 
 console.log('\n🚀 FEATURES ENABLED:');
 console.log('• Stripe checkout session creation');
@@ -55,10 +55,10 @@ console.log('6. Test with real Stripe test mode');
 console.log('7. Configure Stripe billing portal');
 
 console.log('\n💡 COMMERCIAL IMPACT:');
-console.log('• Enables $29/month recurring revenue');
+console.log('• Enables €14.99/month recurring revenue');
 console.log('• Unlocks Pro Control features for paying users');
 console.log('• Provides subscription management infrastructure');
-console.log('• Supports future Team Ops ($99/month) expansion');
+console.log('• Supports future Team Ops (€99/month) expansion');
 
 console.log('\n🎉 Stripe integration implementation completed successfully!');
 console.log('This is a production-ready payment processor for Quill AI.');

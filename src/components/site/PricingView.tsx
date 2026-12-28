@@ -2,12 +2,12 @@ import Link from "next/link";
 import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
-import { PLANS } from "@/lib/stripe/types";
+import { PLANS, PRO_SALES_OPEN } from "@/lib/stripe/types";
 import { FooterLinks } from "@/components/site/FooterLinks";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
-import type { Locale } from "@/lib/i18n/translate";
+import { priceText, type Locale } from "@/lib/i18n/translate";
 
 function Check({ color }: { color: string }) {
   return <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color }} />;
@@ -24,7 +24,9 @@ const QUESTIONS: { q: SiteMessage; a: SiteMessage }[] = [
   },
   {
     q: "What happens when I hit my message limit?",
-    a: "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.",
+    a: PRO_SALES_OPEN
+      ? "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away."
+      : "Limits are daily: you can send messages again the next day. Pro has higher limits, but it is not on sale yet.",
   },
   {
     q: "Is there a monthly limit too?",
@@ -88,7 +90,7 @@ export function PricingView({ locale }: { locale: Locale }) {
           <div className="flex flex-col p-6 rounded-2xl border border-quill-border bg-quill-surface-2">
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-muted mb-3">Free</p>
             <div className="flex items-end gap-1 mb-1">
-              <span className="text-4xl font-black text-quill-text">{t("${price}", { price: PLANS.FREE.price })}</span>
+              <span className="text-4xl font-black text-quill-text">{t("€{price}", { price: priceText(PLANS.FREE.price, locale) })}</span>
               <span className="text-sm text-quill-muted mb-1">{t("/mo")}</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">{t("No credit card required")}</p>
@@ -112,11 +114,25 @@ export function PricingView({ locale }: { locale: Locale }) {
           <div className="flex flex-col p-6 rounded-2xl border-2 border-quill-accent bg-quill-surface-2">
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-accent mb-3">{PLANS.PRO.name}</p>
             <div className="flex items-end gap-1 mb-1">
-              <span className="text-4xl font-black text-quill-text">{t("${price}", { price: PLANS.PRO.price })}</span>
+              <span className="text-4xl font-black text-quill-text">{t("€{price}", { price: priceText(PLANS.PRO.price, locale) })}</span>
               <span className="text-sm text-quill-muted mb-1">{t("/mo")}</span>
             </div>
-            <p className="text-xs text-quill-muted mb-6">{t("Billed monthly · Cancel anytime")}</p>
-            <CheckoutButton plan="pro" locale={locale} className="mb-6" />
+            <p className="text-xs text-quill-muted mb-6">{t("VAT included · Billed monthly · Cancel anytime")}</p>
+            {PRO_SALES_OPEN ? (
+              <CheckoutButton plan="pro" locale={locale} className="mb-6" />
+            ) : (
+              <div className="mb-6">
+                <Link
+                  href="/login?tab=signup"
+                  className="flex items-center justify-center h-10 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all"
+                >
+                  {t("Try Pro free for 7 days")}
+                </Link>
+                <p className="mt-2 text-xs text-quill-muted leading-relaxed">
+                  {t("Pro is not on sale yet. Every new account gets 7 days of Pro, no card required.")}
+                </p>
+              </div>
+            )}
             <ul className="space-y-3">
               {PLANS.PRO.features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-sm text-quill-text">
@@ -133,7 +149,7 @@ export function PricingView({ locale }: { locale: Locale }) {
           >
             <p className="text-xs font-semibold uppercase tracking-widest text-quill-muted mb-3">{PLANS.TEAM.name}</p>
             <div className="flex items-end gap-1 mb-1">
-              <span className="text-4xl font-black text-quill-text">{t("${price}", { price: PLANS.TEAM.price })}</span>
+              <span className="text-4xl font-black text-quill-text">{t("€{price}", { price: priceText(PLANS.TEAM.price, locale) })}</span>
               <span className="text-sm text-quill-muted mb-1">{t("/mo")}</span>
             </div>
             <p className="text-xs text-quill-muted mb-6">{t("Team features are not available yet")}</p>

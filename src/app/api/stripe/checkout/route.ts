@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { stripeClient } from "@/lib/stripe/client";
-import { getProPriceId, type PlanId } from "@/lib/stripe/types";
+import { getProPriceId, PRO_SALES_OPEN, type PlanId } from "@/lib/stripe/types";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { hasOpenPaidSubscription, isOpenStripeSubscription } from "@/lib/stripe/subscription-state";
 
@@ -92,6 +92,10 @@ export async function POST(req: NextRequest) {
     }
     if (plan !== "pro") {
       return NextResponse.json({ error: "Invalid plan selection" }, { status: 400 });
+    }
+    // Here too, not only on the page: an old tab or a direct call must not pay the old price.
+    if (!PRO_SALES_OPEN) {
+      return NextResponse.json({ error: "Pro is not on sale yet.", code: "sales_paused" }, { status: 503 });
     }
     const priceId = getProPriceId();
     if (!priceId) {

@@ -99,9 +99,9 @@ describe("French texts of the site", () => {
 
   it("writes prices the French way", () => {
     const html = render(<FrenchPricingPage />);
-    expect(html).toContain(">29\u00a0$</span>");
-    expect(html).not.toContain("$29");
-    expect(render(<PricingPage />)).toContain(">$29</span>");
+    expect(html).toContain(">14,99\u00a0€</span>");
+    expect(html).not.toMatch(/\$|€14/);
+    expect(render(<PricingPage />)).toContain(">€14.99</span>");
   });
 
   it("puts French examples in the box, since they are sent to the AI", () => {
