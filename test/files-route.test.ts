@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   sent: [] as string[],
   file: null as null | { id: string; owner: string },
   mediaType: "image/png",
+  filename: "generated-image",
 }));
 
 vi.mock("@neondatabase/serverless", async (importOriginal) => ({
@@ -16,10 +17,10 @@ vi.mock("@neondatabase/serverless", async (importOriginal) => ({
       const { file } = mocks;
       if (!file || !params.includes(file.id)) return { rows: [], fields: [], rowCount: 0 };
       if (query.includes("dataBase64")) {
-        return { rows: [[file.id, "chat-1", mocks.mediaType, "generated-image", 3, "AAAA", null]], fields: [], rowCount: 1 };
+        return { rows: [[file.id, "chat-1", mocks.mediaType, mocks.filename, 3, "AAAA", null]], fields: [], rowCount: 1 };
       }
       const ofChat = !query.includes('"message_file"."chatId" = $') || params.includes("chat-1");
-      const rows = params.includes(file.owner) && ofChat ? [[file.id]] : [];
+      const rows = params.includes(file.owner) && ofChat ? [[file.id, mocks.mediaType, mocks.filename]] : [];
       return { rows, fields: [], rowCount: rows.length };
     };
     return Object.assign(run, { query: run });
@@ -40,6 +41,7 @@ beforeEach(() => {
   mocks.userId = "owner";
   mocks.sent = [];
   mocks.mediaType = "image/png";
+  mocks.filename = "generated-image";
   mocks.file = { id: "img-1", owner: "owner" };
 });
 
@@ -51,14 +53,14 @@ describe("/api/files/[fileId]: who can read a file", () => {
     expect(Buffer.from(await res.arrayBuffer()).toString("base64")).toBe("AAAA");
   });
 
-  it.each([{}, { "If-None-Match": '"img-1"' }])("refuses a guest, without asking the database (%o)", async (headers) => {
+  it.each([{}, { "If-None-Match": '"img-1-2"' }])("refuses a guest, without asking the database (%o)", async (headers) => {
     mocks.userId = null;
     const res = await get(headers);
     expect(res.status).toBe(401);
     expect(mocks.sent).toHaveLength(0);
   });
 
-  it.each([{}, { "If-None-Match": '"img-1"' }])("refuses another account, without reading the file (%o)", async (headers) => {
+  it.each([{}, { "If-None-Match": '"img-1-2"' }])("refuses another account, without reading the file (%o)", async (headers) => {
     mocks.userId = "someone-else";
     const res = await get(headers);
     expect(res.status).toBe(404);
@@ -74,7 +76,7 @@ describe("/api/files/[fileId]?chat=: image of a page made by the builder", () =>
 
   it.each(["chat-2", ""])("is refused for another conversation, also as a kept copy (%o)", async (chat) => {
     expect((await get({}, `?chat=${chat}`)).status).toBe(404);
-    expect((await get({ "If-None-Match": '"img-1"' }, `?chat=${chat}`)).status).toBe(404);
+    expect((await get({ "If-None-Match": '"img-1-2"' }, `?chat=${chat}`)).status).toBe(404);
     expect(readBytes()).toBe(false);
   });
 });
@@ -83,10 +85,10 @@ describe("/api/files/[fileId]: copy kept by the browser", () => {
   it("must be confirmed before every display", async () => {
     const res = await get();
     expect(res.headers.get("cache-control")).toBe("private, no-cache");
-    expect(res.headers.get("etag")).toBe('"img-1"');
+    expect(res.headers.get("etag")).toBe('"img-1-2"');
   });
 
-  it.each(['"img-1"', 'W/"img-1"', '"other", "img-1"'])("is confirmed without reading the file again (%s)", async (value) => {
+  it.each(['"img-1-2"', 'W/"img-1-2"', '"other", "img-1-2"'])("is confirmed without reading the file again (%s)", async (value) => {
     const res = await get({ "If-None-Match": value });
     expect(res.status).toBe(304);
     expect(await res.text()).toBe("");
@@ -94,9 +96,13 @@ describe("/api/files/[fileId]: copy kept by the browser", () => {
     expect(readBytes()).toBe(false);
   });
 
+  it("is sent again when it was kept with older headers", async () => {
+    expect((await get({ "If-None-Match": '"img-1"' })).status).toBe(200);
+  });
+
   it("is refused once the conversation is deleted", async () => {
     mocks.file = null;
-    const res = await get({ "If-None-Match": '"img-1"' });
+    const res = await get({ "If-None-Match": '"img-1-2"' });
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
@@ -110,8 +116,20 @@ describe("/api/files/[fileId]: a file opened alone in a tab", () => {
     ["application/pdf", "attachment"],
   ])("runs nothing (%s, %s)", async (type, disposition) => {
     mocks.mediaType = type;
-    const res = await get();
-    expect(res.headers.get("content-disposition")).toMatch(new RegExp(`^${disposition};`));
-    expect(res.headers.get("content-security-policy")).toMatch(/default-src 'none';.*sandbox$/);
+    for (const [res, status] of [[await get(), 200], [await get({ "If-None-Match": '"img-1-2"' }), 304]] as const) {
+      expect(res.status).toBe(status);
+      expect(res.headers.get("content-disposition")).toMatch(new RegExp(`^${disposition};`));
+      expect(res.headers.get("content-security-policy")).toMatch(/default-src 'none';.*sandbox$/);
+    }
+  });
+
+  it.each([
+    ["résumé (1).pdf", "r_sum___1_.pdf", "r%C3%A9sum%C3%A9%20%281%29.pdf"],
+    ['a"\r\nX: 1', "a___X__1", "a%22%0D%0AX%3A%201"],
+    ["a\ud800", "a_", "a_"],
+    ["", "attachment", "attachment"],
+  ])("keeps its name (%j)", async (name, plain, encoded) => {
+    mocks.filename = name;
+    expect((await get()).headers.get("content-disposition")).toBe(`inline; filename="${plain}"; filename*=UTF-8''${encoded}`);
   });
 });

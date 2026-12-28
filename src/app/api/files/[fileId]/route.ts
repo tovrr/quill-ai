@@ -9,17 +9,29 @@ interface Params {
   params: Promise<{ fileId: string }>;
 }
 
-function sanitizeFilename(input: string | null): string {
-  if (!input) return "attachment";
-  return input.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "attachment";
+/** The name in plain letters, then the real one, with its accents, for the browsers that read it: all of today. */
+function dispositionOf(mediaType: string, name: string | null): string {
+  const real = [...(name || "attachment")].slice(0, 120).join("");
+  const plain = real.replace(/[^a-zA-Z0-9._-]/g, "_");
+  // Half of a pair of UTF-16 units cannot be encoded.
+  const encoded = encodeURIComponent(real.replace(/\p{Surrogate}/gu, "_")).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  // Shown in the app only as an image; any other file is saved to disk.
+  return `${mediaType.startsWith("image/") ? "inline" : "attachment"}; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
 /**
  * The browser may keep its copy but must ask before every display, so an image is no longer shown
- * once its conversation is deleted or its owner signed out. A file never changes: its id is enough
- * as a version, and a copy still allowed is confirmed without reading the file again.
+ * once its conversation is deleted or its owner signed out. A file never changes: its id and the
+ * version of the headers below are enough, and a copy still allowed is confirmed without reading the
+ * file again.
  */
 const CACHE_CONTROL = "private, no-cache";
+
+/** To raise when the headers of a file change: the browsers then fetch it again, headers included. */
+const HEADERS_VERSION = 2;
+
+/** Opened alone in a tab, a file runs nothing. */
+const CONTENT_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 function hasCurrentCopy(ifNoneMatch: string | null, etag: string): boolean {
   if (!ifNoneMatch) return false;
@@ -43,7 +55,7 @@ export async function GET(req: Request, { params }: Params) {
 
   // Without the bytes: they are read only for the owner, and only when they must be sent.
   const [owned] = await db
-    .select({ id: messageFiles.id })
+    .select({ id: messageFiles.id, mediaType: messageFiles.mediaType, filename: messageFiles.filename })
     .from(messageFiles)
     .innerJoin(chats, eq(messageFiles.chatId, chats.id))
     .where(
@@ -57,9 +69,15 @@ export async function GET(req: Request, { params }: Params) {
 
   if (!owned) return notFound();
 
-  const etag = `"${owned.id}"`;
+  const etag = `"${owned.id}-${HEADERS_VERSION}"`;
+  const headers = {
+    "Content-Disposition": dispositionOf(owned.mediaType, owned.filename),
+    "Content-Security-Policy": CONTENT_POLICY,
+    "Cache-Control": CACHE_CONTROL,
+    ETag: etag,
+  };
   if (hasCurrentCopy(req.headers.get("if-none-match"), etag)) {
-    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": CACHE_CONTROL } });
+    return new Response(null, { status: 304, headers });
   }
 
   const file = await db.query.messageFiles.findFirst({
@@ -70,20 +88,13 @@ export async function GET(req: Request, { params }: Params) {
   if (!file) return notFound();
 
   const bytes = Buffer.from(file.dataBase64, "base64");
-  const filename = sanitizeFilename(file.filename);
-  // Shown in the app only as an image; any other file is saved to disk.
-  const disposition = file.mediaType.startsWith("image/") ? "inline" : "attachment";
 
   return new Response(bytes, {
     status: 200,
     headers: {
       "Content-Type": file.mediaType,
       "Content-Length": String(bytes.length),
-      "Content-Disposition": `${disposition}; filename="${filename}"`,
-      // Opened alone in a tab, a file runs nothing.
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-      "Cache-Control": CACHE_CONTROL,
-      ETag: etag,
+      ...headers,
     },
   });
 }
