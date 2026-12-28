@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import FrenchPricingPage from "@/app/fr/pricing/page";
 import PricingPage from "@/app/pricing/page";
+import { PRO_SALES_OPEN } from "@/lib/stripe/types";
 import PrivacyPage from "@/app/privacy/page";
 import TermsPage from "@/app/terms/page";
 
@@ -58,5 +60,18 @@ describe("/terms", () => {
 describe("/pricing", () => {
   it("names the settings section where a plan is cancelled", () => {
     expect(text(renderToStaticMarkup(<PricingPage />))).toContain("Cancel from Settings → Plan and usage at any time.");
+  });
+
+  it("offers the trial instead of a purchase while Pro is not on sale", () => {
+    expect(PRO_SALES_OPEN).toBe(false);
+    for (const [page, trial, notice, button] of [
+      [<PricingPage key="en" />, "Try Pro free for 7 days", "Pro is not on sale yet. Every new account gets 7 days of Pro, no card required.", "Start Pro"],
+      [<FrenchPricingPage key="fr" />, "Essayer Pro 7 jours gratuitement", "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, sans carte bancaire.", "Choisir Pro"],
+    ] as const) {
+      const html = renderToStaticMarkup(page);
+      expect(html).toMatch(new RegExp(`href="/login\\?tab=signup"[^>]*>${trial}</a>`));
+      expect(text(html)).toContain(notice);
+      expect(text(html)).not.toMatch(new RegExp(`${button}|right away|tout de suite`));
+    }
   });
 });

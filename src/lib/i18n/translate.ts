@@ -44,3 +44,9 @@ export function planText(messages: Messages | null, label: string): string {
 export function dateLocale(locale: Locale): string | undefined {
   return locale === "en" ? undefined : locale;
 }
+
+/** A price as each language writes it: 14.99 in English, 14,99 in French, 99 when there are no cents. */
+export function priceText(price: number, locale: Locale): string {
+  const text = Number.isInteger(price) ? String(price) : price.toFixed(2);
+  return locale === "fr" ? text.replace(".", ",") : text;
+}

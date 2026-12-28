@@ -75,7 +75,7 @@ export const PLANS = {
   PRO: {
     id: "pro",
     name: "Pro",
-    price: 29,
+    price: 14.99,
     features: [
       "Everything in Free",
       "Think and Pro modes",
@@ -98,6 +98,18 @@ export const PLANS = {
     ],
   },
 } as const;
+
+/**
+ * Whether Pro can be bought. While it is false, the checkout route refuses every purchase and
+ * /pricing offers the free trial instead: Stripe still holds the old price. Set it to true only once
+ * STRIPE_PRICE_ID_PRO is the price shown here (PLANS.PRO.price, in euros, VAT included). The trial,
+ * the billing portal and the webhook do not read it.
+ *
+ * Before setting it to true: Settings then shows PLANS.PRO.price to every Pro subscriber. Someone who
+ * subscribed at the old price would read a wrong amount, so either compare their stored stripePriceId
+ * with the current price there, or move them to the new price in Stripe first.
+ */
+export const PRO_SALES_OPEN: boolean = false;
 
 export type PlanType = keyof typeof PLANS;
 export type PlanId = "free" | "trial" | "pro" | "team";

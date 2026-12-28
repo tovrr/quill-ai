@@ -54,6 +54,14 @@ vi.mock("@/lib/stripe/client", () => ({
   },
 }));
 
+const sales = vi.hoisted(() => ({ open: true }));
+vi.mock("@/lib/stripe/types", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stripe/types")>()),
+  get PRO_SALES_OPEN() {
+    return sales.open;
+  },
+}));
+
 vi.stubEnv("STRIPE_PRICE_ID_PRO", "price_pro");
 vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
 
@@ -68,6 +76,7 @@ function checkout(plan = "pro") {
 }
 
 beforeEach(() => {
+  sales.open = true;
   mocks.entitlement = null;
   mocks.customers = [];
   mocks.subscriptions = [];
@@ -216,6 +225,17 @@ describe("stripe checkout", () => {
     expect(await res.json()).toEqual({ error: "The Team plan is not available yet." });
     expect(mocks.createCustomer).not.toHaveBeenCalled();
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("sells nothing while sales are paused, and asks Stripe nothing", async () => {
+    sales.open = false;
+    mocks.entitlement = { plan: "free", status: "active", stripeCustomerId: "cus_stored" };
+    const res = await POST(checkout());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Pro is not on sale yet.", code: "sales_paused" });
+    for (const call of [mocks.retrieve, mocks.listCustomers, mocks.createCustomer, mocks.createCheckoutSession]) {
+      expect(call).not.toHaveBeenCalled();
+    }
   });
 
   it("refuses a plan that does not exist", async () => {
