@@ -286,9 +286,6 @@ export const SITE_FR = {
   "Card numbers are handled by Stripe. Nirlo does not receive them.":
     "Les numéros de carte sont gérés par Stripe. Nirlo ne les reçoit pas.",
   "How your access is protected": "Comment vos accès sont protégés",
-  "Provider": "Prestataire",
-  "What it does": "Ce qu’il fait",
-  "When": "Quand",
   "Vercel": "Vercel",
   "Hosts the site, counts page views": "Héberge le site, mesure les pages vues",
   "Always": "Toujours",
@@ -315,6 +312,9 @@ export const SITE_FR = {
   "Google, GitHub": "Google, GitHub",
   "Sign-in, and access to your documents or repositories": "Connexion et accès à vos documents ou dépôts",
   "If you use them": "Si vous les utilisez",
+  "Cloudflare, Google (Gmail)": "Cloudflare, Google (Gmail)",
+  "Receive and keep the emails you send us": "Reçoivent et gardent les e-mails que vous nous envoyez",
+  "If you write to us": "Si vous nous écrivez",
   "Where": "Où",
   "the server code of Nirlo runs in Frankfurt, Germany. Some providers also process data outside the European Union, including in the United States.":
     "le code du serveur de Nirlo tourne à Francfort, en Allemagne. Certains prestataires traitent aussi des données hors de l’Union européenne, notamment aux États-Unis.",

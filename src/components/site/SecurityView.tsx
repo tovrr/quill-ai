@@ -53,6 +53,7 @@ const PROVIDERS: readonly (readonly [name: SiteMessage, role: SiteMessage, when:
   ["unpkg, esm.sh, Google Fonts", "Serve files to page previews", "When a preview needs them"],
   ["Stripe", "Handles payments", "If you subscribe"],
   ["Google, GitHub", "Sign-in, and access to your documents or repositories", "If you use them"],
+  ["Cloudflare, Google (Gmail)", "Receive and keep the emails you send us", "If you write to us"],
 ];
 
 /** A text whose e-mail addresses are links. */
