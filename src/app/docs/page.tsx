@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DocsExplorer, type DocsSection } from "@/components/docs/DocsExplorer";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { GUIDES, type Guide } from "@/lib/docs/guides";
 import { englishMetadata } from "@/lib/seo/site";
@@ -71,6 +72,7 @@ export default function DocsPage() {
             <Link href="/privacy" className="hover:text-quill-muted transition-colors">Privacy</Link>
             <Link href="/terms" className="hover:text-quill-muted transition-colors">Terms</Link>
             <Link href="/" className="hover:text-quill-muted transition-colors">Home</Link>
+            <SocialLinks locale="en" />
           </div>
         </div>
       </main>

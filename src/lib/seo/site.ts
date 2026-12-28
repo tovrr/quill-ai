@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { sitePath, type SitePage } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
+import { X_HANDLE } from "@/lib/seo/organization";
 
 /** Public base URL used by robots.txt and the sitemap. */
 export function getSiteUrl(): string {
@@ -47,7 +48,7 @@ export function frenchMetadata(input: { page: SitePage; title: string; shareTitl
       url: languageUrls(page).fr,
       images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Nirlo" }],
     },
-    twitter: { card: "summary_large_image", title: shareTitle, description, images: ["/twitter-image"] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: shareTitle, description, images: ["/twitter-image"] },
     alternates: siteAlternates("fr", page),
   };
 }
@@ -67,7 +68,7 @@ export function englishMetadata(input: { path: (typeof PUBLIC_PAGES)[number]; ti
       url,
       images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Nirlo social preview" }],
     },
-    twitter: { card: "summary_large_image", title, description, images: ["/twitter-image"] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title, description, images: ["/twitter-image"] },
     alternates: page ? siteAlternates("en", page) : { canonical: url },
   };
 }

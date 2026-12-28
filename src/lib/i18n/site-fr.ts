@@ -9,6 +9,8 @@ export const SITE_FR = {
   "Docs": "Documentation (en anglais)",
   "Privacy": "Confidentialité (en anglais)",
   "Terms": "Conditions (en anglais)",
+  "Nirlo on LinkedIn": "Nirlo sur LinkedIn",
+  "Nirlo on X": "Nirlo sur X",
   "Sign in": "Se connecter",
   "Try Free": "Essai gratuit",
   "Home": "Accueil",

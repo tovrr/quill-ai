@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import AboutPage, { metadata as about } from "@/app/about/page";
+import DeleteAccountPage, { metadata as deleteAccount } from "@/app/delete-account/page";
+import DocsPage, { metadata as docs } from "@/app/docs/page";
+import GuidePage, { generateMetadata as guideMetadata } from "@/app/docs/[slug]/page";
+import FrenchAboutPage, { metadata as frenchAbout } from "@/app/fr/about/page";
+import FrenchDeleteAccountPage, { metadata as frenchDeleteAccount } from "@/app/fr/delete-account/page";
+import FrenchHomePage, { metadata as frenchHome } from "@/app/fr/page";
+import FrenchPricingPage, { metadata as frenchPricing } from "@/app/fr/pricing/page";
+import HomePage, { metadata as home } from "@/app/page";
+import PricingPage, { metadata as pricing } from "@/app/pricing/page";
+import PrivacyPage, { metadata as privacy } from "@/app/privacy/page";
+import TermsPage, { metadata as terms } from "@/app/terms/page";
+import { GUIDES } from "@/lib/docs/guides";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), notFound: vi.fn() }));
+vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi.fn(), resolvedTheme: "light" }) }));
+
+const LINKEDIN = "https://www.linkedin.com/company/nirloapp/";
+const X = "https://x.com/nirloapp";
+const guide = { params: Promise.resolve({ slug: GUIDES[0].slug }) };
+
+const PAGES: [string, "on" | "sur", () => ReactNode | Promise<ReactNode>, Metadata | Promise<Metadata>][] = [
+  ["/", "on", HomePage, home],
+  ["/about", "on", AboutPage, about],
+  ["/pricing", "on", PricingPage, pricing],
+  ["/delete-account", "on", DeleteAccountPage, deleteAccount],
+  ["/docs", "on", DocsPage, docs],
+  ["/docs/[slug]", "on", () => GuidePage(guide), guideMetadata(guide)],
+  ["/privacy", "on", PrivacyPage, privacy],
+  ["/terms", "on", TermsPage, terms],
+  ["/fr", "sur", FrenchHomePage, frenchHome],
+  ["/fr/about", "sur", FrenchAboutPage, frenchAbout],
+  ["/fr/pricing", "sur", FrenchPricingPage, frenchPricing],
+  ["/fr/delete-account", "sur", FrenchDeleteAccountPage, frenchDeleteAccount],
+];
+
+const organizations = (html: string) =>
+  [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
+
+describe("the profiles of Nirlo on LinkedIn and X", () => {
+  it.each(PAGES)("are linked once from %s, with a name to read aloud, and X knows the account", async (path, on, Page, metadata) => {
+    const html = renderToStaticMarkup(await Page());
+    const links = html.match(/<a [^>]*(?:linkedin|x)\.com[^>]*>/g) ?? [];
+    expect(links).toHaveLength(2);
+    expect(links[0]).toContain(`href="${LINKEDIN}" aria-label="Nirlo ${on} LinkedIn"`);
+    expect(links[1]).toContain(`href="${X}" aria-label="Nirlo ${on} X"`);
+    expect((await metadata).twitter).toMatchObject({ site: "@nirloapp" });
+    expect(organizations(html)).toHaveLength(path === "/" || path === "/fr" ? 1 : 0);
+  });
+
+  it("are the profiles search engines read on the home page", () => {
+    expect(organizations(renderToStaticMarkup(<HomePage />))[0]).toMatchObject({
+      "@type": "Organization",
+      name: "Nirlo",
+      url: "https://nirlo.app",
+      sameAs: [LINKEDIN, X],
+    });
+  });
+});

@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WebsiteOnly } from "@/components/AndroidApp";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { findGuide, GUIDES } from "@/lib/docs/guides";
+import { X_HANDLE } from "@/lib/seo/organization";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -26,7 +28,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description: guide.desc,
     alternates: { canonical: url },
     openGraph: { title, description: guide.desc, type: "article", url, images: ["/opengraph-image"] },
-    twitter: { card: "summary_large_image", title, description: guide.desc, images: ["/twitter-image"] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title, description: guide.desc, images: ["/twitter-image"] },
   };
 }
 
@@ -99,6 +101,9 @@ export default async function GuidePage({ params }: Params) {
           <a href="mailto:support@nirlo.app" className="py-2 text-quill-muted hover:text-quill-text">
             Contact support
           </a>
+        </div>
+        <div className="mt-4 flex gap-4">
+          <SocialLinks locale="en" />
         </div>
       </main>
     </div>
