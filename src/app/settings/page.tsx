@@ -256,8 +256,10 @@ export default async function SettingsPage({
   const activeStatus = entitlement?.status ?? "active";
   const isTrial = activePlan === "trial";
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
-  const canManageBilling = canOpenBillingPortal(entitlement);
-  const showCancelSubscription = hasCancelableSubscription(entitlement);
+  // Set by the portal route when Stripe does not know the customer: the portal cannot open.
+  const isBillingMissing = (await searchParams).billing === "missing";
+  const canManageBilling = !isBillingMissing && canOpenBillingPortal(entitlement);
+  const showCancelSubscription = !isBillingMissing && hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(githubConnection, isGithubAppConfigured());
 
   const googleStatus: IntegrationStatus =
@@ -356,7 +358,8 @@ export default async function SettingsPage({
                       <WebsiteOnly>
                         {canManageBilling ? (
                           <Button asChild variant="outline" className="h-10 rounded-xl">
-                            <Link href="/api/stripe/portal">{t("Manage")}</Link>
+                            {/* Not a Link: it would fetch the route, which redirects to Stripe, instead of opening it. */}
+                            <a href="/api/stripe/portal">{t("Manage")}</a>
                           </Button>
                         ) : (
                           (isFreePlan || isTrial) && (
@@ -463,7 +466,7 @@ export default async function SettingsPage({
 
                     <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-4">
                       <Button asChild variant="destructive" className="w-full">
-                        <Link href="/api/stripe/portal">{t("Cancel Subscription")}</Link>
+                        <a href="/api/stripe/portal">{t("Cancel Subscription")}</a>
                       </Button>
 
                       <div className="text-xs text-quill-muted">
