@@ -1,7 +1,7 @@
 {
   "name": "nirlo",
   "displayName": "Nirlo",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "Shows in Nirlo what Claude Code does: the tools, the first line of commands, the lines of risky commands and their folder, the file paths and the web addresses. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.",
   "author": { "name": "Nirlo", "url": "https://nirlo.app" },
   "homepage": "https://nirlo.app/docs/connect-claude-code",
@@ -19,6 +19,12 @@
       "title": "Nirlo address",
       "description": "Change it only if you run your own Nirlo server.",
       "default": "https://nirlo.app"
+    },
+    "strict_mode": {
+      "type": "boolean",
+      "title": "Strict mode",
+      "description": "Refuse the risky commands Nirlo recognises when Nirlo cannot check them, for example during an outage. Off: Claude Code goes on with its own permissions.",
+      "default": false
     }
   }
 }

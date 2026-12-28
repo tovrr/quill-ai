@@ -4,8 +4,11 @@
 // It never makes Claude Code freer by itself: with nothing to say it prints nothing, and Claude
 // Code goes on with its own permission rules. Only a click on Approve in Nirlo allows an action, and
 // only when Nirlo showed all of it: otherwise Claude Code still asks as it always does.
+//
+// When Nirlo cannot check the action, Claude Code goes on with its own rules. In strict mode, which
+// the user turns on in the plugin's options, an action with a known risk is refused instead.
 import { setTimeout as sleep } from "node:timers/promises";
-import { callNirlo, describeAction, nirloKey, readEvent, shortFolder } from "./action.mjs";
+import { callNirlo, describeAction, isStrict, nirloKey, readEvent, shortFolder } from "./action.mjs";
 import { findRisks } from "./risks.mjs";
 
 /** The server closes a request after 5 minutes. This is a little longer, and shorter than the hook's own limit. */
@@ -16,6 +19,9 @@ const REFUSED = "The user refused this action in Nirlo. Do not try to do it anot
 const FORBIDDEN = "The rules set in Nirlo never allow this action. Do not try to do it another way: tell the user.";
 const LIMIT = "Nirlo lets its user approve up to 200 actions a day. This limit is reached, so this action was refused. Do not try to do it another way: tell the user.";
 const NO_ANSWER = "Nobody approved this action in Nirlo in time, so it was refused. Tell the user, and try again only if they ask.";
+const notChecked = (why) => `Strict mode is on and Nirlo could not check this action (${why}), so it was refused. Do not try to do it another way: tell the user.`;
+/** The decisions of the server that this version knows. */
+const DECISIONS = ["pass", "ask", "refused", "limit", "stopped"];
 
 function answer(decision, reason, more) {
   const hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason };
@@ -23,6 +29,14 @@ function answer(decision, reason, more) {
 }
 
 const stop = () => answer("deny", STOPPED, { continue: false, stopReason: STOPPED });
+
+/** Asks Nirlo what to do with the action. Throws when there is no key, or no answer this version understands. */
+async function askNirlo(key, check) {
+  if (!key) throw new Error("no Nirlo key");
+  const reply = await callNirlo("/api/agent/check", key, check);
+  if (!DECISIONS.includes(reply?.decision)) throw new Error("unknown answer");
+  return reply;
+}
 
 /** Waits for the user's answer. From here on, everything but an approval refuses the action. */
 async function waitForAnswer(id, key, seenWhole) {
@@ -41,18 +55,26 @@ async function waitForAnswer(id, key, seenWhole) {
 
 async function main() {
   const key = nirloKey();
-  if (!key) return;
+  const strict = isStrict();
+  if (!key && !strict) return;
   const event = await readEvent();
   const action = describeAction(event, process.env.CLAUDE_PROJECT_DIR);
   if (!action) return;
   const { risks, lines, whole } = findRisks(event.tool_name, event.tool_input?.command);
   const place = shortFolder(event.cwd);
-  const { decision, id, unchanged } = await callNirlo("/api/agent/check", key, {
-    agent: action.agent,
-    tool: action.tool,
-    sessionId: action.sessionId,
-    ...(risks.length > 0 ? { risks, lines, folder: place.folder } : { reportsStop: true }),
-  });
+  let reply;
+  try {
+    reply = await askNirlo(key, {
+      agent: action.agent,
+      tool: action.tool,
+      sessionId: action.sessionId,
+      ...(risks.length > 0 ? { risks, lines, folder: place.folder } : { reportsStop: true }),
+    });
+  } catch (error) {
+    if (strict && risks.length > 0) return answer("deny", notChecked(error instanceof Error ? error.message : "unknown error"));
+    throw error;
+  }
+  const { decision, id, unchanged } = reply;
   if (decision === "stopped") {
     stop();
     // The check named the tool alone: the log also needs what was refused. The refusal stands without it.
@@ -64,7 +86,7 @@ async function main() {
   else if (decision === "ask") await waitForAnswer(id, key, whole && place.whole && unchanged === true && !event.tool_input.dangerouslyDisableSandbox);
 }
 
-// Exit code 1 is a warning: when Nirlo does not answer, Claude Code goes on with its own rules.
+// Exit code 1 is a warning: Claude Code goes on with its own rules.
 main().catch((error) => {
   console.error(`Nirlo: this action was not checked (${error instanceof Error ? error.message : "unknown error"}).`);
   process.exitCode = 1;

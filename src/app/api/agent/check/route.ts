@@ -15,7 +15,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * What an agent outside Nirlo may do with its next action: `pass` (its own permission rules
  * apply), `ask` (with the id of the request its owner answers), `refused` (by a rule), `limit` (too
  * many requests today) or `stopped`.
- * Auth: an agent key. An error here lets the agent go on with its own rules.
+ * Auth: an agent key. An error here lets the agent go on with its own rules, unless its
+ * user turned strict mode on: then the plugin refuses the actions with a known risk.
  */
 export async function POST(request: Request) {
   const key = await findAgentKey(request);

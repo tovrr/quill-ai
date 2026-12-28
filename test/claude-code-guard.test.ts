@@ -135,5 +135,39 @@ describe("the check before an action of Claude Code", () => {
     checkAnswer = { status: 503, body: {} };
     expect(await run()).toEqual({ code: 1, out: null });
     expect(await run({ CLAUDE_PLUGIN_OPTION_API_KEY: "" })).toEqual({ code: 0, out: null });
+    expect(await run({ CLAUDE_PLUGIN_OPTION_STRICT_MODE: "false" })).toEqual({ code: 1, out: null });
+  });
+});
+
+describe("strict mode", () => {
+  const strict = { CLAUDE_PLUGIN_OPTION_STRICT_MODE: "true" };
+
+  it.each<[string, { status?: number; body: object }, Record<string, string>, string]>([
+    ["Nirlo is down", { status: 503, body: {} }, {}, "Nirlo answered 503"],
+    ["the key is revoked", { status: 401, body: {} }, {}, "Nirlo answered 401"],
+    ["the answer is not one of Nirlo", { body: {} }, {}, "unknown answer"],
+    ["nothing listens at the address", { body: {} }, { CLAUDE_PLUGIN_OPTION_SERVER_URL: "http://127.0.0.1:1" }, "fetch failed"],
+    ["there is no key", { body: { decision: "pass" } }, { CLAUDE_PLUGIN_OPTION_API_KEY: "" }, "no Nirlo key"],
+  ])("refuses a risky command when %s", async (_why, body, env, reason) => {
+    checkAnswer = body;
+    const { code, out } = await run({ ...strict, ...env });
+    expect(code).toBe(0);
+    expect(out?.hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(out?.hookSpecificOutput.permissionDecisionReason).toContain(reason);
+    // The agent is not stopped: it can go on with something else.
+    expect(out?.continue).toBeUndefined();
+  });
+
+  it("only warns for a command without a known risk", async () => {
+    checkAnswer = { status: 503, body: {} };
+    expect(await run(strict, { command: "ls" })).toEqual({ code: 1, out: null });
+  });
+
+  it("changes nothing when Nirlo answers", async () => {
+    checkAnswer = { body: { decision: "pass" } };
+    expect(await run(strict)).toEqual({ code: 0, out: null });
+    checkAnswer = { body: { decision: "ask", id: "r1", unchanged: true } };
+    requestStatus = "approved";
+    expect((await run(strict)).out).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });
   });
 });

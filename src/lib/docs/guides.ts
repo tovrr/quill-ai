@@ -249,6 +249,22 @@ export const GUIDES: readonly Guide[] = [
         ],
       },
       {
+        heading: "7. Strict mode (optional)",
+        text: [
+          "Strict mode is off by default. When Nirlo does not answer, Claude Code then goes on with its own permissions.",
+          "With strict mode on, the risky commands Nirlo recognises are refused when Nirlo cannot check them: during an outage, without internet, or when the key is missing or revoked.",
+        ],
+        steps: [
+          "In Claude Code, type /plugin, open the Installed tab and choose nirlo, then Configure options.",
+          "Turn on Strict mode and save. Then start a new Claude Code session.",
+        ],
+        points: [
+          "Other actions still go on when Nirlo does not answer, even if you stopped the agent.",
+          "During an outage, your rules cannot be read: a risky command is refused even if you chose Do not ask in Nirlo.",
+          "Strict mode needs version 1.3.0 of the plugin or later.",
+        ],
+      },
+      {
         heading: "What is sent to Nirlo",
         points: [
           "The name of the tool, whether it worked, how long it took and an identifier of the session.",
@@ -274,7 +290,7 @@ export const GUIDES: readonly Guide[] = [
           "Stop does not cut a command that already runs, or a file Claude Code only reads.",
           "Up to 1,000 actions a day are logged.",
           "You can approve up to 200 actions a day. After that, the actions that need your approval are refused until the next day.",
-          "If Nirlo does not answer, Claude Code goes on with its own permissions, and the action is not logged.",
+          "If Nirlo does not answer, Claude Code goes on with its own permissions, and the action is not logged. With strict mode on, the risky commands Nirlo recognises are refused instead.",
         ],
       },
       {
@@ -285,7 +301,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Disconnect",
         text: [
-          "Revoke the key in Nirlo: it stops working right away. Claude Code then goes on with its own permissions, even if you stopped it in Nirlo. To remove the plugin too, run this in a terminal:",
+          "Revoke the key in Nirlo: it stops working right away. Claude Code then goes on with its own permissions, even if you stopped it in Nirlo. With strict mode on, risky commands are refused until you turn it off or remove the plugin. To remove the plugin, run this in a terminal:",
         ],
         code: "claude plugin uninstall nirlo@nirlo",
       },

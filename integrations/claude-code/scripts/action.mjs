@@ -87,6 +87,11 @@ export function nirloKey() {
   return isText(key) ? key.trim() : null;
 }
 
+/** Strict mode, off unless the user turned it on in the plugin's options. */
+export function isStrict() {
+  return process.env.CLAUDE_PLUGIN_OPTION_STRICT_MODE === "true";
+}
+
 /** Calls Nirlo with the key: a GET, or a POST when there is a body. Throws when it does not answer well. */
 export async function callNirlo(route, key, body) {
   const response = await fetch(nirloUrl(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL, route), {
