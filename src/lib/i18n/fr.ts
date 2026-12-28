@@ -355,6 +355,8 @@ export const FR = {
   "Remove {file}": "Retirer {file}",
   "Nirlo cannot read {file}. Attach a PDF, an image, a Word (.docx) or Excel (.xlsx) file, or a text file (TXT, Markdown, CSV, JSON).":
     "Nirlo ne peut pas lire {file}. Joignez un PDF, une image, un fichier Word (.docx) ou Excel (.xlsx), ou un fichier texte (TXT, Markdown, CSV, JSON).",
+  "{file} was not saved in this conversation. Attach it again.":
+    "{file} n’a pas été enregistré dans cette conversation. Joignez-le de nouveau.",
   "Nirlo could not open {file}. It may be empty, damaged or password-protected. Check it, then attach it again.":
     "Nirlo n’a pas pu ouvrir {file}. Il est peut-être vide, abîmé ou protégé par un mot de passe. Vérifiez-le, puis joignez-le à nouveau.",
   "Your files are too large: {n} MB at most per message. Attach a smaller file.":

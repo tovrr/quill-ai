@@ -96,6 +96,9 @@ describe("files of a message", () => {
     expect(again.partsJson).toEqual([file("/api/files/f1")]);
     expect(again.unsavedFiles).toBeNull();
     expect(inserts()).toHaveLength(0);
+    // Only copies of this conversation: a file goes away with its own.
+    expect(neon.sent[0].query).toContain('where ("message_file"."chatId" = $1 and "message_file"."byteSize" in ($2))');
+    expect(neon.sent[0].params).toEqual(["c1", 3]);
 
     // Same name and size, other content.
     const other = await save([file(data("one")), file(data("two"))]);
@@ -211,6 +214,12 @@ describe("a conversation opened again", () => {
     const html = renderToStaticMarkup(createElement(RealMessageBubble, { message }));
     expect(html).toContain("photo.png");
     expect(html).not.toMatch(/<img|href=/);
+  });
+
+  it("says why a file that was not saved cannot be read again", async () => {
+    const { refusal } = await prepareAttachments({ messages: [{ role: "user", parts: [file("")] }] }, async () => []);
+    expect(refusal).toBe("a.pdf was not saved in this conversation. Attach it again.");
+    expect(answerText(FR, refusal!)).toBe("a.pdf n’a pas été enregistré dans cette conversation. Joignez-le de nouveau.");
   });
 
   it("tells the model that the file is no longer there", async () => {
