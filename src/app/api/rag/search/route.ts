@@ -10,6 +10,8 @@ import { NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { embedText } from "@/lib/rag/embed";
+import { consumeRagQuota, RAG_LIMITS } from "@/lib/rag/limits";
+import { describeErrorForLog } from "@/lib/autopilot/errors";
 import { searchChunks } from "@/lib/rag/search";
 
 export const runtime = "nodejs";
@@ -48,12 +50,19 @@ export async function POST(req: Request) {
 
   const clampedLimit = Math.min(Math.max(1, parsedLimit), 20);
 
+  if (query.length > RAG_LIMITS.queryChars) {
+    return NextResponse.json({ error: "query is too long" }, { status: 413 });
+  }
+  if (!(await consumeRagQuota("search", userId))) {
+    return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+  }
+
   let embedding: number[];
   try {
     embedding = await embedText(query.trim());
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Embedding failed";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error(JSON.stringify({ event: "rag.embedding_failed", ...describeErrorForLog(err) }));
+    return NextResponse.json({ error: "Embedding failed" }, { status: 500 });
   }
 
   const results = await searchChunks(embedding, userId, clampedLimit);
