@@ -68,6 +68,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Web search is not configured yet.",
   "Think and Pro are paid modes. Upgrade your account to use them.",
   "Think and Pro are paid modes.",
+  "Think and Pro are part of the Pro plan, which is not on sale yet.",
   "Too many requests. Please retry shortly.",
   "You do not have access to this chat.",
   "Image generation failed. Please try again.",

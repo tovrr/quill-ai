@@ -66,10 +66,8 @@ export function startOfUtcMonth(now: Date = new Date()): Date {
 }
 
 /** Shown to the user. The caps are internal: no dollar amount here (Omer, 18/12). */
-export function budgetRefusalMessage(tier: BudgetPlan): string {
-  return tier === "free" || tier === "trial"
-    ? "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC)."
-    : "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
+export function budgetRefusalMessage(): string {
+  return "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
 }
 
 export function describeDollarBudget(tier: BudgetPlan, spentUsd: number): DollarBudgetStatus {

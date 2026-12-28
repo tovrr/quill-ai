@@ -553,7 +553,7 @@ describe("Autopilot in French", () => {
     expect(runText(FR, refusal!.summary)).toMatch(/^Refusé/);
     for (const text of [RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE]) expect(systemText(FR, text)).not.toBe(text);
     expect(systemText(FR, "Usage limit reached: Monthly usage limit reached. It resets on the 1st of next month (UTC).")).toBe(
-      "Limite d’utilisation atteinte\u00a0: Limite du mois atteinte. Remise à zéro le 1er du mois prochain (UTC).",
+      "Limite d’utilisation atteinte\u00a0: Limite du mois atteinte. Elle repart à zéro le 1er du mois prochain (UTC).",
     );
   });
 });

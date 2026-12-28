@@ -408,7 +408,7 @@ export function AboutView({ locale }: { locale: Locale }) {
           </h2>
           <WebsiteOnly>
             <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
-              {t("Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.")}
+              {t("Start free with a 7-day Pro trial, with deeper reasoning and higher limits.")}
             </p>
           </WebsiteOnly>
           <Link

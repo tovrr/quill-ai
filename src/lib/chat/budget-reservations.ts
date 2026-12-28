@@ -131,7 +131,7 @@ export async function reserveDollarBudget(
     });
     return reservation
       ? { allowed: true, reservation }
-      : { allowed: false, reason: budgetRefusalMessage(plan), reservation: null };
+      : { allowed: false, reason: budgetRefusalMessage(), reservation: null };
   } catch (error) {
     logReservationError("cost_budget.reserve_failed", error);
     return { allowed: true, reservation: null, unverified: true };
@@ -149,7 +149,7 @@ export async function reserveCliDollarBudget(estimatedCostUsd: number): Promise<
     });
     return reservation
       ? { allowed: true, reservation }
-      : { allowed: false, reason: budgetRefusalMessage("pro"), reservation: null };
+      : { allowed: false, reason: budgetRefusalMessage(), reservation: null };
   } catch (error) {
     logReservationError("cost_budget.reserve_failed", error);
     return { allowed: true, reservation: null, unverified: true };

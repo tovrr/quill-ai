@@ -96,11 +96,7 @@ describe("model prices", () => {
 
 describe("dollar budget", () => {
   it("tells the user the limit is reached without an amount", () => {
-    expect(budgetRefusalMessage("pro")).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
-    expect(budgetRefusalMessage("free")).toBe(
-      "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
-    );
-    expect(`${budgetRefusalMessage("pro")} ${budgetRefusalMessage("free")}`).not.toMatch(/[$%]|\d\.\d/);
+    expect(budgetRefusalMessage()).toBe("Monthly usage limit reached. It resets on the 1st of next month (UTC).");
   });
 
   it("shows a Team member their usage against the Team line", async () => {
@@ -124,7 +120,6 @@ describe("dollar budget", () => {
       expect(await resolveBudgetPlan("u1", "pro")).toBe(line);
     }
     expect(MONTHLY_BUDGET_USD).toEqual({ free: 1, trial: 2, pro: 15, team: 15 });
-    expect(budgetRefusalMessage("trial")).toBe(budgetRefusalMessage("free"));
   });
 
   it("keeps Pro's line for an account with access from the server's settings, even during its trial", async () => {

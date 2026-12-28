@@ -627,7 +627,7 @@ export async function POST(req: Request) {
       logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
       return jsonResponse(
         // No amounts: the caps are internal.
-        { error: costCheck.reason ?? budgetRefusalMessage(userTier) },
+        { error: costCheck.reason ?? budgetRefusalMessage() },
         429,
         { "x-request-id": requestContext.requestId },
       );

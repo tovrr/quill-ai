@@ -101,7 +101,7 @@ export async function POST(req: Request) {
         error: "Daily image limit reached",
         message:
           userTier === "free"
-            ? `You've used your ${userLimit.perDay} free images today. Upgrade to Pro for ${IMAGE_LIMITS.pro.perDay} images/day.`
+            ? `You've used your ${userLimit.perDay} free images today. Try again tomorrow.`
             : "You've reached your daily limit. Try again tomorrow.",
         usage: { today: imagesToday, limit: userLimit.perDay },
       },
