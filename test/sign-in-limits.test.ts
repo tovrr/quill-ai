@@ -8,7 +8,7 @@ import "better-auth/plugins/one-time-token";
 const store = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
 // Read once by Better Auth, which counts nothing outside production.
 vi.hoisted(() => vi.stubEnv("NODE_ENV", "production"));
-const shared = vi.hoisted(() => ({ counts: new Map<string, number>(), down: false }));
+const shared = vi.hoisted(() => ({ counts: new Map<string, number>(), down: false, onRelease: () => {} }));
 
 vi.mock("better-auth/adapters/drizzle", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");
@@ -33,6 +33,7 @@ vi.mock("@/lib/observability/rate-limit", async (importOriginal) => {
     },
     releaseRateLimit: async (key: string) => {
       shared.counts.delete(key);
+      shared.onRelease();
       await real.releaseRateLimit(key);
     },
   };
@@ -64,6 +65,7 @@ beforeEach(() => {
   for (const table of ["user", "session", "account", "verification"]) store.tables[table] = [];
   shared.counts.clear();
   shared.down = false;
+  shared.onRelease = () => {};
   vi.stubEnv("BETTER_AUTH_SECRET", "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq");
   vi.stubEnv("BETTER_AUTH_URL", SITE);
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
@@ -174,6 +176,29 @@ describe("sign-in limits", () => {
     const again = await reset();
     expect(again.status).toBe(400);
     expect(kept(again)).toBe("");
+  }, 30_000);
+
+  it("confirms a saved password when the browser cannot be remembered", async () => {
+    const send = await startServer();
+    await signUp(send, email);
+    await send("/request-password-reset", { email });
+    const { token } = sendPasswordReset.mock.calls.at(-1)![0];
+    const users = store.tables.user;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The counts are cleared once the password is saved: the accounts cannot be read from then on.
+    shared.onRelease = () => {
+      store.tables.user = undefined as never;
+    };
+    const reset = await send("/reset-password", { token, newPassword: "another-password" });
+    shared.onRelease = () => {};
+    store.tables.user = users;
+    const logged = warn.mock.calls.flat().join(" ");
+    warn.mockRestore();
+    expect(reset.status).toBe(200);
+    expect(kept(reset)).toBe("");
+    expect(logged).toContain("known_browser.failed");
+    expect(logged).not.toContain(email);
+    expect((await send("/sign-in/email", { email, password: "another-password" })).status).toBe(200);
   }, 30_000);
 
   it("remembers the browser when its session is renewed", async () => {
