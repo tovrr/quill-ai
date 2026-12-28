@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { createChat, getChatById, saveMessage, updateChatTitle } from "@/lib/data/db-helpers";
+import { refuseWrite, retryHeaders, type WriteRefusal } from "@/lib/data/write-limits";
 import {
   createApiRequestContext,
   logApiCompletion,
@@ -19,6 +20,9 @@ type ImportPayload = {
   chatId?: string;
   messages?: GuestMessage[];
 };
+
+/** A guest has a few messages a day: far more than one conversation holds. */
+const MAX_IMPORTED_MESSAGES = 200;
 
 function truncateTitle(input: string): string {
   const trimmed = input.trim();
@@ -73,6 +77,15 @@ export async function POST(req: Request) {
       const badReq = NextResponse.json({ error: "No importable messages" }, { status: 400 });
       logApiCompletion(context, { status: 400, error: "no_messages" });
       return withRequestHeaders(badReq, context.requestId);
+    }
+
+    const refusal: WriteRefusal | null =
+      messages.length > MAX_IMPORTED_MESSAGES
+        ? { status: 413, error: "Too many messages" }
+        : await refuseWrite("guestImport", userId, messages);
+    if (refusal) {
+      logApiCompletion(context, { status: refusal.status, error: "import_limit" });
+      return withRequestHeaders(NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) }), context.requestId);
     }
 
     let chatId = body.chatId;
