@@ -35,9 +35,9 @@ import { editableFields, saveWorkflowEdit, type WorkflowFields } from "@/lib/aut
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
+import { requestRunNow } from "@/lib/autopilot/run-request";
 import { NETWORK_ERROR_MESSAGE, sendWorkflowStatus } from "@/lib/autopilot/status-change";
 import { describeCron, parseWorkflowRequest, UNNAMED_WORKFLOW } from "@/lib/autopilot/natural-language";
-import { showSavedChatOnce } from "@/lib/chat/saved-chat-event";
 import type { Message, Translate } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
@@ -356,32 +356,19 @@ export default function AutopilotPage() {
   async function handleRunNow(workflow: Workflow) {
     setRunningIds((prev) => new Set(prev).add(workflow.id));
     try {
-      const res = await fetch(`/api/autopilot/workflows/${workflow.id}/run`, {
-        method: "POST",
-      });
-      if (!res.ok) {
-        showToast(await readApiError(res, t('Could not run "{name}".', { name: workflow.name })), "error");
+      const result = await requestRunNow<Run>(workflow, t);
+      if ("error" in result) {
+        showToast(result.error, "error");
         return;
       }
-      const data = await res.json() as { run?: Run; chatId?: string | null };
-      const run = data.run;
-      if (!run) {
-        showToast(t('Could not run "{name}".', { name: workflow.name }), "error");
-        return;
-      }
+      const { run } = result;
       setRuns((prev) => [run, ...prev.slice(0, 19)]);
       // The status the server recorded: a refused run keeps "Approve and resume" on screen.
       setWorkflows((prev) =>
         prev.map((w) => (w.id === workflow.id ? { ...w, lastRunAt: run.startedAt, lastRunStatus: run.status } : w))
       );
-      if (data.chatId) {
-        // The run saved its result in a new chat: the sidebar shows it without a reload.
-        void showSavedChatOnce(data.chatId, { current: false }, { isAuthenticated: true, updateTitle: () => {} });
-      }
-      const { message, tone } = runNowToast(workflow.name, run, Boolean(data.chatId), t);
+      const { message, tone } = runNowToast(workflow.name, run, result.savedInChat, t);
       showToast(message, tone);
-    } catch {
-      showToast(NETWORK_ERROR_MESSAGE, "error");
     } finally {
       setRunningIds((prev) => {
         const next = new Set(prev);
