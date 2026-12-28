@@ -154,7 +154,13 @@ const passwordResets = new WeakMap<Request, string>();
 export const afterAuthRequest = createAuthMiddleware(async (ctx) => {
   // So is the browser where the owner chose a new password, with the link of the e-mail.
   const resetEmail = ctx.request && passwordResets.get(ctx.request);
-  if (resetEmail) await knownBrowserCookie(ctx, resetEmail).write(randomUUID());
+  if (resetEmail) {
+    // The new password is already saved: a failure here must not tell the owner that it is not.
+    await knownBrowserCookie(ctx, resetEmail).write(randomUUID()).catch((error: unknown) => {
+      // The name only: the message of a failed query holds the address.
+      console.warn(JSON.stringify({ event: "known_browser.failed", error: error instanceof Error ? error.name : "unknown" }));
+    });
+  }
   if (!ctx.context.newSession) return;
   const { email } = ctx.context.newSession.user;
   const cookie = knownBrowserCookie(ctx, email);
