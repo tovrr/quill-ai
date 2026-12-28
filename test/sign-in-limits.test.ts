@@ -161,6 +161,21 @@ describe("sign-in limits", () => {
     expect((await send("/sign-in/email", { email, password: "another-password" }, "203.0.113.1", kept(entered))).status).toBe(200);
   }, 30_000);
 
+  it("remembers the browser where a new password was chosen", async () => {
+    const send = await startServer();
+    await signUp(send, email);
+    await send("/request-password-reset", { email });
+    const { token } = sendPasswordReset.mock.calls.at(-1)![0];
+    const reset = () => send("/reset-password", { token, newPassword: "another-password" }, "198.51.100.7");
+    const cookie = kept(await reset());
+    shared.counts.set(accountKey, 500);
+    expect((await send("/sign-in/email", { email, password: "another-password" }, "198.51.100.7", cookie)).status).toBe(200);
+    // The link works once: used again, it gives nothing.
+    const again = await reset();
+    expect(again.status).toBe(400);
+    expect(kept(again)).toBe("");
+  }, 30_000);
+
   it("remembers the browser when its session is renewed", async () => {
     const send = await startServer();
     const session = (await signUp(send, email)).headers.getSetCookie().find((line) => line.includes("session_token="))!.split(";")[0];
