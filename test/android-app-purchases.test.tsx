@@ -85,7 +85,8 @@ describe("no purchase in the Android app (Google Play)", () => {
       expect(render(<Shown text={text} />, true)).not.toMatch(/Upgrade/);
       expect(render(<Shown text={text} />, true, FR)).not.toMatch(/Upgrade|limit reached|paid modes|Passez/);
     }
-    expect(render(<AboutView locale="en" />, true)).not.toContain("Upgrade");
+    expect(render(<AboutView locale="en" />, false)).toContain("7-day Pro trial");
+    expect(render(<AboutView locale="en" />, true)).not.toContain("7-day Pro trial");
   });
 
   it("does not speak of sales when a paid mode is refused", () => {
