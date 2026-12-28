@@ -50,11 +50,11 @@ async function startServer() {
   vi.resetModules();
   vi.stubEnv("NODE_ENV", "production");
   const { auth } = await import("@/lib/auth/server");
-  return (path: string, body?: object, ip = "203.0.113.1") =>
+  return (path: string, body?: object, ip = "203.0.113.1", cookie = "") =>
     auth.handler(
       new Request(`${SITE}/api/auth${path}`, {
         method: body ? "POST" : "GET",
-        headers: { "content-type": "application/json", origin: SITE, "x-forwarded-for": ip },
+        headers: { "content-type": "application/json", origin: SITE, "x-forwarded-for": ip, cookie },
         body: body && JSON.stringify(body),
       }),
     );
@@ -79,12 +79,12 @@ describe("sign-in limits", () => {
     const statuses: number[] = [];
     for (let instance = 0; instance < 3; instance += 1) {
       const send = await startServer();
-      for (let i = 0; i < 7; i += 1) {
+      if (instance === 1) shared.counts.set("auth:203.0.113.1|/sign-in/email", 53);
+      for (let i = 0; i < 4; i += 1) {
         statuses.push((await send("/sign-in/email", { email: `${instance}-${i}@example.com`, password: "wrong-one" })).status);
       }
     }
-    expect(statuses.slice(0, 20)).toEqual(Array(20).fill(401));
-    expect(statuses[20]).toBe(429);
+    expect(statuses).toEqual([...Array(11).fill(401), 429]);
   }, 30_000);
 
   const signIn = (send: Send, ip: string, given = "wrong-one") => send("/sign-in/email", { email, password: given }, ip);
@@ -114,6 +114,84 @@ describe("sign-in limits", () => {
     expect((await signIn(send, "198.51.100.2")).status).toBe(401);
     expect((await signIn(send, "198.51.100.50")).status).toBe(429);
     expect((await send("/sign-in/email", { email: "bob@example.com", password: "wrong-one" }, "198.51.100.50")).status).toBe(401);
+  }, 30_000);
+
+  /** The cookies that a browser keeps from an answer. */
+  const kept = (answer: Response) => answer.headers.getSetCookie().map((line) => line.split(";")[0]).filter((pair) => pair.includes("known_browser")).join("; ");
+
+  it("always lets the owner in on a browser where they have signed in", async () => {
+    const send = await startServer();
+    const cookie = kept(await signUp(send, email));
+    const line = (await signIn(send, "203.0.113.1", password)).headers.getSetCookie().find((value) => value.includes("known_browser"))!;
+    expect(line).toMatch(/^__Secure-.*HttpOnly.*Secure/i);
+    expect(line).not.toMatch(/ana/i);
+    shared.counts.set(accountKey, 500);
+    shared.counts.set(`${accountKey}:203.0.113.1`, 500);
+    expect((await signIn(send, "203.0.113.1", password)).status).toBe(429);
+    const from = (given: string, held = cookie) => send("/sign-in/email", { email, password: given }, "203.0.113.1", held);
+    const entered = await from(password);
+    expect(entered.status).toBe(200);
+    expect(entered.headers.get("set-cookie")).toContain("session_token=");
+    // Known as the same browser, and the counts of the others stay.
+    expect(kept(entered)).toBe(cookie);
+    expect(shared.counts.get(accountKey)).toBe(500);
+
+    // Its own wrong passwords are counted too, and only there.
+    for (let i = 0; i < 10; i += 1) expect((await from("wrong-one")).status).toBe(401);
+    expect((await from(password)).status).toBe(429);
+    expect(shared.counts.get(accountKey)).toBe(500);
+  }, 30_000);
+
+  it("starts a known browser again after a new password", async () => {
+    const send = await startServer();
+    const cookie = kept(await signUp(send, email));
+    const from = (given: string) => send("/sign-in/email", { email, password: given }, "203.0.113.1", cookie);
+    for (let i = 0; i < 10; i += 1) await from("wrong-one");
+    expect((await from(password)).status).toBe(429);
+    await send("/request-password-reset", { email });
+    const { token } = sendPasswordReset.mock.calls.at(-1)![0];
+    // The link may be opened on another device.
+    expect((await send("/reset-password", { token, newPassword: "another-password" }, "198.51.100.7")).status).toBe(200);
+    const entered = await from("another-password");
+    expect(entered.status).toBe(200);
+    // The cookie from before the new password no longer counts, the one just given does.
+    shared.counts.set(accountKey, 500);
+    expect((await from("another-password")).status).toBe(429);
+    expect(kept(entered)).not.toBe(cookie);
+    expect((await send("/sign-in/email", { email, password: "another-password" }, "203.0.113.1", kept(entered))).status).toBe(200);
+  }, 30_000);
+
+  it("remembers the browser when its session is renewed", async () => {
+    const send = await startServer();
+    const session = (await signUp(send, email)).headers.getSetCookie().find((line) => line.includes("session_token="))!.split(";")[0];
+    const read = () => send("/get-session", undefined, "203.0.113.1", session);
+    expect(kept(await read())).toBe("");
+    store.tables.session[0].expiresAt = new Date(Date.now() + 2 * 24 * 3_600_000);
+    expect(kept(await read())).toContain("known_browser_");
+  }, 30_000);
+
+  it("does not take the cookie of another account, nor a changed one", async () => {
+    const send = await startServer();
+    const cookie = kept(await signUp(send, email));
+    const other = kept(await signUp(send, "bob@example.com"));
+    shared.counts.set(accountKey, 500);
+    const name = cookie.split("=")[0];
+    const forged = [other, `${name}=${other.slice(other.indexOf("=") + 1)}`, `${cookie.slice(0, name.length + 5)}0${cookie.slice(name.length + 6)}x`, `${name}=1`];
+    for (const held of forged) {
+      expect((await send("/sign-in/email", { email, password }, "203.0.113.1", held)).status).toBe(429);
+    }
+  }, 30_000);
+
+  it("counts a block of IPv6 addresses as one network", async () => {
+    const send = await startServer();
+    await signUp(send, email, "2001:db8:1:100::1");
+    await signUp(send, "bob@example.com", "2001:db8:1:1ff::1");
+    await signUp(send, "eve@example.com", "2001:db8:1:200::1");
+    expect([...shared.counts].filter(([key]) => key.startsWith("auth:new-accounts:")).map(([, count]) => count)).toEqual([2, 1]);
+
+    for (let i = 0; i < 10; i += 1) expect((await signIn(send, `2001:db8:1:${i}00::1`)).status).toBe(401);
+    expect((await signIn(send, "2001:db8:1:ffff::1", password)).status).toBe(429);
+    expect((await signIn(send, "2001:db8:2::1", password)).status).toBe(200);
   }, 30_000);
 
   it("counts only the wrong passwords in a row", async () => {
@@ -146,11 +224,12 @@ describe("sign-in limits", () => {
     shared.down = true;
     expect((await signIn(send, "203.0.113.9", password)).status).toBe(200);
     const network: number[] = [];
-    for (let i = 0; i < 21; i += 1) network.push((await send("/sign-in/email", { email: `${i}@example.com`, password: "wrong-one" })).status);
-    expect(network).toEqual([...Array(20).fill(401), 429]);
+    const { checkRateLimitInMemory } = await import("@/lib/observability/rate-limit");
+    for (let i = 0; i < 57; i += 1) checkRateLimitInMemory({ key: "auth:203.0.113.1|/sign-in/email", max: 60, windowMs: 900_000 });
+    for (let i = 0; i < 4; i += 1) network.push((await send("/sign-in/email", { email: `${i}@example.com`, password: "wrong-one" })).status);
+    expect(network).toEqual([401, 401, 401, 429]);
     for (let i = 0; i < 10; i += 1) expect((await signIn(send, "198.51.100.1")).status).toBe(401);
     expect((await signIn(send, "198.51.100.1")).status).toBe(429);
-    const { checkRateLimitInMemory } = await import("@/lib/observability/rate-limit");
     for (let i = 0; i < 89; i += 1) checkRateLimitInMemory({ key: accountKey, max: 100, windowMs: 3_600_000 });
     expect((await signIn(send, "198.51.100.49")).status).toBe(401);
     expect((await signIn(send, "198.51.100.50")).status).toBe(429);
@@ -160,10 +239,11 @@ describe("sign-in limits", () => {
     const statuses: number[] = [];
     for (let instance = 0; instance < 2; instance += 1) {
       const send = await startServer();
-      for (let i = 0; i < 6; i += 1) statuses.push((await signUp(send, `${instance}-${i}@example.com`)).status);
+      if (instance) shared.counts.set("auth:203.0.113.1|/sign-up/email", 38);
+      for (let i = 0; i < 3; i += 1) statuses.push((await signUp(send, `${instance}-${i}@example.com`)).status);
       if (instance) expect((await signUp(send, email, "198.51.100.7")).status).toBe(200);
     }
-    expect(statuses).toEqual([...Array(10).fill(200), 429, 429]);
+    expect(statuses).toEqual([...Array(5).fill(200), 429]);
   }, 30_000);
 
   it("counts the accounts really made by one network in a day, also when they are simultaneous", async () => {
