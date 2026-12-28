@@ -1,7 +1,7 @@
 Copyright (c) 2026 tovrr. All rights reserved.
 
-The source code in this repository is published for reading only. Except as
-stated below, no permission is given to use, copy, modify, publish, distribute,
+The source code in this repository is published for reading. Except as stated
+below, no permission is given to use, copy, modify, publish, distribute,
 sublicense or sell it, in whole or in part, without prior written permission
 from the copyright holder. To ask for permission: legal@nirlo.app.
 
@@ -11,13 +11,17 @@ from the copyright holder. To ask for permission: legal@nirlo.app.
    src/lib/integrations/hermes-skill stays under the MIT License, as stated in
    its file.
 
-2. Earlier versions. Versions of this repository published under the MIT License
+2. Evaluation. You may download the source code, install it and run it on your
+   own computer, only to evaluate Nirlo. Production use, commercial use and
+   offering it to other people are not permitted.
+
+3. Earlier versions. Versions of this repository published under the MIT License
    stay available under that license. This notice applies to the versions that
    contain it.
 
-3. Third-party software. Third-party components keep their own licenses.
+4. Third-party software. Third-party components keep their own licenses.
 
-4. GitHub. Nothing here limits the rights that GitHub's Terms of Service give to
+5. GitHub. Nothing here limits the rights that GitHub's Terms of Service give to
    its users for public repositories, such as viewing and forking.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
