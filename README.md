@@ -24,6 +24,8 @@ Not available yet: connecting your own local model, shared workspaces for a team
 
 ## Run it locally
 
+You may run Nirlo on your own computer only to evaluate it, not in production and not for commercial use. [LICENSE](./LICENSE) lists what else is allowed. For the rest, ask for written permission: legal@nirlo.app.
+
 You need Node.js 22 (22.19 or later), a [Neon](https://neon.tech) Postgres database and a [Google AI Studio](https://aistudio.google.com/app/apikey) key.
 
 1. Install the packages and create your settings file.
@@ -63,7 +65,7 @@ You need Node.js 22 (22.19 or later), a [Neon](https://neon.tech) Postgres datab
 
 ## Contributing
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) first. Before you open a pull request, run:
+Outside contributions are closed. If the owner has given you written permission, read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) first. Before you open a pull request, run:
 
 ```bash
 npm run guardrails:check
@@ -92,4 +94,4 @@ The repository keeps the product's former name, Quill AI.
 
 Report a vulnerability as described in [SECURITY.md](./SECURITY.md). Everyone who takes part follows the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
-MIT, see [LICENSE](./LICENSE).
+All rights reserved, see [LICENSE](./LICENSE). Versions published before this change stay under the MIT License.

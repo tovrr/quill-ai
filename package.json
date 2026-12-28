@@ -4,7 +4,7 @@
   "description": "Personal AI agent and builder for research, writing, coding, and app/page generation.",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "homepage": "https://github.com/tovrr/quill-ai",
   "repository": {
     "type": "git",
