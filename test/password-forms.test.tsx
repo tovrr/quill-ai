@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ResetResult } from "@/components/auth/ResetPasswordForm";
 import { LocaleProvider } from "@/components/LocaleProvider";
-import { passwordProblem, requestErrorText, resetOutcome, takeLinkToken } from "@/lib/auth/password-forms";
+import { passwordProblem, requestErrorText, linkOutcome, takeLinkToken } from "@/lib/auth/password-forms";
 import { FR } from "@/lib/i18n/fr";
 import { systemText } from "@/lib/i18n/system-texts";
 
@@ -33,11 +33,12 @@ describe("a new password", () => {
   });
 
   it("leads to the screen that fits the answer", () => {
-    expect(resetOutcome(null).state).toBe("done");
-    expect(resetOutcome({ code: "INVALID_TOKEN", message: "Invalid token" })).toEqual({ state: "expired", error: "" });
-    expect(resetOutcome({ code: "USER_NOT_FOUND" }).state).toBe("expired");
-    expect(resetOutcome({ code: "PASSWORD_TOO_SHORT", message: "Password too short" })).toEqual({ state: "idle", error: "Password too short" });
-    expect(resetOutcome({})).toEqual({ state: "idle", error: "Something went wrong. Check your connection and try again." });
+    expect(linkOutcome(null).state).toBe("done");
+    expect(linkOutcome({ code: "INVALID_TOKEN", message: "Invalid token" })).toEqual({ state: "expired", error: "" });
+    expect(linkOutcome({ code: "USER_NOT_FOUND" }).state).toBe("expired");
+    expect(linkOutcome({ code: "TOKEN_EXPIRED" }).state).toBe("expired");
+    expect(linkOutcome({ code: "PASSWORD_TOO_SHORT", message: "Password too short" })).toEqual({ state: "idle", error: "Password too short" });
+    expect(linkOutcome({})).toEqual({ state: "idle", error: "Something went wrong. Check your connection and try again." });
   });
 
   it.each([

@@ -1,4 +1,5 @@
 import { createUserEntitlement, getConfirmedEmailByUserId, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
+import { isEmailConfigured } from "@/lib/email/send";
 
 type ResolvedEntitlement = {
   canUsePaidModes: boolean;
@@ -6,7 +7,14 @@ type ResolvedEntitlement = {
   source: "env" | "db";
   trialEndsAt?: string;
   trialDaysLeft?: number;
+  /** The free trial waits for the address to be confirmed. */
+  confirmEmail?: true;
 };
+
+/** Without an email service nobody could confirm: every address then counts as confirmed. */
+async function isAddressConfirmed(userId: string): Promise<boolean> {
+  return !isEmailConfigured() || (await getConfirmedEmailByUserId(userId)) !== null;
+}
 
 function parseCsvEnv(value: string | undefined): Set<string> {
   return new Set(
@@ -50,6 +58,10 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
     }
 
     let record = await getUserEntitlementByUserId(input.userId);
+
+    if (!record && !(await isAddressConfirmed(input.userId))) {
+      return { canUsePaidModes: false, planLabel: "Free", source: "db", confirmEmail: true };
+    }
 
     if (!record) {
       const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);

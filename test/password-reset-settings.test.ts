@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "better-auth";
 import "better-auth/adapters/memory";
 import "better-auth/plugins/one-time-token";
-import { resetOutcome } from "@/lib/auth/password-forms";
+import { linkOutcome } from "@/lib/auth/password-forms";
 
 // The real settings of src/lib/auth/server.ts, on a database in memory.
 type Row = Record<string, unknown>;
 const store = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
 const sendPasswordReset = vi.hoisted(() => vi.fn());
+const sendEmailConfirmation = vi.hoisted(() => vi.fn());
 // The deletions that fail, in order: false lets one pass.
 const failures = vi.hoisted(() => ({ apiKey: [] as boolean[], verification: [] as boolean[] }));
 const mayFail = vi.hoisted(() => (table: "apiKey" | "verification", userId: string) => {
@@ -22,6 +23,9 @@ vi.mock("better-auth/adapters/drizzle", async () => {
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({
+  markEmailVerified: async (userId: string) => {
+    for (const row of store.tables.user) if (row.id === userId) row.emailVerified = true;
+  },
   deleteApiKeysOfUser: async (userId: string) => {
     mayFail("apiKey", userId);
     store.tables.apiKey = store.tables.apiKey.filter((row) => row.userId !== userId);
@@ -31,6 +35,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
     store.tables.verification = store.tables.verification.filter((row) => row.value !== userId || row.id === keptId);
   },
 }));
+vi.mock("@/lib/auth/email-confirmation", () => ({ CONFIRM_LINK_SECONDS: 86_400, sendEmailConfirmation }));
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
 
 const SECRET = "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq";
@@ -52,6 +57,7 @@ beforeEach(() => {
   for (const table of ["user", "session", "account", "verification", "apiKey"]) store.tables[table] = [];
   Object.assign(failures, { apiKey: [], verification: [] });
   sendPasswordReset.mockReset().mockResolvedValue(undefined);
+  sendEmailConfirmation.mockReset().mockResolvedValue(undefined);
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubEnv("BETTER_AUTH_URL", "https://nirlo.app");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
@@ -159,7 +165,7 @@ describe("the password reset settings", () => {
     const logged = JSON.stringify(log.mock.calls);
     log.mockRestore();
     expect(refused.status).toBe(500);
-    expect(resetOutcome(JSON.parse((await refused.text()) || "{}") ?? {})).toEqual({
+    expect(linkOutcome(JSON.parse((await refused.text()) || "{}") ?? {})).toEqual({
       state: "idle",
       error: "Something went wrong. Check your connection and try again.",
     });
@@ -208,5 +214,35 @@ describe("the password reset settings", () => {
     await auth.api.resetPassword({ body: { newPassword: "new-password", token } });
     expect(rows("account").map((row) => [row.userId, row.providerId])).toEqual([["u1", "google"], ["u1", "credential"]]);
     expect((await auth.api.signInEmail({ body: { email, password: "new-password" } })).user.id).toBe("u1");
+  });
+});
+
+describe("the settings of the address confirmation", () => {
+  const signUp = (auth: Awaited<ReturnType<typeof loadAuth>>) =>
+    auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+
+  it("send one email at sign-up, which does not wait for it, and confirm the address with its link", async () => {
+    const auth = await loadAuth();
+    expect((await signUp(auth)).token).toBeTruthy();
+    expect(rows("user")[0].emailVerified).toBe(false);
+    expect(sendEmailConfirmation).toHaveBeenCalledTimes(1);
+    const { origin, token } = sendEmailConfirmation.mock.calls[0][0];
+    expect(origin).toBe("https://nirlo.app");
+    await expect(auth.api.verifyEmail({ query: { token: `${token}x` } })).rejects.toMatchObject({ body: { code: "INVALID_TOKEN" } });
+    await auth.api.verifyEmail({ query: { token } });
+    expect(rows("user")[0].emailVerified).toBe(true);
+  });
+
+  it("send nothing while the email service is not set", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    await signUp(await loadAuth());
+    expect(sendEmailConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("confirm the address with a password link too", async () => {
+    const auth = await loadAuth();
+    await signUp(auth);
+    await auth.api.resetPassword({ body: { newPassword: "new-password", token: await askForLink(auth) } });
+    expect(rows("user")[0].emailVerified).toBe(true);
   });
 });

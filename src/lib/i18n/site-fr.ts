@@ -120,22 +120,22 @@ export const SITE_FR = {
   "Autopilot: 10 active workflows": "Autopilot\u00a0: 10 workflows actifs",
   "Seeing what Claude Code does is free. With Pro, approve its risky commands or stop it.":
     "Voir ce que fait Claude Code est gratuit. Avec Pro, approuvez ses commandes risquées ou arrêtez-le.",
-  "Every new account gets 7 days of Pro: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
-    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
+  "Every new account gets 7 days of Pro once its email address is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
+    "Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
   "Does Nirlo block every risky command?": "Nirlo bloque-t-il toutes les commandes risquées\u00a0?",
   "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions.":
     "Non. Nirlo reconnaît les commandes courantes, comme git push, rm ou vercel, pas toutes. Si Nirlo ne répond pas, Claude Code continue avec ses propres autorisations.",
   "Simple pricing": "Des tarifs simples",
-  "No hidden fees. Every new account gets a 7-day Pro trial.":
-    "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro.",
+  "No hidden fees. Every new account gets a 7-day Pro trial once its email address is confirmed.":
+    "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro, une fois son adresse e-mail confirmée.",
   "€{price}": "{price}\u00a0€",
   "/mo": "/mois",
   "No credit card required": "Sans carte bancaire",
   "Get started": "Commencer",
   "VAT included · Billed monthly · Cancel anytime": "TVA comprise · Facturé chaque mois · Résiliable à tout moment",
   "Try Pro free for 7 days": "Essayer Pro 7 jours gratuitement",
-  "Pro is not on sale yet. Every new account gets 7 days of Pro, no card required.":
-    "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, sans carte bancaire.",
+  "Pro is not on sale yet. Every new account gets 7 days of Pro once its email address is confirmed, no card required.":
+    "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée, sans carte bancaire.",
   "Team features are not available yet": "Les fonctions d’équipe ne sont pas encore disponibles",
   "Coming soon": "Bientôt",
   "Fast mode": "Mode Rapide",

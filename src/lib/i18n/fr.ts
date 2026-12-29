@@ -843,6 +843,21 @@ export const FR = {
   "If the button does not work, copy this address into your browser:": "Si le bouton ne marche pas, copiez cette adresse dans votre navigateur\u00a0:",
   "If you did not ask for this, ignore this email. Your password stays the same.": "Si vous n’avez rien demandé, ignorez cet e-mail. Votre mot de passe reste le même.",
 
+  // Email address to confirm
+  "Confirm your email address": "Confirmer votre adresse",
+  "Confirm only if you created this Nirlo account yourself.": "Confirmez seulement si vous avez créé ce compte Nirlo vous-même.",
+  "Confirm my address": "Confirmer mon adresse",
+  "Your address is confirmed. If your account has not had its free Pro trial yet, it starts when you open Nirlo.": "Votre adresse est confirmée. Si votre compte n’a pas encore eu son essai gratuit de Pro, il commence quand vous ouvrez Nirlo.",
+  "This link is not valid or has expired. Open Nirlo to ask for a new one.": "Ce lien n’est pas valable ou a expiré. Ouvrez Nirlo pour en demander un nouveau.",
+  "Confirm your email address to start your free Pro trial. Open the link we send to {email}.": "Confirmez votre adresse e-mail pour commencer votre essai gratuit de Pro. Ouvrez le lien que nous envoyons à {email}.",
+  "Send the link again": "Renvoyer le lien",
+  "If nothing arrives at {email} within a few minutes, check your spam folder. You can ask for 3 emails an hour.": "Si rien n’arrive à {email} dans quelques minutes, regardez dans vos courriers indésirables. Vous pouvez demander 3 e-mails par heure.",
+
+  // Email to confirm an address
+  "Confirm your email address for Nirlo": "Confirmez votre adresse e-mail pour Nirlo",
+  "Someone created a Nirlo account with this address. If it was you, confirm the address with the link below. It works for 24 hours.": "Quelqu’un a créé un compte Nirlo avec cette adresse. Si c’est vous, confirmez l’adresse avec le lien ci-dessous. Il marche pendant 24 heures.",
+  "If you did not create this account, ignore this email and do not confirm.": "Si vous n’avez pas créé ce compte, ignorez cet e-mail et ne confirmez pas.",
+
   // Missions
   "Agent missions only — Nirlo, Hermes, OpenClaw, and connected agents": "Missions des agents seulement\u00a0: Nirlo, Hermes, OpenClaw et agents connectés",
   "New mission": "Nouvelle mission",

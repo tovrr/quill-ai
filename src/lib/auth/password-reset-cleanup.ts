@@ -1,5 +1,5 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { deleteApiKeysOfUser, deleteVerificationsOfUser } from "@/lib/data/db-helpers";
+import { deleteApiKeysOfUser, deleteVerificationsOfUser, markEmailVerified } from "@/lib/data/db-helpers";
 import { reportServerError } from "@/lib/observability/error-reporting";
 
 const report = (error: unknown) => reportServerError({ source: "api", route: "/api/auth/reset-password", error });
@@ -32,7 +32,10 @@ export const beforePasswordReset = createAuthMiddleware(async (ctx) => {
   }
 });
 
-/** Once more when the old sessions are closed, for what one of them made in between. */
+/**
+ * Once more when the old sessions are closed, for what one of them made in between. The link came by
+ * email, so the address is confirmed too.
+ */
 export async function afterPasswordReset({ user }: { user: { id: string } }): Promise<void> {
-  await endOldAccess(user.id).catch(report);
+  await Promise.all([endOldAccess(user.id).catch(report), markEmailVerified(user.id).catch(report)]);
 }

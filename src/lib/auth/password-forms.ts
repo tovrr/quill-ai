@@ -1,11 +1,11 @@
-/** What the forms of a forgotten password decide, without React: test/password-forms.test.tsx. */
+/** What the forms of a forgotten password and of a new address decide, without React: test/password-forms.test.tsx. */
 
 const FAILED = "Something went wrong. Check your connection and try again.";
 
 /** An error of the auth client. A network failure has none of the two. */
 export type Refusal = { code?: string; message?: string };
 
-/** The token of a link made by `resetLink` (src/lib/auth/password-reset.ts). */
+/** The token of a link made by `accountLink` (src/lib/email/account-email.ts). */
 export function tokenFromHash(hash: string): string {
   return new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "";
 }
@@ -25,10 +25,12 @@ export function passwordProblem(password: string, repeated: string): string | nu
   return password === repeated ? null : "The two passwords are different.";
 }
 
-/** The screen after the answer of the server: `error` is shown above the form. */
-export function resetOutcome(refusal: Refusal | null): { state: "done" | "expired" | "idle"; error: string } {
+const BAD_LINK = ["TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND"];
+
+/** The screen after a link was used, from the answer of the server: `error` is shown above the form. */
+export function linkOutcome(refusal: Refusal | null): { state: "done" | "expired" | "idle"; error: string } {
   if (!refusal) return { state: "done", error: "" };
-  if (refusal.code === "INVALID_TOKEN" || refusal.code === "USER_NOT_FOUND") return { state: "expired", error: "" };
+  if (refusal.code && BAD_LINK.includes(refusal.code)) return { state: "expired", error: "" };
   return { state: "idle", error: refusal.message ?? FAILED };
 }
 

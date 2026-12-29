@@ -1,0 +1,53 @@
+import { accountLink, buildAccountEmail, sendAfterResponse } from "@/lib/email/account-email";
+import type { Email } from "@/lib/email/send";
+import { getTranslator } from "@/lib/i18n/server";
+import type { Locale, Translate } from "@/lib/i18n/translate";
+import { getClientIp } from "@/lib/observability/logging";
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** How long a link works. The email says "24 hours". */
+export const CONFIRM_LINK_SECONDS = 24 * 60 * 60;
+
+/** Emails per account and per hour. The screen says it (ConfirmEmailNotice). */
+const MAX_EMAILS = 3;
+/** Emails per network address and per day, whatever the accounts. */
+const MAX_EMAILS_PER_IP = 20;
+
+export function confirmationEmail({ to, link, locale, t }: { to: string; link: string; locale: Locale; t: Translate }): Email {
+  return buildAccountEmail({
+    to,
+    link,
+    locale,
+    t,
+    subject: t("Confirm your email address for Nirlo"),
+    intro: t("Someone created a Nirlo account with this address. If it was you, confirm the address with the link below. It works for 24 hours."),
+    button: t("Confirm my address"),
+    ignore: t("If you did not create this account, ignore this email and do not confirm."),
+  });
+}
+
+/** Called by Better Auth at sign-up, and when the user asks for a new link. */
+export async function sendEmailConfirmation({
+  user,
+  token,
+  origin,
+  request,
+}: {
+  user: { id: string; email: string };
+  token: string;
+  origin: string;
+  request?: Request;
+}) {
+  const { locale, t } = await getTranslator();
+  const ip = request ? getClientIp(request) : "unknown";
+  sendAfterResponse({
+    email: confirmationEmail({ to: user.email, link: accountLink(origin, "/verify-email", token), locale, t }),
+    name: "email_confirmation",
+    route: "/api/auth/send-verification-email",
+    limits: [
+      { key: `email-confirmation:${user.id}`, max: MAX_EMAILS, windowMs: HOUR_MS },
+      { key: `email-confirmation-ip:${ip}`, max: MAX_EMAILS_PER_IP, windowMs: 24 * HOUR_MS },
+    ],
+  });
+}

@@ -4,6 +4,7 @@ import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { beforeAccountDeletion } from "@/lib/account/deletion";
+import { CONFIRM_LINK_SECONDS, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { githubSignInSettings } from "@/lib/auth/github-sign-in";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { afterPasswordReset, beforePasswordReset } from "@/lib/auth/password-reset-cleanup";
@@ -102,6 +103,16 @@ export const auth = betterAuth({
       await afterPasswordReset(data);
       await forgetAfterReset(data.user, request);
     },
+  },
+  emailVerification: {
+    // Off until the email service is set up. Signing in never waits for it: only the free trial
+    // does (src/lib/auth/entitlements.ts).
+    sendVerificationEmail:
+      baseURL && isEmailConfigured()
+        ? ({ user, token }, request) => sendEmailConfirmation({ user, token, origin: baseURL, request })
+        : undefined,
+    sendOnSignUp: true,
+    expiresIn: CONFIRM_LINK_SECONDS,
   },
   rateLimit: signInRateLimit,
   hooks: { before: beforeAuthRequest(beforePasswordReset), after: afterAuthRequest },
