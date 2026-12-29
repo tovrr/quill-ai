@@ -5,7 +5,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { beforeAccountDeletion } from "@/lib/account/deletion";
 import { authBaseUrl, canSendAccountLinks, normalizeOrigin } from "@/lib/auth/base-url";
-import { CONFIRM_LINK_SECONDS, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
+import { beforeConfirmationResend, CONFIRM_LINK_SECONDS, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { githubSignInSettings } from "@/lib/auth/github-sign-in";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { afterPasswordReset, beforePasswordReset } from "@/lib/auth/password-reset-cleanup";
@@ -91,7 +91,13 @@ export const auth = betterAuth({
     expiresIn: CONFIRM_LINK_SECONDS,
   },
   rateLimit: signInRateLimit,
-  hooks: { before: beforeAuthRequest(beforePasswordReset), after: afterAuthRequest },
+  hooks: {
+    before: beforeAuthRequest(async (ctx) => {
+      await beforeConfirmationResend(ctx);
+      await beforePasswordReset(ctx);
+    }),
+    after: afterAuthRequest,
+  },
   verification: {
     // A copy of the table gives no working link.
     storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },

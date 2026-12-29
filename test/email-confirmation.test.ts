@@ -8,12 +8,13 @@ const db = vi.hoisted(() => ({
 }));
 const pending = vi.hoisted(() => [] as Array<() => Promise<void>>);
 const checkRateLimit = vi.hoisted(() => vi.fn());
+const peekRateLimit = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/data/db-helpers", () => db);
 vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => void pending.push(task) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
-vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit }));
+vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit, peekRateLimit }));
 
-import { MAX_EMAILS_PER_DAY, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
+import { beforeConfirmationResend, MAX_EMAILS_PER_DAY, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { NEW_ACCOUNTS } from "@/lib/auth/sign-in-limits";
 import { EMAILS_PER_DAY } from "@/lib/email/send";
@@ -133,5 +134,32 @@ describe("sendEmailConfirmation", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a link asked for again", () => {
+  const resend = () => beforeConfirmationResend({ path: "/send-verification-email" });
+
+  it("is refused, with the reason, once the emails of the day are sent", async () => {
+    peekRateLimit.mockResolvedValue({ remaining: 0 });
+    await expect(resend()).rejects.toMatchObject({
+      status: "TOO_MANY_REQUESTS",
+      body: { message: "We cannot send more confirmation emails today. Try again tomorrow." },
+    });
+    expect(peekRateLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ key: `email-confirmation-day:${new Date().toISOString().slice(0, 10)}`, max: MAX_EMAILS_PER_DAY }),
+    );
+  });
+
+  it("is accepted before that, or when the count cannot be read", async () => {
+    peekRateLimit.mockResolvedValueOnce({ remaining: 1 }).mockResolvedValueOnce(null);
+    await resend();
+    await resend();
+    expect(peekRateLimit).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves the other requests alone", async () => {
+    await beforeConfirmationResend({ path: "/sign-up/email" });
+    expect(peekRateLimit).not.toHaveBeenCalled();
   });
 });

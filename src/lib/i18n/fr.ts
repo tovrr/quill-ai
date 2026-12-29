@@ -852,6 +852,7 @@ export const FR = {
   "Confirm your email address to start your free Pro trial. Open the link we send to {email}.": "Confirmez votre adresse e-mail pour commencer votre essai gratuit de Pro. Ouvrez le lien que nous envoyons à {email}.",
   "Send the link again": "Renvoyer le lien",
   "If nothing arrives at {email} within a few minutes, check your spam folder. You can ask for 3 emails an hour.": "Si rien n’arrive à {email} dans quelques minutes, regardez dans vos courriers indésirables. Vous pouvez demander 3 e-mails par heure.",
+  "We cannot send more confirmation emails today. Try again tomorrow.": "Nous ne pouvons plus envoyer d’e-mails de confirmation aujourd’hui. Réessayez demain.",
 
   // Email to confirm an address
   "Confirm your email address for Nirlo": "Confirmez votre adresse e-mail pour Nirlo",

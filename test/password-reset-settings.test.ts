@@ -35,7 +35,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
     store.tables.verification = store.tables.verification.filter((row) => row.value !== userId || row.id === keptId);
   },
 }));
-vi.mock("@/lib/auth/email-confirmation", () => ({ CONFIRM_LINK_SECONDS: 86_400, sendEmailConfirmation }));
+vi.mock("@/lib/auth/email-confirmation", () => ({ CONFIRM_LINK_SECONDS: 86_400, beforeConfirmationResend: vi.fn(), sendEmailConfirmation }));
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
 
 const SECRET = "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq";

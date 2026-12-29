@@ -42,6 +42,9 @@ describe("the notice of an address to confirm", () => {
     expect(html).toContain("text-quill-red");
     expect(html).not.toContain("Something went wrong");
     expect(html).toContain("Renvoyer le lien");
+    expect(notice("idle", "We cannot send more confirmation emails today. Try again tomorrow.")).toContain(
+      "Nous ne pouvons plus envoyer d’e-mails de confirmation aujourd’hui. Réessayez demain.",
+    );
   });
 });
 
