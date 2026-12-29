@@ -8,7 +8,7 @@
 // When Nirlo cannot check the action, Claude Code goes on with its own rules. In strict mode, which
 // the user turns on in the plugin's options, an action with a known risk is refused instead.
 import { setTimeout as sleep } from "node:timers/promises";
-import { callNirlo, describeAction, isStrict, nirloKey, readEvent, shortFolder } from "./action.mjs";
+import { callNirlo, causeOf, describeAction, isStrict, NirloError, nirloKey, readEvent, shortFolder } from "./action.mjs";
 import { findRisks } from "./risks.mjs";
 
 /** The server closes a request after 5 minutes. This is a little longer, and shorter than the hook's own limit. */
@@ -32,9 +32,9 @@ const stop = () => answer("deny", STOPPED, { continue: false, stopReason: STOPPE
 
 /** Asks Nirlo what to do with the action. Throws when there is no key, or no answer this version understands. */
 async function askNirlo(key, check) {
-  if (!key) throw new Error("no Nirlo key");
+  if (!key) throw new NirloError("no Nirlo key");
   const reply = await callNirlo("/api/agent/check", key, check);
-  if (!DECISIONS.includes(reply?.decision)) throw new Error("unknown answer");
+  if (!DECISIONS.includes(reply?.decision)) throw new NirloError("unknown answer");
   return reply;
 }
 
@@ -71,7 +71,7 @@ async function main() {
       ...(risks.length > 0 ? { risks, lines, folder: place.folder } : { reportsStop: true }),
     });
   } catch (error) {
-    if (strict && risks.length > 0) return answer("deny", notChecked(error instanceof Error ? error.message : "unknown error"));
+    if (strict && risks.length > 0) return answer("deny", notChecked(causeOf(error)));
     throw error;
   }
   const { decision, id, unchanged } = reply;
@@ -88,6 +88,6 @@ async function main() {
 
 // Exit code 1 is a warning: Claude Code goes on with its own rules.
 main().catch((error) => {
-  console.error(`Nirlo: this action was not checked (${error instanceof Error ? error.message : "unknown error"}).`);
+  console.error(`Nirlo: this action was not checked (${causeOf(error)}).`);
   process.exitCode = 1;
 });

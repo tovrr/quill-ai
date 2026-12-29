@@ -7,6 +7,12 @@ import path from "node:path";
 const MAX_DETAIL = 500;
 const DEFAULT_SERVER = "https://nirlo.app";
 
+/** A problem told in our own words. Any other error can quote what it was given, so its text is never shown. */
+export class NirloError extends Error {}
+
+/** Why a call failed, safe to show and to keep. */
+export const causeOf = (error) => (error instanceof NirloError ? error.message : "unknown error");
+
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 
 /** The first line only: the next ones can hold the content of a file (`cat > a.txt <<EOF`). */
@@ -67,9 +73,14 @@ export function describeAction(event, project = event?.cwd) {
 
 /** The address of a Nirlo route. The key goes with it, so plain http is for this computer only. */
 export function nirloUrl(server, route) {
-  const url = new URL(route, isText(server) ? server : DEFAULT_SERVER);
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new Error("The Nirlo address must start with https://");
+  let url;
+  try {
+    url = new URL(route, isText(server) ? server : DEFAULT_SERVER);
+  } catch {
+    // Refused below, like any address that is not https.
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url?.hostname);
+  if (url?.protocol !== "https:" && !(url?.protocol === "http:" && local)) throw new NirloError("The Nirlo address must start with https://");
   return url;
 }
 
@@ -81,10 +92,10 @@ export async function readEvent() {
   return JSON.parse(text);
 }
 
-/** The key typed in the plugin's options, or null when there is none yet. */
+/** The key typed in the plugin's options, without the spaces and line ends of a paste, or null when there is none yet. */
 export function nirloKey() {
   const key = process.env.CLAUDE_PLUGIN_OPTION_API_KEY;
-  return isText(key) ? key.trim() : null;
+  return isText(key) ? key.replace(/\s+/g, "") : null;
 }
 
 /** Strict mode, off unless the user turned it on in the plugin's options. */
@@ -92,15 +103,21 @@ export function isStrict() {
   return process.env.CLAUDE_PLUGIN_OPTION_STRICT_MODE === "true";
 }
 
-/** Calls Nirlo with the key: a GET, or a POST when there is a body. Throws when it does not answer well. */
+/** Calls Nirlo with the key: a GET, or a POST when there is a body. Throws a `NirloError` when it does not answer well. */
 export async function callNirlo(route, key, body) {
-  const response = await fetch(nirloUrl(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL, route), {
+  if (!/^[\x21-\x7E]+$/.test(key)) throw new NirloError("invalid Nirlo key");
+  const url = nirloUrl(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL, route);
+  const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: { authorization: `Bearer ${key}`, ...(body && { "content-type": "application/json" }) },
     body: body && JSON.stringify(body),
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
+  }).catch(() => {
+    throw new NirloError("fetch failed");
   });
-  if (!response.ok) throw new Error(`Nirlo answered ${response.status}`);
-  return response.json();
+  if (!response.ok) throw new NirloError(`Nirlo answered ${response.status}`);
+  return response.json().catch(() => {
+    throw new NirloError("unknown answer");
+  });
 }
