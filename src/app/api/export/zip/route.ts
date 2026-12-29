@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("[export/zip] Error:", error);
+    console.error("[export/zip] Error:", errorForLog(error));
     logApiCompletion(requestContext, {
       status: 500,
       error: "export_failed",

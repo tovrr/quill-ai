@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { db } from "@/db";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { chats, messages, modelUsageEvents, sessions, userEntitlements } from "@/db/schema";
@@ -113,7 +114,7 @@ export class PersistentMetricsService {
         featuresUsed,
       };
     } catch (error) {
-      console.error("Failed to get user analytics:", error);
+      console.error("Failed to get user analytics:", errorForLog(error));
       return null;
     }
   }
@@ -151,7 +152,7 @@ export class PersistentMetricsService {
         },
       ];
     } catch (error) {
-      console.error("Failed to get system metrics:", error);
+      console.error("Failed to get system metrics:", errorForLog(error));
       return [];
     }
   }
@@ -207,7 +208,7 @@ export class PersistentMetricsService {
         }))
         .sort((a, b) => b.usageCount - a.usageCount);
     } catch (error) {
-      console.error("Failed to get feature usage analytics:", error);
+      console.error("Failed to get feature usage analytics:", errorForLog(error));
       return [];
     }
   }
@@ -230,7 +231,7 @@ export class PersistentMetricsService {
       console.log(`Cleaned up ${deletedRows} old metric records`);
       return deletedRows;
     } catch (error) {
-      console.error("Failed to cleanup old data:", error);
+      console.error("Failed to cleanup old data:", errorForLog(error));
       return 0;
     }
   }

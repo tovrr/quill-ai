@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import {
   MAX_PAGE_IMAGES,
   PAGE_IMAGE_TYPES,
@@ -27,7 +28,7 @@ export async function withPageImagesPrompt(systemPrompt: string, chatId: string)
     );
     return prompt ? `${systemPrompt}\n\n${prompt}` : systemPrompt;
   } catch (error) {
-    console.warn("[builder] could not list the images of the conversation:", error);
+    console.warn("[builder] could not list the images of the conversation:", errorForLog(error));
     return systemPrompt;
   }
 }

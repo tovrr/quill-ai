@@ -7,6 +7,7 @@ import { beforeAccountDeletion } from "@/lib/account/deletion";
 import { authBaseUrl, canSendAccountLinks, normalizeOrigin } from "@/lib/auth/base-url";
 import { beforeConfirmationResend, CONFIRM_LINK_SECONDS, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { githubSignInSettings } from "@/lib/auth/github-sign-in";
+import { authLogger, onAuthError } from "@/lib/auth/logger";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { afterPasswordReset, beforePasswordReset } from "@/lib/auth/password-reset-cleanup";
 import { resolveAuthSecret } from "@/lib/auth/secret";
@@ -54,6 +55,8 @@ const trustedOrigins = resolveTrustedOrigins(baseURL);
 const github = githubSignInSettings();
 
 export const auth = betterAuth({
+  logger: authLogger,
+  onAPIError: { onError: onAuthError },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {

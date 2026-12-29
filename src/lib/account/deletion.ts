@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import "server-only";
 import type Stripe from "stripe";
 import { APIError } from "better-auth/api";
@@ -82,7 +83,7 @@ async function assertNoRenewingSubscription(user: { id: string; email: string })
   try {
     renewing = await closePaymentPagesAndFindRenewingSubscription(user);
   } catch (error) {
-    console.error("Account deletion: subscription check failed:", error);
+    console.error("Account deletion: subscription check failed:", errorForLog(error));
     throw new APIError("SERVICE_UNAVAILABLE", {
       code: ACCOUNT_DELETION_CODES.checkFailed,
       message: "Subscription check failed",

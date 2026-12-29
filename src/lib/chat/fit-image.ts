@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { MAX_GENERATED_IMAGE_BYTES } from "@/lib/chat/generated-images";
 
 type EncodedImage = { mediaType: string; base64: string };
@@ -26,7 +27,7 @@ export async function fitImageForResponse(image: EncodedImage): Promise<EncodedI
       if (base64.length <= MAX_GENERATED_IMAGE_BYTES) return { mediaType: "image/webp", base64 };
     }
   } catch (error) {
-    console.error("[generate-image] could not recompress the image:", error);
+    console.error("[generate-image] could not recompress the image:", errorForLog(error));
   }
   return null;
 }

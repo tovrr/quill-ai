@@ -1,7 +1,7 @@
 import { recordApiMetric } from "@/lib/builder/metrics";
 import { persistentMetricsService } from "@/lib/observability/persistent-metrics";
 import { after } from "next/server";
-import { reportServerError, type ServerErrorInput } from "@/lib/observability/error-reporting";
+import { errorTextForLog, reportServerError, type ServerErrorInput } from "@/lib/observability/error-reporting";
 
 type ApiRequestContext = {
   route: string;
@@ -194,10 +194,11 @@ export function logApiCompletion(context: ApiRequestContext, completion: ApiComp
     });
   }
 
+  const error = completion.error === undefined ? undefined : errorTextForLog(completion.error);
   recordApiMetric({
     route: context.route,
     status: completion.status,
-    error: completion.error,
+    error,
   });
 
   // Record persistent metrics for analytics
@@ -223,7 +224,7 @@ export function logApiCompletion(context: ApiRequestContext, completion: ApiComp
       userId: context.userId ?? "guest",
       status: completion.status,
       durationMs: Date.now() - context.startedAt,
-      error: completion.error,
+      error,
     }),
   );
 }

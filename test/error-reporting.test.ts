@@ -20,6 +20,7 @@ import {
   ALERT_MAX_PER_HOUR,
   ALERT_RETRY_DELAY_MS,
   buildServerErrorRecord,
+  errorForLog,
   formatAlertText,
   normalizeRoute,
   redactErrorMessage,
@@ -404,5 +405,26 @@ describe("wiring", () => {
     await Promise.resolve();
     const logged = JSON.parse(String((console.error as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]));
     expect(logged).toMatchObject({ source: "api", route: "/api/chat", status: 500, message: "provider failed" });
+  });
+
+  it("logApiCompletion writes codes as they are, and redacts a message", async () => {
+    const ctx = createApiRequestContext(new Request("https://nirlo.app/api/chat"), "/api/chat");
+    const failed = new DrizzleQueryError("insert into message values ($1)", ["some text"], new Error("timeout"));
+    logApiCompletion(ctx, { status: 500, error: failed.message });
+    logApiCompletion(ctx, { status: 400, error: "no_messages" });
+    const lines = (console.info as unknown as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[0]));
+    expect(lines.join()).not.toMatch(/some text|insert into/);
+    expect(lines.map((line) => JSON.parse(line).error)).toEqual(["Failed query (details removed)", "no_messages"]);
+  });
+});
+
+describe("errorForLog", () => {
+  it("gives the name and the redacted message, on one line", () => {
+    expect(errorForLog(new TypeError("no user for\njane@example.com"))).toBe("TypeError: no user for [email]");
+    const cause = Object.assign(new Error("duplicate key: some text"), { code: "23505" });
+    expect(errorForLog(new DrizzleQueryError("insert into message", ["some text"], cause))).toBe(
+      "DrizzleQueryError: Failed query (cause: Error 23505)",
+    );
+    expect(errorForLog({ requestBody: "some text" })).toBe("UnknownError");
   });
 });

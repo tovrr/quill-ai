@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type LanguageModelUsage, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
@@ -114,7 +115,7 @@ function safeRecordBuilderMetric(input: {
   try {
     recordBuilderMetric(input);
   } catch (error) {
-    console.warn("[chat] builder metric recording failed:", error instanceof Error ? error.message : error);
+    console.warn("[chat] builder metric recording failed:", errorForLog(error));
   }
 }
 
@@ -449,7 +450,7 @@ export async function POST(req: Request) {
     const lastUserParts = getLastUserParts(body);
 
     if (modelMessages.length === 0) {
-      console.error("[chat] No messages found. Body:", JSON.stringify(body).slice(0, 500));
+      console.error("[chat] No messages found.");
       logApiCompletion(requestContext, { status: 400, error: "no_messages" });
       return jsonResponse({ error: "No messages provided" }, 400, {
         "x-request-id": requestContext.requestId,
@@ -1124,7 +1125,7 @@ export async function POST(req: Request) {
     }
 
     const message = error instanceof Error ? error.message : "Internal server error";
-    console.error("[chat] error:", error instanceof Error ? error.stack : error);
+    console.error("[chat] error:", errorForLog(error));
     logApiCompletion(requestContext, { status: 500, error: message });
     // The raw message stays in the server logs: it can hold a query, a provider reply or user text.
     return jsonResponse(getErrorResponse("internal_error", requestContext.requestId), 500, {

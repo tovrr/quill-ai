@@ -1,4 +1,5 @@
 import { CronExpressionParser } from "cron-parser";
+import { errorForLog } from "@/lib/observability/error-reporting";
 
 const SIMPLE_CRON_PART = /^([*]|\d+|\d+-\d+|\*\/\d+|\d+(,\d+)*)$/;
 
@@ -71,7 +72,7 @@ export function computeNextRunAt(cronExpression: string, timezone = "UTC", after
         cronExpression,
         timezone,
         after: after.toISOString(),
-        errorMessage: err instanceof Error ? err.message : String(err),
+        errorMessage: errorForLog(err),
       }),
     );
     return new Date(Math.floor(after.getTime() / 60_000) * 60_000 + 1);
