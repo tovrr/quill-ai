@@ -34,6 +34,16 @@ export function linkOutcome(refusal: Refusal | null): { state: "done" | "expired
   return { state: "idle", error: refusal.message ?? FAILED };
 }
 
+/** Confirms the address of a link: null once it is done. Throws when the server cannot be reached. */
+export async function confirmAddress(token: string): Promise<Refusal | null> {
+  const res = await fetch("/api/confirm-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  return res.ok ? null : ((await res.json().catch(() => ({}))) as Refusal);
+}
+
 /** What follows the button that sends the confirmation again, from the answer of the server. */
 export function resendOutcome(refusal: Refusal | null): { state: "sent" | "confirmed" | "idle"; error: string } {
   if (!refusal) return { state: "sent", error: "" };

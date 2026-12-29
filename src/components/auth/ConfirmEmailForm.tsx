@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useLinkToken } from "@/components/auth/use-link-token";
 import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
-import { authClient } from "@/lib/auth/client";
-import { linkOutcome } from "@/lib/auth/password-forms";
+import { confirmAddress, linkOutcome } from "@/lib/auth/password-forms";
 
 const LINK = "flex h-11 w-full items-center justify-center rounded-xl bg-quill-accent text-sm font-semibold text-white transition-colors hover:bg-quill-accent-2";
 
@@ -27,10 +26,7 @@ function ConfirmEmail({ token }: { token: string | null }) {
     if (!token) return;
     setState("saving");
     setError("");
-    const { error: refused } = await authClient
-      .verifyEmail({ query: { token } })
-      .catch(() => ({ error: {} }));
-    const outcome = linkOutcome(refused);
+    const outcome = linkOutcome(await confirmAddress(token).catch(() => ({})));
     setState(outcome.state);
     setError(outcome.error);
   };
