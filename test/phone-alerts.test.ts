@@ -76,7 +76,7 @@ describe("/api/me/push", () => {
   it("reads and turns off the user's own browser", async () => {
     mocks.refresh.mockResolvedValue(false);
     expect(await (await PATCH(json({ endpoint }))).json()).toEqual({ on: false });
-    expect(mocks.refresh).toHaveBeenCalledWith(endpoint, "u1", "fr");
+    expect(mocks.refresh).toHaveBeenCalledWith(endpoint, "u1", "s1", "fr");
     expect((await DELETE(json({ endpoint }))).status).toBe(200);
     expect(mocks.remove).toHaveBeenCalledWith(endpoint, "u1");
   });

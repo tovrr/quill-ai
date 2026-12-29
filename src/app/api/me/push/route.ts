@@ -50,10 +50,10 @@ export function POST(request: Request) {
   });
 }
 
-/** Whether this browser shows the alerts of this user. */
+/** Whether this browser shows the alerts of this user, from now on until this session ends. */
 export function PATCH(request: Request) {
-  return answer(request, deviceSchema, async ({ endpoint }, { user }) =>
-    NextResponse.json({ on: await refreshPushSubscription(endpoint, user.id, (await getLocaleMessages()).locale) }),
+  return answer(request, deviceSchema, async ({ endpoint }, { user, session }) =>
+    NextResponse.json({ on: await refreshPushSubscription(endpoint, user.id, session.id, (await getLocaleMessages()).locale) }),
   );
 }
 
