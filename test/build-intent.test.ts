@@ -77,6 +77,12 @@ describe("asksForTextInCanvas", () => {
     "Fais un site pour mon club dans le Canvas",
     "Use the canvas to build a to-do app",
     "Build an expense tracker app",
+    "Please build me a simple website for my club in the canvas",
+    "Can you create a quiz app that keeps the score in the canvas?",
+    "I want a recipe app in the canvas",
+    "Crée un site moderne pour mon restaurant dans le canvas",
+    "Build a login form in React in the canvas",
+    "Build an expense tracker app. Show it in the canvas",
   ])("%s asks for no text there", (text) => {
     expect(asksForTextInCanvas(text)).toBe(false);
   });
@@ -89,6 +95,21 @@ describe("asksForTextInCanvas", () => {
     "Crée un cahier des charges pour mon appli dans le canvas",
     "Create a user guide for my app in the canvas",
     "Mets ce texte dans le canvas",
+    ...["Give me", "Make", "Prepare", "Generate", "Write", "Create", "I need", "I want"].map((verb) => `${verb} a plan to build a website in the canvas`),
+    "Rédige un plan pour créer un site dans le canvas",
+    "Prépare un plan pour créer un site dans le canvas",
+    "Fais-moi un plan pour créer un site dans le canvas",
+    "Rédige un guide pour créer une landing page dans le canvas",
+    "Rédige les étapes pour créer une appli dans le canvas",
+    "Rédige une proposition pour créer une appli pour notre client dans le canvas",
+    "Rédige un devis pour créer un site web dans le canvas",
+    "Fais un plan d'application web dans le canvas",
+    "Create a one-page summary of this in the canvas",
+    "Create an app specification in the canvas",
+    "Create an app launch plan in the canvas",
+    "Create a website requirements document in the canvas",
+    "Create a report and a landing page in the canvas",
+    "Make a page of notes in the canvas",
   ])("%s asks for a text there", (text) => {
     expect(asksForTextInCanvas(text)).toBe(true);
   });

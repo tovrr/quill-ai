@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
+import { asksForNewThing, asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { withoutFilesNote } from "@/lib/chat/saved-files";
@@ -44,18 +44,18 @@ export function failedBuildRequest(messages: Messages): string | null {
 
 /**
  * What the next creation is, to choose its type: the last message, with the failed request before it
- * when it only changes that request or speaks of the failure. Null when what failed was a change to a
- * creation: that one keeps its type.
+ * when it only changes that request or speaks of the failure (`isAfterFailure`). Null when what failed
+ * was a change to a creation: that one keeps its type.
  */
-export function requestForType(messages: Messages): string | null {
+export function requestForType(messages: Messages): { text: string; isAfterFailure: boolean } | null {
   const last = messages.at(-1)?.content ?? "";
   const before = beforeFailure(messages);
-  if (!before || detectBuildIntent(last) || (asksForOne(last) && !ADDS.test(last))) return last;
+  if (!before || detectBuildIntent(last) || (asksForNewThing(last) && !ADDS.test(last))) return { text: last, isAfterFailure: false };
   const { asks, isChange } = requestBefore(before);
-  return isChange ? null : [...asks, last].join("\n");
+  return isChange ? null : { text: [...asks, last].join("\n"), isAfterFailure: true };
 }
 
-/** "I want a contact form too": one more part of what was asked for. */
+/** "I want a tracker too": one more part of what was asked for. */
 const ADDS = /(?<!\p{L})(?:too|also|as well|aussi|en plus|[ée]galement)(?!\p{L})/iu;
 
 /** The reason the user read, without the advice on what to select, and an end to the request. */

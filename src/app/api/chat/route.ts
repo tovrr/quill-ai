@@ -468,7 +468,7 @@ export async function POST(req: Request) {
     const failedRequest = builderSession.lastArtifactType ? null : failedBuildRequest(textMsgs);
     // After a failed build, the type is chosen again, from what the user asked for.
     const typeRequest = builderSession.lastArtifactType ? null : requestForType(textMsgs);
-    const isFailedText = typeRequest !== textMsgs.at(-1)?.content && asksForTextInCanvas(typeRequest);
+    const isFailedText = typeRequest?.isAfterFailure === true && asksForTextInCanvas(typeRequest.text);
     const isNewBuild = !builderSession.lastArtifactType && openArtifact !== "document" && openArtifact !== "nextjs-bundle";
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
@@ -706,7 +706,7 @@ export async function POST(req: Request) {
           canvasIntent.textInCanvas || isFailedText,
           requestedBuilderTarget,
           openArtifact,
-          isNewBuild ? typeRequest : null,
+          isNewBuild ? (typeRequest?.text ?? null) : null,
         ),
       );
 

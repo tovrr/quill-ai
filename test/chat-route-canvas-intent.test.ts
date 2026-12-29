@@ -116,6 +116,11 @@ describe("chat route: chat or Canvas", () => {
     };
     const retry = (request: string, last: string): Turn[] => [["user", request], ["assistant", BUILD_FAILED_TEXT], ["user", last]];
 
+    const promptOf = async (turns: Turn[]) => {
+      await rulesOf(turns);
+      return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt;
+    };
+
     beforeEach(() => {
       mocks.decideCanvasIntent.mockImplementation(async ({ text }) => ({ build: true, textInCanvas: asksForTextInCanvas(text) }));
     });
@@ -163,10 +168,6 @@ describe("chat route: chat or Canvas", () => {
 
     it("keeps a failed text in the Canvas a text", async () => {
       const rule = "Prefer type=document";
-      const promptOf = async (turns: Turn[]) => {
-        await rulesOf(turns);
-        return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt;
-      };
       for (const last of ["Make the title shorter", "Raccourcis le titre", "Build it again"]) {
         for (const text of ["Write a report on bees in the canvas", "Écris un article sur React dans le canvas"]) {
           const prompt = await promptOf(retry(text, last));
@@ -192,14 +193,27 @@ describe("chat route: chat or Canvas", () => {
         ["user", "Make the title blue"],
         ["assistant", BUILD_FAILED_TEXT],
       ];
-      for (const last of ["Make the title red", "Mets le titre en rouge", "Build it again"]) expect(await rulesOf([...turns, ["user", last]]), last).toEqual([]);
+      for (const last of ["Make the title red", "Make a bigger title and change the background", "Make a snake animation", "Mets le titre en rouge", "Build it again"]) expect(await rulesOf([...turns, ["user", last]]), last).toEqual([]);
       expect(await rulesOf([...turns, ["user", "Build an expense tracker app"]])).toEqual([CHOOSE, REACT]);
     });
 
     it("reads a new request alone, also when only its words say that it is new", async () => {
       const report = "Write a report on bees in the canvas";
       expect(await rulesOf(retry(report, "Make a snake game"))).toEqual([CHOOSE, REACT]);
+      expect(await rulesOf(retry(report, "Fais un jeu de serpent"))).toEqual([CHOOSE, REACT]);
       expect(await rulesOf(retry("Build a landing page for a dentist", "I want a contact form too"))).toEqual([]);
+    });
+
+    it("reads a change to a part of the failed creation with the request", async () => {
+      const page = "Build a landing page for a dentist";
+      for (const last of ["Make a bigger title and change the background", "Create a contact section and make the title blue", "Fais un titre plus grand et change la couleur du fond", "Make a game section", "Fais un jeu de couleurs plus doux", "I want a tracker for the orders on the page", "Make a darker version"]) {
+        expect(await rulesOf(retry(page, last)), last).toEqual([]);
+      }
+      const rule = "Prefer type=document";
+      for (const last of ["Make a shorter introduction and change the title", "Fais une introduction plus courte"]) {
+        expect(await promptOf(retry("Write a report on bees in the canvas", last)), last).toContain(rule);
+        expect(await rulesOf(retry("Write a report on bees in the canvas", last)), last).toEqual([]);
+      }
     });
 
     it("chooses again for a new request after a failed one", async () => {

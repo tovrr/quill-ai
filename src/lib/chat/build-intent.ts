@@ -246,6 +246,21 @@ export function asksForOne(text: string): boolean {
 }
 
 /**
+ * "Make a snake game", "Je veux un portfolio": a whole new thing that no rule above names. Anything
+ * else, as "make a bigger title" or "create a contact section", may be a part of the last creation.
+ */
+const NEW_THING =
+  /^\W*(?:(?:please|ok(?:ay)?|now|maintenant|(?:can|could) you|peux-tu|pouvez-vous|i|je)\W+)*(?:make|create|build|design|generate|want|need|crée[rz]?|cr[ée]er|fai[st]|faire|veux|voudrais)\s+(?:me\s+|moi\s+)?(?:an?\s+(?:[\p{L}\p{N}-]+\s+){0,3}(?:game|portfolio|tracker|simulator)|une?\s+(?:nouveau\s+|petit\s+)?(?:jeu(?!\s+(?:de\s+|d['’])\p{L}+s(?!\p{L}))|portfolio|simulateur))(?=\s*(?:$|[.,;:!?\n])|\s+(?:with|for|where|that|in|about|to|de|du|avec|pour|où|qui|dans|sur)\s|\s+d['’])/iu;
+
+/** "A tracker for the orders on the page" is a part of that page. */
+const ON_THE_CREATION = /(?<!\p{L})(?:the|this|la|le|cette|ce)\s+(?:page|site|website|app|appli|canvas)(?!\p{L})/iu;
+
+export function asksForNewThing(text: string): boolean {
+  const sample = text.slice(0, 4000);
+  return NEW_THING.test(sample) && !ON_THE_CREATION.test(sample);
+}
+
+/**
  * A request without a verb that only looks like a report. Only sure forms, each matched as a whole:
  * whatever is not listed here stays a report, as people word those in many ways.
  */
@@ -328,18 +343,51 @@ export function asksForCanvas(text: string | null | undefined): boolean {
   return false;
 }
 
-/** "Write a report in the canvas" wants a text there, "build an app in the canvas" does not. */
+/** What can come before the verb of an order: "please", "can you", "use the canvas to". */
+const ORDER_START = new RegExp(
+  `^\\W*(?:(?:please|hello|hi|hey|ok(?:ay)?|now|then|bonjour|salut|maintenant|stp|svp|merci\\s+de|(?:can|could|would)\\s+you|peux-tu|peux\\s+tu|pouvez-vous|` +
+    `i\\s+(?:want|need)\\s+you\\s+to|(?:use|open|utilise[rz]?|ouvre[rz]?)\\s+(?:canvas|${THE_CANVAS})\\s+(?:to|and|pour|et)|(?:in|dans)\\s+${THE_CANVAS})\\W+)*$`,
+  "iu",
+);
+/** "An app for my club", "an app, then…": the app is the whole thing. In "an app launch plan", it is not. */
+const TARGET_ENDS = new RegExp(
+  `^(?:\\s+(?:${SITE_OR_APP}))*\\s*(?:$|[,;:()"]|(?:in|on|with|for|to|that|which|where|called|named|using|and|like)${END})`,
+  "iu",
+);
+/** "Une appli", "un petit site": the first thing named. In "un plan d'application", it is not. */
+const FRENCH_FIRST = /^\s*(?:-?moi\s+)?(?:une?|mon|ma|notre|le|la)\s+(?:(?:petite?|nouveau|nouvel(?:le)?|beau|bel(?:le)?|joli?e?|simple|vraie?|super|autre)\s+)*$/iu;
+const STARTS_IN_FRENCH = /^\s*(?:-?moi\s+)?(?:une?|mon|ma|notre|le|la)\s/iu;
+/** "A report and a website": two things. */
+const TWO_THINGS = /(?<!\p{L})(?:and|et|or|ou)\s+(?:an?|une?|the|la|le|my|mon|ma)\s/iu;
+
+/**
+ * "Write a report in the canvas" wants a text there, "build an app in the canvas" does not. A text is
+ * the default: only an order that names the app or the site itself is not one, so "a plan to build a
+ * website" and "an app specification" stay texts.
+ */
 export function asksForTextInCanvas(text: string | null | undefined): boolean {
-  return !!text && asksForCanvas(text) && !sentencesOf(text).some(ordersPageOrApp);
+  if (!text || !asksForCanvas(text)) return false;
+  const sentences = sentencesOf(text);
+  return sentences.some((sentence) => ABOUT_BUILDING.test(sentence) && asksForCanvas(sentence)) || !sentences.some(ordersSiteOrApp);
 }
 
-function ordersPageOrApp(sentence: string): boolean {
-  return (
-    !ABOUT_BUILDING.test(sentence) &&
-    (hasNearTarget(sentence, BUILD_VERB, BUILD_TARGET) ||
-      hasNearTarget(sentence, BUILD_VERB, ELEMENT_IN_FRAMEWORK) ||
-      hasNearTarget(sentence, WISH, WISH_TARGET, WISH_OTHER_SUBJECT, STATE_AFTER))
-  );
+function ordersSiteOrApp(sentence: string): boolean {
+  return [
+    [BUILD_VERB, WISH_TARGET, OTHER_SUBJECT],
+    [BUILD_VERB, ELEMENT_IN_FRAMEWORK, OTHER_SUBJECT],
+    [WISH, WISH_TARGET, WISH_OTHER_SUBJECT],
+  ].some(([verbs, target, notBetween]) => {
+    const verb = word(verbs as string).exec(sentence);
+    if (!verb || !ORDER_START.test(sentence.slice(0, verb.index))) return false;
+    const rest = sentence.slice(verb.index + verb[0].length);
+    const match = (target as RegExp).exec(rest);
+    if (!match) return false;
+    const between = rest.slice(0, match.index);
+    if (between.split(/\s+/).filter(Boolean).length > 5 || (notBetween as RegExp).test(between) || TWO_THINGS.test(between)) return false;
+    // In French, what describes the app comes after it, and a text about it is named first.
+    if (STARTS_IN_FRENCH.test(rest)) return FRENCH_FIRST.test(between);
+    return TARGET_ENDS.test(rest.slice(match.index + match[0].length));
+  });
 }
 
 /**
@@ -359,7 +407,9 @@ export function detectBuildIntent(text: string | null | undefined, openArtifact?
     if (openArtifact && openArtifact !== "document" && reportsDefect(sentence)) return true;
     if (ABOUT_BUILDING.test(sentence)) return false;
     return (
-      ordersPageOrApp(sentence) ||
+      hasNearTarget(sentence, BUILD_VERB, BUILD_TARGET) ||
+      hasNearTarget(sentence, BUILD_VERB, ELEMENT_IN_FRAMEWORK) ||
+      hasNearTarget(sentence, WISH, WISH_TARGET, WISH_OTHER_SUBJECT, STATE_AFTER) ||
       (openPart !== null && hasNearTarget(sentence, EDIT_VERB, openPart)) ||
       (newPart !== null && hasNearTarget(sentence, ADD_VERB, newPart))
     );
