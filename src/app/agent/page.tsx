@@ -75,6 +75,7 @@ import { watchEnd } from "@/lib/mascot/animation";
 import { beeMood } from "@/lib/mascot/bee-art";
 import { conversationLoadErrorText, hasPendingApproval, showSavedConversation, wasJustApproved, withUnsavedAnswer } from "@/lib/chat/open-conversation";
 import { announceSavedChat, showSavedChatOnce } from "@/lib/chat/saved-chat-event";
+import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
@@ -1055,14 +1056,7 @@ export default function AgentPage() {
         if (killer) url.searchParams.set("killer", killer.id);
         shouldReplace = true;
       }
-      if (url.searchParams.has("q")) {
-        url.searchParams.delete("q");
-        shouldReplace = true;
-      }
-      if (url.searchParams.has("hf")) {
-        url.searchParams.delete("hf");
-        shouldReplace = true;
-      }
+      if (clearOpeningRequest(url)) shouldReplace = true;
       if (clearShareRequest(url)) shouldReplace = true;
       if (shouldReplace) {
         window.history.replaceState({}, "", url.toString());
@@ -1487,6 +1481,7 @@ export default function AgentPage() {
     const url = new URL(window.location.href);
     url.searchParams.delete("chat");
     url.searchParams.delete("q");
+    url.searchParams.delete("draft");
     window.location.href = url.toString();
   }, [chatId, isAuthenticated]);
 
