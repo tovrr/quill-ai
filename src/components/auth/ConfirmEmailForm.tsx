@@ -35,18 +35,8 @@ function ConfirmEmail({ token }: { token: string | null }) {
     setError(outcome.error);
   };
 
-  if (state === "done" || state === "expired" || token === "") {
-    return (
-      <div className="flex flex-col gap-4">
-        <p role="status" className="text-sm text-quill-text">
-          {state === "done"
-            ? t("Your address is confirmed. If your account has not had its free Pro trial yet, it starts when you open Nirlo.")
-            : t("This link is not valid or has expired. Open Nirlo to ask for a new one.")}
-        </p>
-        <Link href="/agent" className={LINK}>{t("Open Nirlo")}</Link>
-      </div>
-    );
-  }
+  if (state === "done" || state === "expired") return <ConfirmResult state={state} />;
+  if (token === "") return <ConfirmResult state="expired" />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -66,6 +56,20 @@ function ConfirmEmail({ token }: { token: string | null }) {
       >
         {state === "saving" ? t("Saving…") : t("Confirm my address")}
       </Button>
+    </div>
+  );
+}
+
+export function ConfirmResult({ state }: { state: "done" | "expired" }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-4">
+      <p role="status" className="text-sm text-quill-text">
+        {state === "done"
+          ? t("Your address is confirmed. If your account has not had its free Pro trial yet, it starts when you open Nirlo.")
+          : t("This link is not valid or has expired. Open Nirlo to ask for a new one.")}
+      </p>
+      <Link href="/agent" className={LINK}>{t("Open Nirlo")}</Link>
     </div>
   );
 }

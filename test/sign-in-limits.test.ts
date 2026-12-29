@@ -19,7 +19,7 @@ vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({ deleteApiKeysOfUser: vi.fn(), deleteVerificationsOfUser: vi.fn(), markEmailVerified: async () => {} }));
 const sendPasswordReset = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
-vi.mock("@/lib/auth/email-confirmation", () => ({ CONFIRM_LINK_SECONDS: 86400, sendEmailConfirmation: vi.fn() }));
+vi.mock("@/lib/auth/email-confirmation", () => ({ CONFIRM_LINK_SECONDS: 86400, beforeConfirmationResend: vi.fn(), sendEmailConfirmation: vi.fn() }));
 vi.mock("@/lib/email/send", () => ({ isEmailConfigured: () => true }));
 // The counter that every instance shares.
 vi.mock("@/lib/observability/rate-limit", async (importOriginal) => {

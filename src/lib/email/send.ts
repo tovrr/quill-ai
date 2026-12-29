@@ -5,6 +5,9 @@
 
 export type Email = { to: string; subject: string; text: string; html: string };
 
+/** Emails the service sends in a day, which starts at midnight UTC. Change it with the plan. */
+export const EMAILS_PER_DAY = 100;
+
 const TIMEOUT_MS = 10_000;
 
 function config(): { apiKey: string; from: string } | null {

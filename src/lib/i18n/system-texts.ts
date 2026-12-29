@@ -140,6 +140,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Password too short",
   "Password too long",
   "Too many requests. Please try again later.",
+  "We cannot send more confirmation emails today. Try again tomorrow.",
   "The two passwords are different.",
 ];
 
