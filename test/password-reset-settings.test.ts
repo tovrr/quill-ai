@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "better-auth";
 import "better-auth/adapters/memory";
 import "better-auth/plugins/one-time-token";
+import { MAX_EMAILS_PER_DAY } from "@/lib/auth/email-confirmation";
 import { linkOutcome } from "@/lib/auth/password-forms";
+import { checkRateLimitInMemory, releaseRateLimit } from "@/lib/observability/rate-limit";
 
 // The real settings of src/lib/auth/server.ts, on a database in memory.
 type Row = Record<string, unknown>;
@@ -35,7 +37,10 @@ vi.mock("@/lib/data/db-helpers", () => ({
     store.tables.verification = store.tables.verification.filter((row) => row.value !== userId || row.id === keptId);
   },
 }));
-vi.mock("@/lib/auth/email-confirmation", () => ({ CONFIRM_LINK_SECONDS: 86_400, beforeConfirmationResend: vi.fn(), sendEmailConfirmation }));
+vi.mock("@/lib/auth/email-confirmation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/email-confirmation")>()),
+  sendEmailConfirmation,
+}));
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
 
 const SECRET = "k9Vw2Qm7Zx4Lr8Tn1Yb6Hc3Jd5Fg0PsAeUiOq";
@@ -237,6 +242,35 @@ describe("the settings of the address confirmation", () => {
     vi.stubEnv("RESEND_API_KEY", "");
     await signUp(await loadAuth());
     expect(sendEmailConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("refuse to send the link again once the emails of the day are sent, account or not", async () => {
+    const auth = await loadAuth();
+    await signUp(auth);
+    sendEmailConfirmation.mockClear();
+    const resend = (to: string) =>
+      auth.handler(
+        new Request("https://nirlo.app/api/auth/send-verification-email", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://nirlo.app" },
+          body: JSON.stringify({ email: to }),
+        }),
+      );
+    expect((await resend(email)).status).toBe(200);
+    expect(sendEmailConfirmation).toHaveBeenCalledTimes(1);
+
+    const key = `email-confirmation-day:${new Date().toISOString().slice(0, 10)}`;
+    for (let n = 0; n < MAX_EMAILS_PER_DAY; n++) checkRateLimitInMemory({ key, max: MAX_EMAILS_PER_DAY, windowMs: 60_000 });
+    try {
+      for (const to of [email, "nobody@example.com"]) {
+        const refused = await resend(to);
+        expect(refused.status).toBe(429);
+        expect(await refused.json()).toMatchObject({ message: "We cannot send more confirmation emails today. Try again tomorrow." });
+      }
+      expect(sendEmailConfirmation).toHaveBeenCalledTimes(1);
+    } finally {
+      await releaseRateLimit(key);
+    }
   });
 
   it("confirm the address with a password link too", async () => {
