@@ -1,3 +1,4 @@
+import { NEW_ACCOUNTS } from "@/lib/auth/sign-in-limits";
 import { accountLink, buildAccountEmail, sendAfterResponse } from "@/lib/email/account-email";
 import type { Email } from "@/lib/email/send";
 import { getTranslator } from "@/lib/i18n/server";
@@ -11,8 +12,8 @@ export const CONFIRM_LINK_SECONDS = 24 * 60 * 60;
 
 /** Emails per account and per hour. The screen says it (ConfirmEmailNotice). */
 const MAX_EMAILS = 3;
-/** Emails per network address and per day, whatever the accounts. */
-const MAX_EMAILS_PER_IP = 20;
+/** Emails per network address and per day: one for each account it may create, and as many asked for again. */
+const MAX_EMAILS_PER_IP = 2 * NEW_ACCOUNTS.max;
 
 export function confirmationEmail({ to, link, locale, t }: { to: string; link: string; locale: Locale; t: Translate }): Email {
   return buildAccountEmail({

@@ -15,6 +15,7 @@ vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit }));
 
 import { sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { NEW_ACCOUNTS } from "@/lib/auth/sign-in-limits";
 
 const user = { userId: "u1", email: "ana@example.com" };
 const fetchMock = vi.fn();
@@ -63,9 +64,9 @@ describe("the free trial", () => {
 });
 
 describe("sendEmailConfirmation", () => {
-  const send = async () => {
+  const send = async (id = "u1") => {
     await sendEmailConfirmation({
-      user: { id: "u1", email: "ana@example.com" },
+      user: { id, email: "ana@example.com" },
       token: "tok",
       origin: "https://nirlo.app",
       request: new Request("https://nirlo.app", { headers: { "x-forwarded-for": "203.0.113.5" } }),
@@ -85,5 +86,23 @@ describe("sendEmailConfirmation", () => {
     checkRateLimit.mockResolvedValueOnce({ allowed: true }).mockResolvedValueOnce({ allowed: false });
     await send();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reaches every account that one network may create, twice, and none more than 3 times an hour", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const counts = new Map<string, number>();
+    checkRateLimit.mockImplementation(async ({ key, max }: { key: string; max: number }) => {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return { allowed: counts.get(key)! <= max };
+    });
+    for (let n = 0; n < 2 * NEW_ACCOUNTS.max; n++) await send(`u${n % NEW_ACCOUNTS.max}`);
+    expect(fetchMock).toHaveBeenCalledTimes(2 * NEW_ACCOUNTS.max);
+    await send("one more");
+    expect(fetchMock).toHaveBeenCalledTimes(2 * NEW_ACCOUNTS.max);
+
+    counts.clear();
+    fetchMock.mockClear();
+    for (let n = 0; n < 5; n++) await send();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
