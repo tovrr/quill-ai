@@ -87,6 +87,8 @@ describe("the commands that need care", () => {
     ["{a[0]}>log rm x", "delete"],
     ["{a[$i]}> log git push", "push"],
     ["{a[b[0]]}>log rm x", "delete"],
+    ["{a[b[c[0]]]}>log rm x", "delete"],
+    ["git {a[${i}]}>log push", "push"],
     ["bash -c '{a[0]}>log rm x'", "delete"],
     ["A=\\\\>| log rm x", "delete"],
     ["A=\\\\\\\\>| log git push", "push"],
@@ -219,7 +221,7 @@ describe("the commands that need care", () => {
 
   it("reads a hostile command quickly", () => {
     const long = (piece: string, end = "") => piece.repeat(Math.ceil(60_000 / piece.length)) + end;
-    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", ">", "> ", "1>a ", "1", "\\", "\\>", "\\> ", "\\a>b", "{a}>", "{a[", "{a[0]}>", "{a[b[", "[0]", "{a[b[0]]}>", "\\>|", 'a="b" '];
+    const pieces = ["-ab", "a:", "delete-", "<<a ", "<<a\n", "psql <<a\n", '"', "'", '\\"', "bash -c ", "sh -c", "npx ", "pnpm exec ", "find . -exec ", "ssh ", "sudo -u ", "drop ", "truncate ", " ", "down ", "$(", "1<<2;", "psql <<a;", 'bash "a" ', "--new x ", "yarn workspace a ", "sudo --new env --new ", "gh --new ", "${a} ", ">", "> ", "1>a ", "1", "\\", "\\>", "\\> ", "\\a>b", "{a}>", "{a[", "{a[0]}>", "{a[b[", "[0]", "{a[b[0]]}>", "{a[${b", "{a[${b}", "${b}", "]}", "\\>|", 'a="b" '];
     for (const piece of pieces) {
       for (const command of [long(piece), `aws x delete${long(piece, "/")}`, `cat <<${long(piece)}`, `psql ${long(piece)}`, `docker ${long(piece)}`]) {
         // The time of the processor, which a busy machine changes little. It takes less than 0.4 s: a
