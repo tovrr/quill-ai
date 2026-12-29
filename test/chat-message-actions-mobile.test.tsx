@@ -40,7 +40,7 @@ describe("response actions on touch screens (#149)", () => {
     expect(html).not.toContain("pointer-fine:opacity-0");
   });
 
-  it.each(["Like assistant message", "Dislike assistant message", "Copy"])(
+  it.each(["Copy"])(
     "gives %s a 44px tap target on touch screens",
     (label) => {
       const classes = buttonClasses(render(), label);
@@ -51,4 +51,8 @@ describe("response actions on touch screens (#149)", () => {
       expect(classes).toContain("pointer-fine:h-8");
     },
   );
+
+  it("has no button that does nothing", () => {
+    expect([...render().matchAll(/<button/g)]).toHaveLength(1);
+  });
 });

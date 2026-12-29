@@ -45,6 +45,7 @@ export async function GET() {
       email: sessionData.user.email ?? "",
       canUsePaidModes: entitlement.canUsePaidModes,
       planLabel: entitlement.planLabel,
+      confirmEmail: entitlement.confirmEmail === true,
       trialEndsAt: entitlement.trialEndsAt,
       trialDaysLeft: entitlement.trialDaysLeft,
       entitlementsSource: entitlement.source,

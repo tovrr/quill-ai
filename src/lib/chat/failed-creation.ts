@@ -3,6 +3,7 @@ import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/ar
 import { asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { withoutFilesNote } from "@/lib/chat/saved-files";
 
 /** The builder answered, and what it wrote cannot be shown: the raw code would fill the chat. */
 export const BUILD_FAILED_TEXT = BUILDER_INCOMPLETE_TEXT.error;
@@ -10,6 +11,12 @@ export const BUILD_FAILED_TEXT = BUILDER_INCOMPLETE_TEXT.error;
 type Messages = ReadonlyArray<{ role: string; content: string }>;
 
 const BUILDER_NOTICES: ReadonlySet<string> = new Set(Object.values(BUILDER_INCOMPLETE_TEXT));
+
+/** The notice of a failed build, or null. A note about attached files can follow it. */
+function builderNotice(answer: string): string | null {
+  const text = withoutFilesNote(answer).trim();
+  return BUILDER_NOTICES.has(text) ? text : null;
+}
 
 /**
  * The kind of creation the last answer should have been, when it failed. The Canvas then holds
@@ -53,7 +60,7 @@ const ADDS = /(?<!\p{L})(?:too|also|as well|aussi|en plus|[ée]galement)(?!\p{L}
 
 /** The reason the user read, without the advice on what to select, and an end to the request. */
 function closedBuildText(answer: string): string {
-  const reason = BUILDER_NOTICES.has(answer.trim()) ? answer.trim().split(". ")[0] : "Nothing was built: the result could not be read";
+  const reason = builderNotice(answer)?.split(". ")[0] ?? "Nothing was built: the result could not be read";
   return `${reason}. This request is closed. What would you like to do next?`;
 }
 
@@ -83,7 +90,7 @@ function beforeFailure(messages: Messages): Messages | undefined {
   if (at < 0) return undefined;
   const answer = messages[at].content;
   if (isUnreadableCreation(answer)) return messages.slice(0, at + 1);
-  return BUILDER_NOTICES.has(answer.trim()) ? messages.slice(0, at) : undefined;
+  return builderNotice(answer) ? messages.slice(0, at) : undefined;
 }
 
 /**
@@ -97,7 +104,7 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
   const found = () => ({ type: brokenType ?? (/next\.?js/i.test(asks.join("\n")) ? "nextjs-bundle" : "page"), asks }) as const;
   for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
-      if (BUILDER_NOTICES.has(content.trim())) continue;
+      if (builderNotice(content)) continue;
       const creation = readSharedCreation(content);
       if (creation && !isUnreadableCreation(content)) return { type: brokenType ?? creation.type, asks: [], isChange: true };
       // "document" is also what a creation too broken to say its type gives.

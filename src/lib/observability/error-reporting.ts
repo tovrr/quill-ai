@@ -185,6 +185,20 @@ function describeError(error: unknown): { name: string; message: string; digest?
   return { name: "UnknownError", message: "" };
 }
 
+/**
+ * An error as one line that may go to a log: its name and its redacted message. Use it for every
+ * error a server log gets.
+ */
+export function errorForLog(error: unknown): string {
+  const { name, message } = describeError(error);
+  return message ? `${name}: ${redactErrorMessage(message)}` : name;
+}
+
+/** The same for a text that is an error code or an error's message. */
+export function errorTextForLog(text: string): string {
+  return redactErrorMessage(describeError(text).message);
+}
+
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 // A run of 12+ id characters that holds at least three digits (nanoid, cuid, base64 ids); a
 // name with one or two digits, such as user_2fa_enabled, is kept.

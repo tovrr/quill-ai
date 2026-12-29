@@ -8,8 +8,6 @@ import {
   ClipboardDocumentIcon,
   DocumentTextIcon,
   ExclamationCircleIcon,
-  HandThumbDownIcon,
-  HandThumbUpIcon,
   PaperClipIcon,
 } from "@heroicons/react/24/outline";
 import type { UIMessage } from "ai";
@@ -28,6 +26,7 @@ import {
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
 import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
@@ -436,6 +435,7 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
       );
     } else if (item) {
       const [, space, number, content] = item;
+      const task = number ? null : taskItem(content);
       const indent = indentOf(space);
       listIndents = [...listIndents.filter((open) => open < indent), indent];
       const depth = Math.min(listIndents.length, LIST_INDENT_CLASS.length) - 1;
@@ -444,9 +444,9 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
           {number ? (
             <span className="text-quill-accent shrink-0 tabular-nums">{number}</span>
           ) : (
-            <span className="text-quill-accent mt-0.5 shrink-0">{depth === 0 ? "•" : "◦"}</span>
+            <span className="text-quill-accent mt-0.5 shrink-0">{task ? task.box : depth === 0 ? "•" : "◦"}</span>
           )}
-          <span className="min-w-0">{renderInline(content)}</span>
+          <span className="min-w-0">{renderInline(task ? task.text : content)}</span>
         </div>,
       );
     } else if (line.startsWith("> ")) {
@@ -561,7 +561,6 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   const systemText = useSystemText();
   const answerText = useAnswerText();
   const [copied, setCopied] = useState(false);
-  const [reaction, setReaction] = useState<"like" | "dislike" | null>(null);
   const isUser = message.role === "user";
   const parts = getMessageParts(message);
   const isAssistant = !isUser && message.role === "assistant";
@@ -650,6 +649,21 @@ export const RealMessageBubble = memo(function RealMessageBubble({
     // File part (user attachments + generated images)
     if (part.type === "file") {
       const filePart = part as { type: "file"; mediaType: string; url: string; filename?: string };
+      // Read for the answer, and not saved: there is nothing to open.
+      if (!filePart.url) {
+        return {
+          kind: "file" as const,
+          node: (
+            <span
+              key={i}
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-quill-border border border-quill-border-2 text-xs text-quill-muted"
+            >
+              <PaperClipIcon className="h-3.25 w-3.25" aria-hidden="true" />
+              <span className="max-w-40 truncate">{filePart.filename ?? t("Attached file")}</span>
+            </span>
+          ),
+        };
+      }
       if (filePart.mediaType.startsWith("image/")) {
         return {
           kind: "file" as const,
@@ -852,32 +866,6 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             }`}
           >
             <MessageActions className="-ml-2 gap-px sm:gap-0.5">
-              {/* Like */}
-              <MessageAction
-                tooltip={t("Good response")}
-                label={t("Like assistant message")}
-                onClick={() => setReaction((r) => (r === "like" ? null : "like"))}
-                className={`${actionButtonBaseClass} ${
-                  reaction === "like"
-                    ? "border-[rgba(52,211,153,0.18)] bg-quill-glow-green-12 text-quill-green"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
-                }`}
-              >
-                <HandThumbUpIcon className={actionIconClass} aria-hidden="true" />
-              </MessageAction>
-              {/* Dislike */}
-              <MessageAction
-                tooltip={t("Bad response")}
-                label={t("Dislike assistant message")}
-                onClick={() => setReaction((r) => (r === "dislike" ? null : "dislike"))}
-                className={`${actionButtonBaseClass} ${
-                  reaction === "dislike"
-                    ? "border-[rgba(248,113,113,0.18)] bg-quill-glow-10 text-quill-accent-2"
-                    : "text-quill-muted hover:border-quill-border hover:text-quill-text hover:bg-quill-surface-2"
-                }`}
-              >
-                <HandThumbDownIcon className={actionIconClass} aria-hidden="true" />
-              </MessageAction>
               {/* Regenerate */}
               {onRegenerate && (
                 <MessageAction

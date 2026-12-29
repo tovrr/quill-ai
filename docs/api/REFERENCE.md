@@ -313,7 +313,6 @@ Get available builder templates.
 |-----------|------|-------------|
 | `category` | `string` | Filter by category: `landing`, `dashboard`, `portfolio`, `ecommerce`, `documentation` |
 | `search` | `string` | Search templates by name, description, or tags |
-| `popular` | `number` | Get top N popular templates |
 
 **Response:**
 
@@ -327,8 +326,7 @@ Get available builder templates.
       "name": "SaaS Product Launch",
       "description": "Modern landing page for SaaS product launches",
       "category": "landing",
-      "tags": ["saas", "product", "startup", "modern"],
-      "popularity": 95
+      "tags": ["saas", "product", "startup", "modern"]
     }
   ]
 }

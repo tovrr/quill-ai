@@ -15,6 +15,9 @@ import { db } from "@/db";
 import { ragDocuments, ragChunks } from "@/db/schema";
 import { chunkText } from "@/lib/rag/chunk";
 import { embedBatch } from "@/lib/rag/embed";
+import { retryHeaders } from "@/lib/data/write-limits";
+import { RAG_LIMITS, refuseRagRequest } from "@/lib/rag/limits";
+import { describeErrorForLog } from "@/lib/autopilot/errors";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -42,12 +45,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "content is required" }, { status: 400 });
   }
 
+  if (content.length > RAG_LIMITS.documentChars) {
+    return NextResponse.json({ error: "content is too long" }, { status: 413 });
+  }
+  const refusal = await refuseRagRequest("ingest", userId);
+  if (refusal) {
+    return NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) });
+  }
+
   // 1. Create document record
   const [doc] = await db
     .insert(ragDocuments)
     .values({
       userId,
-      title: title.trim(),
+      title: title.trim().slice(0, 255),
       source: ["upload", "url", "text"].includes(source) ? source : "text",
       mimeType: "text/plain",
       byteSize: Buffer.byteLength(content, "utf8"),
@@ -70,8 +81,8 @@ export async function POST(req: Request) {
     await db.delete(ragDocuments).where(
       (await import("drizzle-orm")).eq(ragDocuments.id, doc.id)
     );
-    const msg = err instanceof Error ? err.message : "Embedding failed";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error(JSON.stringify({ event: "rag.embedding_failed", ...describeErrorForLog(err) }));
+    return NextResponse.json({ error: "Embedding failed" }, { status: 500 });
   }
 
   // 4. Insert all chunks

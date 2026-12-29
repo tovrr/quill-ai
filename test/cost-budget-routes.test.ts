@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const REASON = "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).";
+const REASON = "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
 
 const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   getChatById: vi.fn(async () => null),
   listChatImages: vi.fn(async () => []),
   countSavedImages: vi.fn(async () => 0),
-  getStoredImageBytes: vi.fn(async () => 0),
+  getStoredFileBytes: vi.fn(async () => 0),
   saveGeneratedImage: vi.fn(async () => ({ url: "/api/files/img-1", text: "![a red bicycle](/api/files/img-1)" })),
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));

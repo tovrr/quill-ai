@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /** The real AI SDK and Google provider, with only the network replaced: what is checked is what Google gets. */
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => ({ user: { id: "u1", email: "u1@example.test" } }) } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-const saveMessage = vi.hoisted(() => vi.fn(async (message: unknown) => (void message, { id: "m1" })));
+const unsaved = vi.hoisted(() => ({ reason: null as "account" | "all" | null }));
+const saveMessage = vi.hoisted(() => vi.fn(async (message: unknown) => (void message, { id: "m1", unsavedFiles: unsaved.reason })));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: vi.fn(),
   saveMessage,
@@ -11,6 +12,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
   getChatById: async () => null,
   getChatFiles: async () => [],
   countUserMessagesToday: async () => 0,
+  getUserEntitlementByUserId: async () => null,
   spendToolApprovals: vi.fn(),
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: true }) }));
@@ -67,6 +69,7 @@ const post = async (req: Request) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  unsaved.reason = null;
   vi.stubGlobal("fetch", network);
   for (const name of ["APEX_CHAT_ENABLED", "HERMES_CHAT_ENABLED", "AI_GATEWAY_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
@@ -92,6 +95,21 @@ describe("chat route: attached PDF", () => {
     expect(saveMessage.mock.calls[0][0]).toMatchObject({ role: "user", parts: [{ type: "file" }, { type: "text" }] });
   });
 
+  it("is answered with a note when it could not be saved", async () => {
+    unsaved.reason = "account";
+    const note = "you have reached your limit of 100 MB of saved files";
+    const res = await post(request("thinking"));
+    expect(res.text).toContain("Five points");
+    expect(res.text).toContain(note);
+    expect(res.text.indexOf(note)).toBeLessThan(res.text.indexOf('"type":"finish"'));
+    expect(saveMessage.mock.calls[0][0]).toMatchObject({ fileOwner: { userId: "u1", maxBytes: 100_000_000 } });
+    await vi.waitFor(() =>
+      expect(saveMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ role: "assistant", content: "Five points", note: expect.stringContaining(note) }),
+      ),
+    );
+  });
+
   it("goes to Google even when Fast runs on OpenRouter", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "test-key");
     vi.stubEnv("OPENROUTER_FAST_ENABLED", "true");
@@ -114,6 +132,19 @@ describe("chat route: attached PDF", () => {
   const failWith = (status: number, code: string, message: string) =>
     network.mockImplementationOnce(async () => Response.json({ error: { code: status, status: code, message } }, { status }));
   const REFUSED = "Nirlo could not open MPS API_ENG.pdf.";
+
+  it.each(["Summarise the attached document in five points.", "Build a landing page from this document"])(
+    "does not say that a refused file was read: %s",
+    async (question) => {
+      unsaved.reason = "all";
+      failWith(400, "INVALID_ARGUMENT", "The document has no pages.");
+      const res = await post(request("thinking", undefined, undefined, [], question));
+      expect(res.text).toContain(REFUSED);
+      expect(res.text).not.toContain("Your files were read");
+      await vi.waitFor(() => expect(saveMessage).toHaveBeenCalledTimes(2));
+      expect((saveMessage.mock.calls[1][0] as { note?: string | null }).note ?? null).toBeNull();
+    },
+  );
 
   it.each(["Summarise the attached document in five points.", "Build a landing page from this document"])(
     "says and saves that Google refused the file: %s",

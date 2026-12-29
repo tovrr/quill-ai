@@ -69,6 +69,7 @@ describe("the files of the plugin", () => {
     expect(marketplace.plugins[0]).toMatchObject({ name: manifest.name, source: { path: "integrations/claude-code" } });
     expect(guide).toContain(`claude plugin install ${manifest.name}@${marketplace.name}`);
     expect(manifest.userConfig.api_key.sensitive).toBe(true);
+    expect(manifest.userConfig.strict_mode).toMatchObject({ type: "boolean", default: false });
   });
 
   it("check an action before it runs, report it in the background after, and leave reads out", () => {

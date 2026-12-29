@@ -57,6 +57,7 @@ const TRANSLATED = [
   "app/skills/page.tsx",
   "app/success/page.tsx",
   "app/templates/page.tsx",
+  "app/verify-email/page.tsx",
   "app/workspace/page.tsx",
   "components/agent/AgentStatusBar.tsx",
   "components/agent/CanvasLayout.tsx",
@@ -79,6 +80,8 @@ const TRANSLATED = [
   "components/approvals/ApprovalDetail.tsx",
   "components/artifacts/ArtifactPreview.tsx",
   "components/auth/AuthCard.tsx",
+  "components/auth/ConfirmEmailForm.tsx",
+  "components/auth/ConfirmEmailNotice.tsx",
   "components/auth/ForgotPasswordForm.tsx",
   "components/auth/LoginForm.tsx",
   "components/auth/ResetPasswordForm.tsx",
@@ -553,7 +556,7 @@ describe("Autopilot in French", () => {
     expect(runText(FR, refusal!.summary)).toMatch(/^Refusé/);
     for (const text of [RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE]) expect(systemText(FR, text)).not.toBe(text);
     expect(systemText(FR, "Usage limit reached: Monthly usage limit reached. It resets on the 1st of next month (UTC).")).toBe(
-      "Limite d’utilisation atteinte\u00a0: Limite du mois atteinte. Remise à zéro le 1er du mois prochain (UTC).",
+      "Limite d’utilisation atteinte\u00a0: Limite du mois atteinte. Elle repart à zéro le 1er du mois prochain (UTC).",
     );
   });
 });

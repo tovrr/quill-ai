@@ -41,6 +41,15 @@ describe("canManageBilling", () => {
     expect(canManageBilling({ plan: "free" })).toBe(false);
     expect(canManageBilling(null)).toBe(false);
   });
+
+  it("is for an account that has or had a subscription, not for a customer id alone", () => {
+    for (const plan of ["free", "trial"]) {
+      expect(canManageBilling({ plan, stripeCustomerId: "cus_test" })).toBe(false);
+      expect(canManageBilling({ ...paid, plan })).toBe(true);
+    }
+    expect(canManageBilling({ ...paid, status: "canceled" })).toBe(true);
+    expect(canManageBilling({ plan: "pro", stripeCustomerId: "cus_test" })).toBe(true);
+  });
 });
 
 describe("showsBillingDetails", () => {

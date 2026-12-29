@@ -63,7 +63,7 @@ describe("reserving the monthly budget", () => {
     mocks.batch.mockResolvedValue([{ rows: [{}] }, { rows: [] }]);
     expect(await reserveDollarBudget("u1", "free", 0.01)).toEqual({
       allowed: false,
-      reason: "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+      reason: "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
       reservation: null,
     });
     expect(await reserveCliDollarBudget(0.01)).toEqual({
@@ -86,6 +86,13 @@ describe("reserving the monthly budget", () => {
     mocks.entitlement.mockClear();
     await reserveDollarBudget("u1", "free", 0.01);
     expect(mocks.entitlement).not.toHaveBeenCalled();
+  });
+
+  it("holds a trial to its own line", async () => {
+    mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
+    await reserveDollarBudget("u1", "pro", 0.01);
+    // The limit is the last value of the statement.
+    expect(compiled()[1].params.at(-1)).toBe(MONTHLY_BUDGET_USD.trial);
   });
 
   it("keeps the CLI on its own budget and spend", async () => {

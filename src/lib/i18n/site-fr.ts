@@ -1,5 +1,5 @@
 /**
- * The public pages in French (/fr, /fr/about, /fr/pricing). The key is the English text, exactly as
+ * The public pages in French (/fr and the pages under it). The key is the English text, exactly as
  * the code passes it to `t`. Only server components read this file.
  */
 export const SITE_FR = {
@@ -9,6 +9,8 @@ export const SITE_FR = {
   "Docs": "Documentation (en anglais)",
   "Privacy": "Confidentialité (en anglais)",
   "Terms": "Conditions (en anglais)",
+  "Nirlo on LinkedIn": "Nirlo sur LinkedIn",
+  "Nirlo on X": "Nirlo sur X",
   "Sign in": "Se connecter",
   "Try Free": "Essai gratuit",
   "Home": "Accueil",
@@ -45,27 +47,9 @@ export const SITE_FR = {
   // About
   "Your secure control center for AI agents": "Votre poste de contrôle sécurisé pour agents IA",
   "Features": "Fonctions",
-  "Agents": "Agents",
   "How it works": "Comment ça marche",
-  "Research, write and build in one chat.": "Recherchez, écrivez et créez dans un seul chat.",
-  "Ask in plain words. Nirlo searches the web with sources, writes, and builds pages and apps you can preview, and picks the right model for each message.":
-    "Demandez avec vos mots. Nirlo cherche sur le web avec ses sources, écrit, crée des pages et des applications avec un aperçu, et choisit le bon modèle pour chaque message.",
   "Start Free": "Commencer gratuitement",
   "Try the composer": "Essayer sans compte",
-  "Specialist Coworkers": "Agents spécialisés",
-  "Picks the model for each message": "Choisit le modèle pour chaque message",
-  "Policy-First": "Règles d’abord",
-  "Control Layer": "Couche de contrôle",
-  "Compare the top 3 project management tools and build me a landing page for the winner":
-    "Compare les 3 meilleurs outils de gestion de projet et crée une page d’accueil pour le gagnant",
-  "Web search": "Recherche web",
-  "Found 3 sources, cited in the answer": "3 sources trouvées, citées dans la réponse",
-  "Build page": "Création de page",
-  "Landing page drafted in Canvas": "Première version prête dans Canvas",
-  "Check code": "Contrôle du code",
-  "Validating the generated page": "Vérification de la page créée",
-  "Running": "En cours",
-  "One chat for research, writing and building": "Un seul chat pour chercher, écrire et créer",
   "Ask for a result, inspect it in Canvas, and iterate.": "Demandez un résultat, regardez-le dans Canvas, puis améliorez-le.",
   "Deep Research": "Recherche approfondie",
   "Web research with numbered, cited sources you can open.":
@@ -81,28 +65,32 @@ export const SITE_FR = {
     "Joignez un fichier et posez vos questions dessus, dans le même chat.",
   "Generate Images": "Création d’images",
   "Generate images from a description, in the same chat.": "Créez des images à partir d’une description, dans le même chat.",
-  "Specialist Agents": "Agents spécialisés",
-  "Specialist modes for coding, research and writing, in the same workspace.":
-    "Des modes dédiés au code, à la recherche et à l’écriture, au même endroit.",
-  "Switch to the right expert instantly": "Passez au bon expert en un clic",
-  "Each specialist is tuned for one kind of work.": "Chaque agent est réglé pour un type de travail.",
+  "Control": "Contrôle",
+  "Nirlo keeps a log of what Claude Code does. With Pro, approve the risky commands it recognises, or stop the agent. A chat to research, write and build is also included.":
+    "Nirlo tient le journal de ce que fait Claude Code. Avec Pro, approuvez les commandes risquées qu’il reconnaît, ou arrêtez l’agent. Un chat pour chercher, écrire et créer est aussi inclus.",
+  "What you control": "Ce que vous contrôlez",
+  "One activity log": "Un seul journal d’activité",
+  "The commands, file changes and web pages of Claude Code, and the tools used in your chats: what ran, when, and whether it worked.":
+    "Les commandes, les fichiers modifiés et les pages web de Claude Code, et les outils utilisés dans vos chats\u00a0: ce qui a tourné, quand, et si cela a marché.",
+  "Approve or stop, with Pro": "Approuver ou arrêter, avec Pro",
+  "Claude Code waits for your answer before a risky command Nirlo recognises. Without one in 5 minutes, it is denied. You can also stop it before its next action.":
+    "Claude Code attend votre réponse avant une commande risquée que Nirlo reconnaît. Sans réponse en 5 minutes, elle est refusée. Vous pouvez aussi l’arrêter avant sa prochaine action.",
+  "Recurring tasks": "Des tâches qui se répètent",
+  "A new Autopilot workflow starts as a dry run. It stays one until you turn it on, and you can pause it at any time.":
+    "Un nouveau workflow Autopilot commence par un essai à blanc. Il le reste tant que vous ne l’activez pas, et vous pouvez le mettre en pause à tout moment.",
+  "And a chat to research, write and build": "Et un chat pour chercher, écrire et créer",
+  "From your first agent to your first approval, in three steps.": "De votre premier agent à votre première approbation, en trois étapes.",
+  "Create a key in Nirlo and install the plugin. The guide shows you how.":
+    "Créez une clé dans Nirlo et installez le module. Le guide vous montre comment.",
+  "See what was done": "Voyez ce qui a été fait",
+  "Open Agent activity: each action, its time and whether it worked.":
+    "Ouvrez Activité des agents\u00a0: chaque action, son heure et si elle a marché.",
+  "Stay in charge": "Gardez la main",
+  "With Pro, approve risky commands from your computer or your phone.":
+    "Avec Pro, approuvez les commandes risquées depuis votre ordinateur ou votre téléphone.",
+  "Start with a 7-day Pro trial once your email address is confirmed: approve or stop Claude Code, no card required.":
+    "Commencez avec 7 jours d’essai de Pro, une fois votre adresse e-mail confirmée\u00a0: approuvez ou arrêtez Claude Code, sans carte bancaire.",
   "How Nirlo works": "Comment marche Nirlo",
-  "From a plain-words request to a result you can use, in three steps.":
-    "D’une demande avec vos mots à un résultat utilisable, en trois étapes.",
-  "Ask in plain words": "Demandez avec vos mots",
-  "Describe the result you want. Auto mode picks the right model for the message.":
-    "Décrivez le résultat voulu. Le mode Auto choisit le bon modèle pour le message.",
-  '"Research the top 5 AI coding assistants and compare them in a table"':
-    "«\u00a0Recherche les 5 meilleurs assistants de code IA et compare-les dans un tableau\u00a0»",
-  "Watch it work": "Suivez le travail",
-  "See the sources it found, the code it wrote and a live preview in Canvas.":
-    "Voyez les sources trouvées, le code écrit et un aperçu en direct dans Canvas.",
-  "Sources → code → live preview": "Sources → code → aperçu en direct",
-  "Iterate or schedule": "Améliorez ou programmez",
-  "Ask for changes, or turn a recurring task into an Autopilot workflow from one sentence.":
-    "Demandez des changements, ou transformez une tâche répétée en workflow Autopilot avec une seule phrase.",
-  '"Every Monday, draft a weekly update for my clients"':
-    "«\u00a0Chaque lundi, rédige un point hebdomadaire pour mes clients\u00a0»",
   "See Pricing": "Voir les tarifs",
   "What can you ask Nirlo?": "Que demander à Nirlo\u00a0?",
   "A few examples to start from.": "Quelques exemples pour commencer.",
@@ -121,37 +109,33 @@ export const SITE_FR = {
   "Create a 30-day social media content calendar for my AI startup":
     "Prépare un calendrier de 30 jours pour les réseaux sociaux de ma start-up IA",
   "Start free today": "Commencez gratuitement aujourd’hui",
-  "Start free with a 7-day Pro trial. Upgrade when you need deeper reasoning and higher limits.":
-    "Commencez avec 7 jours d’essai de Pro. Passez à Pro pour des réponses plus réfléchies et des limites plus élevées.",
-
-  // Specialists (src/lib/ai/killers.ts): their names stay in English, as in the app
-  "Full-stack engineering": "Développement full-stack",
-  "Expert programmer for any language or stack — writes, reviews, debugs, and architects code.":
-    "Écrit, relit, corrige et structure le code, dans tous les langages.",
-  "Peak performance & focus": "Organisation et concentration",
-  "Optimizes your workflows, habits, and systems — turns chaos into structured execution.":
-    "Améliore vos méthodes et vos habitudes, et met de l’ordre dans votre travail.",
-  "Creative ideation & innovation": "Idées et innovation",
-  "Unlocks unconventional thinking — pushes beyond the obvious to generate breakthrough ideas.":
-    "Sort des évidences pour trouver des idées nouvelles.",
-  "Research & deep analysis": "Recherche et analyse",
-  "Rigorous researcher who synthesizes complex information into clear, actionable insights.":
-    "Résume des informations complexes en conclusions claires et utiles.",
-  "Writing & content creation": "Écriture et contenu",
-  "Craft compelling narratives, sharp copy, and polished content for any audience or format.":
-    "Rédige des textes clairs et soignés, pour tous les publics et tous les formats.",
 
   // Pricing
+  "Log of the actions of Claude Code and your chats, kept for 90 days":
+    "Journal des actions de Claude Code et de vos chats, gardé 90 jours",
+  "Autopilot: 3 active workflows": "Autopilot\u00a0: 3 workflows actifs",
+  "Approve or deny the risky commands Nirlo recognises in Claude Code":
+    "Approuvez ou refusez les commandes risquées de Claude Code que Nirlo reconnaît",
+  "Stop Claude Code before its next action": "Arrêtez Claude Code avant sa prochaine action",
+  "Autopilot: 10 active workflows": "Autopilot\u00a0: 10 workflows actifs",
+  "Seeing what Claude Code does is free. With Pro, approve its risky commands or stop it.":
+    "Voir ce que fait Claude Code est gratuit. Avec Pro, approuvez ses commandes risquées ou arrêtez-le.",
+  "Every new account gets 7 days of Pro once its email address is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
+    "Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
+  "Does Nirlo block every risky command?": "Nirlo bloque-t-il toutes les commandes risquées\u00a0?",
+  "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead.":
+    "Non. Nirlo reconnaît les commandes courantes, comme git push, rm ou vercel, pas toutes. Si Nirlo ne répond pas, Claude Code continue avec ses propres autorisations. Avec le mode strict, une option du module, les commandes risquées que Nirlo reconnaît sont refusées à la place.",
   "Simple pricing": "Des tarifs simples",
-  "Start free. Upgrade when you need deeper reasoning and higher daily limits.":
-    "Commencez gratuitement. Passez à Pro pour des réponses plus réfléchies et des limites par jour plus élevées.",
-  "No hidden fees. Every new account gets a 7-day Pro trial.":
-    "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro.",
-  "${price}": "{price}\u00a0$",
+  "No hidden fees. Every new account gets a 7-day Pro trial once its email address is confirmed.":
+    "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro, une fois son adresse e-mail confirmée.",
+  "€{price}": "{price}\u00a0€",
   "/mo": "/mois",
   "No credit card required": "Sans carte bancaire",
   "Get started": "Commencer",
-  "Billed monthly · Cancel anytime": "Facturé chaque mois · Résiliable à tout moment",
+  "VAT included · Billed monthly · Cancel anytime": "TVA comprise · Facturé chaque mois · Résiliable à tout moment",
+  "Try Pro free for 7 days": "Essayer Pro 7 jours gratuitement",
+  "Pro is not on sale yet. Every new account gets 7 days of Pro once its email address is confirmed, no card required.":
+    "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée, sans carte bancaire.",
   "Team features are not available yet": "Les fonctions d’équipe ne sont pas encore disponibles",
   "Coming soon": "Bientôt",
   "Fast mode": "Mode Rapide",
@@ -173,9 +157,9 @@ export const SITE_FR = {
   "Yes. Cancel from Settings → Plan and usage at any time. Your plan stays active until the end of the current billing period — no partial refunds.":
     "Oui, dans Réglages → Offre et utilisation. Votre offre reste active jusqu’à la fin de la période en cours, sans remboursement partiel.",
   "What does the free trial include?": "Que comprend l’essai gratuit\u00a0?",
-  "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required.":
-    "Chaque nouveau compte reçoit 7 jours de Pro\u00a0: modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire.",
   "What happens when I hit my message limit?": "Que se passe-t-il quand j’atteins ma limite de messages\u00a0?",
+  "Limits are daily: you can send messages again the next day. Pro has higher limits, but it is not on sale yet.":
+    "Les limites sont par jour\u00a0: vous pouvez écrire de nouveau le lendemain. Pro a des limites plus élevées, mais n’est pas encore en vente.",
   "Limits are daily: you can send messages again the next day, or upgrade to Pro for higher limits right away.":
     "Les limites sont par jour\u00a0: vous pouvez écrire de nouveau le lendemain, ou passer à Pro pour des limites plus élevées tout de suite.",
   "Is there a monthly limit too?": "Y a-t-il aussi une limite par mois\u00a0?",
@@ -183,9 +167,6 @@ export const SITE_FR = {
     "Oui. En plus des limites par jour, chaque offre a une limite mensuelle d’usage raisonnable. Votre utilisation du mois est visible dans les Réglages. Elle repart de zéro le 1er de chaque mois (UTC).",
   "Is there an annual discount?": "Y a-t-il une réduction à l’année\u00a0?",
   "Not yet. Plans are billed monthly.": "Pas encore. Les offres sont facturées chaque mois.",
-  "Can I customize output behavior?": "Puis-je personnaliser les réponses\u00a0?",
-  "Yes. Pick a preset or write your own instructions, and Nirlo applies them to your chats.":
-    "Oui. Choisissez un profil ou écrivez vos propres consignes, et Nirlo les applique à vos chats.",
   // Account deletion page
   "Delete your Nirlo account": "Supprimer votre compte Nirlo",
   "Delete it yourself on this website, or ask us by email. You do not need the app.":
@@ -208,4 +189,129 @@ export const SITE_FR = {
   "What is kept": "Ce qui est conservé",
   "Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.":
     "Les statistiques d’utilisation, comme le modèle, les tokens et le coût, sont conservées sans lien avec vous. Les sauvegardes et les journaux techniques expirent selon leur propre calendrier. Stripe conserve les données de paiement comme la loi l’exige.",
+
+  // Security
+  "Security": "Sécurité",
+  "What Nirlo sees, what it blocks, and what it does not block.":
+    "Ce que Nirlo voit, ce qu’il bloque, et ce qu’il ne bloque pas.",
+  "In the chat": "Dans le chat",
+  "your messages, the answers and the files you attach. If you are signed in, they are saved in your account.":
+    "vos messages, les réponses et les fichiers que vous joignez. Si vous êtes connecté, ils sont enregistrés dans votre compte.",
+  "With Claude Code, if you connect it": "Avec Claude Code, si vous le connectez",
+  "the name of each tool it uses, whether it worked, how long it took, the first line of commands, the path of changed files and the address of web pages.":
+    "le nom de chaque outil utilisé, son résultat (réussi ou non), sa durée, la première ligne des commandes, le chemin des fichiers modifiés et l’adresse des pages web.",
+  "Before a sensitive command of Claude Code": "Avant une commande sensible de Claude Code",
+  "the lines concerned and the folder, so that you can decide.":
+    "les lignes concernées et le dossier, pour que vous puissiez décider.",
+  "When you sign in": "À la connexion",
+  "the IP address and browser of each session. The IP address is also in the technical logs, for security and troubleshooting.":
+    "l’adresse IP et le navigateur de chaque session. L’adresse IP figure aussi dans les journaux techniques, pour la sécurité et les pannes.",
+  "Nirlo does not receive your project files or your conversation with Claude Code. The first line of a command can still contain part of them.":
+    "Nirlo ne reçoit ni vos fichiers de projet, ni votre conversation avec Claude Code. La première ligne d’une commande peut toutefois en contenir un extrait.",
+  "Nirlo is not end-to-end encrypted: the team that runs the service can technically access the database.":
+    "Nirlo n’est pas chiffré de bout en bout\u00a0: l’équipe qui gère le service peut techniquement accéder à la base de données.",
+  "What Nirlo sees": "Ce que Nirlo voit",
+  "Sensitive commands of Claude Code (Pro)": "Les commandes sensibles de Claude Code (Pro)",
+  "sending code, deleting files or data, putting something online. Nirlo asks for your approval before the ones it recognises. Without an answer within 5 minutes, the command is refused.":
+    "envoyer du code, supprimer des fichiers ou des données, mettre en ligne. Nirlo vous demande votre accord avant celles qu’il reconnaît. Sans réponse sous 5 minutes, la commande est refusée.",
+  "A stopped agent": "Un agent arrêté",
+  "after “Stop”, the next action of Claude Code that Nirlo checks is refused.":
+    "avec «\u00a0Arrêter\u00a0», la prochaine action de Claude Code que Nirlo contrôle est refusée.",
+  "Autopilot": "Autopilot",
+  "a new workflow starts as a dry run. Until you approve it, its result stays in the run history and saves no chat. It cannot use any tool.":
+    "une nouvelle tâche tourne d’abord à l’essai. Jusqu’à votre accord, son résultat reste dans l’historique et ne crée pas de conversation. Elle ne peut utiliser aucun outil.",
+  "Code that Nirlo runs in the chat": "Le code lancé par Nirlo dans le chat",
+  "it runs in an isolated space, without internet access.": "il tourne dans un espace isolé, sans accès à Internet.",
+  "The preview of generated pages": "L’aperçu des pages créées",
+  "it is separate from your account and cannot read your session.":
+    "il est séparé de votre compte et ne peut pas lire votre session.",
+  "Repeated password attempts": "Les essais de mot de passe répétés",
+  "they are limited.": "ils sont limités.",
+  "What Nirlo blocks": "Ce que Nirlo bloque",
+  "Every command": "Toutes les commandes",
+  "Nirlo recognises the most common ones. A script can hide one.":
+    "Nirlo reconnaît les plus courantes. Un script peut en cacher une.",
+  "Files that Claude Code changes itself, and MCP tools":
+    "Les fichiers que Claude Code modifie lui-même et les outils MCP",
+  "they are logged, but do not wait for your approval.": "ils sont notés dans le journal, sans attendre votre accord.",
+  "A command that already runs": "Une commande déjà lancée",
+  "“Stop” does not cut it.": "«\u00a0Arrêter\u00a0» ne l’interrompt pas.",
+  "An outage": "Une panne",
+  "if Nirlo does not answer when it is asked to check an action, Claude Code goes on with its own rules. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead.":
+    "si Nirlo ne répond pas au moment du contrôle, Claude Code continue avec ses propres règles. Avec le mode strict, une option du module, les commandes risquées que Nirlo reconnaît sont refusées à la place.",
+  "Every secret": "Tous les secrets",
+  "Nirlo masks the ones it recognises in the log, not all of them. Do not put a password in a command or a message.":
+    "Nirlo masque ceux qu’il reconnaît dans le journal, pas tous. Ne mettez pas de mot de passe dans une commande ou un message.",
+  "Mistakes of the AI": "Les erreurs de l’IA",
+  "an answer can be wrong, and a web page or a document can contain misleading instructions. Check before you act.":
+    "une réponse peut être fausse, et une page web ou un document peut contenir des consignes trompeuses. Vérifiez avant d’agir.",
+  "The live preview of a Next.js project": "L’aperçu en direct d’un projet Next.js",
+  "it runs in an isolated space, but with internet access.":
+    "il tourne dans un espace isolé, mais avec accès à Internet.",
+  "Nirlo does not offer two-factor authentication yet. You can sign in with Google or GitHub and turn it on there.":
+    "Nirlo ne propose pas encore la double authentification. Vous pouvez vous connecter avec Google ou GitHub et l’activer chez eux.",
+  "What Nirlo does not block": "Ce que Nirlo ne bloque pas",
+  "Traffic with the site is encrypted (HTTPS). The database is encrypted at rest by Neon, our database host.":
+    "Les échanges avec le site sont chiffrés (HTTPS). La base de données est chiffrée par Neon, notre hébergeur de base.",
+  "We do not keep your password in clear text, only a hash of it.":
+    "Nous ne gardons pas votre mot de passe en clair, seulement une empreinte.",
+  "An agent key is shown only once. We keep only a hash of it. A key you revoke stops working right away.":
+    "Une clé d’agent est montrée une seule fois. Nous n’en gardons que l’empreinte. Une clé supprimée cesse de marcher aussitôt.",
+  "Card numbers are handled by Stripe. Nirlo does not receive them.":
+    "Les numéros de carte sont gérés par Stripe. Nirlo ne les reçoit pas.",
+  "How your access is protected": "Comment vos accès sont protégés",
+  "Vercel": "Vercel",
+  "Hosts the site, counts page views": "Héberge le site, mesure les pages vues",
+  "Always": "Toujours",
+  "Neon": "Neon",
+  "Hosts the database": "Héberge la base de données",
+  "Google (Gemini), OpenRouter or Vercel AI Gateway": "Google (Gemini), OpenRouter ou Vercel AI Gateway",
+  "Run the AI models": "Font répondre les modèles d’IA",
+  "Depending on the model used for your message": "Selon le modèle utilisé pour votre message",
+  "Tavily": "Tavily",
+  "Searches the web": "Recherche sur le web",
+  "When web search is used": "Quand la recherche web est utilisée",
+  "OpenAI": "OpenAI",
+  "Prepares your documents for search": "Prépare vos documents pour la recherche",
+  "If you use the knowledge base": "Si vous utilisez la base de connaissances",
+  "E2B": "E2B",
+  "Runs code and live previews": "Lance le code et les aperçus en direct",
+  "When Nirlo runs code or a preview": "Quand Nirlo lance du code ou un aperçu",
+  "unpkg, esm.sh, Google Fonts": "unpkg, esm.sh, Google Fonts",
+  "Serve files to page previews": "Fournissent des fichiers aux aperçus de pages",
+  "When a preview needs them": "Quand un aperçu en a besoin",
+  "Stripe": "Stripe",
+  "Resend": "Resend",
+  "Sends account emails, such as a password reset": "Envoie les e-mails du compte, comme la remise à zéro du mot de passe",
+  "When Nirlo sends you an email": "Quand Nirlo vous envoie un e-mail",
+  "Handles payments": "Gère les paiements",
+  "If you subscribe": "Si vous vous abonnez",
+  "Google, GitHub": "Google, GitHub",
+  "Sign-in, and access to your documents or repositories": "Connexion et accès à vos documents ou dépôts",
+  "If you use them": "Si vous les utilisez",
+  "Cloudflare, Google (Gmail)": "Cloudflare, Google (Gmail)",
+  "Receive and keep the emails you send us": "Reçoivent et gardent les e-mails que vous nous envoyez",
+  "If you write to us": "Si vous nous écrivez",
+  "Where": "Où",
+  "the server code of Nirlo runs in Frankfurt, Germany. Some providers also process data outside the European Union, including in the United States.":
+    "le code du serveur de Nirlo tourne à Francfort, en Allemagne. Certains prestataires traitent aussi des données hors de l’Union européenne, notamment aux États-Unis.",
+  "Data processing agreement (DPA)": "Contrat sur les données (DPA)",
+  "Nirlo does not offer one to sign yet. If your company needs one, write to support@nirlo.app.":
+    "Nirlo n’en propose pas encore à signer. Si votre entreprise en a besoin, écrivez à support@nirlo.app.",
+  "Service providers": "Les prestataires",
+  "Conversations, images and attached files": "Conversations, images et fichiers joints",
+  "until you delete them, or delete your account.":
+    "jusqu’à ce que vous les supprimiez, ou que vous supprimiez votre compte.",
+  "Agent activity and approval requests": "Journal des agents et demandes d’accord",
+  "90 days.": "90 jours.",
+  "After you delete your account": "Après la suppression du compte",
+  "usage figures (model, amount, cost) are kept, without a link to you. Stripe keeps payment records as the law requires.":
+    "des chiffres d’utilisation (modèle, quantité, coût) restent, sans lien avec vous. Stripe garde les paiements comme la loi l’exige.",
+  "Backups and technical logs": "Sauvegardes et journaux techniques",
+  "they expire on the schedule of each provider.": "ils expirent selon le calendrier de chaque prestataire.",
+  "The details are in the Privacy Policy.": "Le détail est dans la page Confidentialité.",
+  "How long": "Combien de temps",
+  "Found a vulnerability? Write to security@nirlo.app, with the steps to reproduce it. Please do not make it public before it is fixed, and do not touch other people's data.":
+    "Vous avez trouvé une faille\u00a0? Écrivez à security@nirlo.app, avec les étapes pour la reproduire. Merci de ne pas la rendre publique avant sa correction, et de ne pas toucher aux données des autres.",
+  "Report a problem": "Signaler un problème",
 } as const;

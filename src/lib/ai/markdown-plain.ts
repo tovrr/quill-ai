@@ -6,6 +6,20 @@ const TABLE_DIVIDER = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const BLOCK_MARK = /^\s*(?:#{1,6}\s+|>\s?)/;
 const BULLET = /^\s*[-*+]\s+/;
+const TASK_BOX = /^\\?\[([ xX])\\?\]\s+/;
+
+/** The box of a task item ("[ ] Call", "[x] Call") and its text, or null for any other item. */
+export function taskItem(content: string): { box: "☐" | "☑"; text: string } | null {
+  const match = content.match(TASK_BOX);
+  if (!match) return null;
+  return { box: match[1] === " " ? "☐" : "☑", text: content.slice(match[0].length) };
+}
+
+/** The mark of a list item for the preview: a task keeps its box instead of a bullet. */
+function withPlainBullet(line: string): string {
+  const task = BULLET.test(line) ? taskItem(line.replace(BULLET, "")) : null;
+  return task ? `${task.box} ${task.text}` : line.replace(BULLET, "• ");
+}
 
 function withoutInlineMarks(line: string): string {
   return line
@@ -38,7 +52,7 @@ export function plainTextOfMarkdown(text: string): string {
     }
     inTable = inTable && line.includes("|");
     if (RULE.test(line)) continue;
-    const content = withoutInlineMarks(line.replace(BLOCK_MARK, "").replace(BULLET, "• "));
+    const content = withoutInlineMarks(withPlainBullet(line.replace(BLOCK_MARK, "")));
     lines.push(inTable ? splitTableRow(content).join(" · ") : content);
   }
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();

@@ -1,0 +1,6 @@
+# Renew "Expires" before its date: after it, the file no longer counts (RFC 9116).
+Contact: mailto:security@nirlo.app
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: fr, en
+Canonical: https://nirlo.app/.well-known/security.txt
+Policy: https://nirlo.app/security

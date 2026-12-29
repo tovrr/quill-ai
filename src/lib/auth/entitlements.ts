@@ -1,4 +1,6 @@
-import { createUserEntitlement, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
+import { canSendAccountLinks } from "@/lib/auth/base-url";
+import { createUserEntitlement, getConfirmedEmailByUserId, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
+import { errorForLog } from "@/lib/observability/error-reporting";
 
 type ResolvedEntitlement = {
   canUsePaidModes: boolean;
@@ -6,7 +8,14 @@ type ResolvedEntitlement = {
   source: "env" | "db";
   trialEndsAt?: string;
   trialDaysLeft?: number;
+  /** The free trial waits for the address to be confirmed. */
+  confirmEmail?: true;
 };
+
+/** When no link can be sent, nobody could confirm: every address then counts as confirmed. */
+async function isAddressConfirmed(userId: string): Promise<boolean> {
+  return !canSendAccountLinks() || (await getConfirmedEmailByUserId(userId)) !== null;
+}
 
 function parseCsvEnv(value: string | undefined): Set<string> {
   return new Set(
@@ -26,35 +35,34 @@ function strictEntitlementsEnabled(): boolean {
   return process.env.ENTITLEMENTS_STRICT_MODE === "true";
 }
 
-function resolveFromEnv(userId: string, email?: string): ResolvedEntitlement {
-  const allowAll = process.env.ALLOW_ALL_AUTH_MODES === "true";
-  const paidUserIds = parseCsvEnv(process.env.PAID_USER_IDS);
+/**
+ * Whether the server's settings name this account (PAID_USER_IDS, PAID_USER_EMAILS). An address
+ * counts only once the account has confirmed it. With `email`, the account is read only when that
+ * address is on the list. ALLOW_ALL_AUTH_MODES names nobody: it opens the modes, not Pro's budget.
+ */
+export async function isListedAsPaid(userId: string, email?: string): Promise<boolean> {
+  if (parseCsvEnv(process.env.PAID_USER_IDS).has(userId.toLowerCase())) return true;
   const paidUserEmails = parseCsvEnv(process.env.PAID_USER_EMAILS);
-
-  const userIdLower = userId.toLowerCase();
-  const userEmailLower = (email ?? "").toLowerCase();
-  const canUsePaidModes =
-    allowAll || paidUserIds.has(userIdLower) || (userEmailLower ? paidUserEmails.has(userEmailLower) : false);
-
-  return {
-    canUsePaidModes,
-    planLabel: canUsePaidModes ? "Paid access" : "Free",
-    source: "env",
-  };
+  if (paidUserEmails.size === 0) return false;
+  if (email !== undefined && !paidUserEmails.has(email.toLowerCase())) return false;
+  const confirmed = await getConfirmedEmailByUserId(userId);
+  return confirmed !== null && paidUserEmails.has(confirmed.toLowerCase());
 }
 
 export async function resolveUserEntitlements(input: { userId: string; email?: string }): Promise<ResolvedEntitlement> {
-  const envEntitlement = resolveFromEnv(input.userId, input.email);
-
-  if (envEntitlement.canUsePaidModes) {
-    return envEntitlement;
-  }
-
   const now = new Date();
   const trialDays = getTrialDays();
 
   try {
+    if (process.env.ALLOW_ALL_AUTH_MODES === "true" || (await isListedAsPaid(input.userId, input.email ?? ""))) {
+      return { canUsePaidModes: true, planLabel: "Paid access", source: "env" };
+    }
+
     let record = await getUserEntitlementByUserId(input.userId);
+
+    if (!record && !(await isAddressConfirmed(input.userId))) {
+      return { canUsePaidModes: false, planLabel: "Free", source: "db", confirmEmail: true };
+    }
 
     if (!record) {
       const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
@@ -126,7 +134,7 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
         event: "entitlements.resolve.failed",
         userId: input.userId,
         strict: strictEntitlementsEnabled(),
-        message: error instanceof Error ? error.message : "unknown",
+        message: errorForLog(error),
       }),
     );
 
@@ -139,6 +147,6 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
     }
 
     // Non-strict mode fallback for migration windows.
-    return envEntitlement;
+    return { canUsePaidModes: false, planLabel: "Free", source: "env" };
   }
 }

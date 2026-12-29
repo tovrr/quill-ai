@@ -3,12 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "better-auth";
 import "better-auth/adapters/memory";
 import "better-auth/plugins/one-time-token";
-import { resetOutcome } from "@/lib/auth/password-forms";
+import { MAX_EMAILS_PER_DAY } from "@/lib/auth/email-confirmation";
+import { linkOutcome } from "@/lib/auth/password-forms";
+import { checkRateLimitInMemory, releaseRateLimit } from "@/lib/observability/rate-limit";
 
 // The real settings of src/lib/auth/server.ts, on a database in memory.
 type Row = Record<string, unknown>;
 const store = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }));
 const sendPasswordReset = vi.hoisted(() => vi.fn());
+const sendEmailConfirmation = vi.hoisted(() => vi.fn());
 // The deletions that fail, in order: false lets one pass.
 const failures = vi.hoisted(() => ({ apiKey: [] as boolean[], verification: [] as boolean[] }));
 const mayFail = vi.hoisted(() => (table: "apiKey" | "verification", userId: string) => {
@@ -22,6 +25,9 @@ vi.mock("better-auth/adapters/drizzle", async () => {
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({
+  markEmailVerified: async (userId: string) => {
+    for (const row of store.tables.user) if (row.id === userId) row.emailVerified = true;
+  },
   deleteApiKeysOfUser: async (userId: string) => {
     mayFail("apiKey", userId);
     store.tables.apiKey = store.tables.apiKey.filter((row) => row.userId !== userId);
@@ -30,6 +36,10 @@ vi.mock("@/lib/data/db-helpers", () => ({
     mayFail("verification", userId);
     store.tables.verification = store.tables.verification.filter((row) => row.value !== userId || row.id === keptId);
   },
+}));
+vi.mock("@/lib/auth/email-confirmation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/email-confirmation")>()),
+  sendEmailConfirmation,
 }));
 vi.mock("@/lib/auth/password-reset", () => ({ RESET_LINK_SECONDS: 3600, sendPasswordReset }));
 
@@ -52,6 +62,7 @@ beforeEach(() => {
   for (const table of ["user", "session", "account", "verification", "apiKey"]) store.tables[table] = [];
   Object.assign(failures, { apiKey: [], verification: [] });
   sendPasswordReset.mockReset().mockResolvedValue(undefined);
+  sendEmailConfirmation.mockReset().mockResolvedValue(undefined);
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubEnv("BETTER_AUTH_URL", "https://nirlo.app");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
@@ -159,7 +170,7 @@ describe("the password reset settings", () => {
     const logged = JSON.stringify(log.mock.calls);
     log.mockRestore();
     expect(refused.status).toBe(500);
-    expect(resetOutcome(JSON.parse((await refused.text()) || "{}") ?? {})).toEqual({
+    expect(linkOutcome(JSON.parse((await refused.text()) || "{}") ?? {})).toEqual({
       state: "idle",
       error: "Something went wrong. Check your connection and try again.",
     });
@@ -208,5 +219,98 @@ describe("the password reset settings", () => {
     await auth.api.resetPassword({ body: { newPassword: "new-password", token } });
     expect(rows("account").map((row) => [row.userId, row.providerId])).toEqual([["u1", "google"], ["u1", "credential"]]);
     expect((await auth.api.signInEmail({ body: { email, password: "new-password" } })).user.id).toBe("u1");
+  });
+});
+
+describe("the settings of the address confirmation", () => {
+  const signUp = (auth: Awaited<ReturnType<typeof loadAuth>>) =>
+    auth.api.signUpEmail({ body: { email, name: "Ana", password: "old-password" } });
+
+  it("send one email at sign-up, which does not wait for it, and confirm the address with its link", async () => {
+    const auth = await loadAuth();
+    expect((await signUp(auth)).token).toBeTruthy();
+    expect(rows("user")[0].emailVerified).toBe(false);
+    expect(sendEmailConfirmation).toHaveBeenCalledTimes(1);
+    const { origin, token } = sendEmailConfirmation.mock.calls[0][0];
+    expect(origin).toBe("https://nirlo.app");
+    await expect(auth.api.verifyEmail({ query: { token: `${token}x` } })).rejects.toMatchObject({ body: { code: "INVALID_TOKEN" } });
+    await auth.api.verifyEmail({ query: { token } });
+    expect(rows("user")[0].emailVerified).toBe(true);
+  });
+
+  it("confirm the address with the token of the link in the body of a request", async () => {
+    const auth = await loadAuth();
+    const { POST } = await import("@/app/api/confirm-email/route");
+    const { confirmAddress } = await import("@/lib/auth/password-forms");
+    const post = async (body: unknown) =>
+      POST(new Request("https://nirlo.app/api/confirm-email", { method: "POST", body: JSON.stringify(body) }));
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      urls.push(url);
+      return post(JSON.parse(String(init.body)));
+    });
+    await signUp(auth);
+    const { token } = sendEmailConfirmation.mock.calls[0][0];
+
+    for (const bad of [`${token}x`, "", "x".repeat(2_001)]) {
+      expect(linkOutcome(await confirmAddress(bad)).state).toBe("expired");
+    }
+    expect((await post({ token: 1 })).status).toBe(401);
+    expect((await post(null)).status).toBe(400);
+    expect(rows("user")[0].emailVerified).toBe(false);
+
+    expect(linkOutcome(await confirmAddress(token)).state).toBe("done");
+    expect(rows("user")[0].emailVerified).toBe(true);
+    // Pressed again, in another tab for instance.
+    expect(linkOutcome(await confirmAddress(token)).state).toBe("done");
+    expect(new Set(urls)).toEqual(new Set(["/api/confirm-email"]));
+
+    let last = await post({ token });
+    for (let i = 0; i < 60; i += 1) last = await post({ token });
+    expect(last.status).toBe(429);
+    expect(Number(last.headers.get("Retry-After"))).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("send nothing while the email service is not set", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    await signUp(await loadAuth());
+    expect(sendEmailConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("refuse to send the link again once the emails of the day are sent, account or not", async () => {
+    const auth = await loadAuth();
+    await signUp(auth);
+    sendEmailConfirmation.mockClear();
+    const resend = (to: string) =>
+      auth.handler(
+        new Request("https://nirlo.app/api/auth/send-verification-email", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://nirlo.app" },
+          body: JSON.stringify({ email: to }),
+        }),
+      );
+    expect((await resend(email)).status).toBe(200);
+    expect(sendEmailConfirmation).toHaveBeenCalledTimes(1);
+
+    const key = `email-confirmation-day:${new Date().toISOString().slice(0, 10)}`;
+    for (let n = 0; n < MAX_EMAILS_PER_DAY; n++) checkRateLimitInMemory({ key, max: MAX_EMAILS_PER_DAY, windowMs: 60_000 });
+    try {
+      for (const to of [email, "nobody@example.com"]) {
+        const refused = await resend(to);
+        expect(refused.status).toBe(429);
+        expect(await refused.json()).toMatchObject({ message: "We cannot send more confirmation emails today. Try again tomorrow." });
+      }
+      expect(sendEmailConfirmation).toHaveBeenCalledTimes(1);
+    } finally {
+      await releaseRateLimit(key);
+    }
+  });
+
+  it("confirm the address with a password link too", async () => {
+    const auth = await loadAuth();
+    await signUp(auth);
+    await auth.api.resetPassword({ body: { newPassword: "new-password", token: await askForLink(auth) } });
+    expect(rows("user")[0].emailVerified).toBe(true);
   });
 });

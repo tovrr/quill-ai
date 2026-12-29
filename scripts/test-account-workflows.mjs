@@ -234,20 +234,6 @@ for (const [label, account] of Object.entries(accounts)) {
   const runs = await api({ cookie: auth.cookie, path: "/api/autopilot/runs?limit=5" });
   record(`${label}: autopilot runs`, runs.status === 200, `status=${runs.status}`);
 
-  const artifactPost = await api({
-    cookie: auth.cookie,
-    path: "/api/artifacts/versions",
-    method: "POST",
-    body: {
-      title: `Regression ${label}`,
-      artifactType: "page",
-      payload: {
-        html: "<!doctype html><html><body><h1>ok</h1></body></html>",
-      },
-    },
-  });
-  record(`${label}: artifacts create`, artifactPost.status === 201, `status=${artifactPost.status}`);
-
   const artifactGet = await api({ cookie: auth.cookie, path: "/api/artifacts/versions?limit=5" });
   record(`${label}: artifacts list`, artifactGet.status === 200, `status=${artifactGet.status}`);
 

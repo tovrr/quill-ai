@@ -67,7 +67,7 @@ export async function checkTokenBudget(
     if (dailyUsed + estimatedTokens > budget.daily) {
       return {
         allowed: false,
-        reason: `Daily token limit reached (${dailyUsed.toLocaleString()} / ${budget.daily.toLocaleString()}). ${tier === 'free' ? 'Upgrade to Pro for higher limits.' : 'Try again tomorrow.'}`,
+        reason: `Daily token limit reached (${dailyUsed.toLocaleString()} / ${budget.daily.toLocaleString()}). Try again tomorrow.`,
         dailyUsed,
         monthlyUsed: 0,
       };

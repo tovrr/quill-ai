@@ -15,8 +15,8 @@ export const SAVED_IMAGE_LIMITS = { free: 10, pro: 100 } as const;
 const DEFAULT_MAX_STORED_IMAGE_BYTES = 500_000_000;
 
 /**
- * Brake for the whole app: once all images in `message_file`, attachments included, take this many
- * bytes, a new image is shown once and not saved. The database is on a 1 GB plan, and once it is
+ * Brake for the whole app: once all files in `message_file`, images and attachments, take this many
+ * bytes, a new image is shown once and not saved, and a new attachment is read and not saved. The database is on a 1 GB plan, and once it is
  * full nothing can be saved, not even a message or a sign-in.
  */
 export function maxStoredImageBytes(): number {

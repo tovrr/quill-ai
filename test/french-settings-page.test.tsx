@@ -24,6 +24,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+// A portal renders nothing on the server: show the settings window in place.
+vi.mock("@radix-ui/react-dialog", async (original) => {
+  const Pass = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+  return { ...(await original<object>()), Portal: Pass, Overlay: Pass, Content: Pass };
+});
 vi.mock("@/lib/auth/server", () => ({
   auth: {
     api: {
@@ -66,6 +71,7 @@ vi.mock("@/lib/data/agent-actions", () => ({
 }));
 
 import SettingsPage, { generateMetadata } from "@/app/settings/page";
+import { SettingsModal } from "@/components/ui/SettingsModal";
 
 async function renderPage(search: Record<string, string> = {}, inApp = false) {
   const page = await SettingsPage({ searchParams: Promise.resolve(search) });
@@ -137,6 +143,45 @@ describe("/settings", () => {
     const french = await renderPage();
     expect(french).toContain("Sans carte, rien à payer\u00a0: à la fin de l’essai, votre compte passe à l’offre Free.");
     expect(french).not.toContain("Fin de la période en cours");
+  });
+
+  it("keeps the billing portal of a subscriber while sales are paused, without the new price", async () => {
+    entitlement.current = { ...entitlement.current, plan: "pro", status: "active", stripeSubscriptionId: "sub_test", stripeCustomerId: "cus_test" } as typeof entitlement.current;
+    const html = await renderPage();
+    expect(html).toContain('href="/api/stripe/portal"');
+    expect(html).not.toMatch(/14[.,]99|\/month/);
+  });
+
+  it("shows no button to a billing portal that cannot open", async () => {
+    entitlement.current = { plan: "trial", status: "active", trialEndsAt: new Date("2027-01-15T12:00:00Z"), stripeCustomerId: "cus_old" } as typeof entitlement.current;
+    const neverPaid = await renderPage();
+    expect(neverPaid).not.toContain("/api/stripe/portal");
+    expect(neverPaid).toContain("See plans");
+
+    // Back from the portal: Stripe does not know this customer.
+    entitlement.current = { plan: "pro", status: "active", stripeSubscriptionId: "sub_old", stripeCustomerId: "cus_old" } as typeof entitlement.current;
+    expect(await renderPage()).toContain("/api/stripe/portal");
+    const missing = await renderPage({ billing: "missing" });
+    for (const text of ["/api/stripe/portal", "Payment method", "Managed in Stripe portal", "See plans"]) expect(missing).not.toContain(text);
+    // An error of the moment does not hide it.
+    expect(await renderPage({ billing: "error" })).toContain("/api/stripe/portal");
+  });
+
+  it("offers the plans to a former subscriber whose billing portal cannot open", async () => {
+    entitlement.canUsePaidModes = false;
+    entitlement.current = { ...entitlement.current, status: "canceled", stripeSubscriptionId: "sub_old" };
+    const known = await renderPage();
+    expect(known).toContain("/api/stripe/portal");
+    expect(known).toContain("Managed in Stripe portal");
+    expect(known).not.toContain("See plans");
+    const missing = await renderPage({ billing: "missing" });
+    expect(missing).toContain("Subscription ended. Your account is on the Free plan.");
+    expect(missing).toContain("See plans");
+    for (const text of ["/api/stripe/portal", "Managed in Stripe portal"]) expect(missing).not.toContain(text);
+    // An access given by Nirlo has nothing to buy.
+    entitlement.source = "env";
+    entitlement.canUsePaidModes = true;
+    expect(await renderPage({ billing: "missing" })).not.toContain("See plans");
   });
 
   it("shows an access given by Nirlo as Pro with nothing to pay, whatever its row says", async () => {
@@ -323,5 +368,21 @@ describe("/settings in the Android app (Google Play: no price, no purchase)", ()
       expect(await renderPage()).toMatch(PURCHASE);
       expect((await renderPage({}, true)).match(PURCHASE)).toBeNull();
     }
+  });
+});
+
+describe("the settings window of the chat", () => {
+  it("says that Pro is coming soon while sales are paused", () => {
+    const show = (messages: typeof FR | null) =>
+      renderToStaticMarkup(
+        <AndroidAppProvider value={false}>
+          <LocaleProvider messages={messages}>
+            <SettingsModal open onClose={() => {}} initialSection="account" />
+          </LocaleProvider>
+        </AndroidAppProvider>,
+      );
+    expect(show(null)).toContain("Pro is coming soon");
+    expect(show(null)).not.toContain("Upgrade");
+    expect(show(FR)).toContain("Pro arrive bientôt");
   });
 });

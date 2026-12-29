@@ -8,6 +8,7 @@ import {
   textPriceRules,
   type TextPrice,
 } from "@/lib/observability/model-prices";
+import { isListedAsPaid } from "@/lib/auth/entitlements";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
@@ -17,18 +18,19 @@ import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
  *
  * The spend is the sum of model_usage_event.estimatedCostUsd for the month. Older rows saved
  * without a cost are priced from their model (savedRowCostSql); unknown models at the highest price.
- * The caps are internal: the user sees a percentage, never an amount. Pro and the trial have
- * the 'pro' line. An active Team plan has its own 'team' line, not Pro's (Omer, 18/12); it
- * becomes per-member budgets with PR 2.2.
+ * The caps are internal: the user sees a percentage, never an amount. The trial opens
+ * Pro's features on its own 'trial' line (Omer, 28/12). An active Team plan has its own 'team' line,
+ * not Pro's (Omer, 18/12); it becomes per-member budgets with PR 2.2.
  *
  * The check before a call is a reservation: see budget-reservations.ts.
  */
 
-/** The budget line a user falls under: their tier, or 'team' for an active Team plan. */
-export type BudgetPlan = UserTier | "team";
+/** The budget line a user falls under: their tier, or their plan during a trial and with an active Team plan. */
+export type BudgetPlan = UserTier | "trial" | "team";
 
 export const MONTHLY_BUDGET_USD: Readonly<Record<BudgetPlan, number>> = {
   free: 1,
+  trial: 2,
   pro: 15,
   // Its own line, not Pro's: set to the Pro value until per-member budgets exist (PR 2.2).
   team: 15,
@@ -64,10 +66,8 @@ export function startOfUtcMonth(now: Date = new Date()): Date {
 }
 
 /** Shown to the user. The caps are internal: no dollar amount here (Omer, 18/12). */
-export function budgetRefusalMessage(tier: BudgetPlan): string {
-  return tier === "free"
-    ? "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC)."
-    : "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
+export function budgetRefusalMessage(): string {
+  return "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
 }
 
 export function describeDollarBudget(tier: BudgetPlan, spentUsd: number): DollarBudgetStatus {
@@ -152,11 +152,17 @@ export function cliMonthlySpendQuery(now: Date = new Date()) {
     .where(and(eq(usage.route, CLI_ROUTE), isNull(usage.userId), gte(usage.createdAt, startOfUtcMonth(now))));
 }
 
-/** An active Team plan has its own budget line (see the top of this file). Only paid tiers can be Team. */
+/**
+ * A running trial and an active Team plan have their own budget line (see the top of this file); both
+ * have the 'pro' tier. An account named in the server's settings keeps Pro's line, whatever its trial row says.
+ */
 export async function resolveBudgetPlan(userId: string, tier: UserTier): Promise<BudgetPlan> {
   if (tier !== "pro") return tier;
   const entitlement = await getUserEntitlementByUserId(userId);
-  return entitlement?.plan === "team" && entitlement.status === "active" ? "team" : tier;
+  if (entitlement?.status !== "active") return tier;
+  if (entitlement.plan === "team") return "team";
+  const onTrial = entitlement.plan === "trial" && entitlement.trialEndsAt && entitlement.trialEndsAt > new Date();
+  return onTrial && !(await isListedAsPaid(userId)) ? "trial" : tier;
 }
 
 export async function getDollarBudgetStatus(userId: string, tier: UserTier): Promise<DollarBudgetStatus | null> {

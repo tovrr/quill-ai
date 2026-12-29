@@ -33,6 +33,7 @@ import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
 import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
+import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { LinkGithub } from "@/components/settings/LinkGithub";
 import { SignOutButton } from "@/components/settings/SignOutButton";
@@ -40,7 +41,7 @@ import { UsageMeter } from "@/components/settings/UsageMeter";
 import { eq } from "drizzle-orm";
 import { GithubRepoPicker } from "@/components/settings/GithubRepoPicker";
 import { subscriptionRenews } from "@/lib/stripe/subscription-renewal";
-import { PLANS } from "@/lib/stripe/types";
+import { PLANS, PRO_SALES_OPEN } from "@/lib/stripe/types";
 import { isGithubAppConfigured } from "@/lib/integrations/github-app";
 import {
   canManageBilling as canOpenBillingPortal,
@@ -61,7 +62,7 @@ import { refusalReason } from "@/lib/agent/control";
 import { externalActionDetail } from "@/lib/agent/external-actions";
 import { getTranslator } from "@/lib/i18n/server";
 import { sitePath } from "@/lib/i18n/site-path";
-import { dateLocale, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
+import { dateLocale, priceText, type Locale, type Message, type Translate } from "@/lib/i18n/translate";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getTranslator();
@@ -215,6 +216,7 @@ export default async function SettingsPage({
         isWebSearchConfigured() ? getWebSearchQuotaUsage({ userId, hasPaidAccess: await loadAccess }) : null,
       null,
     ),
+    loadSettingsSection("confirm-email", () => loadEntitlement.then((resolved) => resolved.confirmEmail === true), false),
     // Given by the settings of the server (PAID_USER_IDS, PAID_USER_EMAILS): no trial, no payment.
     // "env" without paid modes means that the plan could not be read, not that access was given.
     loadSettingsSection(
@@ -243,6 +245,7 @@ export default async function SettingsPage({
     { value: canUsePaidModes },
     { value: messagesToday },
     { value: webSearches },
+    { value: confirmEmail },
     { value: isAccessGiven },
     { value: githubLinked },
   ] = sections;
@@ -256,8 +259,10 @@ export default async function SettingsPage({
   const activeStatus = entitlement?.status ?? "active";
   const isTrial = activePlan === "trial";
   const paidSubscriptionEnded = hasPaidSubscriptionEnded(activePlan, activeStatus);
-  const canManageBilling = canOpenBillingPortal(entitlement);
-  const showCancelSubscription = hasCancelableSubscription(entitlement);
+  // Set by the portal route when Stripe does not know the customer: the portal cannot open.
+  const isBillingMissing = (await searchParams).billing === "missing";
+  const canManageBilling = !isBillingMissing && canOpenBillingPortal(entitlement);
+  const showCancelSubscription = !isBillingMissing && hasCancelableSubscription(entitlement);
   const githubConnected = isGithubShownConnected(githubConnection, isGithubAppConfigured());
 
   const googleStatus: IntegrationStatus =
@@ -306,6 +311,7 @@ export default async function SettingsPage({
 
         <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:max-w-190">
           <SettingsLoadNotice show={someSectionFailed} />
+          {confirmEmail && <ConfirmEmailNotice email={sessionData.user.email} className="mb-8" />}
           <SettingsIndex plan={planLabel(activePlan, t)} usagePercent={budgetStatus?.percent ?? null} />
 
           <SettingsSection id="billing" title={t("Plan and usage")}>
@@ -327,8 +333,13 @@ export default async function SettingsPage({
                                   <WebsiteOnly>
                                     {isFreePlan
                                       ? t("Higher limits with Pro.")
-                                      : t("${price}/month", {
-                                          price: (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                      : // Anyone paying while sales are paused pays the old price: Stripe shows it, not this page.
+                                        PRO_SALES_OPEN &&
+                                        t("€{price}/month", {
+                                          price: priceText(
+                                            (activePlan === "team" ? PLANS.TEAM : activePlan === "pro" ? PLANS.PRO : PLANS.FREE).price,
+                                            locale,
+                                          ),
                                         })}
                                   </WebsiteOnly>
                                 )}
@@ -351,10 +362,11 @@ export default async function SettingsPage({
                       <WebsiteOnly>
                         {canManageBilling ? (
                           <Button asChild variant="outline" className="h-10 rounded-xl">
-                            <Link href="/api/stripe/portal">{t("Manage")}</Link>
+                            {/* Not a Link: it would fetch the route, which redirects to Stripe, instead of opening it. */}
+                            <a href="/api/stripe/portal">{t("Manage")}</a>
                           </Button>
                         ) : (
-                          (isFreePlan || isTrial) && (
+                          (isFreePlan || isTrial || (paidSubscriptionEnded && !hasGivenPro)) && (
                             <Button
                               asChild
                               className="h-10 rounded-xl bg-quill-text font-semibold text-quill-bg hover:bg-quill-text/90"
@@ -393,12 +405,14 @@ export default async function SettingsPage({
                           <span className="text-sm">{formatDate(entitlement?.paidEndsAt, locale)}</span>
                         </div>
                       )}
-                      <WebsiteOnly>
-                        <div className="flex justify-between">
-                          <span className="text-sm text-quill-muted">{t("Payment method")}</span>
-                          <span className="text-sm">{t("Managed in Stripe portal")}</span>
-                        </div>
-                      </WebsiteOnly>
+                      {canManageBilling && (
+                        <WebsiteOnly>
+                          <div className="flex justify-between">
+                            <span className="text-sm text-quill-muted">{t("Payment method")}</span>
+                            <span className="text-sm">{t("Managed in Stripe portal")}</span>
+                          </div>
+                        </WebsiteOnly>
+                      )}
                       <div className="flex justify-between">
                         <span className="text-sm text-quill-muted">{t("Billing email")}</span>
                         <span className="text-sm">{sessionData.user.email ?? "—"}</span>
@@ -458,7 +472,7 @@ export default async function SettingsPage({
 
                     <div className="bg-quill-surface rounded-2xl border border-quill-border p-6 space-y-4">
                       <Button asChild variant="destructive" className="w-full">
-                        <Link href="/api/stripe/portal">{t("Cancel Subscription")}</Link>
+                        <a href="/api/stripe/portal">{t("Cancel Subscription")}</a>
                       </Button>
 
                       <div className="text-xs text-quill-muted">

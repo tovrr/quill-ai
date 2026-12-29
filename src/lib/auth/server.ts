@@ -4,45 +4,22 @@ import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { beforeAccountDeletion } from "@/lib/account/deletion";
+import { authBaseUrl, canSendAccountLinks, normalizeOrigin } from "@/lib/auth/base-url";
+import { beforeConfirmationResend, CONFIRM_LINK_SECONDS, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { githubSignInSettings } from "@/lib/auth/github-sign-in";
+import { authLogger, onAuthError } from "@/lib/auth/logger";
 import { RESET_LINK_SECONDS, sendPasswordReset } from "@/lib/auth/password-reset";
 import { afterPasswordReset, beforePasswordReset } from "@/lib/auth/password-reset-cleanup";
 import { resolveAuthSecret } from "@/lib/auth/secret";
-import { isEmailConfigured } from "@/lib/email/send";
+import { afterAuthRequest, beforeAuthRequest, forgetAfterReset, limitNewAccounts, signInRateLimit } from "@/lib/auth/sign-in-limits";
 
 const secret = resolveAuthSecret();
-
-function normalizeOrigin(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-
-  try {
-    return new URL(value).origin;
-  } catch {
-    return undefined;
-  }
-}
 
 function parseCsv(value: string | undefined): string[] {
   return (value ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
-}
-
-function resolveBaseUrl(): string | undefined {
-  const explicit = normalizeOrigin(process.env.BETTER_AUTH_URL);
-  if (explicit) return explicit;
-
-  const publicUrl = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
-  if (publicUrl) return publicUrl;
-
-  const vercel = process.env.VERCEL_URL?.trim();
-  if (vercel) {
-    const withProtocol = vercel.startsWith("http") ? vercel : `https://${vercel}`;
-    return normalizeOrigin(withProtocol);
-  }
-
-  return undefined;
 }
 
 function resolveTrustedOrigins(baseURL: string | undefined): string[] | undefined {
@@ -71,11 +48,15 @@ function resolveTrustedOrigins(baseURL: string | undefined): string[] | undefine
   return values.size > 0 ? [...values] : undefined;
 }
 
-const baseURL = resolveBaseUrl();
+const baseURL = authBaseUrl();
+/** The address of the site when emails with a link can be sent, or undefined. */
+const linkOrigin = canSendAccountLinks() ? baseURL : undefined;
 const trustedOrigins = resolveTrustedOrigins(baseURL);
 const github = githubSignInSettings();
 
 export const auth = betterAuth({
+  logger: authLogger,
+  onAPIError: { onError: onAuthError },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
@@ -91,15 +72,35 @@ export const auth = betterAuth({
     // Off until the email service and the address of the site are set: /forgot-password then says so.
     // The link always uses the address of the settings.
     sendResetPassword:
-      baseURL && isEmailConfigured()
-        ? ({ user, token }) => sendPasswordReset({ user, token, origin: baseURL })
+      linkOrigin
+        ? ({ user, token }) => sendPasswordReset({ user, token, origin: linkOrigin })
         : undefined,
     resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
     // Whoever knew the old password is signed out everywhere.
     revokeSessionsOnPasswordReset: true,
-    onPasswordReset: afterPasswordReset,
+    onPasswordReset: async (data, request) => {
+      await afterPasswordReset(data);
+      await forgetAfterReset(data.user, request);
+    },
   },
-  hooks: { before: beforePasswordReset },
+  emailVerification: {
+    // Off until the email service is set up. Signing in never waits for it: only the free trial
+    // does (src/lib/auth/entitlements.ts).
+    sendVerificationEmail:
+      linkOrigin
+        ? ({ user, token }, request) => sendEmailConfirmation({ user, token, origin: linkOrigin, request })
+        : undefined,
+    sendOnSignUp: true,
+    expiresIn: CONFIRM_LINK_SECONDS,
+  },
+  rateLimit: signInRateLimit,
+  hooks: {
+    before: beforeAuthRequest(async (ctx) => {
+      await beforeConfirmationResend(ctx);
+      await beforePasswordReset(ctx);
+    }),
+    after: afterAuthRequest,
+  },
   verification: {
     // A copy of the table gives no working link.
     storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },
@@ -117,7 +118,7 @@ export const auth = betterAuth({
     },
     ...github.providers,
   },
-  databaseHooks: github.databaseHooks,
+  databaseHooks: { ...github.databaseHooks, user: { create: { before: limitNewAccounts } } },
   secret,
   baseURL,
   trustedOrigins,

@@ -44,7 +44,7 @@ export const WEB_SEARCH_OFFER_TEXT = {
   search: "Search",
   skip: "Answer without searching",
   noneLeft: "No searches left today, back tomorrow.",
-  upgrade: "Upgrade",
+  upgrade: "See plans",
 } as const satisfies Record<string, Message>;
 
 /** The message held by the "Search the web?" card, tied to the chat it was typed in. */

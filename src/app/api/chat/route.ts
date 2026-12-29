@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type LanguageModelUsage, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
@@ -78,6 +79,8 @@ import {
   toolApprovalsAvailable,
   verifyApprovalAnswers,
 } from "@/lib/tools/approvals";
+import { unsavedFilesText, withFilesNote } from "@/lib/chat/saved-files";
+import { fileOwnerOf } from "@/lib/data/write-limits";
 import { WEB_SEARCH_AUTO_SYSTEM_NOTE, WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
 import { createLoopGuard, withLoopGuardNotice } from "@/lib/agent/loop-guards";
 import {
@@ -112,7 +115,7 @@ function safeRecordBuilderMetric(input: {
   try {
     recordBuilderMetric(input);
   } catch (error) {
-    console.warn("[chat] builder metric recording failed:", error instanceof Error ? error.message : error);
+    console.warn("[chat] builder metric recording failed:", errorForLog(error));
   }
 }
 
@@ -447,7 +450,7 @@ export async function POST(req: Request) {
     const lastUserParts = getLastUserParts(body);
 
     if (modelMessages.length === 0) {
-      console.error("[chat] No messages found. Body:", JSON.stringify(body).slice(0, 500));
+      console.error("[chat] No messages found.");
       logApiCompletion(requestContext, { status: 400, error: "no_messages" });
       return jsonResponse({ error: "No messages provided" }, 400, {
         "x-request-id": requestContext.requestId,
@@ -626,7 +629,7 @@ export async function POST(req: Request) {
       logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
       return jsonResponse(
         // No amounts: the caps are internal.
-        { error: costCheck.reason ?? budgetRefusalMessage(userTier) },
+        { error: costCheck.reason ?? budgetRefusalMessage() },
         429,
         { "x-request-id": requestContext.requestId },
       );
@@ -754,6 +757,8 @@ export async function POST(req: Request) {
 
     // The message this request answers, once saved.
     let question: { id: string } | undefined;
+    // Tells that the attached files were read and not saved: shown and saved with the answer.
+    let filesNote: string | null = null;
     if (shouldPersist) {
       // Ensure chat exists
       const existing = await getChatById(id);
@@ -807,7 +812,10 @@ export async function POST(req: Request) {
         }
         question = await saveMessage({ chatId: id, role: "user", content: APPROVAL_TURN_CONTENT, parts: APPROVAL_TURN_PARTS });
       } else if (persistedUserContent) {
-        question = await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts });
+        const fileOwner = lastUserMessageHasAttachment(body) ? await fileOwnerOf(userId, userTier) : undefined;
+        const saved = await saveMessage({ chatId: id, role: "user", content: persistedUserContent, parts: lastUserParts, fileOwner });
+        question = saved;
+        if (fileOwner && saved.unsavedFiles) filesNote = unsavedFilesText(saved.unsavedFiles, fileOwner.maxBytes);
 
         const userTurnCount = Array.isArray(body.messages)
           ? body.messages.filter((message) => message.role === "user").length
@@ -826,10 +834,13 @@ export async function POST(req: Request) {
     // From here the model call owns the reservation: recordModelUsage releases it, or the error.
     const reservation = pendingReservation;
     pendingReservation = null;
+    // Files that the model refused were not read: its answer says to attach them again.
+    const withNote = (stream: ReadableStream<UIMessageChunk>) =>
+      filesNote ? withFilesNote(stream, () => (fileRefusal ? null : filesNote)) : stream;
     // Signed in: an answer stopped by its reader still ends here, and its cost counts in the budget.
     const respond = (stream: ReadableStream<UIMessageChunk>) =>
       withRequestHeaders(
-        createUIMessageStreamResponse({ stream: shouldPersist ? finishAfterDisconnect(stream) : stream }),
+        createUIMessageStreamResponse({ stream: shouldPersist ? finishAfterDisconnect(withNote(stream)) : stream }),
         requestContext.requestId,
       );
 
@@ -859,6 +870,7 @@ export async function POST(req: Request) {
         userId: shouldPersist ? userId : undefined,
         chatId: shouldPersist ? id : undefined,
         questionId: question?.id,
+        filesNote,
         deadlineAt: requestContext.startedAt + maxDuration * 1000 - BUILDER_CLOSING_MS,
         improveUntil: requestContext.startedAt + BUILDER_IMPROVE_MS,
         stopSignal,
@@ -992,7 +1004,7 @@ export async function POST(req: Request) {
             providerMetadata: await Promise.resolve(result.providerMetadata).catch(() => undefined),
           });
           if (shouldPersist) {
-            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...withNoticePart(sanitizedText, incompleteNotice) });
+            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, note: filesNote, ...withNoticePart(sanitizedText, incompleteNotice) });
           }
           writer.write({ type: "finish-step" });
           writer.write({ type: "finish", finishReason: "stop" });
@@ -1023,7 +1035,7 @@ export async function POST(req: Request) {
           });
           if (!shouldPersist) return;
           const answer = withNoticePart(stepTexts.filter((text) => text.trim()).join("\n\n"), CHAT_INCOMPLETE_TEXT.error);
-          await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
+          await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, note: filesNote, ...answer });
         } catch (error) {
           reportStreamError(requestContext, error);
         }
@@ -1070,7 +1082,7 @@ export async function POST(req: Request) {
           });
 
           if (answer.content && shouldPersist) {
-            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, ...answer });
+            await saveMessage({ chatId: id, role: "assistant", answerTo: question?.id, note: filesNote, ...answer });
           }
         } catch (error) {
           reportStreamError(requestContext, error);
@@ -1114,7 +1126,7 @@ export async function POST(req: Request) {
     }
 
     const message = error instanceof Error ? error.message : "Internal server error";
-    console.error("[chat] error:", error instanceof Error ? error.stack : error);
+    console.error("[chat] error:", errorForLog(error));
     logApiCompletion(requestContext, { status: 500, error: message });
     // The raw message stays in the server logs: it can hold a query, a provider reply or user text.
     return jsonResponse(getErrorResponse("internal_error", requestContext.requestId), 500, {

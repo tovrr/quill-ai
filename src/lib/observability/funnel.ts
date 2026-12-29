@@ -6,7 +6,8 @@
  * Definitions (see ROADMAP.md, Goal):
  * - paying user: entitlement plan `pro` or `team` with status `active`. A trial does not count,
  *   and neither do PAID_USER_EMAILS / PAID_USER_IDS (they never write an entitlement row).
- * - trial started: `trialStartedAt` is set (the trial starts on the first signed-in request).
+ * - trial started: `trialStartedAt` is set (the trial starts on the first signed-in
+ *   request, or on the first one after the address is confirmed when emails are on).
  * - active trial: plan `trial`, status `active`, `trialEndsAt` still in the future. Expiry is
  *   written lazily on the user's next request, so the end date is what counts here.
  * - converted: a trial was started and the row is a paid plan (`pro` or `team`) with status

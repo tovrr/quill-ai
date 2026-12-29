@@ -33,12 +33,13 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "In short",
         text: [
-          "Nirlo is a hosted workspace where AI agents work for you and you keep control. You ask in plain words, Nirlo picks a model, and you can check what was done.",
+          "Nirlo shows you what Claude Code does on your computer. With Pro, you can approve the risky commands Nirlo recognises, or stop the agent before its next action. Nirlo also has its own chat and scheduled tasks.",
         ],
       },
       {
         heading: "What you can do",
         points: [
+          "Connect Claude Code and see its actions in one log.",
           "Research the web, with numbered sources you can open.",
           "Write emails, posts and documents.",
           "Build pages, React apps and Next.js projects, with a live preview.",
@@ -48,8 +49,9 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "What you control",
         points: [
+          "With Pro, the risky commands Nirlo recognises in Claude Code wait for your answer, and you can stop the agent.",
           "New Autopilot workflows start as a dry run and wait for your approval.",
-          "Tool calls are listed in Agent activity.",
+          "The actions of Claude Code and the tools used in your chats are listed in Agent activity.",
           "Each plan has daily limits and a monthly usage limit.",
         ],
       },
@@ -122,7 +124,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Approve it",
         steps: [
-          "Open Agents and read the past results in Run history. Choose Show all to open a long one. Nirlo keeps the first 2,000 characters of each result.",
+          "Open Agents and read the past results in Run history. Choose Show all to open a long one. Nirlo keeps the first 20,000 characters of each result.",
           "Open Approvals. Workflows that are still a dry run are listed there.",
           "Choose Turn on when you are happy with it. From the next run, each result is saved as a chat.",
         ],
@@ -137,7 +139,7 @@ export const GUIDES: readonly Guide[] = [
           "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
-          "You can pause or delete a workflow at any time.",
+          "You can edit, pause or delete a workflow at any time.",
         ],
       },
     ],
@@ -247,6 +249,22 @@ export const GUIDES: readonly Guide[] = [
         ],
       },
       {
+        heading: "7. Strict mode (optional)",
+        text: [
+          "Strict mode is off by default. When Nirlo does not answer, Claude Code then goes on with its own permissions.",
+          "With strict mode on, the risky commands Nirlo recognises are refused when Nirlo cannot check them: during an outage, without internet, or when the key is missing or revoked.",
+        ],
+        steps: [
+          "In Claude Code, type /plugin, open the Installed tab and choose nirlo, then Configure options.",
+          "Turn on Strict mode and save. Then start a new Claude Code session.",
+        ],
+        points: [
+          "Other actions still go on when Nirlo does not answer, even if you stopped the agent.",
+          "During an outage, your rules cannot be read: a risky command is refused even if you chose Do not ask in Nirlo.",
+          "Strict mode needs version 1.3.0 of the plugin or later.",
+        ],
+      },
+      {
         heading: "What is sent to Nirlo",
         points: [
           "The name of the tool, whether it worked, how long it took and an identifier of the session.",
@@ -272,7 +290,7 @@ export const GUIDES: readonly Guide[] = [
           "Stop does not cut a command that already runs, or a file Claude Code only reads.",
           "Up to 1,000 actions a day are logged.",
           "You can approve up to 200 actions a day. After that, the actions that need your approval are refused until the next day.",
-          "If Nirlo does not answer, Claude Code goes on with its own permissions, and the action is not logged.",
+          "If Nirlo does not answer, Claude Code goes on with its own permissions, and the action is not logged. With strict mode on, the risky commands Nirlo recognises are refused instead.",
         ],
       },
       {
@@ -283,7 +301,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Disconnect",
         text: [
-          "Revoke the key in Nirlo: it stops working right away. Claude Code then goes on with its own permissions, even if you stopped it in Nirlo. To remove the plugin too, run this in a terminal:",
+          "Revoke the key in Nirlo: it stops working right away. Claude Code then goes on with its own permissions, even if you stopped it in Nirlo. With strict mode on, risky commands are refused until you turn it off or remove the plugin. To remove the plugin, run this in a terminal:",
         ],
         code: "claude plugin uninstall nirlo@nirlo",
       },
@@ -296,6 +314,13 @@ export const GUIDES: readonly Guide[] = [
     desc: "How daily limits, the monthly limit and the trial work.",
     category: "Account & Billing",
     blocks: [
+      {
+        heading: "What each plan controls",
+        points: [
+          "Free: see the actions of Claude Code in your activity log, and keep up to 3 active Autopilot workflows.",
+          "Pro and the trial: also approve or deny the risky commands Nirlo recognises, stop the agent, and keep up to 10 active workflows.",
+        ],
+      },
       {
         heading: "Daily limits",
         text: [
@@ -312,7 +337,7 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: "Trial",
         text: [
-          "Every new account gets 7 days of Pro, without a card. After that, the account moves to the Free plan unless you subscribe.",
+          "Every new account gets 7 days of Pro once its email address is confirmed, without a card. After that, the account moves to the Free plan. The monthly usage limit is lower during the trial than on Pro.",
         ],
       },
       {

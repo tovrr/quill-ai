@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import AboutPage, { metadata as aboutMetadata } from "@/app/about/page";
 import DeleteAccountPage, { metadata as deleteAccountMetadata } from "@/app/delete-account/page";
 import FrenchAboutPage, { metadata as frenchAboutMetadata } from "@/app/fr/about/page";
+import FrenchSecurityPage, { metadata as frenchSecurityMetadata } from "@/app/fr/security/page";
+import SecurityPage, { metadata as securityMetadata } from "@/app/security/page";
 import FrenchDeleteAccountPage, { metadata as frenchDeleteAccountMetadata } from "@/app/fr/delete-account/page";
 import FrenchHomePage, { metadata as frenchHomeMetadata } from "@/app/fr/page";
 import FrenchPricingPage, { metadata as frenchPricingMetadata } from "@/app/fr/pricing/page";
@@ -13,12 +15,14 @@ import { PLACEHOLDERS, STARTER_PROMPTS, suggestionToAccept } from "@/components/
 import { ACTIVITY_ROWS } from "@/components/home/ActivityPreview";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { checkoutText } from "@/components/pricing/CheckoutButton";
-import { KILLERS } from "@/lib/ai/killers";
+import { ACTIVE_WORKFLOW_LIMITS } from "@/lib/autopilot/active-limit";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { detectResearchIntent } from "@/lib/chat/research-intent";
+import { AGENT_ACTIONS_RETENTION_DAYS } from "@/lib/data/agent-actions";
 import { FR } from "@/lib/i18n/fr";
 import { CHECKOUT_FR, HERO_FR } from "@/lib/i18n/site-client-fr";
 import { SITE_FR } from "@/lib/i18n/site-fr";
+import { PLANS } from "@/lib/stripe/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi.fn(), resolvedTheme: "light" }) }));
@@ -30,6 +34,7 @@ const PAGES = [
   { en: "/about", fr: "/fr/about", English: AboutPage, French: FrenchAboutPage, metadata: aboutMetadata, frenchMetadata: frenchAboutMetadata },
   { en: "/pricing", fr: "/fr/pricing", English: PricingPage, French: FrenchPricingPage, metadata: pricingMetadata, frenchMetadata: frenchPricingMetadata },
   { en: "/delete-account", fr: "/fr/delete-account", English: DeleteAccountPage, French: FrenchDeleteAccountPage, metadata: deleteAccountMetadata, frenchMetadata: frenchDeleteAccountMetadata },
+  { en: "/security", fr: "/fr/security", English: SecurityPage, French: FrenchSecurityPage, metadata: securityMetadata, frenchMetadata: frenchSecurityMetadata },
 ];
 const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
 /** The same word in both languages. */
@@ -38,7 +43,7 @@ const SAME = new Set(Object.entries({ ...FR, ...SITE_FR, ...HERO_FR }).flatMap((
 /** Every text and every spoken or hovered attribute of a page, one by one. */
 function shown(html: string): string[] {
   const attributes = [...html.matchAll(/ (?:alt|title|aria-label)="([^"]*)"/g)].map((match) => match[1]);
-  return [...html.replace(/<[^>]*>/g, "\n").split("\n"), ...attributes].map((text) => text.trim()).filter(Boolean);
+  return [...html.replace(/<script\b[^>]*>.*?<\/script>/gs, "").replace(/<[^>]*>/g, "\n").split("\n"), ...attributes].map((text) => text.trim()).filter(Boolean);
 }
 
 describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata }) => {
@@ -60,7 +65,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "© 2026 Nirlo", ...KILLERS.map(({ name }) => name)];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", "© 2026 Nirlo", "LinkedIn"];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 
@@ -90,18 +95,11 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
 });
 
 describe("French texts of the site", () => {
-  it("hold every text of the specialists", () => {
-    for (const { tagline, description } of KILLERS) {
-      expect(SITE_FR).toHaveProperty([tagline]);
-      expect(SITE_FR).toHaveProperty([description]);
-    }
-  });
-
   it("writes prices the French way", () => {
     const html = render(<FrenchPricingPage />);
-    expect(html).toContain(">29\u00a0$</span>");
-    expect(html).not.toContain("$29");
-    expect(render(<PricingPage />)).toContain(">$29</span>");
+    expect(html).toContain(">14,99\u00a0€</span>");
+    expect(html).not.toMatch(/\$|€14/);
+    expect(render(<PricingPage />)).toContain(">€14.99</span>");
   });
 
   it("puts French examples in the box, since they are sent to the AI", () => {
@@ -122,12 +120,21 @@ describe("French texts of the site", () => {
 
   it("explains a refused payment in French, whatever the server answers", () => {
     expect(checkoutText("fr", "You already have a subscription. Manage it from Settings > Plan and usage.")).toContain("déjà un abonnement");
+    expect(checkoutText("fr", "Pro is not on sale yet.")).toBe("Pro n’est pas encore en vente.");
     expect(checkoutText("fr", "Plan is not configured for checkout")).toBe(CHECKOUT_FR["Failed to create checkout session"]);
     expect(checkoutText("en", "Plan is not configured for checkout")).toBe("Plan is not configured for checkout");
   });
 });
 
 describe("no promise the app does not keep", () => {
+  it("gives the real numbers of the log and of Autopilot, and what only Pro can do", () => {
+    expect(PLANS.FREE.features).toContain(`Log of the actions of Claude Code and your chats, kept for ${AGENT_ACTIONS_RETENTION_DAYS} days`);
+    expect(PLANS.FREE.features).toContain(`Autopilot: ${ACTIVE_WORKFLOW_LIMITS.free} active workflows`);
+    expect(PLANS.PRO.features).toContain(`Autopilot: ${ACTIVE_WORKFLOW_LIMITS.pro} active workflows`);
+    expect(PLANS.FREE.features.join(" ")).not.toMatch(/approve|stop/i);
+    expect(render(<PricingPage />)).toContain("not all of them");
+  });
+
   it("has no community support and no annual plan notice", () => {
     for (const html of [render(<PricingPage />), render(<FrenchPricingPage />)]) expect(html).not.toMatch(/community|communaut|notify|préviendrons/i);
   });

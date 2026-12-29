@@ -10,6 +10,7 @@ import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 const SYSTEM_TEXTS: readonly Message[] = [
   ATTACHMENT_TEXT.unsupported,
   ATTACHMENT_TEXT.unreadable,
+  ATTACHMENT_TEXT.notSaved,
   ATTACHMENT_TEXT.tooLarge,
   ATTACHMENT_TEXT.tooManyFiles,
   ATTACHMENT_TEXT.imageTooLarge,
@@ -67,6 +68,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Web search is not configured yet.",
   "Think and Pro are paid modes. Upgrade your account to use them.",
   "Think and Pro are paid modes.",
+  "Think and Pro are part of the Pro plan, which is not on sale yet.",
   "Too many requests. Please retry shortly.",
   "You do not have access to this chat.",
   "Image generation failed. Please try again.",
@@ -74,6 +76,8 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "This image was shown once but could not be saved.",
   "This image is too large to be saved or shown. Please try again with a simpler description.",
   "You have reached your limit of {n} saved images. Delete a conversation that contains images to make room.",
+  "Your files were read for this answer but not saved: you have reached your limit of {n} MB of saved files. Delete a conversation that contains files to make room.",
+  "Your files were read for this answer but could not be saved. Attach them again if you need them later.",
   "Daily image limit reached",
   "Monthly usage limit reached",
   "Too many image requests. Please retry shortly.",
@@ -136,6 +140,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Password too short",
   "Password too long",
   "Too many requests. Please try again later.",
+  "We cannot send more confirmation emails today. Try again tomorrow.",
   "The two passwords are different.",
 ];
 
@@ -173,7 +178,7 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
 }
 
 /** How the notices start that are saved after the text of an answer (`loop-guards.ts`, `incomplete-answer.ts`). */
-const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothing was built:|This run is incomplete:) /;
+const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothing was built:|This run is incomplete:|Your files were read for this answer but) /;
 
 /**
  * An answer of the model, shown. A saved answer that was cut can end with notices in the same text,

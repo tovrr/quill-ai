@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { convertToModelMessages, type ModelMessage } from "ai";
 import { withoutNotices } from "@/lib/agent/incomplete-answer";
 import {
@@ -110,7 +111,7 @@ export async function extractModelMessages(request: ChatRequestBody): Promise<Mo
       try {
         return await convertToModelMessages(normalized as any);
       } catch (error) {
-        console.warn("[chat] convertToModelMessages fallback:", error instanceof Error ? error.message : error);
+        console.warn("[chat] convertToModelMessages fallback:", errorForLog(error));
       }
     }
   }

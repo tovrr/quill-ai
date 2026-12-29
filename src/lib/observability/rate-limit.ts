@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import {
   deletePostgresCounter,
   incrementPostgresCounter,
@@ -36,11 +37,17 @@ const globalStore = globalThis as typeof globalThis & {
 const store = globalStore.__quillRateLimitStore__ ?? new Map<string, Bucket>();
 globalStore.__quillRateLimitStore__ = store;
 
-function checkRateLimitInMemory(input: CheckRateLimitInput): RateLimitResult {
+/** Past this many counters, the ended ones are removed before another is added. */
+const MAX_BUCKETS = 10_000;
+
+export function checkRateLimitInMemory(input: CheckRateLimitInput): RateLimitResult {
   const now = Date.now();
   const existing = store.get(input.key);
 
   if (!existing || existing.resetAt <= now) {
+    if (store.size >= MAX_BUCKETS) {
+      for (const [key, bucket] of store) if (bucket.resetAt <= now) store.delete(key);
+    }
     const next: Bucket = {
       count: 1,
       resetAt: now + input.windowMs,
@@ -152,7 +159,7 @@ async function checkRateLimitUpstash(
       retryAfterSeconds,
     };
   } catch (error) {
-    console.warn("[rate-limit] Upstash unavailable, using in-memory fallback:", error);
+    console.warn("[rate-limit] Upstash unavailable, using in-memory fallback:", errorForLog(error));
     return null;
   }
 }
@@ -239,7 +246,7 @@ export async function releaseRateLimit(key: string): Promise<void> {
     });
     if (!res.ok) throw new Error(`Upstash returned ${res.status}`);
   } catch (error) {
-    console.warn("[rate-limit] could not release a counter in Upstash:", error);
+    console.warn("[rate-limit] could not release a counter in Upstash:", errorForLog(error));
   }
 }
 
@@ -285,7 +292,7 @@ export async function peekRateLimit(input: { key: string; max: number; windowMs:
       const ttl = Number(pttl?.result ?? -2);
       return toUsage(Number.isFinite(used) ? used : 0, ttl > 0 ? ttl : 0);
     } catch (error) {
-      console.warn("[rate-limit] could not read usage from Upstash:", error);
+      console.warn("[rate-limit] could not read usage from Upstash:", errorForLog(error));
       if (IS_PRODUCTION || !ALLOW_IN_MEMORY_FALLBACK) return null;
     }
   } else if (isPostgresRateLimitEnabled()) {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import crypto from "crypto";
+import { ONE_YEAR_IN_SECONDS } from "@/lib/i18n/save-locale";
+import { LOCALE_COOKIE } from "@/lib/i18n/translate";
 import { isAndroidApp, isPricePage } from "@/lib/mobile-app";
 import { isUnlistedPage } from "@/lib/seo/site";
 
@@ -14,6 +16,8 @@ import { isUnlistedPage } from "@/lib/seo/site";
  *    `script-src 'self'` policy and the page stays blank.
  * 2. Expose the same nonce to server components via `x-nonce` request header,
  *    so layout.tsx can put it on its own inline <script> tags.
+ * 3. Open the app in French for a visitor who arrives on a French page (/fr) and has not chosen a
+ *    language yet. A language already chosen always stays.
  *
  * Auth enforcement is intentionally NOT done here (DB calls in Proxy add
  * latency and the Neon adapter isn't Edge-safe). Session-validity checks
@@ -61,6 +65,11 @@ export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   const csp = buildCsp(nonce, isDev);
 
+  const { pathname } = request.nextUrl;
+  const startsInFrench = (pathname === "/fr" || pathname.startsWith("/fr/")) && !request.cookies.has(LOCALE_COOKIE);
+  // Also on the request: the root layout gives the app its texts from this first page on.
+  if (startsInFrench) request.cookies.set(LOCALE_COOKIE, "fr");
+
   // Forward the nonce as a request header so server components (layout.tsx)
   // can read it via `headers()` and put it on their own inline <script> tags.
   const requestHeaders = new Headers(request.headers);
@@ -68,7 +77,16 @@ export function proxy(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
-  if (isUnlistedPage(request.nextUrl.pathname)) response.headers.set("X-Robots-Tag", "noindex");
+  if (startsInFrench) {
+    // The same cookie as `saveLocale`, which changes it from the page: not httpOnly.
+    response.cookies.set(LOCALE_COOKIE, "fr", {
+      path: "/",
+      maxAge: ONE_YEAR_IN_SECONDS,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+    });
+  }
+  if (isUnlistedPage(pathname)) response.headers.set("X-Robots-Tag", "noindex");
   return response;
 }
 

@@ -1,3 +1,4 @@
+import { errorForLog } from "@/lib/observability/error-reporting";
 import { createUIMessageStream, streamText, type ModelMessage, type UIMessage } from "ai";
 import { sanitizeForPrompt } from "@/lib/prompt-sanitizer";
 import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
@@ -57,6 +58,8 @@ type TwoPassBuilderParams = {
   reservation?: BudgetReservation | null;
   /** The saved message the page answers. */
   questionId?: string;
+  /** Saved after the answer, when the attached files were not saved. */
+  filesNote?: string | null;
   /** When the build must be over (ms): the platform stops the request soon after, and everything is lost. */
   deadlineAt?: number;
   /** Until when a creation that can already be shown is still improved (ms). The deadline by default. */
@@ -77,7 +80,7 @@ function safeRecordBuilderMetric(input: {
   try {
     recordBuilderMetric(input);
   } catch (error) {
-    console.warn("[chat] builder metric recording failed:", error instanceof Error ? error.message : error);
+    console.warn("[chat] builder metric recording failed:", errorForLog(error));
   }
 }
 
@@ -262,7 +265,7 @@ async function validateBundle(artifact: BuilderArtifact | null): Promise<Validat
     if (!files || Object.keys(files).length === 0) return undefined;
     return await validateGeneratedModule(files);
   } catch (err) {
-    console.warn("[two-pass-builder] artifact validation failed:", err instanceof Error ? err.message : err);
+    console.warn("[two-pass-builder] artifact validation failed:", errorForLog(err));
     return undefined;
   }
 }
@@ -405,6 +408,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     userId,
     chatId,
     questionId,
+    filesNote,
     deadlineAt = Infinity,
     improveUntil = deadlineAt,
     stopSignal,
@@ -510,7 +514,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           providerMetadata: { ...draft.providerMetadata, builderTwoPass: true, builderIncomplete: draft.incomplete },
         });
         if (shouldPersist && chatId) {
-          await saveMessage({ chatId, role: "assistant", answerTo: questionId, content: notice, parts: [{ type: "text", text: notice }] });
+          await saveMessage({ chatId, role: "assistant", answerTo: questionId, note: fileRefusal?.() ? null : filesNote, content: notice, parts: [{ type: "text", text: notice }] });
         }
         writer.write({ type: "finish-step" });
         writer.write({ type: "finish", finishReason: "stop" });
@@ -663,7 +667,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             validationRepair.accepted = true;
           }
         } catch (err) {
-          console.warn("[two-pass-builder] validation repair failed:", err instanceof Error ? err.message : err);
+          console.warn("[two-pass-builder] validation repair failed:", errorForLog(err));
         }
       }
       const validationNote =
@@ -721,6 +725,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           chatId,
           role: "assistant",
           answerTo: questionId,
+          note: filesNote,
           content: validationNote ? `${finalText}\n\n${validationNote}` : finalText,
           parts: validationNote
             ? [
@@ -741,7 +746,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             payload: artifact.payload,
           });
         } catch (err) {
-          console.warn("[two-pass-builder] artifact version save failed:", err instanceof Error ? err.message : err);
+          console.warn("[two-pass-builder] artifact version save failed:", errorForLog(err));
         }
       }
 

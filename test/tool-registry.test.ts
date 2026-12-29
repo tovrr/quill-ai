@@ -34,7 +34,7 @@ const TOOL_NAMES_BEFORE_THE_REGISTRY = [
 const RUN_CODE_DESCRIPTION_BEFORE =
   "Execute Python code in a sandboxed environment and return stdout, stderr, and exit code. " +
   "Use this to run computations, test logic, or validate code. " +
-  "The sandbox has no filesystem persistence between calls.";
+  "The sandbox has no filesystem persistence between calls and no internet access.";
 
 const SEARCH_KNOWLEDGE_BASE_DESCRIPTION_BEFORE =
   "Search the user's personal knowledge base for relevant information. " +

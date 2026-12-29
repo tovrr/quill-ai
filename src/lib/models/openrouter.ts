@@ -1,6 +1,8 @@
 // Auto-selects the best available free model from OpenRouter.
 // Results are cached per-process for 1 hour so we don't hit the API on every request.
 
+import { errorForLog } from "@/lib/observability/error-reporting";
+
 type OpenRouterModel = {
   id: string;
   context_length: number;
@@ -77,7 +79,7 @@ export async function getBestFreeModel(apiKey: string): Promise<string> {
   } catch (err) {
     console.warn(
       "[openrouter-models] Failed to fetch models, using fallback:",
-      err instanceof Error ? err.message : err
+      errorForLog(err),
     );
     // Return last cached value if we have one (even expired), else hardcoded fallback.
     if (cached) return cached.modelId;

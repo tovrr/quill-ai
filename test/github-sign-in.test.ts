@@ -72,6 +72,7 @@ async function signInWithGithub(auth: Auth) {
     githubUrl: new URL(url),
     page: new URL(back.headers.get("location")!, SITE),
     signedIn: back.headers.getSetCookie().some((value) => /session_token=[^;]/.test(value)),
+    remembered: back.headers.getSetCookie().some((value) => /known_browser_\w+=[^;]/.test(value)),
   };
 }
 
@@ -106,7 +107,7 @@ describe("GitHub sign-in", () => {
     const auth = await loadAuth();
     expect(Object.keys(auth.options.socialProviders)).toEqual(["google"]);
     expect(auth.options.user).not.toHaveProperty("validateUserInfo");
-    expect(auth.options.databaseHooks).toBeUndefined();
+    expect(auth.options.databaseHooks?.account).toBeUndefined();
     expect((await pressButton(auth)).ok).toBe(false);
   }, 20_000); // The first load of the auth settings can take over 5 s on a busy machine.
 
@@ -152,8 +153,9 @@ describe("GitHub sign-in", () => {
 
   it("joins the account of the same address when both sides have confirmed it", async () => {
     addUser(true, "google");
-    const { signedIn } = await signInWithGithub(await loadAuth());
+    const { signedIn, remembered } = await signInWithGithub(await loadAuth());
     expect(signedIn).toBe(true);
+    expect(remembered).toBe(true);
     expect(rows("user")).toHaveLength(1);
     expect(rows("account").map((row) => [row.userId, row.providerId])).toEqual([["u1", "google"], ["u1", "github"]]);
     expect(rows("account")[0].accessToken).toBe("kept");

@@ -10,7 +10,8 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "f
 vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit }));
 
 import { tokenFromHash } from "@/lib/auth/password-forms";
-import { resetEmail, resetLink, sendPasswordReset } from "@/lib/auth/password-reset";
+import { resetEmail, sendPasswordReset } from "@/lib/auth/password-reset";
+import { accountLink } from "@/lib/email/account-email";
 import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 
 const request = { user: { id: "u1", email: "ana@example.com" }, token: "tok123", origin: "https://nirlo.app" };
@@ -34,7 +35,7 @@ afterEach(() => {
 
 describe("the link of a forgotten password", () => {
   it("keeps the token in the fragment, where the page finds it", () => {
-    const url = new URL(resetLink("https://nirlo.app", "a+b/c&d"));
+    const url = new URL(accountLink("https://nirlo.app", "/reset-password", "a+b/c&d"));
     expect(url.pathname + url.search).toBe("/reset-password");
     expect(tokenFromHash(url.hash)).toBe("a+b/c&d");
     expect(tokenFromHash("")).toBe("");
@@ -47,7 +48,7 @@ describe("the email of a forgotten password", () => {
     ["en", inEnglish, "ignore this email"],
     ["fr", french, "ignorez cet e-mail"],
   ] as const)("holds the link in its two versions: %s", (locale, t, words) => {
-    const link = resetLink("https://nirlo.app", "tok123");
+    const link = accountLink("https://nirlo.app", "/reset-password", "tok123");
     const email = resetEmail({ to: "ana@example.com", link, locale, t });
     for (const body of [email.text, email.html]) {
       expect(body).toContain(link);

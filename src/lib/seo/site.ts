@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { sitePath, type SitePage } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
+import { X_HANDLE } from "@/lib/seo/organization";
 
 /** Public base URL used by robots.txt and the sitemap. */
 export function getSiteUrl(): string {
@@ -16,10 +17,10 @@ export function getSiteUrl(): string {
 }
 
 /** Marketing pages that search engines may index. */
-export const PUBLIC_PAGES = ["/", "/pricing", "/about", "/docs", "/privacy", "/terms", "/delete-account"] as const;
+export const PUBLIC_PAGES = ["/", "/pricing", "/about", "/docs", "/privacy", "/terms", "/security", "/delete-account"] as const;
 
 /** The pages that also exist in French, at /fr. */
-export const TRANSLATED_PAGES: readonly SitePage[] = ["/", "/pricing", "/about", "/delete-account"];
+export const TRANSLATED_PAGES: readonly SitePage[] = ["/", "/pricing", "/about", "/security", "/delete-account"];
 
 const siteUrl = (base: string, path: string) => (path === "/" ? base : `${base}${path}`);
 
@@ -47,7 +48,7 @@ export function frenchMetadata(input: { page: SitePage; title: string; shareTitl
       url: languageUrls(page).fr,
       images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Nirlo" }],
     },
-    twitter: { card: "summary_large_image", title: shareTitle, description, images: ["/twitter-image"] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: shareTitle, description, images: ["/twitter-image"] },
     alternates: siteAlternates("fr", page),
   };
 }
@@ -67,7 +68,7 @@ export function englishMetadata(input: { path: (typeof PUBLIC_PAGES)[number]; ti
       url,
       images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Nirlo social preview" }],
     },
-    twitter: { card: "summary_large_image", title, description, images: ["/twitter-image"] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title, description, images: ["/twitter-image"] },
     alternates: page ? siteAlternates("en", page) : { canonical: url },
   };
 }
@@ -76,7 +77,7 @@ export function englishMetadata(input: { path: (typeof PUBLIC_PAGES)[number]; ti
  * App screens that anyone can open but that hold nothing to find in a search. They stay crawlable,
  * because a crawler has to read the page to see that it must not be indexed.
  */
-const UNLISTED_PAGES = ["/login", "/forgot-password", "/reset-password", "/templates", "/skills", "/mcp", "/runtimes"];
+const UNLISTED_PAGES = ["/login", "/forgot-password", "/reset-password", "/verify-email", "/templates", "/skills", "/mcp", "/runtimes"];
 
 export function isUnlistedPage(pathname: string): boolean {
   return UNLISTED_PAGES.includes(pathname);

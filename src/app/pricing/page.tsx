@@ -5,7 +5,7 @@ export const metadata = englishMetadata({
   path: "/pricing",
   title: "Pricing — Nirlo",
   description:
-    "Start free with Fast mode, web search with sources and the app builder. Upgrade to Pro for Think and Pro modes and higher limits.",
+    "See what Claude Code does for free. With Pro, approve its risky commands or stop it. Chat, web search and app builder included.",
 });
 
 export default function PricingPage() {

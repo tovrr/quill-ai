@@ -8,9 +8,10 @@ const mocks = vi.hoisted(() => ({
   saveMessage: vi.fn(),
   getChatById: vi.fn(),
   countSavedImages: vi.fn(),
-  getStoredImageBytes: vi.fn(),
+  getStoredFileBytes: vi.fn(),
   saveGeneratedImage: vi.fn(),
   paid: false,
+  imagesToday: 0,
 }));
 
 vi.mock("ai", () => ({ generateImage: mocks.generateImage }));
@@ -19,13 +20,13 @@ vi.mock("@/lib/auth/server", () => ({
   auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "" } }) } },
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }) } }));
+vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ where: async () => [{ count: mocks.imagesToday }] }) }) } }));
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
   getChatById: mocks.getChatById,
   countSavedImages: mocks.countSavedImages,
-  getStoredImageBytes: mocks.getStoredImageBytes,
+  getStoredFileBytes: mocks.getStoredFileBytes,
   saveGeneratedImage: mocks.saveGeneratedImage,
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
@@ -55,9 +56,10 @@ const SAVED = { url: "/api/files/img-1", text: "![a red bicycle](/api/files/img-
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.paid = false;
+  mocks.imagesToday = 0;
   for (const level of ["info", "log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
   mocks.countSavedImages.mockResolvedValue(0);
-  mocks.getStoredImageBytes.mockResolvedValue(0);
+  mocks.getStoredFileBytes.mockResolvedValue(0);
   mocks.saveMessage.mockResolvedValue({});
   mocks.saveGeneratedImage.mockResolvedValue(SAVED);
   mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "AAAA" }, usage: {} });
@@ -145,17 +147,17 @@ describe("/api/generate-image: storage brake for the whole app", () => {
   };
 
   it("saves the image just under 500 MB", async () => {
-    mocks.getStoredImageBytes.mockResolvedValue(499_999_999);
+    mocks.getStoredFileBytes.mockResolvedValue(499_999_999);
     expect(await (await send({ prompt: "a", chatId: "chat-1" })).json()).toMatchObject(SAVED);
   });
 
   it("shows the image once without saving it from 500 MB", async () => {
-    mocks.getStoredImageBytes.mockResolvedValue(500_000_000);
+    mocks.getStoredFileBytes.mockResolvedValue(500_000_000);
     await expectShownOnce(await send({ prompt: "a", chatId: "chat-1" }));
   });
 
   it("follows MAX_STORED_IMAGE_BYTES, and ignores a value that is not a number", async () => {
-    mocks.getStoredImageBytes.mockResolvedValue(1000);
+    mocks.getStoredFileBytes.mockResolvedValue(1000);
     vi.stubEnv("MAX_STORED_IMAGE_BYTES", "abc");
     expect(await (await send({ prompt: "a", chatId: "chat-1" })).json()).toMatchObject(SAVED);
     mocks.saveGeneratedImage.mockClear();
@@ -204,7 +206,7 @@ describe("/api/generate-image: failures", () => {
 
     it("still shows it once when it cannot be saved, within the response limit", async () => {
       mocks.generateImage.mockResolvedValue(await bigPng());
-      mocks.getStoredImageBytes.mockResolvedValue(500_000_000);
+      mocks.getStoredFileBytes.mockResolvedValue(500_000_000);
       const res = await send({ prompt: "a", chatId: "chat-1" });
       const body = await res.text();
       expect(res.status).toBe(200);
@@ -221,5 +223,18 @@ describe("/api/generate-image: failures", () => {
       expect(await res.json()).toEqual({ error: IMAGE_TOO_LARGE_TEXT });
       expect(mocks.saveMessage).toHaveBeenLastCalledWith({ chatId: "chat-1", role: "assistant", content: IMAGE_TOO_LARGE_TEXT });
     });
+  });
+});
+
+describe("/api/generate-image once the images of the day are used", () => {
+  it.each([false, true])("says to come back tomorrow and sells nothing (paid: %s)", async (paid) => {
+    mocks.paid = paid;
+    mocks.imagesToday = 1000;
+    const res = await send({ prompt: "a" });
+    expect(res.status).toBe(429);
+    const { message } = await res.json();
+    expect(message).toContain("Try again tomorrow.");
+    expect(message).not.toMatch(/upgrade|\bPro\b/i);
+    expect(mocks.generateImage).not.toHaveBeenCalled();
   });
 });

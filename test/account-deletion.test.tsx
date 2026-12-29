@@ -203,6 +203,7 @@ describe("POST /api/auth/delete-user", () => {
     expect(mocks.closePage.mock.calls).toEqual([["cs_mine"]]);
     expect(mocks.closePage.mock.invocationCallOrder[0]).toBeLessThan(mocks.subscriptions.mock.invocationCallOrder[0]);
     expect(store.user).toHaveLength(0);
+    expect(mocks.customers).toHaveBeenCalledWith({ email: "test@example.com", limit: 100 });
   });
 
   it("keeps the account when a payment page cannot be closed", async () => {

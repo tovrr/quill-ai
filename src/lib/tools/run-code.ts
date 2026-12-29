@@ -5,7 +5,7 @@ import { executeCode } from "@/lib/execution/service";
 export const RUN_CODE_DESCRIPTION =
   "Execute Python code in a sandboxed environment and return stdout, stderr, and exit code. " +
   "Use this to run computations, test logic, or validate code. " +
-  "The sandbox has no filesystem persistence between calls.";
+  "The sandbox has no filesystem persistence between calls and no internet access.";
 
 export const runCodeInputSchema = jsonSchema<{ code: string; language: "python" }>({
   type: "object",

@@ -64,7 +64,8 @@ export const AUTOPILOT_MAX_STEPS = 5;
  */
 export const AUTOPILOT_MAX_ATTEMPTS = 2;
 
-const SUMMARY_MAX_CHARS = 2_000;
+/** Enough for a whole answer. The guide gives this number (src/lib/docs/guides.ts). */
+export const SUMMARY_MAX_CHARS = 20_000;
 const CHAT_TITLE_MAX_CHARS = 80;
 
 export type WorkflowMode = "observe" | "active";
@@ -183,7 +184,8 @@ function estimateTokens(prompt: string): number {
 }
 
 // The workflow row carries no e-mail, so a paid plan granted only through
-// PAID_USER_EMAILS resolves as free here (the stricter budget).
+// PAID_USER_EMAILS resolves as free here (the stricter budget), except while its trial runs: the
+// trial resolves as paid, and resolveBudgetPlan then gives it Pro's line.
 async function resolveTier(userId: string): Promise<"free" | "pro"> {
   const entitlement = await resolveUserEntitlements({ userId });
   return entitlement.canUsePaidModes ? "pro" : "free";

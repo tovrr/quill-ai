@@ -292,8 +292,13 @@ const REDIRECTIONS = [/(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g, /(?:(?<=^|\s)\d
 /** `A=\> git push` writes nowhere: after a backslash, the sign can be a character of the word. */
 const ESCAPED_SIGN = /\\[^\s\\<>]*[<>]/;
 const REAL_REDIRECTION = /(?:(?<=^|\s)\d+)?(?<!\\)[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g;
-/** `{fd}>log rm x` keeps the number of the open file in `fd`. */
-const NAMED_REDIRECTION = /(?<=^|[\s;&|("'`])\{\w+\}(?=[<>])/gm;
+/** `{fd}>log rm x` keeps the number of the open file in `fd`, and `{a[0]}>` in a list. */
+const NAMED_REDIRECTION = /(?<=^|[\s;&|("'`])\{\w+(?:\[(?:[^\s{}]|\$\{[^\s{}]*\})+\])?\}(?=[<>])/gm;
+/**
+ * `>|` writes to a file, it is not a pipe. After an odd number of backslashes, its sign is only a
+ * character. A command in a command is read twice by the shell, so any backslash counts in a second reading.
+ */
+const FORCED_REDIRECTIONS = [/>\|(?<=(?<!\\)(?:\\\\)*>\|)/g, /(?<!\\)>\|/g];
 
 const blank = (text, filler = " ") => text.replace(/[^\n]/g, filler);
 
@@ -330,7 +335,7 @@ function withoutHeredocs(text) {
  * written with `<<EOF`, and quoted words such as a commit message. A text given to a shell stays.
  * `${…}` and `{a,b}` are one word, and with `outer`, `$(…)` too: `git -C "$(pwd)" push`.
  */
-function commandsOnly(command, powershell, outer) {
+function commandsOnly(command, powershell, outer, forced = FORCED_REDIRECTIONS[0]) {
   const joined = command.replace(powershell ? /`\n/g : /\\\n/g, "  ");
   const code = withoutHeredocs(joined);
   const quoted = powershell ? /"[^"]*"|'[^']*'/g : /\\["']|"(?:\\[\s\S]|[^"\\])*"|'[^']*'/g;
@@ -345,8 +350,7 @@ function commandsOnly(command, powershell, outer) {
   });
   const oneWord = (text) => "_".repeat(text.length);
   let read = words.replace(/\$?\{[^{}\s]*\}/g, oneWord);
-  // `>|` writes to a file, it is not a pipe.
-  if (!powershell) read = read.replace(/(?<!\\)>\|/g, ">>");
+  if (!powershell) read = read.replace(forced, ">>");
   if (!outer) return read;
   for (let depth = 0; depth < 5; depth++) read = read.replace(/\$\([^()]*\)/g, oneWord);
   return powershell ? read : read.replace(/`[^`\n]*`/g, oneWord);
@@ -379,7 +383,9 @@ export function findRisks(tool, command) {
   // with what `$(…)` runs, then with `$(…)` as one word of the command around it. And again without
   // `{fd}` in front of a redirection: a reading more can only find more.
   const texts = powershell ? [source] : [source, source.replace(NAMED_REDIRECTION, (name) => blank(name))];
-  for (const clean of new Set(texts.flatMap((text) => [commandsOnly(text, powershell, false), commandsOnly(text, powershell, true)]))) {
+  const forced = source.includes("\\>|") ? FORCED_REDIRECTIONS : [FORCED_REDIRECTIONS[0]];
+  const cleaned = texts.flatMap((text) => forced.flatMap((sign) => [false, true].map((outer) => commandsOnly(text, powershell, outer, sign))));
+  for (const clean of new Set(cleaned)) {
     for (const part of clean.matchAll(/[^;&|(){}\n`]+/g)) {
       const commands = new Set(REDIRECTIONS.map((redirection) => part[0].replace(redirection, " ")));
       if (ESCAPED_SIGN.test(part[0])) commands.add(part[0]).add(part[0].replace(REAL_REDIRECTION, " "));

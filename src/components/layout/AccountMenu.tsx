@@ -138,7 +138,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
                   size="sm"
                   className="mt-2 h-auto px-0 py-0 text-[11px] text-quill-muted transition-colors hover:bg-transparent hover:text-quill-text"
                 >
-                  {t("Upgrade")}
+                  {t("See plans")}
                 </Button>
               )}
             </div>
