@@ -5,7 +5,7 @@ export const metadata = englishMetadata({
   path: "/about",
   title: "About Nirlo — Secure Control Center for AI Agents",
   description:
-    "Nirlo is a secure control center for AI agents: research with cited sources, write, build pages and apps you can preview, and schedule tasks with Autopilot.",
+    "Nirlo shows what Claude Code does and, with Pro, lets you approve its risky commands or stop it. A chat to research, write and build is included.",
 });
 
 export default function AboutPage() {

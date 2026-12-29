@@ -15,12 +15,14 @@ import { PLACEHOLDERS, STARTER_PROMPTS, suggestionToAccept } from "@/components/
 import { ACTIVITY_ROWS } from "@/components/home/ActivityPreview";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { checkoutText } from "@/components/pricing/CheckoutButton";
-import { KILLERS } from "@/lib/ai/killers";
+import { ACTIVE_WORKFLOW_LIMITS } from "@/lib/autopilot/active-limit";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { detectResearchIntent } from "@/lib/chat/research-intent";
+import { AGENT_ACTIONS_RETENTION_DAYS } from "@/lib/data/agent-actions";
 import { FR } from "@/lib/i18n/fr";
 import { CHECKOUT_FR, HERO_FR } from "@/lib/i18n/site-client-fr";
 import { SITE_FR } from "@/lib/i18n/site-fr";
+import { PLANS } from "@/lib/stripe/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi.fn(), resolvedTheme: "light" }) }));
@@ -63,7 +65,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "nirlo.app/agent", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", "© 2026 Nirlo", "LinkedIn", ...KILLERS.map(({ name }) => name)];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", "© 2026 Nirlo", "LinkedIn"];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 
@@ -93,13 +95,6 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
 });
 
 describe("French texts of the site", () => {
-  it("hold every text of the specialists", () => {
-    for (const { tagline, description } of KILLERS) {
-      expect(SITE_FR).toHaveProperty([tagline]);
-      expect(SITE_FR).toHaveProperty([description]);
-    }
-  });
-
   it("writes prices the French way", () => {
     const html = render(<FrenchPricingPage />);
     expect(html).toContain(">14,99\u00a0€</span>");
@@ -132,6 +127,14 @@ describe("French texts of the site", () => {
 });
 
 describe("no promise the app does not keep", () => {
+  it("gives the real numbers of the log and of Autopilot, and what only Pro can do", () => {
+    expect(PLANS.FREE.features).toContain(`Log of the actions of Claude Code and your chats, kept for ${AGENT_ACTIONS_RETENTION_DAYS} days`);
+    expect(PLANS.FREE.features).toContain(`Autopilot: ${ACTIVE_WORKFLOW_LIMITS.free} active workflows`);
+    expect(PLANS.PRO.features).toContain(`Autopilot: ${ACTIVE_WORKFLOW_LIMITS.pro} active workflows`);
+    expect(PLANS.FREE.features.join(" ")).not.toMatch(/approve|stop/i);
+    expect(render(<PricingPage />)).toContain("not all of them");
+  });
+
   it("has no community support and no annual plan notice", () => {
     for (const html of [render(<PricingPage />), render(<FrenchPricingPage />)]) expect(html).not.toMatch(/community|communaut|notify|préviendrons/i);
   });

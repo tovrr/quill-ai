@@ -21,7 +21,7 @@ const QUESTIONS: { q: SiteMessage; a: SiteMessage }[] = [
   },
   {
     q: "What does the free trial include?",
-    a: "Every new account gets 7 days of Pro: Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.",
+    a: "Every new account gets 7 days of Pro: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.",
   },
   {
     q: "What happens when I hit my message limit?",
@@ -38,8 +38,8 @@ const QUESTIONS: { q: SiteMessage; a: SiteMessage }[] = [
     a: "Not yet. Plans are billed monthly.",
   },
   {
-    q: "Can I customize output behavior?",
-    a: "Yes. Pick a preset or write your own instructions, and Nirlo applies them to your chats.",
+    q: "Does Nirlo block every risky command?",
+    a: "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions.",
   },
 ];
 
@@ -77,7 +77,7 @@ export function PricingView({ locale }: { locale: Locale }) {
       >
         <h1 className="text-3xl sm:text-5xl font-[family-name:var(--font-sora)] font-semibold tracking-[-0.03em] mb-4">{t("Simple pricing")}</h1>
         <p className="text-quill-muted text-base sm:text-lg max-w-lg mx-auto">
-          {t("Start free. Pro adds deeper reasoning and higher daily limits.")}
+          {t("Seeing what Claude Code does is free. With Pro, approve its risky commands or stop it.")}
         </p>
         <p className="mt-3 text-xs text-quill-accent font-medium">
           {t("No hidden fees. Every new account gets a 7-day Pro trial.")}
