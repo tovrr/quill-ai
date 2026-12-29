@@ -1,8 +1,6 @@
 import type { KillerExecutionPolicy } from "@/lib/ai/killer-autonomy";
 import { createKillerExecutionPolicy } from "@/lib/ai/killer-autonomy";
 
-export type KillerIconKey = "code" | "flow" | "idea" | "research" | "pen";
-
 export interface Killer {
   id: string;
   name: string;
@@ -10,7 +8,6 @@ export interface Killer {
   tagline: string;
   description: string;
   accent: string;
-  iconKey: KillerIconKey;
   systemPrompt: string;
   executionPolicy: KillerExecutionPolicy;
 }
@@ -52,7 +49,6 @@ export const KILLERS: Killer[] = [
     tagline: "Full-stack engineering",
     description: "Expert programmer for any language or stack — writes, reviews, debugs, and architects code.",
     accent: "#EF4444",
-    iconKey: "code",
     executionPolicy: createKillerExecutionPolicy(
       "checkpointed-auto",
       {
@@ -81,7 +77,6 @@ export const KILLERS: Killer[] = [
     tagline: "Peak performance & focus",
     description: "Optimizes your workflows, habits, and systems — turns chaos into structured execution.",
     accent: "#10b981",
-    iconKey: "flow",
     executionPolicy: createKillerExecutionPolicy(
       "propose",
       {
@@ -111,7 +106,6 @@ Areas of expertise: task management, focus systems, habit formation, meeting des
     tagline: "Creative ideation & innovation",
     description: "Unlocks unconventional thinking — pushes beyond the obvious to generate breakthrough ideas.",
     accent: "#f59e0b",
-    iconKey: "idea",
     executionPolicy: createKillerExecutionPolicy(
       "assist",
       {
@@ -142,7 +136,6 @@ Areas: product ideation, business models, marketing campaigns, creative projects
     tagline: "Research & deep analysis",
     description: "Rigorous researcher who synthesizes complex information into clear, actionable insights.",
     accent: "#06b6d4",
-    iconKey: "research",
     executionPolicy: createKillerExecutionPolicy(
       "propose",
       {
@@ -175,7 +168,6 @@ Areas: market research, competitive analysis, academic topics, technology landsc
     tagline: "Writing & content creation",
     description: "Craft compelling narratives, sharp copy, and polished content for any audience or format.",
     accent: "#f472b6",
-    iconKey: "pen",
     executionPolicy: createKillerExecutionPolicy(
       "assist",
       {
