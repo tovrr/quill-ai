@@ -2,16 +2,21 @@ import { spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { shortFolder } from "../integrations/claude-code/scripts/action.mjs";
 
 const script = path.resolve(__dirname, "../integrations/claude-code/scripts/guard.mjs");
+
+// Each request for an approval waits 2 seconds before it looks at the answer.
+vi.setConfig({ testTimeout: 20_000 });
 
 let server: Server;
 let address: string;
 let checked: unknown[] = [];
 let checkAnswer: { status?: number; body: object | string };
 let requestStatus: string;
+/** The next answers about the request, before `requestStatus`. */
+let requestAnswers: unknown[] = [];
 
 beforeAll(async () => {
   server = createServer(async (request, response) => {
@@ -22,7 +27,8 @@ beforeAll(async () => {
       response.statusCode = checkAnswer.status ?? 200;
       response.end(typeof checkAnswer.body === "string" ? checkAnswer.body : JSON.stringify(checkAnswer.body));
     } else {
-      response.end(JSON.stringify({ status: request.url === "/api/agent/check/r1" ? requestStatus : "wrong address" }));
+      const early = requestAnswers.splice(0, 1);
+      response.end(JSON.stringify(early.length > 0 ? early[0] : { status: request.url === "/api/agent/check/r1" ? requestStatus : "wrong address" }));
     }
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -108,6 +114,16 @@ describe("the check before an action of Claude Code", () => {
     checkAnswer = { body: { decision: "ask", id: "r1", unchanged: true } };
     requestStatus = status;
     expect((await run()).out).toMatchObject({ hookSpecificOutput: { permissionDecision: decision } });
+  });
+
+  it.each(["false", "true"])("still waits after an answer that says nothing, with strict mode %s", async (strict) => {
+    checkAnswer = { body: { decision: "ask", id: "r1", unchanged: true } };
+    requestStatus = "denied";
+    requestAnswers = [null];
+    const { code, out } = await run({ CLAUDE_PLUGIN_OPTION_STRICT_MODE: strict });
+    expect(code).toBe(0);
+    expect(out).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    expect(requestAnswers).toEqual([]);
   });
 
   it.each([

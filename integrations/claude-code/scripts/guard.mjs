@@ -44,7 +44,8 @@ async function waitForAnswer(id, key, seenWhole) {
   while (Date.now() - started < MAX_WAIT_MS) {
     // Every 2 seconds in the first minute, then every 5.
     await sleep(Date.now() - started < 60_000 ? 2_000 : 5_000);
-    const { status } = await callNirlo(`/api/agent/check/${encodeURIComponent(id)}`, key).catch(() => ({ status: "pending" }));
+    // No answer, or one that says nothing: the action still waits.
+    const status = (await callNirlo(`/api/agent/check/${encodeURIComponent(id)}`, key).catch(() => null))?.status;
     if (status === "approved") return seenWhole ? answer("allow", "Approved in Nirlo.") : undefined;
     if (status === "stopped") return stop();
     if (status === "denied") return answer("deny", REFUSED);

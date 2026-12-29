@@ -293,7 +293,7 @@ const REDIRECTIONS = [/(?:(?<=^|\s)\d+)?[<>]+[^\S\n]*[^\s<>]*/g, /(?:(?<=^|\s)\d
 const ESCAPED_SIGN = /\\[^\s\\<>]*[<>]/;
 const REAL_REDIRECTION = /(?:(?<=^|\s)\d+)?(?<!\\)[<>]+[^\S\n]*(?:\\.|[^\s<>\\])*/g;
 /** `{fd}>log rm x` keeps the number of the open file in `fd`, and `{a[0]}>` in a list. */
-const NAMED_REDIRECTION = /(?<=^|[\s;&|("'`])\{\w+(?:\[(?:[^\s[\]{}]|\[[^\s[\]{}]*\])+\])?\}(?=[<>])/gm;
+const NAMED_REDIRECTION = /(?<=^|[\s;&|("'`])\{\w+(?:\[(?:[^\s{}]|\$\{[^\s{}]*\})+\])?\}(?=[<>])/gm;
 /**
  * `>|` writes to a file, it is not a pipe. After an odd number of backslashes, its sign is only a
  * character. A command in a command is read twice by the shell, so any backslash counts in a second reading.
