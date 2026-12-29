@@ -50,7 +50,13 @@ ${p("support@nirlo.app", "#52525b")}
   };
 }
 
-type Limit = { key: string; max: number; windowMs: number };
+type Limit = {
+  key: string;
+  max: number;
+  windowMs: number;
+  /** An email to us when exactly this many are left. The count is shared, so one request only sees that number. */
+  notice?: { remaining: number; email: Email };
+};
 
 /**
  * Sends the email after the response, unless one of the limits is reached. A failure is only
@@ -59,12 +65,19 @@ type Limit = { key: string; max: number; windowMs: number };
 export function sendAfterResponse({ email, name, route, limits }: { email: Email; name: string; route: string; limits: Limit[] }) {
   after(async () => {
     try {
-      for (const limit of limits) {
-        if ((await checkRateLimit(limit)).allowed) continue;
-        console.warn(JSON.stringify({ event: `${name}.limited` }));
-        return;
+      const notices: Email[] = [];
+      for (const { notice, ...limit } of limits) {
+        const { allowed, remaining } = await checkRateLimit(limit);
+        if (!allowed) {
+          console.warn(JSON.stringify({ event: `${name}.limited` }));
+          return;
+        }
+        if (notice && notice.remaining === remaining) notices.push(notice.email);
       }
-      await sendEmail(email);
+      // Each on its own: the notice leaves even when the email of the person is refused.
+      for (const each of [email, ...notices]) {
+        await sendEmail(each).catch((error: unknown) => reportServerError({ source: "api", route, error }));
+      }
     } catch (error) {
       await reportServerError({ source: "api", route, error });
     }

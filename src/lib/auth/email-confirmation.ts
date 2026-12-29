@@ -20,6 +20,20 @@ const MAX_EMAILS_PER_IP = 2 * NEW_ACCOUNTS.max;
 /** Emails of all accounts in a day, fewer than the service sends. */
 export const MAX_EMAILS_PER_DAY = EMAILS_PER_DAY - 30;
 
+/** Confirmation emails left in the day when we are told, once: a fifth of them. */
+const NOTICE_REMAINING = Math.floor(MAX_EMAILS_PER_DAY / 5);
+
+/** For us, in French, without any address of a person. */
+function limitNotice(): Email {
+  const subject = "Nirlo : la limite d’e-mails de confirmation du jour approche";
+  const lines = [
+    `${MAX_EMAILS_PER_DAY - NOTICE_REMAINING} e-mails de confirmation sont partis aujourd’hui, sur ${MAX_EMAILS_PER_DAY}.`,
+    "Une fois la limite atteinte, les nouveaux comptes devront attendre demain (minuit UTC) pour confirmer leur adresse. La connexion et les e-mails de mot de passe continuent.",
+    "À faire : regarder les envois dans Resend. Si ce sont de vraies inscriptions, passer à une offre plus grande, puis changer EMAILS_PER_DAY dans le code.",
+  ];
+  return { to: "support@nirlo.app", subject, text: lines.join("\n\n"), html: lines.map((line) => `<p>${line}</p>`).join("\n") };
+}
+
 const dayLimit = () => ({
   key: `email-confirmation-day:${new Date().toISOString().slice(0, 10)}`,
   max: MAX_EMAILS_PER_DAY,
@@ -71,7 +85,7 @@ export async function sendEmailConfirmation({
       { key: `email-confirmation:${user.id}`, max: MAX_EMAILS, windowMs: HOUR_MS },
       { key: `email-confirmation-ip:${ip}`, max: MAX_EMAILS_PER_IP, windowMs: 24 * HOUR_MS },
       // Last, so that an email refused above does not use it.
-      dayLimit(),
+      { ...dayLimit(), notice: { remaining: NOTICE_REMAINING, email: limitNotice() } },
     ],
   });
 }
