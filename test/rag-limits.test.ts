@@ -37,7 +37,9 @@ describe.each([
 ])("/api/rag/$name", ({ post, body, perDay, ok, embed, long }) => {
   it("answers up to its daily limit, counted per account", async () => {
     for (let i = 0; i < perDay; i += 1) expect((await post(request(body))).status).toBe(ok);
-    expect((await post(request(body))).status).toBe(429);
+    const refused = await post(request(body));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(embed).toHaveBeenCalledTimes(perDay);
     mocks.userId = `reader-${++user}`;
     expect((await post(request(body))).status).toBe(ok);
@@ -56,4 +58,9 @@ describe.each([
     expect([res.status, await res.json()]).toEqual([500, { error: "Embedding failed" }]);
     expect(JSON.stringify(log.mock.calls)).not.toContain("raw provider text");
   });
+});
+
+it("cuts a document title at 255 characters", async () => {
+  await ingest(request({ title: "t".repeat(300), content: "Hello" }));
+  expect(mocks.insert.mock.calls[0][0]).toMatchObject({ title: "t".repeat(255) });
 });

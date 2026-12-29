@@ -9,10 +9,15 @@ const EMBED_DIMS = 1536;
 
 export { EMBED_DIMS };
 
+/** `code` is what the log keeps of the error (describeErrorForLog): the HTTP status, or the missing setting. */
+function embeddingError(message: string, code: string): Error {
+  return Object.assign(new Error(message), { code });
+}
+
 async function callEmbeddingAPI(inputs: string[]): Promise<number[][]> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    throw new Error("OPENAI_API_KEY is not set — required for RAG embeddings.");
+    throw embeddingError("OPENAI_API_KEY is not set — required for RAG embeddings.", "missing_api_key");
   }
 
   const res = await fetch(OPENAI_EMBED_URL, {
@@ -26,7 +31,7 @@ async function callEmbeddingAPI(inputs: string[]): Promise<number[][]> {
 
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`OpenAI embedding API error ${res.status}: ${body}`);
+    throw embeddingError(`OpenAI embedding API error ${res.status}: ${body}`, String(res.status));
   }
 
   const json = (await res.json()) as { data: { index: number; embedding: number[] }[] };

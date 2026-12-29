@@ -15,7 +15,8 @@ import { db } from "@/db";
 import { ragDocuments, ragChunks } from "@/db/schema";
 import { chunkText } from "@/lib/rag/chunk";
 import { embedBatch } from "@/lib/rag/embed";
-import { consumeRagQuota, RAG_LIMITS } from "@/lib/rag/limits";
+import { retryHeaders } from "@/lib/data/write-limits";
+import { RAG_LIMITS, refuseRagRequest } from "@/lib/rag/limits";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 
 export const runtime = "nodejs";
@@ -47,8 +48,9 @@ export async function POST(req: Request) {
   if (content.length > RAG_LIMITS.documentChars) {
     return NextResponse.json({ error: "content is too long" }, { status: 413 });
   }
-  if (!(await consumeRagQuota("ingest", userId))) {
-    return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+  const refusal = await refuseRagRequest("ingest", userId);
+  if (refusal) {
+    return NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) });
   }
 
   // 1. Create document record

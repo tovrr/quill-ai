@@ -10,7 +10,8 @@ import { NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { embedText } from "@/lib/rag/embed";
-import { consumeRagQuota, RAG_LIMITS } from "@/lib/rag/limits";
+import { retryHeaders } from "@/lib/data/write-limits";
+import { RAG_LIMITS, refuseRagRequest } from "@/lib/rag/limits";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 import { searchChunks } from "@/lib/rag/search";
 
@@ -53,8 +54,9 @@ export async function POST(req: Request) {
   if (query.length > RAG_LIMITS.queryChars) {
     return NextResponse.json({ error: "query is too long" }, { status: 413 });
   }
-  if (!(await consumeRagQuota("search", userId))) {
-    return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+  const refusal = await refuseRagRequest("search", userId);
+  if (refusal) {
+    return NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) });
   }
 
   let embedding: number[];
