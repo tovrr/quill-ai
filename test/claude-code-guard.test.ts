@@ -10,7 +10,7 @@ const script = path.resolve(__dirname, "../integrations/claude-code/scripts/guar
 let server: Server;
 let address: string;
 let checked: unknown[] = [];
-let checkAnswer: { status?: number; body: object };
+let checkAnswer: { status?: number; body: object | string };
 let requestStatus: string;
 
 beforeAll(async () => {
@@ -20,7 +20,7 @@ beforeAll(async () => {
     if (request.method === "POST") {
       checked.push({ key: request.headers.authorization, ...JSON.parse(text) });
       response.statusCode = checkAnswer.status ?? 200;
-      response.end(JSON.stringify(checkAnswer.body));
+      response.end(typeof checkAnswer.body === "string" ? checkAnswer.body : JSON.stringify(checkAnswer.body));
     } else {
       response.end(JSON.stringify({ status: request.url === "/api/agent/check/r1" ? requestStatus : "wrong address" }));
     }
@@ -135,5 +135,71 @@ describe("the check before an action of Claude Code", () => {
     checkAnswer = { status: 503, body: {} };
     expect(await run()).toEqual({ code: 1, out: null });
     expect(await run({ CLAUDE_PLUGIN_OPTION_API_KEY: "" })).toEqual({ code: 0, out: null });
+    expect(await run({ CLAUDE_PLUGIN_OPTION_STRICT_MODE: "false" })).toEqual({ code: 1, out: null });
+  });
+});
+
+describe("the key", () => {
+  /** What a script writes for the user, which Claude Code also keeps in the file of the session. */
+  const warning = (file: string, key: string) =>
+    new Promise<string>((done) => {
+      const child = spawn(process.execPath, [path.join(path.dirname(script), file)], {
+        env: { PATH: process.env.PATH, CLAUDE_PLUGIN_OPTION_API_KEY: key, CLAUDE_PLUGIN_OPTION_SERVER_URL: address } as unknown as NodeJS.ProcessEnv,
+      });
+      let text = "";
+      child.stderr.on("data", (chunk) => (text += chunk));
+      child.on("close", () => done(text));
+      child.stdin.end(JSON.stringify({ hook_event_name: "PreToolUse", cwd: "/w", tool_name: "Bash", tool_input: { command: "ls" } }));
+    });
+
+  it("is used without the spaces and line ends of a paste", async () => {
+    checkAnswer = { body: { decision: "pass" } };
+    expect(await run({ CLAUDE_PLUGIN_OPTION_API_KEY: " qak_te\r\nst\n" })).toEqual({ code: 0, out: null });
+    expect(checked).toMatchObject([{ key: "Bearer qak_test" }]);
+  });
+
+  it.each(["guard.mjs", "report.mjs"])("is never in a warning of %s", async (file) => {
+    const text = await warning(file, "qak_fake\u0001key");
+    expect(text).toContain("invalid Nirlo key");
+    expect(text).not.toMatch(/qak_|fake/);
+  });
+});
+
+describe("strict mode", () => {
+  const strict = { CLAUDE_PLUGIN_OPTION_STRICT_MODE: "true" };
+
+  it.each<[string, { status?: number; body: object | string }, Record<string, string>, string]>([
+    ["Nirlo is down", { status: 503, body: {} }, {}, "Nirlo answered 503"],
+    ["the key is revoked", { status: 401, body: {} }, {}, "Nirlo answered 401"],
+    ["the answer is not one of Nirlo", { body: {} }, {}, "unknown answer"],
+    ["the answer is a web page", { body: "PAGE of a network" }, {}, "unknown answer"],
+    ["the address is wrong", { body: {} }, { CLAUDE_PLUGIN_OPTION_SERVER_URL: "PAGE" }, "The Nirlo address must start with https://"],
+    ["the address holds a password", { body: {} }, { CLAUDE_PLUGIN_OPTION_SERVER_URL: "http://ana:PAGE@127.0.0.1:1" }, "fetch failed"],
+    ["the key holds a sign no key has", { body: {} }, { CLAUDE_PLUGIN_OPTION_API_KEY: "qak_PAGE\u0001" }, "invalid Nirlo key"],
+    ["nothing listens at the address", { body: {} }, { CLAUDE_PLUGIN_OPTION_SERVER_URL: "http://127.0.0.1:1" }, "fetch failed"],
+    ["there is no key", { body: { decision: "pass" } }, { CLAUDE_PLUGIN_OPTION_API_KEY: "" }, "no Nirlo key"],
+  ])("refuses a risky command when %s", async (_why, body, env, reason) => {
+    checkAnswer = body;
+    const { code, out } = await run({ ...strict, ...env });
+    expect(code).toBe(0);
+    expect(out?.hookSpecificOutput.permissionDecision).toBe("deny");
+    // The cause is in our own words: the agent never reads the key, the address or the answer.
+    expect(out?.hookSpecificOutput.permissionDecisionReason).toContain(`(${reason}`);
+    expect(out?.hookSpecificOutput.permissionDecisionReason).not.toContain("PAGE");
+    // The agent is not stopped: it can go on with something else.
+    expect(out?.continue).toBeUndefined();
+  });
+
+  it("only warns for a command without a known risk", async () => {
+    checkAnswer = { status: 503, body: {} };
+    expect(await run(strict, { command: "ls" })).toEqual({ code: 1, out: null });
+  });
+
+  it("changes nothing when Nirlo answers", async () => {
+    checkAnswer = { body: { decision: "pass" } };
+    expect(await run(strict)).toEqual({ code: 0, out: null });
+    checkAnswer = { body: { decision: "ask", id: "r1", unchanged: true } };
+    requestStatus = "approved";
+    expect((await run(strict)).out).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });
   });
 });
