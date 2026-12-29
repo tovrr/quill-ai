@@ -137,7 +137,7 @@ export const GUIDES: readonly Guide[] = [
           "Run workflow now does not change the schedule. A paused workflow must be resumed first.",
           "Autopilot writes text only. It has no web search and no other tool today.",
           "If the tools Autopilot may use change, active workflows stop until you approve again.",
-          "You can pause or delete a workflow at any time.",
+          "You can edit, pause or delete a workflow at any time.",
         ],
       },
     ],

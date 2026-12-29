@@ -12,6 +12,7 @@ import {
   ClockIcon,
   ExclamationCircleIcon,
   PauseIcon,
+  PencilSquareIcon,
   PlayIcon,
   PlusIcon,
   TrashIcon,
@@ -30,6 +31,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { plainTextOfMarkdown } from "@/lib/ai/markdown-plain";
 import { authClient } from "@/lib/auth/client";
 import { readApiError } from "@/lib/autopilot/api-error";
+import { isKnownTimezone, saveWorkflowEdit, type WorkflowFields } from "@/lib/autopilot/edit-workflow";
+import { afterDelete, closeForm, openNewForm, startEdit, type WorkflowForm } from "@/lib/autopilot/workflow-form";
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
 import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
@@ -101,14 +104,7 @@ function formatUpcomingTime(dateString: string | null, t: Translate): string {
 type Toast = { message: string; tone: "success" | "error" };
 
 
-type FormState = {
-  name: string;
-  prompt: string;
-  cronExpression: string;
-  timezone: string;
-};
-
-const DEFAULT_FORM: FormState = {
+const DEFAULT_FORM: WorkflowFields = {
   name: "",
   prompt: "",
   cronExpression: "0 8 * * *",
@@ -125,8 +121,10 @@ export default function AutopilotPage() {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loadingWorkflows, setLoadingWorkflows] = useState(true);
-  const [showNewForm, setShowNewForm] = useState(false);
-  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+  const [formState, setFormState] = useState<WorkflowForm<Workflow>>({ open: false, fields: DEFAULT_FORM, editing: null });
+  const { open: showNewForm, fields: form, editing } = formState;
+  const setForm = (change: (fields: WorkflowFields) => WorkflowFields) =>
+    setFormState((state) => ({ ...state, fields: change(state.fields) }));
   const [formError, setFormError] = useState<string | null>(null);
   const [formSaving, setFormSaving] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
@@ -137,7 +135,7 @@ export default function AutopilotPage() {
   const [requestText, setRequestText] = useState("");
   const [requestHint, setRequestHint] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // The example's button disappears when the form opens: the focus goes to the form's title,
+  // The form opens above the list, and an example's button disappears: the focus goes to its title,
   // which also brings the form into view. Not to a field: on a phone that opens the keyboard.
   const formTitleRef = useRef<HTMLHeadingElement>(null);
   const focusFormRef = useRef(false);
@@ -145,7 +143,7 @@ export default function AutopilotPage() {
     if (!showNewForm || !focusFormRef.current) return;
     focusFormRef.current = false;
     formTitleRef.current?.focus();
-  }, [showNewForm]);
+  }, [showNewForm, editing]);
 
   // Session gate
   useEffect(() => {
@@ -226,11 +224,46 @@ export default function AutopilotPage() {
     setRequestHint(null);
     setFormError(null);
     focusFormRef.current = true;
-    setShowNewForm(true);
+    setFormState(openNewForm);
+  }
+
+  function handleEdit(workflow: Workflow) {
+    setFormState((state) => startEdit(state, workflow));
+    setFormError(null);
+    focusFormRef.current = true;
+  }
+
+  function handleOpenNewForm() {
+    setFormState(openNewForm);
+    setFormError(null);
+  }
+
+  function handleCloseForm() {
+    setFormState(closeForm);
+    setFormError(null);
+  }
+
+  async function handleSaveEdit(workflow: Workflow) {
+    setFormError(null);
+    setFormSaving(true);
+    const result = await saveWorkflowEdit(workflow, form, t);
+    setFormSaving(false);
+    if ("error" in result) {
+      setFormError(result.error);
+      return;
+    }
+    setWorkflows((prev) => prev.map((w) => (w.id === workflow.id ? result.workflow : w)));
+    handleCloseForm();
+    showToast(t('"{name}" updated', { name: result.workflow.name }));
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    if (editing) return handleSaveEdit(editing.workflow);
+    if (!isKnownTimezone(form.timezone)) {
+      setFormError("Invalid payload");
+      return;
+    }
     setFormError(null);
     setFormSaving(true);
     try {
@@ -247,10 +280,9 @@ export default function AutopilotPage() {
       if (data.workflow) {
         setWorkflows((prev) => [data.workflow!, ...prev]);
       }
-      setForm(DEFAULT_FORM);
+      setFormState({ open: false, fields: DEFAULT_FORM, editing: null });
       setRequestText("");
       setRequestHint(null);
-      setShowNewForm(false);
       showToast(t('"{name}" created as a dry run', { name: form.name }));
     } catch {
       setFormError(NETWORK_ERROR_MESSAGE);
@@ -349,6 +381,7 @@ export default function AutopilotPage() {
       });
       if (res.ok) {
         setWorkflows((prev) => prev.filter((w) => w.id !== workflow.id));
+        setFormState((state) => afterDelete(state, workflow.id));
         showToast(t('"{name}" deleted', { name: workflow.name }));
       }
     } finally {
@@ -418,14 +451,12 @@ export default function AutopilotPage() {
 
           <Button
             type="button"
-            className="h-8 items-center gap-1.5 rounded-lg bg-quill-accent px-3 text-xs font-medium text-white hover:opacity-90"
-            onClick={() => {
-              setShowNewForm(true);
-              setFormError(null);
-            }}
+            className="h-8 shrink-0 items-center gap-1.5 rounded-lg bg-quill-accent px-3 text-xs font-medium text-white hover:opacity-90"
+            onClick={handleOpenNewForm}
+            disabled={formSaving}
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            {t("New workflow")}
+            <span className="max-sm:sr-only">{t("New workflow")}</span>
           </Button>
 
           <AccountMenu compact />
@@ -437,47 +468,50 @@ export default function AutopilotPage() {
           {showNewForm && (
             <div className="mb-6 rounded-xl border border-quill-border bg-quill-surface p-4">
               <div className="mb-4 flex items-center justify-between">
-                <h2 ref={formTitleRef} tabIndex={-1} className="text-sm font-semibold text-quill-text outline-none">{t("New workflow")}</h2>
+                <h2 ref={formTitleRef} tabIndex={-1} className="text-sm font-semibold text-quill-text outline-none">{editing ? t("Edit workflow") : t("New workflow")}</h2>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 rounded-md text-quill-muted hover:text-quill-text"
-                  onClick={() => { setShowNewForm(false); setFormError(null); }}
+                  onClick={handleCloseForm}
+                  disabled={formSaving}
                 >
                   <XMarkIcon className="h-4 w-4" />
                 </Button>
               </div>
               <form onSubmit={(e) => { void handleCreate(e); }} className="space-y-3">
-                <div className="rounded-lg border border-dashed border-quill-border p-3">
-                  <label htmlFor="autopilot-request" className="mb-1 block text-xs font-medium text-quill-muted">
-                    {t("Describe it in a sentence (optional)")}
-                  </label>
-                  <Textarea
-                    id="autopilot-request"
-                    rows={2}
-                    value={requestText}
-                    onChange={(e) => { setRequestText(e.target.value); setRequestHint(null); }}
-                    placeholder={t("Every Monday, draft a weekly update for our clients in 200 words")}
-                    className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
-                  />
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={!requestText.trim()}
-                      onClick={handleFillFromRequest}
-                      className="h-auto rounded-lg px-3 py-1.5 text-xs font-medium text-quill-text hover:bg-quill-surface-2 disabled:opacity-50"
-                    >
-                      {t("Fill the form")}
-                    </Button>
-                    {requestHint && (
-                      <p className={`text-xs ${requestHint.ok ? "text-quill-muted" : "text-quill-accent"}`} aria-live="polite">
-                        {requestHint.text}
-                      </p>
-                    )}
+                {!editing && (
+                  <div className="rounded-lg border border-dashed border-quill-border p-3">
+                    <label htmlFor="autopilot-request" className="mb-1 block text-xs font-medium text-quill-muted">
+                      {t("Describe it in a sentence (optional)")}
+                    </label>
+                    <Textarea
+                      id="autopilot-request"
+                      rows={2}
+                      value={requestText}
+                      onChange={(e) => { setRequestText(e.target.value); setRequestHint(null); }}
+                      placeholder={t("Every Monday, draft a weekly update for our clients in 200 words")}
+                      className="w-full resize-none rounded-lg border-quill-border bg-quill-bg px-3 py-2 text-sm text-quill-text placeholder-quill-muted"
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!requestText.trim()}
+                        onClick={handleFillFromRequest}
+                        className="h-auto rounded-lg px-3 py-1.5 text-xs font-medium text-quill-text hover:bg-quill-surface-2 disabled:opacity-50"
+                      >
+                        {t("Fill the form")}
+                      </Button>
+                      {requestHint && (
+                        <p className={`text-xs ${requestHint.ok ? "text-quill-muted" : "text-quill-accent"}`} aria-live="polite">
+                          {requestHint.text}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-quill-muted">{t("Name")}</label>
                   <Input
@@ -548,13 +582,14 @@ export default function AutopilotPage() {
                     disabled={formSaving}
                     className="h-auto items-center gap-1.5 rounded-lg bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    {formSaving ? t("Saving…") : t("Create workflow")}
+                    {formSaving ? t("Saving…") : editing ? t("Save changes") : t("Create workflow")}
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     className="h-auto rounded-lg px-4 py-2 text-xs font-medium text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text"
-                    onClick={() => { setShowNewForm(false); setFormError(null); }}
+                    onClick={handleCloseForm}
+                    disabled={formSaving}
                   >
                     {t("Cancel")}
                   </Button>
@@ -580,7 +615,8 @@ export default function AutopilotPage() {
               <Button
                 type="button"
                 className="mt-2 h-auto items-center gap-1.5 rounded-lg bg-quill-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
-                onClick={() => { setShowNewForm(true); setFormError(null); }}
+                onClick={handleOpenNewForm}
+                disabled={formSaving}
               >
                 <PlusIcon className="h-3.5 w-3.5" />
                 {t("Create your first workflow")}
@@ -612,7 +648,9 @@ export default function AutopilotPage() {
                     <div className="flex flex-1 flex-col gap-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-quill-text truncate">{workflow.name}</span>
-                        <span className="font-mono text-xs text-quill-muted">{workflow.cronExpression}</span>
+                        <span className="text-xs text-quill-muted">
+                          {describeCron(workflow.cronExpression, t) ?? workflow.cronExpression} ({workflow.timezone})
+                        </span>
                         <span
                           className={`rounded px-1.5 py-0.5 text-xs font-medium ${
                             workflow.status === "active"
@@ -726,6 +764,17 @@ export default function AutopilotPage() {
                         className="h-7 w-7 rounded-lg text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text disabled:opacity-40"
                       >
                         <BoltIcon className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={isActioning || formSaving}
+                        aria-label={t("Edit workflow")}
+                        variant="outline"
+                        size="icon"
+                        onClick={() => handleEdit(workflow)}
+                        className="h-7 w-7 rounded-lg text-quill-muted hover:bg-quill-surface-2 hover:text-quill-text disabled:opacity-40"
+                      >
+                        <PencilSquareIcon className="h-3.5 w-3.5" />
                       </Button>
                       <Button
                         type="button"
