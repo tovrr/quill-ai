@@ -10,6 +10,9 @@ import { NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { embedText } from "@/lib/rag/embed";
+import { retryHeaders } from "@/lib/data/write-limits";
+import { RAG_LIMITS, refuseRagRequest } from "@/lib/rag/limits";
+import { describeErrorForLog } from "@/lib/autopilot/errors";
 import { searchChunks } from "@/lib/rag/search";
 
 export const runtime = "nodejs";
@@ -48,12 +51,20 @@ export async function POST(req: Request) {
 
   const clampedLimit = Math.min(Math.max(1, parsedLimit), 20);
 
+  if (query.length > RAG_LIMITS.queryChars) {
+    return NextResponse.json({ error: "query is too long" }, { status: 413 });
+  }
+  const refusal = await refuseRagRequest("search", userId);
+  if (refusal) {
+    return NextResponse.json({ error: refusal.error }, { status: refusal.status, headers: retryHeaders(refusal) });
+  }
+
   let embedding: number[];
   try {
     embedding = await embedText(query.trim());
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Embedding failed";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error(JSON.stringify({ event: "rag.embedding_failed", ...describeErrorForLog(err) }));
+    return NextResponse.json({ error: "Embedding failed" }, { status: 500 });
   }
 
   const results = await searchChunks(embedding, userId, clampedLimit);
