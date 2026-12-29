@@ -51,6 +51,7 @@ const PROVIDERS: readonly (readonly [name: SiteMessage, role: SiteMessage, when:
   ["OpenAI", "Prepares your documents for search", "If you use the knowledge base"],
   ["E2B", "Runs code and live previews", "When Nirlo runs code or a preview"],
   ["unpkg, esm.sh, Google Fonts", "Serve files to page previews", "When a preview needs them"],
+  ["Resend", "Sends account emails, such as a password reset", "When Nirlo sends you an email"],
   ["Stripe", "Handles payments", "If you subscribe"],
   ["Google, GitHub", "Sign-in, and access to your documents or repositories", "If you use them"],
   ["Cloudflare, Google (Gmail)", "Receive and keep the emails you send us", "If you write to us"],

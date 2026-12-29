@@ -4,6 +4,7 @@ import FrenchPricingPage from "@/app/fr/pricing/page";
 import PricingPage from "@/app/pricing/page";
 import { PRO_SALES_OPEN } from "@/lib/stripe/types";
 import PrivacyPage from "@/app/privacy/page";
+import SecurityPage from "@/app/security/page";
 import TermsPage from "@/app/terms/page";
 
 const text = (html: string) => html.replace(/&#x27;/g, "'").replace(/<[^>]+>/g, " ");
@@ -43,6 +44,13 @@ describe("/privacy", () => {
 
   it("no longer states what the code does not do", () => {
     expect(html).not.toMatch(/JWT|session length|within 30 days|Settings → Export|transactional emails/);
+  });
+});
+
+describe("/security", () => {
+  it("names the service that sends the emails, as /privacy does", () => {
+    const html = text(renderToStaticMarkup(<SecurityPage />));
+    expect(html).toMatch(/Resend\s+Sends account emails, such as a password reset\s+When Nirlo sends you an email/);
   });
 });
 
