@@ -30,7 +30,7 @@ const DOES_NOT_BLOCK: readonly PointText[] = [
   ["Every command", "Nirlo recognises the most common ones. A script can hide one."],
   ["Files that Claude Code changes itself, and MCP tools", "they are logged, but do not wait for your approval."],
   ["A command that already runs", "“Stop” does not cut it."],
-  ["An outage", "if Nirlo does not answer when it is asked to check an action, Claude Code goes on with its own rules."],
+  ["An outage", "if Nirlo does not answer when it is asked to check an action, Claude Code goes on with its own rules. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead."],
   ["Every secret", "Nirlo masks the ones it recognises in the log, not all of them. Do not put a password in a command or a message."],
   ["Mistakes of the AI", "an answer can be wrong, and a web page or a document can contain misleading instructions. Check before you act."],
   ["The live preview of a Next.js project", "it runs in an isolated space, but with internet access."],

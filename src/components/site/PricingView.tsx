@@ -39,7 +39,7 @@ const QUESTIONS: { q: SiteMessage; a: SiteMessage }[] = [
   },
   {
     q: "Does Nirlo block every risky command?",
-    a: "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions.",
+    a: "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead.",
   },
 ];
 

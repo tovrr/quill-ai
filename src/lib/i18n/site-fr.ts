@@ -123,8 +123,8 @@ export const SITE_FR = {
   "Every new account gets 7 days of Pro once its email address is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
     "Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
   "Does Nirlo block every risky command?": "Nirlo bloque-t-il toutes les commandes risquées\u00a0?",
-  "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions.":
-    "Non. Nirlo reconnaît les commandes courantes, comme git push, rm ou vercel, pas toutes. Si Nirlo ne répond pas, Claude Code continue avec ses propres autorisations.",
+  "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead.":
+    "Non. Nirlo reconnaît les commandes courantes, comme git push, rm ou vercel, pas toutes. Si Nirlo ne répond pas, Claude Code continue avec ses propres autorisations. Avec le mode strict, une option du module, les commandes risquées que Nirlo reconnaît sont refusées à la place.",
   "Simple pricing": "Des tarifs simples",
   "No hidden fees. Every new account gets a 7-day Pro trial once its email address is confirmed.":
     "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro, une fois son adresse e-mail confirmée.",
@@ -237,8 +237,8 @@ export const SITE_FR = {
   "A command that already runs": "Une commande déjà lancée",
   "“Stop” does not cut it.": "«\u00a0Arrêter\u00a0» ne l’interrompt pas.",
   "An outage": "Une panne",
-  "if Nirlo does not answer when it is asked to check an action, Claude Code goes on with its own rules.":
-    "si Nirlo ne répond pas au moment du contrôle, Claude Code continue avec ses propres règles.",
+  "if Nirlo does not answer when it is asked to check an action, Claude Code goes on with its own rules. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead.":
+    "si Nirlo ne répond pas au moment du contrôle, Claude Code continue avec ses propres règles. Avec le mode strict, une option du module, les commandes risquées que Nirlo reconnaît sont refusées à la place.",
   "Every secret": "Tous les secrets",
   "Nirlo masks the ones it recognises in the log, not all of them. Do not put a password in a command or a message.":
     "Nirlo masque ceux qu’il reconnaît dans le journal, pas tous. Ne mettez pas de mot de passe dans une commande ou un message.",
