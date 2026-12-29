@@ -1,5 +1,6 @@
 import { canSendAccountLinks } from "@/lib/auth/base-url";
 import { createUserEntitlement, getConfirmedEmailByUserId, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
+import { errorForLog } from "@/lib/observability/error-reporting";
 
 type ResolvedEntitlement = {
   canUsePaidModes: boolean;
@@ -133,7 +134,7 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
         event: "entitlements.resolve.failed",
         userId: input.userId,
         strict: strictEntitlementsEnabled(),
-        message: error instanceof Error ? error.message : "unknown",
+        message: errorForLog(error),
       }),
     );
 

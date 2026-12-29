@@ -1,4 +1,5 @@
 import { inspect } from "node:util";
+import { APIError } from "better-auth/api";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -23,7 +24,7 @@ vi.mock("@/lib/account/deletion", () => ({ beforeAccountDeletion: vi.fn() }));
 vi.mock("@/lib/data/db-helpers", () => ({ deleteVerificationsOfUser: vi.fn() }));
 
 import { auth } from "@/lib/auth/server";
-import { authLogger } from "@/lib/auth/logger";
+import { authLogger, onAuthError } from "@/lib/auth/logger";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -62,5 +63,37 @@ describe("authLogger", () => {
     const lines = logged();
     authLogger.log?.("warn", "Invalid id token", { token: "made-up" }, new Error("expired for ana@example.com"));
     expect(lines).toEqual([["[auth] Invalid id token: Error: expired for [email]"]]);
+  });
+});
+
+describe("onAuthError", () => {
+  it("keeps the name, the redacted message and the stack of an error", () => {
+    const lines = logged();
+    const error = Object.assign(new TypeError("no user for ana@example.com", { cause: "made up" }), { detail: "made up" });
+    const frames = error.stack!.split("\n").slice(1);
+    onAuthError(error);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(error.stack!.split("\n")).toEqual(["TypeError: no user for [email]", ...frames]);
+    expect(Object.getOwnPropertyNames(error).sort()).toEqual(["message", "stack"]);
+    expect(lines).toEqual([["[auth] TypeError: no user for [email]"]]);
+  });
+
+  it("does the same for an error whose message is read-only", () => {
+    logged();
+    const error = new DOMException("no answer for ana@example.com", "TimeoutError");
+    onAuthError(error);
+    expect(error.message).toBe("TimeoutError: no answer for [email]");
+    expect(inspect(error)).toContain("no answer for [email]");
+    expect(inspect(error)).not.toContain("ana@example");
+  });
+
+  it("logs an answer of Better Auth only when it is a failure", () => {
+    const lines = logged();
+    const refusal = new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
+    onAuthError(refusal);
+    expect(lines).toEqual([]);
+    expect(refusal.message).toBe("Invalid email or password");
+    onAuthError(new APIError("INTERNAL_SERVER_ERROR", { message: "Failed to create session" }));
+    expect(lines).toEqual([["[auth] Failed to create session"]]);
   });
 });

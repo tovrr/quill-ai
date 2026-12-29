@@ -29,6 +29,8 @@ export function onAuthError(error: unknown): void {
   const text = errorForLog(error);
   const frames = (error.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line));
   for (const key of Object.getOwnPropertyNames(error)) Reflect.deleteProperty(error, key);
-  error.message = text;
-  error.stack = [text, ...frames].join("\n");
+  // Not an assignment: the message of a DOMException, such as a timeout, is read-only.
+  for (const [key, value] of [["message", text], ["stack", [text, ...frames].join("\n")]]) {
+    Reflect.defineProperty(error, key, { value, configurable: true, writable: true });
+  }
 }
