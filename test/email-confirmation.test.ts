@@ -79,11 +79,15 @@ describe("sendEmailConfirmation", () => {
     for (const task of pending.splice(0)) await task();
   };
 
+  const NOTICE = "support@nirlo.app";
+  const sentTo = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).to[0] as string);
+  const toPeople = () => sentTo().filter((to) => to !== NOTICE);
+
   const countLimits = () => {
     const counts = new Map<string, number>();
     checkRateLimit.mockImplementation(async ({ key, max }: { key: string; max: number }) => {
       counts.set(key, (counts.get(key) ?? 0) + 1);
-      return { allowed: counts.get(key)! <= max };
+      return { allowed: counts.get(key)! <= max, remaining: Math.max(0, max - counts.get(key)!) };
     });
     return counts;
   };
@@ -110,14 +114,37 @@ describe("sendEmailConfirmation", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const counts = countLimits();
     for (let n = 0; n < 2 * NEW_ACCOUNTS.max; n++) await send(`u${n % NEW_ACCOUNTS.max}`);
-    expect(fetchMock).toHaveBeenCalledTimes(2 * NEW_ACCOUNTS.max);
+    expect(toPeople()).toHaveLength(2 * NEW_ACCOUNTS.max);
     await send("one more");
-    expect(fetchMock).toHaveBeenCalledTimes(2 * NEW_ACCOUNTS.max);
+    expect(toPeople()).toHaveLength(2 * NEW_ACCOUNTS.max);
 
     counts.clear();
     fetchMock.mockClear();
     for (let n = 0; n < 5; n++) await send();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("tells us once a day when a fifth of the emails is left, without the address of a person", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    countLimits();
+    const at = MAX_EMAILS_PER_DAY - MAX_EMAILS_PER_DAY / 5;
+    for (let n = 1; n < at; n++) await send(`u${n}`, `203.0.113.${n}`);
+    expect(sentTo()).not.toContain(NOTICE);
+    for (let n = at; n <= EMAILS_PER_DAY; n++) await send(`u${n}`, `203.0.113.${n}`);
+    expect(sentTo().filter((to) => to === NOTICE)).toHaveLength(1);
+    expect(sentTo().indexOf(NOTICE)).toBe(at);
+    const { text, html } = JSON.parse(fetchMock.mock.calls[at][1].body);
+    expect(text).toContain("56 e-mails de confirmation sont partis aujourd’hui, sur 70.");
+    expect(text + html).not.toContain("ana@example.com");
+  });
+
+  it("tells us even when the email of the person is refused", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 422 }));
+    checkRateLimit.mockResolvedValue({ allowed: true, remaining: MAX_EMAILS_PER_DAY / 5 });
+    await send();
+    expect(sentTo()).toEqual(["ana@example.com", NOTICE]);
+    expect(JSON.stringify(log.mock.calls)).toContain("email_refused_422");
   });
 
   it("has a count of its own for each day, in UTC", async () => {
@@ -127,10 +154,10 @@ describe("sendEmailConfirmation", () => {
       countLimits();
       for (let n = 0; n < EMAILS_PER_DAY; n++) await send(`u${n}`, `203.0.113.${n}`);
       expect(MAX_EMAILS_PER_DAY).toBe(EMAILS_PER_DAY - 30);
-      expect(fetchMock).toHaveBeenCalledTimes(MAX_EMAILS_PER_DAY);
+      expect(toPeople()).toHaveLength(MAX_EMAILS_PER_DAY);
       vi.setSystemTime(new Date("2027-01-05T00:00:01Z"));
       await send("next", "203.0.113.200");
-      expect(fetchMock).toHaveBeenCalledTimes(MAX_EMAILS_PER_DAY + 1);
+      expect(toPeople()).toHaveLength(MAX_EMAILS_PER_DAY + 1);
     } finally {
       vi.useRealTimers();
     }
