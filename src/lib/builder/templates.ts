@@ -30,7 +30,7 @@ export type TemplateCategory =
 export type TemplateSection = {
   id: string;
   type: "hero" | "features" | "pricing" | "testimonials" | "cta" | "footer" | "nav" | "content" | "stats" | "team" | "faq";
-  title: string;
+  title: Message;
   description: string;
   prompt: string;
 };
@@ -54,9 +54,8 @@ export type Template = {
     heading: string;
     body: string;
   };
-  prompt: string;
+  prompt: Message;
   createdAt: string;
-  popularity: number;
 };
 
 // ─── Template Definitions ─────────────────────────────────────────────────────
@@ -133,7 +132,6 @@ export const templates: Template[] = [
     },
     prompt: "Create a modern SaaS landing page with a clean, professional design. Use a purple/indigo color scheme. Focus on clarity, trust, and conversion. Include smooth animations and responsive design.",
     createdAt: "2026-01-15",
-    popularity: 95,
   },
   {
     id: "analytics-dashboard",
@@ -185,7 +183,6 @@ export const templates: Template[] = [
     },
     prompt: "Create a professional analytics dashboard with a clean, data-focused design. Use a blue/green color scheme. Prioritize readability and data clarity. Include interactive elements and responsive layouts.",
     createdAt: "2026-01-10",
-    popularity: 88,
   },
   {
     id: "portfolio-minimal",
@@ -244,7 +241,6 @@ export const templates: Template[] = [
     },
     prompt: "Create a minimal, elegant portfolio site with lots of white space. Use black and white as primary colors with subtle accent. Focus on typography and imagery. Keep animations subtle and refined.",
     createdAt: "2026-01-08",
-    popularity: 82,
   },
   {
     id: "ecommerce-product",
@@ -301,9 +297,8 @@ export const templates: Template[] = [
       heading: "Inter",
       body: "Inter",
     },
-    prompt: "Create a clean, conversion-focused e-commerce product page. Use a neutral color scheme with clear CTAs. Prioritize product imagery and make the purchase flow obvious.",
+    prompt: "Create a product page for an online store, clean and conversion-focused. Use a neutral color scheme with clear CTAs. Prioritize product imagery and make the purchase flow obvious.",
     createdAt: "2026-01-05",
-    popularity: 90,
   },
   {
     id: "documentation-site",
@@ -355,7 +350,6 @@ export const templates: Template[] = [
     },
     prompt: "Create a clean, readable documentation site. Use a blue color scheme. Prioritize readability with good contrast, clear typography, and well-organized content structure.",
     createdAt: "2026-01-03",
-    popularity: 75,
   },
 ];
 
@@ -391,13 +385,6 @@ export function searchTemplates(query: string, translate: Translate = inEnglish)
       searchable(text).includes(wanted),
     ),
   );
-}
-
-/**
- * Get templates sorted by popularity
- */
-export function getPopularTemplates(limit = 10): Template[] {
-  return [...templates].sort((a, b) => b.popularity - a.popularity).slice(0, limit);
 }
 
 /**
@@ -438,7 +425,7 @@ export function generateBuilderPrompt(template: Template, customizations?: {
 }): string {
   const { productName, brandName, primaryColor, industry } = customizations || {};
 
-  let prompt = template.prompt;
+  let prompt: string = template.prompt;
 
   if (productName) {
     prompt += ` The product name is "${productName}".`;
@@ -459,4 +446,15 @@ export function generateBuilderPrompt(template: Template, customizations?: {
   });
 
   return prompt;
+}
+
+/** The request of a template, in the language of the person who will read it, change it and send it. */
+export function templateRequest(template: Template, t: Translate = inEnglish): string {
+  const sections = template.sections.map((section) => t(section.title)).join(", ");
+  return `${t(template.prompt)} ${t("Sections: {sections}.", { sections })}`;
+}
+
+/** Opens the chat with the request of this template written in the message box: nothing is sent. */
+export function templateChatPath(template: Template, t: Translate = inEnglish): string {
+  return `/agent?${new URLSearchParams({ draft: templateRequest(template, t) })}`;
 }

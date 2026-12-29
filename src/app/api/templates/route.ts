@@ -1,11 +1,10 @@
 import { NextRequest } from "next/server";
-import { getTemplates, getTemplateById, searchTemplates, getPopularTemplates, getTemplateCategories, generateBuilderPrompt } from "@/lib/builder/templates";
+import { getTemplates, getTemplateById, searchTemplates, getTemplateCategories, generateBuilderPrompt } from "@/lib/builder/templates";
 import { getTranslator } from "@/lib/i18n/server";
 
 type TemplateQuery = {
   category?: string;
   search?: string;
-  popular?: string;
   id?: string;
   customizations?: {
     productName?: string;
@@ -20,7 +19,6 @@ function parseTemplateQuery(request: NextRequest): TemplateQuery {
   return {
     category: searchParams.get("category") || undefined,
     search: searchParams.get("search") || undefined,
-    popular: searchParams.get("popular") || undefined,
     id: searchParams.get("id") || undefined,
     customizations: searchParams.get("customizations") ? JSON.parse(searchParams.get("customizations")!) : undefined,
   };
@@ -47,13 +45,6 @@ export async function GET(request: NextRequest) {
       }
 
       return Response.json(template);
-    }
-
-    // Get popular templates
-    if (query.popular) {
-      const limit = parseInt(query.popular) || 10;
-      const templates = getPopularTemplates(Math.min(limit, 20));
-      return Response.json(templates);
     }
 
     // Search templates
