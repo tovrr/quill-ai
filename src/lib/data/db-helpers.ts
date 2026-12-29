@@ -454,6 +454,10 @@ export async function deleteUserById(userId: string) {
   await db.delete(users).where(eq(users.id, userId));
 }
 
+export async function markEmailVerified(userId: string): Promise<void> {
+  await db.update(users).set({ emailVerified: true, updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
 /**
  * The email requests of this user. Better Auth keeps the user id as their value; the other rows of
  * the table (Google sign-in, one-time tokens of the Android app) hold something else. `keptId` is the

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useLinkToken } from "@/components/auth/use-link-token";
 import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
-import { passwordProblem, resetOutcome, takeLinkToken } from "@/lib/auth/password-forms";
+import { passwordProblem, linkOutcome } from "@/lib/auth/password-forms";
 
 const LINK = "flex h-11 w-full items-center justify-center rounded-xl bg-quill-accent text-sm font-semibold text-white transition-colors hover:bg-quill-accent-2";
 
@@ -32,32 +33,18 @@ export function ResetResult({ state }: { state: "done" | "expired" }) {
 }
 
 export function ResetPasswordForm() {
+  const token = useLinkToken();
+  // A new link starts again from nothing.
+  return <ResetPassword key={token} token={token} />;
+}
+
+function ResetPassword({ token }: { token: string | null }) {
   const t = useT();
   const systemText = useSystemText();
-  // Null until the browser has read it: the server never sees the fragment.
-  const [token, setToken] = useState<string | null>(null);
-  const kept = useRef("");
   const [password, setPassword] = useState("");
   const [repeated, setRepeated] = useState("");
   const [state, setState] = useState<"idle" | "saving" | "done" | "expired">("idle");
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const read = () => {
-      const found = takeLinkToken(window);
-      if (found) {
-        kept.current = found;
-        setToken(found);
-        setState("idle");
-      } else if (!kept.current) {
-        setState("expired");
-      }
-    };
-    read();
-    // A second link opened in the same tab changes only the fragment.
-    window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
-  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -72,12 +59,13 @@ export function ResetPasswordForm() {
     const { error: refused } = await authClient
       .resetPassword({ newPassword: password, token })
       .catch(() => ({ error: {} }));
-    const outcome = resetOutcome(refused);
+    const outcome = linkOutcome(refused);
     setState(outcome.state);
     setError(outcome.error);
   };
 
-  if (state === "done" || state === "expired") return <ResetResult state={state} />;
+  if (state === "done") return <ResetResult state="done" />;
+  if (state === "expired" || token === "") return <ResetResult state="expired" />;
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">

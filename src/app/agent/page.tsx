@@ -26,6 +26,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
+import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
 import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import {
   AgentStatusBar,
@@ -321,6 +322,7 @@ export default function AgentPage() {
   const [authResolved, setAuthResolved] = useState(false);
   const [canUsePaidModes, setCanUsePaidModes] = useState(false);
   const [planLabel, setPlanLabel] = useState("Free");
+  const [emailToConfirm, setEmailToConfirm] = useState<string | null>(null);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [webSearchState, setWebSearchState] = useState<"available" | "auth-required" | "coming-soon">("coming-soon");
   const [canvasMode, setCanvasMode] = useState(false);
@@ -855,6 +857,8 @@ export default function AgentPage() {
           canUsePaidModes?: boolean;
           planLabel?: string;
           trialDaysLeft?: number;
+          email?: string;
+          confirmEmail?: boolean;
           webSearchState?: "available" | "auth-required" | "coming-soon";
           webSearchQuota?: WebSearchQuota | null;
         };
@@ -862,6 +866,7 @@ export default function AgentPage() {
         setCanUsePaidModes(Boolean(data.canUsePaidModes));
         setPlanLabel(data.planLabel ?? (data.canUsePaidModes ? "Paid access" : "Free"));
         setTrialDaysLeft(typeof data.trialDaysLeft === "number" ? data.trialDaysLeft : null);
+        setEmailToConfirm(data.confirmEmail && data.email ? data.email : null);
         setWebSearchState(data.webSearchState ?? "coming-soon");
         setWebSearchQuota(data.webSearchQuota ?? null);
       } catch {
@@ -1679,6 +1684,8 @@ export default function AgentPage() {
             reloadConversation={reloadConversation}
           />
         </header>
+
+        {emailToConfirm && <ConfirmEmailNotice email={emailToConfirm} className="mx-3 mt-3 md:mx-6" />}
 
         {/* Mobile tab bar removed: only hamburger menu remains for navigation. */}
 

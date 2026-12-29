@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  createUserEntitlement: vi.fn(),
+  getUserEntitlementByUserId: vi.fn(),
+  getConfirmedEmailByUserId: vi.fn(),
+  updateUserEntitlement: vi.fn(),
+}));
+const pending = vi.hoisted(() => [] as Array<() => Promise<void>>);
+const checkRateLimit = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/data/db-helpers", () => db);
+vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => void pending.push(task) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit }));
+
+import { sendEmailConfirmation } from "@/lib/auth/email-confirmation";
+import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { NEW_ACCOUNTS } from "@/lib/auth/sign-in-limits";
+
+const user = { userId: "u1", email: "ana@example.com" };
+const fetchMock = vi.fn();
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  pending.length = 0;
+  vi.stubEnv("RESEND_API_KEY", "key");
+  vi.stubEnv("EMAIL_FROM", "Nirlo <no-reply@example.com>");
+  vi.stubEnv("PAID_USER_EMAILS", "");
+  vi.stubEnv("PAID_USER_IDS", "");
+  vi.stubEnv("ALLOW_ALL_AUTH_MODES", "false");
+  db.createUserEntitlement.mockImplementation(async (row) => row);
+  vi.stubGlobal("fetch", fetchMock.mockResolvedValue(new Response("{}")));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("the free trial", () => {
+  it("waits for the address to be confirmed, then lasts its 7 days", async () => {
+    db.getConfirmedEmailByUserId.mockResolvedValue(null);
+    expect(await resolveUserEntitlements(user)).toMatchObject({ canUsePaidModes: false, planLabel: "Free", confirmEmail: true });
+    expect(db.createUserEntitlement).not.toHaveBeenCalled();
+
+    db.getConfirmedEmailByUserId.mockResolvedValue(user.email);
+    const after = await resolveUserEntitlements(user);
+    expect(after).toMatchObject({ canUsePaidModes: true, trialDaysLeft: 7 });
+    expect(after.confirmEmail).toBeUndefined();
+  });
+
+  it("goes on for an account that already has it", async () => {
+    db.getConfirmedEmailByUserId.mockResolvedValue(null);
+    db.getUserEntitlementByUserId.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 86_400_000) });
+    const result = await resolveUserEntitlements(user);
+    expect(result.canUsePaidModes).toBe(true);
+    expect(result.confirmEmail).toBeUndefined();
+  });
+
+  it("waits for nothing when no email can be sent", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    expect((await resolveUserEntitlements(user)).canUsePaidModes).toBe(true);
+    expect(db.getConfirmedEmailByUserId).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendEmailConfirmation", () => {
+  const send = async (id = "u1") => {
+    await sendEmailConfirmation({
+      user: { id, email: "ana@example.com" },
+      token: "tok",
+      origin: "https://nirlo.app",
+      request: new Request("https://nirlo.app", { headers: { "x-forwarded-for": "203.0.113.5" } }),
+    });
+    for (const task of pending.splice(0)) await task();
+  };
+
+  it("sends the link of the confirmation page", async () => {
+    checkRateLimit.mockResolvedValue({ allowed: true });
+    await send();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).text).toContain("https://nirlo.app/verify-email#token=tok");
+    expect(checkRateLimit.mock.calls.map(([limit]) => limit.key)).toEqual(["email-confirmation:u1", "email-confirmation-ip:203.0.113.5"]);
+  });
+
+  it("stops at the limit of the network address", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    checkRateLimit.mockResolvedValueOnce({ allowed: true }).mockResolvedValueOnce({ allowed: false });
+    await send();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reaches every account that one network may create, twice, and none more than 3 times an hour", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const counts = new Map<string, number>();
+    checkRateLimit.mockImplementation(async ({ key, max }: { key: string; max: number }) => {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return { allowed: counts.get(key)! <= max };
+    });
+    for (let n = 0; n < 2 * NEW_ACCOUNTS.max; n++) await send(`u${n % NEW_ACCOUNTS.max}`);
+    expect(fetchMock).toHaveBeenCalledTimes(2 * NEW_ACCOUNTS.max);
+    await send("one more");
+    expect(fetchMock).toHaveBeenCalledTimes(2 * NEW_ACCOUNTS.max);
+
+    counts.clear();
+    fetchMock.mockClear();
+    for (let n = 0; n < 5; n++) await send();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

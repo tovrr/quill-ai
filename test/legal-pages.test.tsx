@@ -73,8 +73,8 @@ describe("/pricing", () => {
   it("offers the trial instead of a purchase while Pro is not on sale", () => {
     expect(PRO_SALES_OPEN).toBe(false);
     for (const [page, trial, notice, button] of [
-      [<PricingPage key="en" />, "Try Pro free for 7 days", "Pro is not on sale yet. Every new account gets 7 days of Pro, no card required.", "Start Pro"],
-      [<FrenchPricingPage key="fr" />, "Essayer Pro 7 jours gratuitement", "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, sans carte bancaire.", "Choisir Pro"],
+      [<PricingPage key="en" />, "Try Pro free for 7 days", "Pro is not on sale yet. Every new account gets 7 days of Pro once its email address is confirmed, no card required.", "Start Pro"],
+      [<FrenchPricingPage key="fr" />, "Essayer Pro 7 jours gratuitement", "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée, sans carte bancaire.", "Choisir Pro"],
     ] as const) {
       const html = renderToStaticMarkup(page);
       expect(html).toMatch(new RegExp(`href="/login\\?tab=signup"[^>]*>${trial}</a>`));

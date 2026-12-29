@@ -33,6 +33,7 @@ import { SettingsPreferences } from "@/components/settings/SettingsPreferences";
 import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
+import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { LinkGithub } from "@/components/settings/LinkGithub";
 import { SignOutButton } from "@/components/settings/SignOutButton";
@@ -215,6 +216,7 @@ export default async function SettingsPage({
         isWebSearchConfigured() ? getWebSearchQuotaUsage({ userId, hasPaidAccess: await loadAccess }) : null,
       null,
     ),
+    loadSettingsSection("confirm-email", () => loadEntitlement.then((resolved) => resolved.confirmEmail === true), false),
     // Given by the settings of the server (PAID_USER_IDS, PAID_USER_EMAILS): no trial, no payment.
     // "env" without paid modes means that the plan could not be read, not that access was given.
     loadSettingsSection(
@@ -243,6 +245,7 @@ export default async function SettingsPage({
     { value: canUsePaidModes },
     { value: messagesToday },
     { value: webSearches },
+    { value: confirmEmail },
     { value: isAccessGiven },
     { value: githubLinked },
   ] = sections;
@@ -308,6 +311,7 @@ export default async function SettingsPage({
 
         <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:max-w-190">
           <SettingsLoadNotice show={someSectionFailed} />
+          {confirmEmail && <ConfirmEmailNotice email={sessionData.user.email} className="mb-8" />}
           <SettingsIndex plan={planLabel(activePlan, t)} usagePercent={budgetStatus?.percent ?? null} />
 
           <SettingsSection id="billing" title={t("Plan and usage")}>
