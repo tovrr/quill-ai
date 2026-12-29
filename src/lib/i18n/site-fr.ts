@@ -1,5 +1,5 @@
 /**
- * The public pages in French (/fr, /fr/about, /fr/pricing). The key is the English text, exactly as
+ * The public pages in French (/fr and the pages under it). The key is the English text, exactly as
  * the code passes it to `t`. Only server components read this file.
  */
 export const SITE_FR = {
@@ -215,4 +215,129 @@ export const SITE_FR = {
   "What is kept": "Ce qui est conservé",
   "Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.":
     "Les statistiques d’utilisation, comme le modèle, les tokens et le coût, sont conservées sans lien avec vous. Les sauvegardes et les journaux techniques expirent selon leur propre calendrier. Stripe conserve les données de paiement comme la loi l’exige.",
+
+  // Security
+  "Security": "Sécurité",
+  "What Nirlo sees, what it blocks, and what it does not block.":
+    "Ce que Nirlo voit, ce qu’il bloque, et ce qu’il ne bloque pas.",
+  "In the chat": "Dans le chat",
+  "your messages, the answers and the files you attach. If you are signed in, they are saved in your account.":
+    "vos messages, les réponses et les fichiers que vous joignez. Si vous êtes connecté, ils sont enregistrés dans votre compte.",
+  "With Claude Code, if you connect it": "Avec Claude Code, si vous le connectez",
+  "the name of each tool it uses, whether it worked, how long it took, the first line of commands, the path of changed files and the address of web pages.":
+    "le nom de chaque outil utilisé, son résultat (réussi ou non), sa durée, la première ligne des commandes, le chemin des fichiers modifiés et l’adresse des pages web.",
+  "Before a sensitive command of Claude Code": "Avant une commande sensible de Claude Code",
+  "the lines concerned and the folder, so that you can decide.":
+    "les lignes concernées et le dossier, pour que vous puissiez décider.",
+  "When you sign in": "À la connexion",
+  "the IP address and browser of each session. The IP address is also in the technical logs, for security and troubleshooting.":
+    "l’adresse IP et le navigateur de chaque session. L’adresse IP figure aussi dans les journaux techniques, pour la sécurité et les pannes.",
+  "Nirlo does not receive your project files or your conversation with Claude Code. The first line of a command can still contain part of them.":
+    "Nirlo ne reçoit ni vos fichiers de projet, ni votre conversation avec Claude Code. La première ligne d’une commande peut toutefois en contenir un extrait.",
+  "Nirlo is not end-to-end encrypted: the team that runs the service can technically access the database.":
+    "Nirlo n’est pas chiffré de bout en bout\u00a0: l’équipe qui gère le service peut techniquement accéder à la base de données.",
+  "What Nirlo sees": "Ce que Nirlo voit",
+  "Sensitive commands of Claude Code (Pro)": "Les commandes sensibles de Claude Code (Pro)",
+  "sending code, deleting files or data, putting something online. Nirlo asks for your approval before the ones it recognises. Without an answer within 5 minutes, the command is refused.":
+    "envoyer du code, supprimer des fichiers ou des données, mettre en ligne. Nirlo vous demande votre accord avant celles qu’il reconnaît. Sans réponse sous 5 minutes, la commande est refusée.",
+  "A stopped agent": "Un agent arrêté",
+  "after “Stop”, the next action of Claude Code that Nirlo checks is refused.":
+    "avec «\u00a0Arrêter\u00a0», la prochaine action de Claude Code que Nirlo contrôle est refusée.",
+  "Autopilot": "Autopilot",
+  "a new workflow starts as a dry run. Until you approve it, its result stays in the run history and saves no chat. It cannot use any tool.":
+    "une nouvelle tâche tourne d’abord à l’essai. Jusqu’à votre accord, son résultat reste dans l’historique et ne crée pas de conversation. Elle ne peut utiliser aucun outil.",
+  "Code that Nirlo runs in the chat": "Le code lancé par Nirlo dans le chat",
+  "it runs in an isolated space, without internet access.": "il tourne dans un espace isolé, sans accès à Internet.",
+  "The preview of generated pages": "L’aperçu des pages créées",
+  "it is separate from your account and cannot read your session.":
+    "il est séparé de votre compte et ne peut pas lire votre session.",
+  "Repeated password attempts": "Les essais de mot de passe répétés",
+  "they are limited.": "ils sont limités.",
+  "What Nirlo blocks": "Ce que Nirlo bloque",
+  "Every command": "Toutes les commandes",
+  "Nirlo recognises the most common ones. A script can hide one.":
+    "Nirlo reconnaît les plus courantes. Un script peut en cacher une.",
+  "Files that Claude Code changes itself, and MCP tools":
+    "Les fichiers que Claude Code modifie lui-même et les outils MCP",
+  "they are logged, but do not wait for your approval.": "ils sont notés dans le journal, sans attendre votre accord.",
+  "A command that already runs": "Une commande déjà lancée",
+  "“Stop” does not cut it.": "«\u00a0Arrêter\u00a0» ne l’interrompt pas.",
+  "An outage": "Une panne",
+  "if Nirlo does not answer when it is asked to check an action, Claude Code goes on with its own rules.":
+    "si Nirlo ne répond pas au moment du contrôle, Claude Code continue avec ses propres règles.",
+  "Every secret": "Tous les secrets",
+  "Nirlo masks the ones it recognises in the log, not all of them. Do not put a password in a command or a message.":
+    "Nirlo masque ceux qu’il reconnaît dans le journal, pas tous. Ne mettez pas de mot de passe dans une commande ou un message.",
+  "Mistakes of the AI": "Les erreurs de l’IA",
+  "an answer can be wrong, and a web page or a document can contain misleading instructions. Check before you act.":
+    "une réponse peut être fausse, et une page web ou un document peut contenir des consignes trompeuses. Vérifiez avant d’agir.",
+  "The live preview of a Next.js project": "L’aperçu en direct d’un projet Next.js",
+  "it runs in an isolated space, but with internet access.":
+    "il tourne dans un espace isolé, mais avec accès à Internet.",
+  "Nirlo does not offer two-factor authentication yet. You can sign in with Google or GitHub and turn it on there.":
+    "Nirlo ne propose pas encore la double authentification. Vous pouvez vous connecter avec Google ou GitHub et l’activer chez eux.",
+  "What Nirlo does not block": "Ce que Nirlo ne bloque pas",
+  "Traffic with the site is encrypted (HTTPS). The database is encrypted at rest by Neon, our database host.":
+    "Les échanges avec le site sont chiffrés (HTTPS). La base de données est chiffrée par Neon, notre hébergeur de base.",
+  "We do not keep your password in clear text, only a hash of it.":
+    "Nous ne gardons pas votre mot de passe en clair, seulement une empreinte.",
+  "An agent key is shown only once. We keep only a hash of it. A key you revoke stops working right away.":
+    "Une clé d’agent est montrée une seule fois. Nous n’en gardons que l’empreinte. Une clé supprimée cesse de marcher aussitôt.",
+  "Card numbers are handled by Stripe. Nirlo does not receive them.":
+    "Les numéros de carte sont gérés par Stripe. Nirlo ne les reçoit pas.",
+  "How your access is protected": "Comment vos accès sont protégés",
+  "Vercel": "Vercel",
+  "Hosts the site, counts page views": "Héberge le site, mesure les pages vues",
+  "Always": "Toujours",
+  "Neon": "Neon",
+  "Hosts the database": "Héberge la base de données",
+  "Google (Gemini), OpenRouter or Vercel AI Gateway": "Google (Gemini), OpenRouter ou Vercel AI Gateway",
+  "Run the AI models": "Font répondre les modèles d’IA",
+  "Depending on the model used for your message": "Selon le modèle utilisé pour votre message",
+  "Tavily": "Tavily",
+  "Searches the web": "Recherche sur le web",
+  "When web search is used": "Quand la recherche web est utilisée",
+  "OpenAI": "OpenAI",
+  "Prepares your documents for search": "Prépare vos documents pour la recherche",
+  "If you use the knowledge base": "Si vous utilisez la base de connaissances",
+  "E2B": "E2B",
+  "Runs code and live previews": "Lance le code et les aperçus en direct",
+  "When Nirlo runs code or a preview": "Quand Nirlo lance du code ou un aperçu",
+  "unpkg, esm.sh, Google Fonts": "unpkg, esm.sh, Google Fonts",
+  "Serve files to page previews": "Fournissent des fichiers aux aperçus de pages",
+  "When a preview needs them": "Quand un aperçu en a besoin",
+  "Stripe": "Stripe",
+  "Resend": "Resend",
+  "Sends account emails, such as a password reset": "Envoie les e-mails du compte, comme la remise à zéro du mot de passe",
+  "When Nirlo sends you an email": "Quand Nirlo vous envoie un e-mail",
+  "Handles payments": "Gère les paiements",
+  "If you subscribe": "Si vous vous abonnez",
+  "Google, GitHub": "Google, GitHub",
+  "Sign-in, and access to your documents or repositories": "Connexion et accès à vos documents ou dépôts",
+  "If you use them": "Si vous les utilisez",
+  "Cloudflare, Google (Gmail)": "Cloudflare, Google (Gmail)",
+  "Receive and keep the emails you send us": "Reçoivent et gardent les e-mails que vous nous envoyez",
+  "If you write to us": "Si vous nous écrivez",
+  "Where": "Où",
+  "the server code of Nirlo runs in Frankfurt, Germany. Some providers also process data outside the European Union, including in the United States.":
+    "le code du serveur de Nirlo tourne à Francfort, en Allemagne. Certains prestataires traitent aussi des données hors de l’Union européenne, notamment aux États-Unis.",
+  "Data processing agreement (DPA)": "Contrat sur les données (DPA)",
+  "Nirlo does not offer one to sign yet. If your company needs one, write to support@nirlo.app.":
+    "Nirlo n’en propose pas encore à signer. Si votre entreprise en a besoin, écrivez à support@nirlo.app.",
+  "Service providers": "Les prestataires",
+  "Conversations, images and attached files": "Conversations, images et fichiers joints",
+  "until you delete them, or delete your account.":
+    "jusqu’à ce que vous les supprimiez, ou que vous supprimiez votre compte.",
+  "Agent activity and approval requests": "Journal des agents et demandes d’accord",
+  "90 days.": "90 jours.",
+  "After you delete your account": "Après la suppression du compte",
+  "usage figures (model, amount, cost) are kept, without a link to you. Stripe keeps payment records as the law requires.":
+    "des chiffres d’utilisation (modèle, quantité, coût) restent, sans lien avec vous. Stripe garde les paiements comme la loi l’exige.",
+  "Backups and technical logs": "Sauvegardes et journaux techniques",
+  "they expire on the schedule of each provider.": "ils expirent selon le calendrier de chaque prestataire.",
+  "The details are in the Privacy Policy.": "Le détail est dans la page Confidentialité.",
+  "How long": "Combien de temps",
+  "Found a vulnerability? Write to security@nirlo.app, with the steps to reproduce it. Please do not make it public before it is fixed, and do not touch other people's data.":
+    "Vous avez trouvé une faille\u00a0? Écrivez à security@nirlo.app, avec les étapes pour la reproduire. Merci de ne pas la rendre publique avant sa correction, et de ne pas toucher aux données des autres.",
+  "Report a problem": "Signaler un problème",
 } as const;

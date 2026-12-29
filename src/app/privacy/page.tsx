@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 28, 2026"
+      lastUpdated="December 29, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -22,6 +22,7 @@ export default function PrivacyPage() {
             "Conversation data: messages, prompts, and AI responses within your sessions.",
             "Files you attach to a saved conversation are stored with it and are deleted when you delete that conversation.",
             "Usage data: the models you use, token counts, estimated cost, the actions your agents take, and error logs. We use it to apply plan limits, control costs and fix problems.",
+            "Sign-in and technical data: the IP address and browser of each session, and the IP address in our technical logs. We use them to protect accounts and to fix problems.",
             "Payment information: handled entirely by Stripe. We never store card numbers or payment credentials on our servers.",
           ],
         },
@@ -57,6 +58,7 @@ export default function PrivacyPage() {
             "Tavily: when web search is on, your search queries are sent to Tavily to fetch results.",
             "Tavily may use search queries to improve its service, so avoid putting personal information in a web search.",
             "E2B: when Nirlo runs code for you, the code and the files it needs are sent to an E2B cloud sandbox.",
+            "unpkg, esm.sh and Google Fonts: when you preview a generated page, your browser can load code or fonts from them. They then receive your IP address, as any website does.",
             "Google: if you connect it, Nirlo reads your calendar events and only the Drive files and documents it created. GitHub: if you connect it, Nirlo reads the repositories needed for your requests. You can also remove Nirlo’s access from your Google or GitHub account settings.",
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
             "MCP servers: Nirlo does not use them yet. If you saved one before, we keep its address and its access until you remove it or delete your account.",
@@ -64,6 +66,7 @@ export default function PrivacyPage() {
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
             "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email.",
+            "Cloudflare and Google (Gmail): Cloudflare receives the emails you send to our nirlo.app addresses and forwards them to our mailbox at Google (Gmail).",
             "Vercel: hosts the application. Standard infrastructure logging applies.",
           ],
         },

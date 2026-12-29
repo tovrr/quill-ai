@@ -9,7 +9,7 @@ import type { Locale } from "@/lib/i18n/translate";
 const LINK = "hover:text-quill-text transition-colors";
 
 /**
- * The links at the bottom of the home, about and pricing pages. On a phone or a tablet: two columns, then the
+ * The links at the bottom of the home, about, pricing and security pages. On a phone or a tablet: two columns, then the
  * profiles and the language on a line of their own. From `xl` up: a single row.
  * A page does not link to itself.
  */
@@ -30,6 +30,7 @@ export function FooterLinks({ locale, page }: { locale: Locale; page: SitePage }
         <div className="flex flex-col items-start gap-y-1 xl:contents">
           <Link href="/privacy" className={LINK}>{t("Privacy")}</Link>
           <Link href="/terms" className={LINK}>{t("Terms")}</Link>
+          {page !== "/security" && <Link href={sitePath(locale, "/security")} className={LINK}>{t("Security")}</Link>}
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-4 border-t border-quill-border pt-3 xl:contents">
