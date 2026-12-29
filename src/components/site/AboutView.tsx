@@ -316,7 +316,7 @@ export function AboutView({ locale }: { locale: Locale }) {
           </h2>
           <WebsiteOnly>
             <p className="text-quill-muted text-base sm:text-lg mb-8 sm:mb-10">
-              {t("Start with a 7-day Pro trial: approve or stop Claude Code, no card required.")}
+              {t("Start with a 7-day Pro trial once your email address is confirmed: approve or stop Claude Code, no card required.")}
             </p>
           </WebsiteOnly>
           <Link

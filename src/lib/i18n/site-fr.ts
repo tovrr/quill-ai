@@ -88,8 +88,8 @@ export const SITE_FR = {
   "Stay in charge": "Gardez la main",
   "With Pro, approve risky commands from your computer or your phone.":
     "Avec Pro, approuvez les commandes risquées depuis votre ordinateur ou votre téléphone.",
-  "Start with a 7-day Pro trial: approve or stop Claude Code, no card required.":
-    "Commencez avec 7 jours d’essai de Pro\u00a0: approuvez ou arrêtez Claude Code, sans carte bancaire.",
+  "Start with a 7-day Pro trial once your email address is confirmed: approve or stop Claude Code, no card required.":
+    "Commencez avec 7 jours d’essai de Pro, une fois votre adresse e-mail confirmée\u00a0: approuvez ou arrêtez Claude Code, sans carte bancaire.",
   "How Nirlo works": "Comment marche Nirlo",
   "See Pricing": "Voir les tarifs",
   "What can you ask Nirlo?": "Que demander à Nirlo\u00a0?",
