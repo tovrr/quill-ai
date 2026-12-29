@@ -88,7 +88,7 @@ describe("the commands that need care", () => {
     ["{a[$i]}> log git push", "push"],
     ["{a[b[0]]}>log rm x", "delete"],
     ["{a[b[c[0]]]}>log rm x", "delete"],
-    ["{a[${i}]}>log git push", "push"],
+    ["git {a[${i}]}>log push", "push"],
     ["bash -c '{a[0]}>log rm x'", "delete"],
     ["A=\\\\>| log rm x", "delete"],
     ["A=\\\\\\\\>| log git push", "push"],
