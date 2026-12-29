@@ -11,6 +11,7 @@
 
 ### Auth and Identity
 - `/api/auth/[...path]`
+- `/api/confirm-email`
 - `/api/me/agent-actions`
 - `/api/me/entitlements`
 - `/api/me/export`
