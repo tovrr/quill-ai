@@ -9,7 +9,7 @@ type EntitlementForDisplay = {
 
 /**
  * The Stripe billing portal, only for an account that has, or had, something to bill. A customer id
- * alone is not enough: opening the payment page saves one, and so did the Stripe test mode.
+ * alone is not enough: some rows still hold one that Stripe does not know, from its test mode.
  */
 export function canManageBilling(entitlement: EntitlementForDisplay): boolean {
   if (!entitlement?.stripeCustomerId) return false;
