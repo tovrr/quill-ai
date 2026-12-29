@@ -7,8 +7,7 @@ import { checkRateLimit } from "@/lib/observability/rate-limit";
 /**
  * A link of an account email. The token is in the fragment, which a browser never sends: opening the
  * link leaves it out of the server logs and of the Referer header. The page removes it once read
- * (`useLinkToken`), then sends it to Better Auth: in the body for a new password, in the address of
- * the request to confirm an email address.
+ * (`useLinkToken`), then sends it in the body of a request.
  */
 export function accountLink(origin: string, page: "/reset-password" | "/verify-email", token: string): string {
   return `${origin}${page}#token=${encodeURIComponent(token)}`;

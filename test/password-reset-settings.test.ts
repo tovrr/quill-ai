@@ -238,6 +238,40 @@ describe("the settings of the address confirmation", () => {
     expect(rows("user")[0].emailVerified).toBe(true);
   });
 
+  it("confirm the address with the token of the link in the body of a request", async () => {
+    const auth = await loadAuth();
+    const { POST } = await import("@/app/api/confirm-email/route");
+    const { confirmAddress } = await import("@/lib/auth/password-forms");
+    const post = async (body: unknown) =>
+      POST(new Request("https://nirlo.app/api/confirm-email", { method: "POST", body: JSON.stringify(body) }));
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      urls.push(url);
+      return post(JSON.parse(String(init.body)));
+    });
+    await signUp(auth);
+    const { token } = sendEmailConfirmation.mock.calls[0][0];
+
+    for (const bad of [`${token}x`, "", "x".repeat(2_001)]) {
+      expect(linkOutcome(await confirmAddress(bad)).state).toBe("expired");
+    }
+    expect((await post({ token: 1 })).status).toBe(401);
+    expect((await post(null)).status).toBe(400);
+    expect(rows("user")[0].emailVerified).toBe(false);
+
+    expect(linkOutcome(await confirmAddress(token)).state).toBe("done");
+    expect(rows("user")[0].emailVerified).toBe(true);
+    // Pressed again, in another tab for instance.
+    expect(linkOutcome(await confirmAddress(token)).state).toBe("done");
+    expect(new Set(urls)).toEqual(new Set(["/api/confirm-email"]));
+
+    let last = await post({ token });
+    for (let i = 0; i < 60; i += 1) last = await post({ token });
+    expect(last.status).toBe(429);
+    expect(Number(last.headers.get("Retry-After"))).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+
   it("send nothing while the email service is not set", async () => {
     vi.stubEnv("RESEND_API_KEY", "");
     await signUp(await loadAuth());

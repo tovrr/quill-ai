@@ -14,7 +14,7 @@ type Limit = { key: string; max: number; windowMs: number };
 const STRICT_MAX = 60;
 
 /** When the shared counter cannot answer, a sleeping database for example, this instance counts alone: nobody is locked out. */
-async function count(limit: Limit) {
+export async function count(limit: Limit) {
   const shared = await checkRateLimit(limit);
   return shared.unavailable ? checkRateLimitInMemory(limit) : shared;
 }
