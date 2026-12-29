@@ -1,5 +1,5 @@
+import { canSendAccountLinks } from "@/lib/auth/base-url";
 import { createUserEntitlement, getConfirmedEmailByUserId, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
-import { isEmailConfigured } from "@/lib/email/send";
 
 type ResolvedEntitlement = {
   canUsePaidModes: boolean;
@@ -11,9 +11,9 @@ type ResolvedEntitlement = {
   confirmEmail?: true;
 };
 
-/** Without an email service nobody could confirm: every address then counts as confirmed. */
+/** When no link can be sent, nobody could confirm: every address then counts as confirmed. */
 async function isAddressConfirmed(userId: string): Promise<boolean> {
-  return !isEmailConfigured() || (await getConfirmedEmailByUserId(userId)) !== null;
+  return !canSendAccountLinks() || (await getConfirmedEmailByUserId(userId)) !== null;
 }
 
 function parseCsvEnv(value: string | undefined): Set<string> {

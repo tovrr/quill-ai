@@ -46,7 +46,7 @@ describe("public pages in a search result and in a shared link", () => {
 
   it("keeps the app screens without content out of the index, and only them", () => {
     const robotsTag = (path: string) => proxy(new NextRequest(`https://nirlo.app${path}`)).headers.get("X-Robots-Tag");
-    for (const path of ["/login", "/templates", "/skills", "/mcp", "/runtimes"]) expect(robotsTag(path)).toBe("noindex");
+    for (const path of ["/login", "/verify-email", "/templates", "/skills", "/mcp", "/runtimes"]) expect(robotsTag(path)).toBe("noindex");
     for (const path of [...PUBLIC_PAGES, "/fr", "/fr/pricing", "/docs/connect-claude-code"]) expect(robotsTag(path)).toBeNull();
   });
 });

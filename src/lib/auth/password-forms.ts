@@ -34,6 +34,14 @@ export function linkOutcome(refusal: Refusal | null): { state: "done" | "expired
   return { state: "idle", error: refusal.message ?? FAILED };
 }
 
+/** What follows the button that sends the confirmation again, from the answer of the server. */
+export function resendOutcome(refusal: Refusal | null): { state: "sent" | "confirmed" | "idle"; error: string } {
+  if (!refusal) return { state: "sent", error: "" };
+  // Confirmed in another tab.
+  if (refusal.code === "EMAIL_ALREADY_VERIFIED") return { state: "confirmed", error: "" };
+  return { state: "idle", error: refusal.message ?? FAILED };
+}
+
 /** The text shown when a link could not be asked for. */
 export function requestErrorText(refusal: Refusal): string {
   // The browser accepts some addresses that the server refuses ("a@b").

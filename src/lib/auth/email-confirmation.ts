@@ -1,6 +1,6 @@
 import { NEW_ACCOUNTS } from "@/lib/auth/sign-in-limits";
 import { accountLink, buildAccountEmail, sendAfterResponse } from "@/lib/email/account-email";
-import type { Email } from "@/lib/email/send";
+import { EMAILS_PER_DAY, type Email } from "@/lib/email/send";
 import { getTranslator } from "@/lib/i18n/server";
 import type { Locale, Translate } from "@/lib/i18n/translate";
 import { getClientIp } from "@/lib/observability/logging";
@@ -14,6 +14,9 @@ export const CONFIRM_LINK_SECONDS = 24 * 60 * 60;
 const MAX_EMAILS = 3;
 /** Emails per network address and per day: one for each account it may create, and as many asked for again. */
 const MAX_EMAILS_PER_IP = 2 * NEW_ACCOUNTS.max;
+
+/** Emails of all accounts in a day, fewer than the service sends. */
+export const MAX_EMAILS_PER_DAY = EMAILS_PER_DAY - 30;
 
 export function confirmationEmail({ to, link, locale, t }: { to: string; link: string; locale: Locale; t: Translate }): Email {
   return buildAccountEmail({
@@ -49,6 +52,8 @@ export async function sendEmailConfirmation({
     limits: [
       { key: `email-confirmation:${user.id}`, max: MAX_EMAILS, windowMs: HOUR_MS },
       { key: `email-confirmation-ip:${ip}`, max: MAX_EMAILS_PER_IP, windowMs: 24 * HOUR_MS },
+      // Last, so that an email refused above does not use it.
+      { key: `email-confirmation-day:${new Date().toISOString().slice(0, 10)}`, max: MAX_EMAILS_PER_DAY, windowMs: 24 * HOUR_MS },
     ],
   });
 }
