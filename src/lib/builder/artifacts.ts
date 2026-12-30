@@ -1,4 +1,5 @@
 import { pageHasOwnStyles, usesTailwind } from "@/lib/builder/page-styles";
+import { paleTitles } from "@/lib/builder/pale-title";
 export type BuilderArtifactType = "page" | "react-app" | "nextjs-bundle" | "document";
 export type BuilderTarget = "auto" | "page" | "react-app" | "nextjs-bundle";
 
@@ -834,6 +835,9 @@ export function shouldAutoOpenCanvas(content: string): boolean {
 /** Highest quality score for a page that has no CSS of its own; below any sane retry threshold. */
 export const UNSTYLED_PAGE_MAX_SCORE = 40;
 
+/** Highest score of a page whose title cannot be read; below the retry threshold (72 by default). */
+export const PALE_TITLE_MAX_SCORE = 65;
+
 /**
  * Technical quality only. It never expects sections (pricing, testimonials, a call to action): the
  * builder sends a low score back to the model, which would then replace what the user asked for.
@@ -857,12 +861,20 @@ export function analyzeArtifactQuality(artifact: BuilderArtifact): ArtifactQuali
       );
     }
 
+    const [paleTitle] = paleTitles(artifact.payload.html);
+    if (paleTitle) {
+      issues.push(
+        `The title "${paleTitle}" is white on a pale background and cannot be read. Use dark text in its section, or a dark background, and keep the rest of the page as it is.`,
+      );
+    }
+
     if (!hasMobileMediaQuery) recommendations.push("Add mobile media queries for small screens.");
 
     const rawScore = Math.max(0, Math.min(100, 100 - issues.length * 18 - recommendations.length * 6));
     // A page without its own CSS renders as a raw document in the preview: never good enough,
     // whatever else it has, so the builder always retries it.
-    const score = hasInlineStyles ? rawScore : Math.min(rawScore, UNSTYLED_PAGE_MAX_SCORE);
+    const highest = !hasInlineStyles ? UNSTYLED_PAGE_MAX_SCORE : paleTitle ? PALE_TITLE_MAX_SCORE : 100;
+    const score = Math.min(rawScore, highest);
     return { score, issues, recommendations };
   }
 
