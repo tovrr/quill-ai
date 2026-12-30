@@ -58,6 +58,8 @@ describe("projectPath", () => {
     [".g\u200bit/config", ".git_/config"],
     ["GIT~1/config", "GIT~1_/config"],
     ["a\n\u202eb.ts", "ab.ts"],
+    ["a\u00a0. ", "a"],
+    ["...", "file"],
     ["..", "file"],
     ["", "file"],
   ])("writes %j as %j", (path, expected) => {
@@ -68,7 +70,50 @@ describe("projectPath", () => {
 
 describe("withProjectPaths", () => {
   it("loses no file when two paths become the same", () => {
-    expect(withProjectPaths({ "../a.ts": 1, "a.ts": 2, "/A.ts": 3 })).toEqual({ "a_.ts": 1, "a.ts": 2, "A__.ts": 3 });
+    expect(withProjectPaths({ "../a.ts": 1, "a.ts": 2, "/A.ts": 3 })).toEqual({ "a_1.ts": 1, "a.ts": 2, "A_2.ts": 3 });
+  });
+
+  it.each([
+    [{ "..foo.ts": 1, "./..foo.ts": 2 }, { "..foo.ts": 1, "..foo_1.ts": 2 }],
+    [{ ".env": 1, "./.env": 2, "/.env": 3 }, { ".env": 1, ".env_1": 2, ".env_2": 3 }],
+    [{ "a.ts": 1, "a_1.ts": 2, "./a.ts": 3 }, { "a.ts": 1, "a_1.ts": 2, "a_2.ts": 3 }],
+    [{ "...": 1, "..": 2, "": 3 }, { file: 1, file_1: 2, file_2: 3 }],
+    [{ "d.x/a": 1, "./d.x/a": 2 }, { "d.x/a": 1, "d.x/a_1": 2 }],
+  ])("gives each file its own name: %j", (files, expected) => {
+    expect(withProjectPaths<number>(files as Record<string, number>)).toEqual(expected);
+  });
+
+  it("gives each file its own name, whatever the names", () => {
+    // Few characters, so that many names become the same. A fixed seed: the same names each time.
+    let seed = 1;
+    const random = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
+    const parts = [".", "..", "/", "\\", "a", "A", "_", "_1", " ", "con", ".git", ":", "\u200b", "é"];
+    for (let round = 0; round < 500; round += 1) {
+      const paths = Array.from({ length: 40 }, () => Array.from({ length: random(7) }, () => parts[random(parts.length)]).join(""));
+      const files = Object.fromEntries(paths.map((path, at) => [path, at]));
+      const named = withProjectPaths(files);
+      expect(Object.values(named).sort()).toEqual(Object.values(files).sort());
+      for (const [name, at] of Object.entries(named)) {
+        expect(projectPath(name)).toBe(name);
+        if (projectPath(paths[at]) === paths[at]) expect(name).toBe(paths[at]);
+      }
+      const renamed = Object.keys(named).filter((name) => !(name in files)).map((name) => name.toLowerCase());
+      expect(new Set(renamed).size).toBe(renamed.length);
+    }
+  });
+
+  it.each<[string, () => string[]]>([
+    ["many files with one name", () => Array.from({ length: 3000 }, (_, at) => `${"/".repeat(at)}./a.ts`)],
+    ["many names already numbered", () => Array.from({ length: 20000 }, (_, at) => (at % 2 ? `a_${at}.ts` : `.${"/".repeat(at % 500)}/a_${at % 40}.ts`))],
+    ["a long name of dots", () => [`${".".repeat(1e6)}a`, `./${".".repeat(1e6)}a`, ". ".repeat(1e6)]],
+    ["a long name with dots inside", () => [`${"a.".repeat(1e6)}b`, `./${"a.".repeat(1e6)}b`, `${" .a".repeat(1e6)}`]],
+    ["a long path", () => ["a/".repeat(1e6), "../".repeat(1e6), `${"b".repeat(1e6)}/c`, `./${"b".repeat(1e6)}/c`]],
+  ])("is quick with %s", (_name, paths) => {
+    const files = Object.fromEntries(paths().map((path) => [path, 1]));
+    const start = performance.now();
+    const named = withProjectPaths(files);
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(Object.keys(named)).toHaveLength(Object.keys(files).length);
   });
 
   it("keeps the files and their order", () => {
