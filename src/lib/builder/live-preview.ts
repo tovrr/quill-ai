@@ -25,7 +25,7 @@ export interface LivePreviewView {
   /** The files of the open creation, when it is a Next.js project. */
   files: Record<string, string> | null;
   isCanvasOpen: boolean;
-  /** An answer is being written. */
+  /** An answer is being written, or an image made. */
   isWorking: boolean;
   /** The creation was just written, for an account that has automatic starts. */
   canAutoRun: boolean;
@@ -42,7 +42,8 @@ export function createLivePreviews(now: () => number = Date.now) {
   let view: LivePreviewView | null = null;
   let current = 0;
   let autoStarted: string | null = null;
-  let ready = { content: "", at: 0 };
+  /** What the state above is about. The machine lives from `at` on. */
+  let started = { content: "", at: 0, isAuto: false };
   const listeners = new Set<() => void>();
 
   const set = (next: LivePreview) => {
@@ -52,9 +53,13 @@ export function createLivePreviews(now: () => number = Date.now) {
   };
 
   /** The answer of the start that is running is ignored from now on. */
-  const stop = () => {
+  const drop = () => {
     current += 1;
     if (state.status === "booting") set(IDLE);
+  };
+  /** Something else was asked. A start that the user asked for goes on, and shows its result. */
+  const stop = () => {
+    if (started.isAuto) drop();
   };
 
   const run = async (isAuto: boolean) => {
@@ -62,6 +67,7 @@ export function createLivePreviews(now: () => number = Date.now) {
     const { content, files, chatId } = view;
     const start = ++current;
     const isOutdated = () => start !== current;
+    started = { content, at: now(), isAuto };
     set({ status: "booting" });
     try {
       const response = await fetch("/api/sandbox/preview", {
@@ -76,7 +82,6 @@ export function createLivePreviews(now: () => number = Date.now) {
       } | null;
       if (isOutdated()) return;
       if (response.ok && data?.previewUrl) {
-        ready = { content, at: now() };
         set({ status: "ready", url: data.previewUrl });
         return;
       }
@@ -105,6 +110,8 @@ export function createLivePreviews(now: () => number = Date.now) {
     },
     get: () => state,
     stop,
+    /** The page is closed. */
+    drop,
     dismiss: () => set(IDLE),
     /** The button. */
     start: () => (state.status === "booting" ? undefined : run(false)),
@@ -112,12 +119,13 @@ export function createLivePreviews(now: () => number = Date.now) {
     update: (next: LivePreviewView) => {
       const last = view;
       view = next;
-      // The creation is replaced or being changed.
-      if (last && (last.content !== next.content || last.isWorking !== next.isWorking)) stop();
+      // The creation is replaced or being changed. The end of an answer alone changes nothing.
+      if (last && (last.content !== next.content || (next.isWorking && !last.isWorking))) stop();
       // The Canvas opens on what still runs, and only for this creation.
-      if (last?.isCanvasOpen !== next.isCanvasOpen && state.status === "ready") {
-        const isOver = now() - ready.at >= PREVIEW_LIFETIME_SECONDS * 1000;
-        if (isOver || ready.content !== next.content) set(IDLE);
+      if (last?.isCanvasOpen !== next.isCanvasOpen) {
+        if (started.content !== next.content) drop();
+        const isOver = started.content !== next.content || now() - started.at >= PREVIEW_LIFETIME_SECONDS * 1000;
+        if (isOver && state.status === "ready") set(IDLE);
       }
       if (!next.isCanvasOpen || !next.canAutoRun || !next.files || autoStarted === next.content) return;
       autoStarted = next.content;

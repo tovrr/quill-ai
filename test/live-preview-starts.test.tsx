@@ -86,9 +86,10 @@ describe("the automatic start of a creation", () => {
 
   it("opens the Canvas on the files once the preview has ended, or on another creation", async () => {
     const { previews, show, wait } = openPage();
+    wait(60);
     await answers[0].end({ previewUrl: "https://a" });
     show({ isCanvasOpen: false });
-    wait(PREVIEW_LIFETIME_SECONDS);
+    wait(PREVIEW_LIFETIME_SECONDS - 60);
     show({ isCanvasOpen: true });
     expect(previews.get()).toEqual({ status: "idle" });
     void previews.start();
@@ -127,6 +128,15 @@ describe("the repair no one asked for", () => {
     }
   });
 
+  it("is not sent while an image is made, nor after it", async () => {
+    const { show, repair } = openPage();
+    show({ isWorking: true, canAutoRun: false });
+    await answers[0].end(BROKEN);
+    show({ isWorking: false, canAutoRun: true });
+    expect(repair).not.toHaveBeenCalled();
+    expect(answers).toHaveLength(1);
+  });
+
   it("is not sent when the message left before the next render, or the page was closed", async () => {
     const { previews, repair } = openPage();
     previews.stop();
@@ -162,6 +172,40 @@ describe("the repair no one asked for", () => {
     expect(repair).not.toHaveBeenCalled();
     await answers[1].end(BROKEN);
     expect(repair).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a start asked with the button", () => {
+  it("shows its result when an answer begins or ends meanwhile", async () => {
+    for (const isWorking of [true, false]) {
+      const { previews, show } = openPage({ canAutoRun: false, isWorking });
+      void previews.start();
+      show({ isWorking: !isWorking });
+      show({ isWorking });
+      expect(previews.get()).toEqual({ status: "booting" });
+      await answers.at(-1)!.end({ previewUrl: "https://a" });
+      expect(previews.get()).toEqual({ status: "ready", url: "https://a" });
+    }
+  });
+
+  it("goes on when a new version comes, until that one starts", async () => {
+    const { previews, show } = openPage({ canAutoRun: false });
+    void previews.start();
+    show({ content: "v2" });
+    expect(previews.get()).toEqual({ status: "booting" });
+    show({ canAutoRun: true });
+    await answers[0].end({ previewUrl: "https://v1" });
+    await answers[1].end({ previewUrl: "https://v2" });
+    expect(previews.get()).toEqual({ status: "ready", url: "https://v2" });
+  });
+
+  it("is forgotten when the Canvas opens on another creation", async () => {
+    const { previews, show } = openPage({ canAutoRun: false });
+    void previews.start();
+    show({ isCanvasOpen: false });
+    show({ isCanvasOpen: true, content: "older" });
+    await answers[0].end({ previewUrl: "https://a" });
+    expect(previews.get()).toEqual({ status: "idle" });
   });
 });
 

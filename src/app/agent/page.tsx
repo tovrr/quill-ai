@@ -704,7 +704,7 @@ export default function AgentPage() {
   );
   // Only what was just written: an older chat, opened again, starts nothing.
   const canAutoRun =
-    AUTO_RUN_ENABLED && canUsePaidModes && isLastCreationOpen && !isLoading && newCreation === canvasContent && repairs <= AUTO_REPAIRS_MAX;
+    AUTO_RUN_ENABLED && canUsePaidModes && isLastCreationOpen && !isLoading && !isGeneratingImage && newCreation === canvasContent && repairs <= AUTO_REPAIRS_MAX;
   const activeToolNames = useMemo(() => {
     const latestAssistant = [...displayMessages].reverse().find((message) => message.role === "assistant");
     if (!latestAssistant) return [] as string[];
@@ -1350,12 +1350,12 @@ export default function AgentPage() {
       chatId,
       files: artifact?.type === "nextjs-bundle" ? artifact.payload.files : null,
       isCanvasOpen: canvasMode,
-      isWorking: isLoading,
+      isWorking: isLoading || isGeneratingImage,
       canAutoRun,
       repair: repairs < AUTO_REPAIRS_MAX ? handleAutoRepair : undefined,
     });
-  }, [livePreviews, canvasContent, chatId, artifact, canvasMode, isLoading, canAutoRun, repairs, handleAutoRepair]);
-  useEffect(() => () => livePreviews.stop(), [livePreviews]);
+  }, [livePreviews, canvasContent, chatId, artifact, canvasMode, isLoading, isGeneratingImage, canAutoRun, repairs, handleAutoRepair]);
+  useEffect(() => () => livePreviews.drop(), [livePreviews]);
 
   const answerSearchOffer = useCallback(
     (search: boolean) => {
@@ -1464,6 +1464,7 @@ export default function AgentPage() {
       setPageError(null);
       setAnswerArrived(false);
       setIsGeneratingImage(true);
+      livePreviews.stop();
       setActiveTaskTitle(prompt.trim().slice(0, 80) || t("Generate image"));
       setStatusStepCount(1);
       setAgentStatus("thinking");
@@ -1513,7 +1514,7 @@ export default function AgentPage() {
         setIsGeneratingImage(false);
       }
     },
-    [chatId, setMessages, showSavedChat, t],
+    [chatId, livePreviews, setMessages, showSavedChat, t],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
