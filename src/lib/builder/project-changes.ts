@@ -104,14 +104,16 @@ function applyChanges(text: string, base: ProjectArtifact, request: Request): Pr
   if (written?.header) return null;
 
   const files = { ...base.payload.files };
+  const rewritten = new Set<string>();
   for (const [name, code] of Object.entries(written?.files ?? {})) {
     const path = knownPath(name, base);
     const current = codeOf(base.payload.files, path);
     if (current === undefined ? !isNewPath(path) : isBlank(code) && !isBlank(current)) return null;
     files[path] = code;
+    rewritten.add(path);
   }
   // A file written again in the same answer is not removed.
-  const asked = deleted.filter((path) => files[path] === base.payload.files[path]);
+  const asked = deleted.filter((path) => !rewritten.has(path));
   // Both files would stay, and two files for one page break the build: the project was better before.
   if (request === null && asked.some((path) => isReplaced(path, base.payload.files, files))) return null;
   for (const path of request === null ? [] : allowedDeletes(asked, base.payload.files, files, request)) delete files[path];

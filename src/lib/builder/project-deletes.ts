@@ -24,12 +24,14 @@ function routeOf(path: string): { address: string; role: string } | null {
   return { address: `/${page.replace(/(?:^|\/)index$/, "")}`, role: page.startsWith("api/") ? "route" : "page" };
 }
 
-/** What stays the same when a file moves to another folder or gets another extension. */
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+const STYLES = /\.(?:css|s[ac]ss|less)$/;
+
+/** What stays the same when a page moves to another group of pages, or a code file gets another extension. */
 function identityOf(path: string): string {
   const route = routeOf(path);
   if (route) return `${route.role} ${route.address}`;
-  const name = withoutExtension(path);
-  return baseName(name) === "index" ? name : baseName(name);
+  return SCRIPT.test(path) || STYLES.test(path) ? withoutExtension(path) : path;
 }
 
 function wordsOf(text: string): string[] {
@@ -63,9 +65,10 @@ function resolvePath(folder: string, path: string): string {
 }
 
 /** The names a file answers to, in the form that `usesOf` gives. */
-function namesOf(path: string): string[] {
-  const names = [path, withoutExtension(path)];
-  if (baseName(withoutExtension(path)) === "index") names.push(path.slice(0, Math.max(0, path.lastIndexOf("/"))));
+function namesOf(path: string, withShortNames: boolean): string[] {
+  const names = [path];
+  if (withShortNames) names.push(withoutExtension(path));
+  if (withShortNames && baseName(withoutExtension(path)) === "index") names.push(path.slice(0, Math.max(0, path.lastIndexOf("/"))));
   // "@/lib/a" is "src/lib/a" or "lib/a", and "/logo.png" is "public/logo.png".
   return names.flatMap((name) => [name, name.replace(/^(?:src|public)\//, "")]);
 }
@@ -89,15 +92,6 @@ function isLinkTo(address: string, link: string): boolean {
   return target.length === parts.length && target.every((segment, index) => segment === parts[index] || /^\[.*\]$/.test(segment));
 }
 
-function packagesOf(files: Files): Set<string> {
-  try {
-    const { dependencies, devDependencies } = JSON.parse(files["package.json"] ?? "{}") as Record<string, object | undefined>;
-    return new Set([...Object.keys(dependencies ?? {}), ...Object.keys(devDependencies ?? {})]);
-  } catch {
-    return new Set();
-  }
-}
-
 /** The answer writes a new file that takes the place of this one: "App.jsx" becomes "App.tsx". */
 export function isReplaced(path: string, before: Files, after: Files): boolean {
   return Object.keys(after).some((name) => !Object.hasOwn(before, name) && identityOf(name) === identityOf(path));
@@ -109,12 +103,15 @@ export function isReplaced(path: string, before: Files, after: Files): boolean {
  */
 export function allowedDeletes(asked: readonly string[], before: Files, after: Files, request: string): string[] {
   const requestWords = new Set(wordsOf(request));
-  const packages = packagesOf(after);
-  const removedPackages = [...packagesOf(before)].filter((name) => !packages.has(name));
   const usesBefore = Object.entries(before).map(([path, code]) => ({ path, ...usesOf(path, code) }));
   const usesAfter = Object.entries(after).map(([path, code]) => ({ path, ...usesOf(path, code) }));
 
-  const isImported = (path: string, uses: typeof usesBefore) => uses.some((use) => use.path !== path && namesOf(path).some((name) => use.files.has(name)));
+  const isImported = (path: string, uses: typeof usesBefore) => {
+    // "./App" finds "App.tsx" once "App.jsx" is gone, but "./App.jsx" does not.
+    const hasTwin = SCRIPT.test(path) && uses.some((use) => use.path !== path && SCRIPT.test(use.path) && withoutExtension(use.path) === withoutExtension(path));
+    const names = namesOf(path, !hasTwin);
+    return uses.some((use) => use.path !== path && names.some((name) => use.files.has(name)));
+  };
   const isLinked = (path: string, uses: typeof usesBefore) => {
     const route = routeOf(path);
     return route?.role === "page" && uses.some((use) => use.path !== path && use.links.some((link) => isLinkTo(route.address, link)));
@@ -126,12 +123,10 @@ export function allowedDeletes(asked: readonly string[], before: Files, after: F
     const gone = new Set(allowed);
     const uses = usesAfter.filter((use) => !gone.has(use.path));
     const next = allowed.filter((path) => {
-      if (isReplaced(path, before, after)) return true;
       if (isImported(path, uses)) return false;
-      if (isNamed(path, requestWords)) return true;
-      // The answer took away what used the file, or a package that the file needs.
-      if ((isImported(path, usesBefore) || isLinked(path, usesBefore)) && !isLinked(path, uses)) return true;
-      return removedPackages.some((name) => before[path].includes(name));
+      if (isReplaced(path, before, after) || isNamed(path, requestWords)) return true;
+      // The answer took away what used the file.
+      return (isImported(path, usesBefore) || isLinked(path, usesBefore)) && !isLinked(path, uses);
     });
     if (next.length === allowed.length) return allowed;
     allowed = next;

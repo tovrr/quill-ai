@@ -212,12 +212,33 @@ describe("the files that an answer may remove", () => {
     expect(gone(null, HOME, ...remove("components/OrderForm.tsx", "public/_redirects"))).toEqual([]);
   });
 
-  it("goes with the package that a file needs", () => {
-    const files = { ...FILES, "package.json": '{"dependencies":{"react":"19","tailwindcss":"4"}}', "tailwind.config.js": 'require("tailwindcss");\n' };
+  it("never are files that a file that stays imports, even when a new file has their name", () => {
+    const base = (files: Record<string, string>) => ({ ...BASE, payload: { entry: "src/main.jsx", files: { ...FILES, ...files } } }) as typeof BASE;
+    const left = (parts: string[], files: Record<string, string> = {}) => Object.keys(filesOf(changes(...parts), base(files))!);
+    const typed = [file("src/App.tsx", NEW_APP), ...remove("src/App.jsx")];
+    expect(left(typed, { "src/main.jsx": MAIN.replace('"./App"', '"./App.jsx"') })).toContain("src/App.jsx");
+    expect(left(typed)).not.toContain("src/App.jsx");
+
+    expect(filesOf(changes(...remove("src/App.jsx")), base({ "src/App.css": "h1 {}\n" }))).toHaveProperty(["src/App.jsx"]);
+    expect(readCreation(changes(...remove("src/App.jsx")), base({ "src/App.css": "h1 {}\n" }), "Remove the app")?.payload).toHaveProperty(["files", "src/App.jsx"]);
+
+    const card = { "src/App.jsx": 'import Card from "./Card";\nexport default Card;\n', "src/Card.jsx": NEW_APP };
+    const moved = [file("src/shop/Card.jsx", NEW_APP), ...remove("src/Card.jsx")];
+    expect(left(moved, card)).toContain("src/Card.jsx");
+    expect(left([file("src/App.jsx", card["src/App.jsx"].replace("./Card", "./shop/Card")), ...moved], card)).not.toContain("src/Card.jsx");
+    expect(left([file(".env.local", "A=1\n"), ...remove(".env.example")], { ".env.example": "A=\n" })).toContain(".env.example");
+  });
+
+  it("never are files that only name a package the answer drops", () => {
+    const files = { ...FILES, "package.json": '{"dependencies":{"react":"19","ai":"6"}}', "public/_redirects": "/* https://main.example.com\n", "README.md": "Maintained by Ana.\n" };
     const base = { ...BASE, payload: { ...BASE.payload, files } } as typeof BASE;
-    const without = file("package.json", '{"dependencies":{"react":"19"}}');
-    expect(Object.keys(filesOf(changes(without, ...remove("tailwind.config.js")), base)!)).not.toContain("tailwind.config.js");
-    expect(Object.keys(filesOf(changes(...remove("tailwind.config.js")), base)!)).toContain("tailwind.config.js");
+    for (const json of ['{"dependencies":{"react":"19"}}', "{ not json"]) {
+      expect(Object.keys(filesOf(changes(file("package.json", json), ...remove("public/_redirects", "README.md")), base)!)).toEqual(Object.keys(files));
+    }
+  });
+
+  it("are not files written again in the same answer", () => {
+    expect(filesOf(changes(file("src/old.css", FILES["src/old.css"]), ...remove("src/old.css")))).toEqual(FILES);
   });
 });
 
