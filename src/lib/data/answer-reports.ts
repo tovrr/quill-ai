@@ -4,8 +4,8 @@ import { answerReports } from "@/db/schema";
 import { ANSWER_REPORT_RETENTION_DAYS, type ReportReason } from "@/lib/chat/answer-report";
 
 /**
- * An email announces new reports (src/lib/email/answer-report-notice.ts), without their text: the owner reads the table in the database console, at least once
- * within the retention (ANSWER_REPORT_RETENTION_DAYS):
+ * An email announces new reports, without their text (src/lib/email/answer-report-notice.ts). The
+ * owner reads them in the database console, within the retention (ANSWER_REPORT_RETENTION_DAYS):
  * SELECT "createdAt", "reason", "answer" FROM "answer_report" ORDER BY "createdAt" DESC;
  */
 export async function saveAnswerReport(report: {

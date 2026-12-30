@@ -4,7 +4,11 @@ import { isEmailConfigured, sendEmail, type Email } from "@/lib/email/send";
 import { checkRateLimit, releaseRateLimit } from "@/lib/observability/rate-limit";
 
 const HOUR_MS = 60 * 60 * 1000;
-/** One email at most for each part of the day (from 0, 6, 12 and 18 h UTC), so 4 a day whatever is reported. */
+/**
+ * One email at most for each part of the day (from 0, 6, 12 and 18 h UTC), so 4 a day whatever is
+ * reported. They come out of the 30 emails that the confirmations leave free (MAX_EMAILS_PER_DAY):
+ * counting them there would take the place of a confirmation.
+ */
 const PERIOD_MS = 6 * HOUR_MS;
 
 const REASONS_FR: Record<ReportReason, string> = {
