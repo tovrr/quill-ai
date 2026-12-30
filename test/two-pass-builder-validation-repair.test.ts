@@ -65,7 +65,7 @@ function modelSays(...texts: string[]) {
 
 type Chunk = { type: string; id?: string; delta?: string };
 
-async function run(): Promise<Chunk[]> {
+async function run(qualityRetryThreshold = 0): Promise<Chunk[]> {
   const stream = buildTwoPassBuilderStream({
     userInput: "A hello world React app",
     requestedBuilderTarget: "react-app",
@@ -75,7 +75,7 @@ async function run(): Promise<Chunk[]> {
     modelMessages: [],
     systemPrompt: "system",
     // No quality retry: these tests count the validation repair call alone.
-    qualityRetryThreshold: 0,
+    qualityRetryThreshold,
     shouldPersist: true,
     userId: "user-1",
     chatId: "chat-1",
@@ -267,5 +267,24 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     const chunks = await run();
     expect(textOf(chunks, "final")).toContain("<main>Hello;");
     expect(textOf(chunks, "validation-note")).toContain("Heads-up");
+  });
+});
+
+describe("the instructions of the request", () => {
+  const other = envelope({ ...GOOD_FILES, "src/App.jsx": GOOD_FILES["src/App.jsx"].replace("Hello", "Hello again") });
+  const unreadable = (n: number) => `<quill-artifact>{"artifactVersion": 1, "artifact": {"type": "react-app", "payload": ${n}</quill-artifact>`;
+
+  it.each([
+    ["rewrite and validation repair", 0, [envelope(GOOD_FILES), "critique", envelope(BROKEN_FILES), envelope(GOOD_FILES)], [/Draft|draft/, /syntax|errors/i]],
+    ["quality retry", 101, [envelope(GOOD_FILES), "critique", other, envelope(GOOD_FILES)], [/Draft|draft/, /Improve this artifact/]],
+    ["repair", 0, [unreadable(1), "critique", unreadable(2), envelope(GOOD_FILES)], [/Draft|draft/, /artifact/]],
+  ] as const)("reach every pass that writes the creation: %s", async (_name, threshold, answers, prompts) => {
+    modelSays(...answers);
+    await run(threshold);
+    const calls = mocks.streamText.mock.calls.map(([call]) => call);
+    expect(calls).toHaveLength(answers.length);
+    // The second call is the critic: it writes a list of advice, not the creation.
+    for (const call of [calls[0], ...calls.slice(2)]) expect(call.system).toBe("system");
+    prompts.forEach((prompt, index) => expect(calls[index + 2].prompt).toMatch(prompt));
   });
 });

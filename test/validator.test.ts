@@ -67,6 +67,18 @@ describe("validateGeneratedModule: syntax", () => {
     expect(res.success).toBe(true);
   });
 
+  it("still checks the other files of a project that has a declaration file", async () => {
+    const files = { "next-env.d.ts": '/// <reference types="next" />\n', "app/page.tsx": "export default () => <p>;" };
+    const { issues } = await validateGeneratedModule(files);
+    expect(new Set(issues?.map((issue) => issue.file))).toEqual(new Set(["app/page.tsx"]));
+  });
+
+  it("reports a component that is exported under a name it does not have", async () => {
+    const files = { "a.jsx": "const Board = () => <p />;\n\nexport default App;\n", "b.jsx": "const App = () => <p />;\nexport default App;", "c.js": "import $x from './b.jsx';\nexport default $x\n", "d.js": "export default null;\n" };
+    const { issues } = await validateGeneratedModule(files);
+    expect(issues?.map(({ file, message }) => [file, message])).toEqual([["a.jsx", '"App" is exported but defined nowhere in this file']]);
+  });
+
   it("reports a syntax error in an ESM file with its place", async () => {
     const res = await validateGeneratedModule({ "src/a.mjs": "import fs from 'fs';\n\nexport const a = ;\n" });
     expect(res.success).toBe(false);
@@ -103,6 +115,43 @@ describe("validateGeneratedModule: syntax", () => {
   it("ignores files it does not parse (CSS, Markdown)", async () => {
     const res = await validateGeneratedModule({ "src/a.css": "body {", "README.md": "# x" });
     expect(res.success).toBe(true);
+  });
+});
+
+describe("validateGeneratedModule: packages of a React app", () => {
+  const files = {
+    "src/main.jsx": 'import React from "react";\nimport { createRoot } from "react-dom/client";\nimport { v4 } from "uuid";\nimport { useDrag } from "@dnd/core";\nimport "./a.css";\nimport x from "@/lib/x";',
+    "src/a.css": "",
+    "src/again.js": 'import { v4 } from "uuid"; import { v5 } from "uuid";',
+    "vite.config.js": 'import { defineConfig } from "vite";',
+    "src/App.test.jsx": 'import { render } from "@testing-library/react";',
+  };
+
+  it("reports, once per file, those the preview lacks", async () => {
+    const { success, issues } = await validateGeneratedModule(files, true);
+    expect(success).toBe(false);
+    expect(issues?.map(({ file, kind, message }) => [file, kind, /"(.+)"/.exec(message)?.[1]])).toEqual([
+      ["src/main.jsx", "import", "uuid"],
+      ["src/main.jsx", "import", "@dnd/core"],
+      ["src/again.js", "import", "uuid"],
+    ]);
+  });
+
+  it("leaves alone what is imported for its types only", async () => {
+    const code = [
+      'import type { Variants } from "framer-motion";',
+      'import { type Properties } from "csstype";',
+      'import { Point } from "geometry";',
+      'type Css = import("csstype").Globals;',
+      "export const a: [Variants?, Properties?, Point?, Css?] = [];",
+    ].join("\n");
+    expect((await validateGeneratedModule({ "src/a.ts": code }, true)).success).toBe(true);
+    const used = 'import { motion, type Variants } from "framer-motion";\nexport const b = motion;';
+    expect((await validateGeneratedModule({ "src/b.ts": used }, true)).issues).toHaveLength(1);
+  });
+
+  it("does not check those of a Next.js project, which installs them", async () => {
+    expect((await validateGeneratedModule(files)).success).toBe(true);
   });
 });
 

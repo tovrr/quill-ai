@@ -264,7 +264,7 @@ async function validateBundle(artifact: BuilderArtifact | null): Promise<Validat
   try {
     const files = (artifact.payload as { files?: Record<string, string> }).files;
     if (!files || Object.keys(files).length === 0) return undefined;
-    return await validateGeneratedModule(files);
+    return await validateGeneratedModule(files, artifact.type === "react-app");
   } catch (err) {
     console.warn("[two-pass-builder] artifact validation failed:", errorForLog(err));
     return undefined;
