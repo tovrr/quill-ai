@@ -58,6 +58,7 @@ vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
 import { maxDuration, POST } from "@/app/api/chat/route";
+import { FIX_PREVIEW_ERROR_TEXT, fixPreviewErrorPrompt, previewErrorRequest } from "@/lib/builder/preview-error";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 
@@ -101,6 +102,24 @@ describe("chat route: chat or Canvas", () => {
     await POST(chatRequest("N'oublie pas de le mettre dans le canvas"));
     const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
     expect(systemPrompt.includes("Document artifact requirements:")).toBe(textInCanvas);
+  });
+
+  it.each([
+    ["react-app", true],
+    ["nextjs-bundle", false],
+  ])("gives the advice about a preview error to every pass, and in the message (%s)", async (lastArtifactType, isReactApp) => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas: false });
+    const text = previewErrorRequest(FIX_PREVIEW_ERROR_TEXT, "x is not defined");
+    const advice = fixPreviewErrorPrompt(text, isReactApp);
+    await POST(chatRequest(text, { builderSession: { lastArtifactType } }));
+    const { systemPrompt, modelMessages, userInput } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
+    expect(systemPrompt).toContain(advice);
+    expect(modelMessages.at(-1).content.map((part: { text: string }) => part.text).join("")).toBe(`${text}\n\n${advice}`);
+    expect(userInput).toBe(text);
+
+    await POST(chatRequest("Make the title bigger", { builderSession: { lastArtifactType } }));
+    const other = mocks.buildTwoPassBuilderStream.mock.calls[1][0];
+    expect(JSON.stringify([other.systemPrompt, other.modelMessages])).not.toContain("quotes an error");
   });
 
   describe("the kind of project, when the user picked none", () => {

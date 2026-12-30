@@ -4,8 +4,8 @@
  * A `srcdoc` or `blob:` document inherits the Content-Security-Policy of the page that creates
  * it, so under the site's nonce policy (src/proxy.ts) none of its scripts run. Generated HTML is
  * therefore written into a small document served by `/api/preview/frame`, which has a policy of
- * its own: inline scripts run, but the document has an opaque origin (no cookies, no storage, no
- * access to the parent page) and `connect-src 'none'` blocks fetch, XHR and WebSocket.
+ * its own: inline scripts run, but the document has an opaque origin (no cookies, no storage but
+ * the one in memory that the frame gives it, no access to the parent page) and `connect-src 'none'` blocks fetch, XHR and WebSocket.
  *
  * What the policy allows, and nothing else:
  * - scripts: inline, eval, blob:, and files from unpkg.com and esm.sh (Babel and React);

@@ -64,12 +64,8 @@ function normalize(rel: string): string | null {
   return path.relative(VIRTUAL_BASE, dest).split(path.sep).join("/");
 }
 
-function syntaxIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
-  // Syntax only: the bundle's dependencies (react, next, @types) are not here, so a type check
-  // would report every import. transpileModule reports the parser's diagnostics, JSX included.
-  // A declaration file has no output, and the compiler throws on it.
-  if (/\.d\.[cm]?ts$/i.test(file)) return [];
-  const out = ts.transpileModule(content, {
+const transpile = (ts: typeof TypeScript, file: string, content: string) =>
+  ts.transpileModule(content, {
     fileName: file,
     reportDiagnostics: true,
     compilerOptions: {
@@ -79,6 +75,13 @@ function syntaxIssues(ts: typeof TypeScript, file: string, content: string): Val
       module: ts.ModuleKind.ESNext,
     },
   });
+
+function syntaxIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
+  // Syntax only: the bundle's dependencies (react, next, @types) are not here, so a type check
+  // would report every import. transpileModule reports the parser's diagnostics, JSX included.
+  // A declaration file has no output, and the compiler throws on it.
+  if (/\.d\.[cm]?ts$/i.test(file)) return [];
+  const out = transpile(ts, file, content);
   return (out.diagnostics ?? []).map((d) => {
     const pos = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start) : null;
     return {
@@ -106,7 +109,8 @@ const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec|
 /** The packages a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
 function packageIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
   if (BUILD_FILE.test(file)) return [];
-  const names = ts.preProcessFile(content, true, true).importedFiles.map((ref) => ref.fileName);
+  // Read from the output: an import of types only is gone there, as it is in the preview.
+  const names = ts.preProcessFile(transpile(ts, file, content).outputText, true, true).importedFiles.map((ref) => ref.fileName);
   return [...new Set(names)]
     .filter((name) => /^(?:@[\w.-]+\/)?[\w-]/.test(name) && !name.includes(":") && !PREVIEW_PACKAGES.has(name))
     .map((name) => ({
@@ -162,8 +166,9 @@ function result(issues: ValidationIssue[], checkedFiles: number): ValidationResu
 
 /**
  * Checks a generated bundle in memory: safe paths, size limits, the syntax of every script
- * (TS, TSX, JS, JSX, ESM), JSON files, and relative imports that point at a missing file. It
- * writes nothing to disk and starts no process. It does not check types.
+ * (TS, TSX, JS, JSX, ESM), JSON files, relative imports that point at a missing file, and a
+ * default export that is defined nowhere. With `isReactApp`, also the packages that the preview
+ * lacks. It writes nothing to disk and starts no process. It does not check types.
  */
 export async function validateGeneratedModule(input: FileMap, isReactApp = false): Promise<ValidationResult> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {

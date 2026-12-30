@@ -137,6 +137,19 @@ describe("validateGeneratedModule: packages of a React app", () => {
     ]);
   });
 
+  it("leaves alone what is imported for its types only", async () => {
+    const code = [
+      'import type { Variants } from "framer-motion";',
+      'import { type Properties } from "csstype";',
+      'import { Point } from "geometry";',
+      'type Css = import("csstype").Globals;',
+      "export const a: [Variants?, Properties?, Point?, Css?] = [];",
+    ].join("\n");
+    expect((await validateGeneratedModule({ "src/a.ts": code }, true)).success).toBe(true);
+    const used = 'import { motion, type Variants } from "framer-motion";\nexport const b = motion;';
+    expect((await validateGeneratedModule({ "src/b.ts": used }, true)).issues).toHaveLength(1);
+  });
+
   it("does not check those of a Next.js project, which installs them", async () => {
     expect((await validateGeneratedModule(files)).success).toBe(true);
   });

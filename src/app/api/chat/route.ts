@@ -44,7 +44,7 @@ import {
   parseChatRequestBody,
   summarizeLastUserInput,
 } from "@/lib/chat/request-utils";
-import { withPreviewErrorAdvice } from "@/lib/builder/preview-error";
+import { fixPreviewErrorPrompt, isPreviewErrorRequest, withPreviewErrorAdvice } from "@/lib/builder/preview-error";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
 import { fileRefusalText, prepareAttachments, withoutModelFiles } from "@/lib/chat/attachments";
@@ -719,7 +719,13 @@ export async function POST(req: Request) {
       if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
 
       if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
-      contextMessages = withPreviewErrorAdvice(contextMessages, textMsgs.at(-1)?.content ?? "", openArtifact === "react-app");
+      const lastText = textMsgs.at(-1)?.content ?? "";
+      if (isPreviewErrorRequest(lastText)) {
+        // In the instructions for every pass of the builder, and in the message for those that read it.
+        const isReactApp = openArtifact === "react-app";
+        systemPromptParts.push(fixPreviewErrorPrompt(lastText, isReactApp));
+        contextMessages = withPreviewErrorAdvice(contextMessages, lastText, isReactApp);
+      }
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {
