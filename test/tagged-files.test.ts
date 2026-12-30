@@ -31,6 +31,30 @@ describe("a project written with one tag per file", () => {
     expect(parseBuilderArtifact(wrap(file("app/layout.tsx", "a"), file("app/page.tsx", "b")))?.type).toBe("nextjs-bundle");
   });
 
+  const PAGE = file("app/page.tsx", APP);
+  const next = (path: string) => wrap('{ "artifactVersion": 1, "artifact": { "type": "nextjs-bundle", "title": "Bakery", "payload": {} } }', PAGE, file(path, "x\n"));
+
+  it.each(["public/CNAME", "public/_redirects", "public/_headers", "public/our menu.pdf", "bin/start", ".gitignore", ".env.example", "LICENSE", "app/[id]/(shop)/@modal/page.tsx"])(
+    "keeps %s, also once it is saved",
+    (path) => {
+      const project = parseBuilderArtifact(next(path));
+      expect(project).toMatchObject({ type: "nextjs-bundle", title: "Bakery", payload: { files: { "app/page.tsx": APP, [path]: "x\n" } } });
+      const saved = `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact: project })}\n</quill-artifact>`;
+      expect(filesOf(saved)).toEqual({ "app/page.tsx": APP, [path]: "x\n" });
+      expect(filesOf(toTaggedFiles(project!)!)).toEqual({ "app/page.tsx": APP, [path]: "x\n" });
+    },
+  );
+
+  it("names a file without an extension from the root of the project", () => {
+    expect(filesOf(next("/public/CNAME"))).toHaveProperty(["public/CNAME"]);
+    expect(filesOf(next("./public/CNAME"))).toHaveProperty(["public/CNAME"]);
+  });
+
+  it.each(["../CNAME", "public/../../CNAME", "public//CNAME", "public/", "public\\..\\CNAME", "C:\\CNAME", "C:CNAME", "public/CN*ME", "public/CNAME?", "public/a|b", "public /CNAME", "public/ CNAME", "public/a\tb"])(
+    "refuses the whole project for %j",
+    (path) => expect(parseBuilderArtifact(next(path))).toBeNull(),
+  );
+
   it("keeps the last version of a file written twice", () => {
     expect(filesOf(wrap(HEADER, file("src/App.jsx", MAIN), file("src/App.jsx", APP)))).toEqual({ "src/App.jsx": APP });
   });

@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import { inferEntryFromFiles, parseBuilderArtifact, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
 import { allowedDeletes, isReplaced } from "@/lib/builder/project-deletes";
-import { splitTaggedFiles } from "@/lib/builder/tagged-files";
+import { isNewPath, splitTaggedFiles } from "@/lib/builder/tagged-files";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 
 export type ProjectArtifact = Extract<BuilderArtifact, { type: "react-app" | "nextjs-bundle" }>;
@@ -134,11 +134,6 @@ function knownPath(path: string, base: ProjectArtifact): string {
   return Object.keys(base.payload.files).find((name) => plain(name) === plain(path)) ?? plain(path);
 }
 
-/** A name for a new file: no sign that a system refuses, no space around a name, nothing above the project. */
-function isNewPath(path: string): boolean {
-  return !/[\u0000-\u001f:*?<>|"]/.test(path) && path.split(/[/\\]/).every((name) => name !== "" && name !== ".." && name === name.trim());
-}
-
 /** A whole answer where changes were expected: the files it does not name stay, as nothing asks to remove them. */
 function mergeProject(answer: ProjectArtifact, base: ProjectArtifact): ProjectArtifact | null {
   const files = { ...base.payload.files };
@@ -152,7 +147,7 @@ function mergeProject(answer: ProjectArtifact, base: ProjectArtifact): ProjectAr
 }
 
 /**
- * A whole `base` written again with tags. The parser takes no name such as "public/_redirects" there,
+ * A whole `base` written again with tags. The parser refuses some names there, such as "public/my file",
  * which the project may have.
  */
 function readWholeAsChanges(text: string, base: ProjectArtifact, request: Request): ProjectArtifact | null {
