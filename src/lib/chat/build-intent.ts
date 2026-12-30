@@ -252,12 +252,17 @@ export function asksForOne(text: string): boolean {
 const NEW_THING =
   /^\W*(?:(?:please|ok(?:ay)?|now|maintenant|(?:can|could) you|peux-tu|pouvez-vous|i|je)\W+)*(?:make|create|build|design|generate|want|need|crée[rz]?|cr[ée]er|fai[st]|faire|veux|voudrais)\s+(?:me\s+|moi\s+)?(?:an?\s+(?:[\p{L}\p{N}-]+\s+){0,3}(?:game|portfolio|tracker|simulator)|une?\s+(?:nouveau\s+|petit\s+)?(?:jeu(?!\s+(?:de\s+|d['’])\p{L}+s(?!\p{L}))|portfolio|simulateur))(?=\s*(?:$|[.,;:!?\n])|\s+(?:with|for|where|that|in|about|to|de|du|avec|pour|où|qui|dans|sur)\s|\s+d['’])/iu;
 
-/** "A tracker for the orders on the page" is a part of that page. */
-const ON_THE_CREATION = /(?<!\p{L})(?:the|this|la|le|cette|ce)\s+(?:page|site|website|app|appli|canvas)(?!\p{L})/iu;
+/** "A tracker for the orders on the landing page", "a tracker in the header": a part of that page. */
+const ON_THE_CREATION =
+  /(?<!\p{L})(?:(?:the|this|la|le|cette|ce)\s+(?:[\p{L}-]+\s+)?|l['’])(?:page|site|website|app|appli|canvas|header|footer|section|en-t[êe]te)(?!\p{L})/iu;
+
+/** "Make a harder game" changes the game that failed. */
+const COMPARES = /(?<!\p{L})(?:an?|une?)\s+(?:much\s+|slightly\s+)?(?:better|bigger|smaller|larger|harder|easier|faster|slower|simpler|longer|shorter|nicer|cleaner|darker|lighter|more|less|meilleure?|plus|moins)\s/iu;
 
 export function asksForNewThing(text: string): boolean {
   const sample = text.slice(0, 4000);
-  return NEW_THING.test(sample) && !ON_THE_CREATION.test(sample);
+  const request = NEW_THING.exec(sample);
+  return request !== null && !COMPARES.test(request[0]) && !ON_THE_CREATION.test(sample);
 }
 
 /**
@@ -360,6 +365,9 @@ const STARTS_IN_FRENCH = /^\s*(?:-?moi\s+)?(?:une?|mon|ma|notre|le|la)\s/iu;
 /** "A report and a website": two things. */
 const TWO_THINGS = /(?<!\p{L})(?:and|et|or|ou)\s+(?:an?|une?|the|la|le|my|mon|ma)\s/iu;
 
+/** "… and write a report": a text is asked for too. "An app to read and write notes" is only an app. */
+const AND_WRITES = /(?<!\p{L}|(?:read|lire)\s)(?:and|then|et|puis)\s+(?:then\s+|puis\s+)?(?:write|draft|[ée]cri[st]|[ée]crire|r[ée]dige[rz]?)\s+(?:(?:me|moi)\s+)?(?:an?|une?)\s/iu;
+
 /**
  * "Write a report in the canvas" wants a text there, "build an app in the canvas" does not. A text is
  * the default: only an order that names the app or the site itself is not one, so "a plan to build a
@@ -382,6 +390,7 @@ function ordersSiteOrApp(sentence: string): boolean {
     const rest = sentence.slice(verb.index + verb[0].length);
     const match = (target as RegExp).exec(rest);
     if (!match) return false;
+    if (AND_WRITES.test(rest.slice(match.index + match[0].length))) return false;
     const between = rest.slice(0, match.index);
     if (between.split(/\s+/).filter(Boolean).length > 5 || (notBetween as RegExp).test(between) || TWO_THINGS.test(between)) return false;
     // In French, what describes the app comes after it, and a text about it is named first.

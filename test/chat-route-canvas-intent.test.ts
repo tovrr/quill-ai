@@ -234,7 +234,7 @@ describe("chat route: chat or Canvas", () => {
 
     it("reads a change to a part of the failed creation with the request", async () => {
       const page = "Build a landing page for a dentist";
-      for (const last of ["Make a bigger title and change the background", "Create a contact section and make the title blue", "Fais un titre plus grand et change la couleur du fond", "Make a game section", "Fais un jeu de couleurs plus doux", "I want a tracker for the orders on the page", "Make a darker version"]) {
+      for (const last of ["Make a bigger title and change the background", "Create a contact section and make the title blue", "Fais un titre plus grand et change la couleur du fond", "Make a game section", "Fais un jeu de couleurs plus doux", "I want a tracker for the orders on the page", "I want a tracker in the header", "Make a game for the landing page", "Je veux un jeu dans l'en-tête", "Make a darker version"]) {
         expect(await rulesOf(retry(page, last)), last).toEqual([]);
       }
       const rule = "Prefer type=document";
@@ -242,6 +242,27 @@ describe("chat route: chat or Canvas", () => {
         expect(await promptOf(retry("Write a report on bees in the canvas", last)), last).toContain(rule);
         expect(await rulesOf(retry("Write a report on bees in the canvas", last)), last).toEqual([]);
       }
+    });
+
+    it("reads a better version of what failed with the request", async () => {
+      const game = "Build a website with a snake game";
+      for (const last of ["Make a harder game", "Make a more colorful game"]) expect(await rulesOf(retry(game, last)), last).toEqual([]);
+      for (const last of ["Make a computer game", "Make a poker game"]) expect(await rulesOf(retry(game, last)), last).toEqual([CHOOSE, REACT]);
+    });
+
+    // Known limit: a change to a part reads like a request, so the type is chosen again after a reload.
+    it("chooses again after a failed change that reads like a request", async () => {
+      const page = JSON.stringify({ artifactVersion: 1, artifact: { type: "page", title: "Dentist", payload: { html: "<!doctype html><html><body><h1>Dentist</h1></body></html>" } } });
+      for (const change of ["Make a bigger title", "Create a contact section", "Make the app faster"]) {
+        const turns: Turn[] = [["user", "Build a portfolio site"], ["assistant", `<quill-artifact>${page}</quill-artifact>`], ["user", change], ["assistant", BUILD_FAILED_TEXT], ["user", "Build it again"]];
+        expect(await rulesOf(turns), change).toEqual([CHOOSE, REACT]);
+      }
+    });
+
+    it("keeps the rules of a text when the message asks for a site and a text", async () => {
+      const rule = "Prefer type=document";
+      for (const text of ["Build a website and write a report in the canvas", "Crée un site et rédige un rapport dans le canvas"]) expect(await promptOf([["user", text]]), text).toContain(rule);
+      for (const text of ["Build a website and add a contact form in the canvas", "Build an app to read and write notes in the canvas", "Build an app that helps kids read and write a story in the canvas"]) expect(await promptOf([["user", text]]), text).not.toContain(rule);
     });
 
     it("chooses again for a new request after a failed one", async () => {
