@@ -16,7 +16,7 @@ const PALE_SHADE =
 const BACKGROUND = /^background(?:-color|-image)?$/;
 const COLOR = /^(?:color|-webkit-text-fill-color)$/;
 /** A declaration that can change what this reads. */
-const PAINTS = /(?:^|[;{\s])(?:background(?:-color|-image)?|color|-webkit-text-fill-color|position|all)\s?:|@apply/;
+const PAINTS = /(?:^|[;{\s])(?:background(?:-color|-image)?|color|-webkit-text-fill-color|position|all|grid-(?:area|row|column)(?:-start)?)\s?:|@apply/;
 /** Parts that the browser draws elsewhere: never behind a title. */
 const ELSEWHERE = /::(?:-webkit-scrollbar|selection|-moz-selection|placeholder|marker|backdrop|file-selector-button)/;
 /** Style sheets that bring only letters or icons. */
@@ -80,7 +80,11 @@ function elementsOf(html: string): { elements: Element[]; css: string } | null {
   const source = without(html, "<!--", "-->");
   const lower = source.toLowerCase();
   TAG.lastIndex = 0;
+  let from = 0;
   for (let match = TAG.exec(source); match; match = TAG.exec(source)) {
+    // A tag that is too long to be read.
+    if (/<[a-z]/i.test(source.slice(from, match.index))) return null;
+    from = TAG.lastIndex;
     const tag = match[2].toLowerCase();
     if (match[1]) {
       // A closing tag without its opening one closes nothing.
@@ -96,7 +100,7 @@ function elementsOf(html: string): { elements: Element[]; css: string } | null {
       if (end < 0) break;
       if (tag === "style" && /\smedia\s?=/i.test(match[3])) return null;
       if (tag === "style") css.push(without(lower.slice(TAG.lastIndex, end), "/*", "*/"));
-      TAG.lastIndex = end;
+      TAG.lastIndex = from = end;
       continue;
     }
     const attributes = new Map<string, string>();
@@ -156,7 +160,7 @@ function rulesOf(css: string): Rules | null {
     }
     if (selectors.startsWith("@") || around.some((one) => one.includes("keyframes"))) return null;
     for (const selector of selectors.split(",").map((one) => one.trim())) {
-      if (STATE.test(selector) || ELSEWHERE.test(selector)) continue;
+      if ((STATE.test(selector) && !selector.includes(":not(")) || ELSEWHERE.test(selector)) continue;
       if (around.length === 0 && /^[.#]?[\w-]+$/.test(selector) && !text.includes("@apply")) {
         plain.set(selector, `${plain.get(selector) ?? ""};${text}`);
         continue;
@@ -167,7 +171,8 @@ function rulesOf(css: string): Rules | null {
       for (const name of last.match(/[.#]?[\w-]+/g)!) unknown.add(name);
     }
   }
-  return { plain, unknown };
+  // The browser closes the last rule by itself.
+  return PAINTS.test(css.slice(from)) ? null : { plain, unknown };
 }
 
 /** The text of each unreadable title. */
@@ -205,7 +210,7 @@ export function paleTitles(html: string): string[] {
     if (own.length) return own.every((name) => name === "text-white");
     return values.length ? values.every((value) => (light(value) ?? 0) > 0.95) : null;
   };
-  const floats = (element: Element) => isUnknown(element) || element.classes.some((name) => /^(?:absolute|fixed)$/.test(name)) || /position\s*:\s*(?:absolute|fixed)/.test(rules(element));
+  const floats = (element: Element) => isUnknown(element) || element.classes.some((name) => /(?:^|:)(?:absolute|fixed|(?:col|row)-start-.*|\[grid-.*)$/.test(name)) || /position\s*:\s*(?:absolute|fixed)|grid-(?:area|row|column)/.test(rules(element));
 
   const shaded = (element: Element) => declared(rules(element), /^text-shadow$/).length > 0 || element.classes.some((name) => name.includes("text-shadow"));
 

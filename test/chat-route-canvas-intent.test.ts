@@ -166,8 +166,13 @@ describe("chat route: chat or Canvas", () => {
       for (const text of ["Write a report on bees in the canvas", "Écris un article sur React dans le canvas"]) {
         expect(await asks([["user", text]]), text).toBe(0);
         expect(await asks(retry(text, "Build it again")), text).toBe(0);
+        // The user picked the format: it is a page, whatever the words say.
+        expect(await asks([["user", text]], { builderTarget: "page" }), text).toBe(1);
       }
-      expect(await asks([["user", "Make the title blue"]], { builderSession: { lastArtifactType: "page" } })).toBe(0);
+      // While a creation is open, nothing is added: the real model then dropped its brand name from a new page.
+      for (const text of ["Make the title blue", "Create a contact page", dentist]) {
+        expect(await asks([["user", text]], { builderSession: { lastArtifactType: "page" } }), text).toBe(0);
+      }
     });
 
     it("changes nothing for a text in the Canvas that speaks of React or of an app", async () => {

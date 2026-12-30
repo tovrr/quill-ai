@@ -393,14 +393,20 @@ export function shouldAcceptQualityRetry(input: {
   return (input.retriedIssues ?? []).every((issue) => originalIssues.has(issue));
 }
 
-/** The quality of a new creation. A title that cannot be read asks for the retry, whatever the threshold. */
+/** What an issue takes from the score in analyzeArtifactQuality. */
+const ISSUE_COST = 18;
+
+/**
+ * The quality of a new creation. A title that cannot be read asks for the retry, whatever the
+ * threshold, and always costs something: the same page with a readable title scores more.
+ */
 export function builderQuality(artifact: BuilderArtifact, threshold: number): ArtifactQuality {
   const quality = analyzeArtifactQuality(artifact);
   const [title] = artifact.type === "page" ? paleTitles(artifact.payload.html) : [];
   if (!title) return quality;
   return {
     ...quality,
-    score: Math.min(quality.score, Math.max(0, threshold - 1)),
+    score: Math.max(0, Math.min(quality.score - ISSUE_COST, threshold - 1)),
     issues: [
       ...quality.issues,
       `The title "${title}" is white on a pale background and cannot be read. Use dark text in its section, or a dark background, and keep the rest of the page as it is.`,
