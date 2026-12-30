@@ -25,6 +25,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
@@ -308,7 +309,7 @@ function buildCanvasArtifactPrompt(
     (requestedTarget === "auto" && (namesNextJs(lower) || openArtifact === "nextjs-bundle"))
       ? [
           "Next.js bundle requirements (export-first):",
-          "- Use type=nextjs-bundle and provide payload.files as a complete runnable project snapshot.",
+          "- Use type=nextjs-bundle and provide every file of a complete runnable project.",
           "- Include package.json with scripts: dev, build, start and dependencies for next (^16), react (^19), react-dom (^19).",
           "- Use App Router only (no pages/api). Include app/layout.tsx and app/page.tsx (or src/app equivalents).",
           "- Include tsconfig.json and next.config.ts (or next.config.js/mjs).",
@@ -327,22 +328,25 @@ function buildCanvasArtifactPrompt(
       ]
     : [];
 
+  const isNext = nextBundleRules.length > 0;
   return [
     "The user is asking for something that should render in the app canvas.",
     REQUEST_FIDELITY_RULES,
     targetHint,
-    "Return a typed builder artifact as valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
+    `Return a typed builder artifact wrapped in <quill-artifact>...</quill-artifact>, as valid JSON${isNext ? ", except the files of a nextjs-bundle, which go in tags (see below)" : ""}.`,
     "Only allowed artifact.type values are: page, document, react-app, nextjs-bundle. Do not invent custom type names.",
     "Output the artifact block first, then optional explanation after it.",
-    "Use this shape:",
+    isNext ? "Use this shape for every type but nextjs-bundle:" : "Use this shape:",
     '{ "artifactVersion": 1, "artifact": { "type": "page|document|react-app|nextjs-bundle", "title": "...", "payload": { ... } } }',
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
     "Page HTML must run in a sandboxed iframe with no local imports or build step.",
-    "Scripts run there, but localStorage, sessionStorage, cookies, fetch and pop-ups are blocked: keep state in memory.",
+    "Scripts run there, but cookies, fetch and pop-ups are blocked, and localStorage and sessionStorage are emptied each time the page opens: keep state in memory.",
     "Remote images and videos do not load there either: draw them with short inline SVG (a few simple shapes) or CSS.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
-    `For react-app or nextjs-bundle: ${PROJECT_FILES_RULE}`,
+    // A request can name both: each type keeps its own way to write files.
+    ...(isNext && reactRuntimeRules.length === 0 ? [] : [`For react-app${isNext ? "" : " or nextjs-bundle"}: ${PROJECT_FILES_RULE}`]),
+    ...(isNext ? [NEXT_FILES_RULE] : []),
     wantsFrameworkCode
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",

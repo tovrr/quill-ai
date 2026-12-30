@@ -7,6 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { paleTitles } from "@/lib/builder/pale-title";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
@@ -85,6 +86,9 @@ function safeRecordBuilderMetric(input: {
   }
 }
 
+const BLOCK_FORMAT =
+  " wrapped in <quill-artifact>...</quill-artifact>: valid JSON, and for a nextjs-bundle a JSON header, then one <quill-file> tag per file.";
+
 function buildBuilderCriticPrompt(input: string | null, requestedTarget: BuilderTarget, draft: string): string {
   return [
     "You are a strict UI/code quality reviewer for Nirlo builder artifacts.",
@@ -106,7 +110,7 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
 function buildBuilderRewritePrompt(input: string | null, critic: string, draft: string): string {
   return [
     "Improve the draft using the critic feedback.",
-    "Return only one final artifact block in valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
+    `Return only one final artifact block${BLOCK_FORMAT}`,
     "Do not include analysis text before the artifact.",
     "Ensure the artifact is internally consistent and renderable.",
     "The user request wins over the critic feedback.",
@@ -130,10 +134,11 @@ function buildArtifactRepairPrompt(
 ): string {
   return [
     "You must output exactly one valid Quill artifact envelope and nothing else.",
-    "Required format: <quill-artifact>{...}</quill-artifact> with valid JSON.",
+    "Required format: <quill-artifact>{...}</quill-artifact> with valid JSON, and for a nextjs-bundle the format below.",
     `Requested target: ${requestedTarget}`,
     "Allowed artifact.type values only: page, document, react-app, nextjs-bundle.",
-    PROJECT_FILES_RULE,
+    `For react-app: ${PROJECT_FILES_RULE}`,
+    NEXT_FILES_RULE,
     "Do not include analysis, preface text, markdown fences, or commentary.",
     "If the candidate already contains useful content, convert it into the best valid artifact envelope.",
     REQUEST_FIDELITY_RULES,
@@ -156,7 +161,7 @@ const SECOND_DRAFT_RULE = [
 ].join("\n");
 
 const UNREADABLE_DRAFT_RULE = [
-  "A first attempt could not be read: its JSON was not valid. Keep this one compact.",
+  "A first attempt could not be read: its format was not valid. Keep this one compact, and close every tag and every string.",
   "Inside a JSON string, write every double quote as \\\" and every line break as \\n. In the code, prefer single quotes.",
 ].join("\n");
 
@@ -195,7 +200,7 @@ export function buildValidationRepairPrompt(
     "The generated code has errors that stop it from running. Fix every one of them.",
     "Keep the same artifact type, files, layout, colours, section order and copy; change only what the fixes need.",
     "If an import points at a missing file, add that file or remove the import.",
-    "Return only one corrected artifact block in valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
+    `Return only one corrected artifact block${BLOCK_FORMAT}`,
     "Do not include commentary.",
     REQUEST_FIDELITY_RULES,
     `Requested target: ${requestedTarget}`,
@@ -414,6 +419,22 @@ export function builderQuality(artifact: BuilderArtifact, threshold: number): Ar
   };
 }
 
+/** The projects of the chat, saved as JSON, in the format the model must write: it copies what it sees. */
+export function withTaggedProjects(messages: ModelMessage[]): ModelMessage[] {
+  const tagged = (text: string) => {
+    if (!text.trimStart().startsWith("<quill-artifact>")) return text;
+    const artifact = parseBuilderArtifact(text);
+    const project = artifact && toTaggedFiles(artifact);
+    // The note under a project, about errors left in its code, stays.
+    return project ? project + (text.split("</quill-artifact>")[1] ?? "") : text;
+  };
+  return messages.map((message) => {
+    if (message.role !== "assistant") return message;
+    if (typeof message.content === "string") return { ...message, content: tagged(message.content) };
+    return { ...message, content: message.content.map((part) => (part.type === "text" ? { ...part, text: tagged(part.text) } : part)) };
+  });
+}
+
 export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
   const {
     originalMessages,
@@ -444,10 +465,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
   const safeUserInput = userInput ? sanitizeForPrompt(userInput) : null;
   // The compaction summary keeps its tags, role labels and line breaks; its text is sanitized.
-  const safeModelMessages = sanitizeMessagesKeepingSummary(
-    modelMessages || [],
-    compactionSummary,
-    sanitizeForPrompt,
+  const safeModelMessages = withTaggedProjects(
+    sanitizeMessagesKeepingSummary(modelMessages || [], compactionSummary, sanitizeForPrompt),
   );
 
   const stream = createUIMessageStream({
@@ -621,7 +640,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             `Current score: ${quality.score}/100. Target: >= ${qualityRetryThreshold}.`,
             quality.issues.length > 0 ? `Critical issues: ${quality.issues.join("; ")}` : "",
             quality.recommendations.length > 0 ? `Recommendations: ${quality.recommendations.join("; ")}` : "",
-            "Return only one corrected artifact block in valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
+            `Return only one corrected artifact block${BLOCK_FORMAT}`,
             "Do not include commentary.",
             REQUEST_FIDELITY_RULES,
             "",
@@ -669,15 +688,16 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       let artifactValidationResult = await validateBundle(artifact);
       let validationRepair: { attempted: boolean; accepted: boolean; issuesBefore: number; issuesAfter?: number } | undefined;
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
-      // stopped gets none, like the quality retry.
-      if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasTimeFor(fullPassMs)) {
+      // stopped gets none, like the quality retry. A draft that left too little time for a rewrite gets one,
+      // and more time than an improvement: without it, the user would get a creation that does not run.
+      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasTimeFor(fullPassMs, deadlineAt)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {
           const repair = await runPass("validation-repair", {
             system: systemPrompt,
-            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, finalText, before.issues ?? [], issueCount(before)),
-          }, improveUntil);
+            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toTaggedFiles(artifact) ?? finalText, before.issues ?? [], issueCount(before)),
+          });
           const repaired = repair.incomplete ? null : parseBuilderArtifact(repair.text);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
