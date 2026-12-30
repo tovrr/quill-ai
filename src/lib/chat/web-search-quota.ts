@@ -20,7 +20,7 @@ function quotaKey(userId: string) {
 export async function consumeWebSearchQuota(input: { userId: string; hasPaidAccess: boolean }) {
   const limit = getDailyWebSearchLimit(input.hasPaidAccess);
   const quota = await checkRateLimit({ key: quotaKey(input.userId), max: limit, windowMs: DAY_MS });
-  return { allowed: quota.allowed, limit };
+  return { allowed: quota.allowed, limit, unavailable: quota.unavailable };
 }
 
 /** How many searches the user has left today, without using one. Null when it cannot be read. */

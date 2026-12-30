@@ -86,7 +86,7 @@ describe("rate limit with the Postgres counter", () => {
     counter.increment.mockResolvedValue(null);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { checkRateLimit } = await loadRateLimit({ ...PROD_NO_UPSTASH, ALLOW_INMEMORY_RATELIMIT_FALLBACK: "false" });
-    expect(await checkRateLimit(input)).toMatchObject({ allowed: false, unavailable: true });
+    expect(await checkRateLimit(input)).toMatchObject({ allowed: false, unavailable: true, retryAfterSeconds: 30 });
   });
 
   it("does not use Postgres outside production", async () => {

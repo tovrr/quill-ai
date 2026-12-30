@@ -9,8 +9,11 @@ import { rateLimitCounters } from "@/db/schema";
 
 export type PostgresCount = { count: number; resetAt: Date };
 
-/** Same budget as the Upstash call (rate-limit.ts). */
-export const POSTGRES_COUNTER_TIMEOUT_MS = 1500;
+/**
+ * Room for a database that was asleep: its first answer can take a few seconds. The query is waited
+ * for, never sent twice, as an increment sent again would count twice.
+ */
+export const POSTGRES_COUNTER_TIMEOUT_MS = 5000;
 /** After a failure, this instance skips Postgres for this long before trying again. */
 export const POSTGRES_COUNTER_BACKOFF_MS = 30_000;
 
@@ -21,7 +24,7 @@ export function isPostgresRateLimitEnabled(): boolean {
   return process.env.NODE_ENV === "production" && Boolean(process.env.DATABASE_URL?.trim());
 }
 
-/** For tests: forget a previous failure. */
+/** Forgets a previous failure. */
 export function resetPostgresCounterBackoff() {
   skipUntil = 0;
 }
@@ -55,13 +58,21 @@ function logFailure(event: string, error: unknown) {
 /** Runs one counter query with the time bound and the backoff. Null when skipped or failed. */
 async function runCounterQuery<T>(event: string, query: () => Promise<T>): Promise<T | null> {
   if (Date.now() < skipUntil) return null;
+  // Promise.resolve: a drizzle query runs each time it is awaited, and this one is awaited twice.
+  const running = Promise.resolve(query());
   try {
-    return await withTimeout(query(), POSTGRES_COUNTER_TIMEOUT_MS);
+    return await withTimeout(running, POSTGRES_COUNTER_TIMEOUT_MS);
   } catch (error) {
     skipUntil = Date.now() + POSTGRES_COUNTER_BACKOFF_MS;
     logFailure(event, error);
+    if (error instanceof CounterTimeoutError) endBackoffOnAnswer(running);
     return null;
   }
+}
+
+/** The answer comes after all: the database works again, so the next request need not be skipped. */
+function endBackoffOnAnswer(running: Promise<unknown>) {
+  running.then(resetPostgresCounterBackoff, () => {});
 }
 
 function windowEnd(windowMs: number) {

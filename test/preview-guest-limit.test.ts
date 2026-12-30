@@ -6,6 +6,7 @@ vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession } } }));
 vi.mock("@/lib/observability/rate-limit", async (original) => ({ ...(await original<object>()), checkRateLimit }));
 
 import { POST } from "@/app/api/preview/route";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 
 const preview = () =>
   POST(
@@ -34,4 +35,12 @@ it("does not count those of an account by day", async () => {
   expect((await preview()).status).toBe(200);
   expect(checkRateLimit).toHaveBeenCalledTimes(1);
   expect(checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ windowMs: 60_000 }));
+});
+
+it("does not say that the free previews are used up when the count could not be read", async () => {
+  checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true, retryAfterSeconds: 30 });
+  const response = await preview();
+  expect(response.status).toBe(503);
+  expect(response.headers.get("retry-after")).toBe("30");
+  expect((await response.json()).error).toBe(LIMIT_UNAVAILABLE_MESSAGE);
 });

@@ -12,8 +12,8 @@ export function getGuestDailyLimit(): number {
 }
 
 /** Uses one message of the guest's daily quota. */
-export async function consumeGuestMessageQuota(ip: string): Promise<{ allowed: boolean; limit: number }> {
+export async function consumeGuestMessageQuota(ip: string): Promise<{ allowed: boolean; limit: number; unavailable?: true }> {
   const limit = getGuestDailyLimit();
   const quota = await checkRateLimit({ key: `chat:daily:guest:${ip}`, max: limit, windowMs: DAY_MS });
-  return { allowed: quota.allowed, limit };
+  return { allowed: quota.allowed, limit, unavailable: quota.unavailable };
 }

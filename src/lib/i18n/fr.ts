@@ -620,6 +620,7 @@ export const FR = {
   "Think and Pro are paid modes. Upgrade your account to use them.": "Réflexion et Pro sont des modes payants. Changez d’offre pour les utiliser.",
   "Think and Pro are paid modes.": "Réflexion et Pro sont des modes payants.",
   "Think and Pro are part of the Pro plan, which is not on sale yet.": "Réflexion et Pro font partie de l’offre Pro, qui n’est pas encore en vente.",
+  "Nirlo could not answer just now. Please try again in a moment.": "Nirlo n’a pas pu répondre à l’instant. Réessayez dans un moment.",
   "Too many requests. Please retry shortly.": "Trop de demandes. Réessayez dans un instant.",
   "You do not have access to this chat.": "Vous n’avez pas accès à ce chat.",
   "Image generation failed. Please try again.": "La création de l’image a échoué. Veuillez réessayer.",

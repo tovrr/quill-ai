@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   resolveUserEntitlements: vi.fn(),
   countUserMessagesToday: vi.fn(),
+  checkRateLimit: vi.fn(),
   dbTotals: [] as number[],
 }));
 
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/data/db-helpers", () => ({ countUserMessagesToday: mocks.countUserMessagesToday }));
-vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }));
+vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: mocks.checkRateLimit }));
 vi.mock("@/lib/integrations/web-search", () => ({ isWebSearchConfigured: () => false }));
 vi.mock("@/db", () => ({
   db: {
@@ -38,6 +39,7 @@ const access = (selectedMode: "fast" | "thinking" = "fast") =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.countUserMessagesToday.mockResolvedValue(0);
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true });
   mocks.dbTotals = [];
 });
 
@@ -67,6 +69,24 @@ it("refuses a paid mode to a free user without inviting them to buy, while Pro i
   const { failure } = await access("thinking");
   expect(failure).toMatchObject({ status: 402, message: "Think and Pro are part of the Pro plan, which is not on sale yet." });
   expect(systemText(FR, failure?.message ?? "")).toBe("Réflexion et Pro font partie de l’offre Pro, qui n’est pas encore en vente.");
+});
+
+it("refuses a guest whose count could not be read, without saying that the daily limit is reached", async () => {
+  const asGuest = () =>
+    evaluateChatAccess({
+      userId: "guest",
+      userEmail: "",
+      clientIp: "203.0.113.1",
+      shouldPersist: false,
+      selectedMode: "fast",
+      effectiveWebSearchRequested: false,
+    });
+  mocks.checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true });
+  const { failure } = await asGuest();
+  expect(failure).toMatchObject({ status: 503, errorCode: "rate_limit_unavailable" });
+  expect(systemText(FR, failure?.message ?? "")).toBe("Nirlo n’a pas pu répondre à l’instant. Réessayez dans un moment.");
+  mocks.checkRateLimit.mockResolvedValue({ allowed: false });
+  expect((await asGuest()).failure).toMatchObject({ status: 429, errorCode: "guest_daily_quota_reached" });
 });
 
 describe("getTokenUsageStats", () => {
