@@ -5,7 +5,7 @@ import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
-import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
@@ -43,6 +43,8 @@ type TwoPassBuilderParams = {
   originalMessages?: UIMessage[];
   userInput: string | null;
   requestedBuilderTarget: BuilderTarget;
+  /** The creation the user has open, which can be an older one of the chat. */
+  openCreation?: BuilderSessionContext;
   model: Parameters<typeof streamText>[0]["model"];
   modelId: string;
   provider: "google" | "openrouter" | "apex" | "hermes";
@@ -427,12 +429,15 @@ function toModelText(artifact: BuilderArtifact): string {
   return toTaggedFiles(artifact) ?? toArtifactEnvelopeText(artifact);
 }
 
-/** The projects of the chat, saved as JSON, in the format the model must write: it copies what it sees. */
-export function withTaggedProjects(messages: ModelMessage[]): ModelMessage[] {
+/**
+ * The projects of the chat, saved as JSON, in the format the model must write: it copies what it sees.
+ * A React app is written in JSON when it is new, and with tags when it is changed.
+ */
+export function withTaggedProjects(messages: ModelMessage[], isChange = false): ModelMessage[] {
   const tagged = (text: string) => {
     if (!text.trimStart().startsWith("<quill-artifact>")) return text;
     const artifact = parseBuilderArtifact(text);
-    const project = artifact && toTaggedFiles(artifact);
+    const project = artifact && (isChange || artifact.type === "nextjs-bundle") && toTaggedFiles(artifact);
     // The note under a project, about errors left in its code, stays.
     return project ? project + (text.split("</quill-artifact>")[1] ?? "") : text;
   };
@@ -448,6 +453,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
     originalMessages,
     userInput,
     requestedBuilderTarget,
+    openCreation,
     model,
     modelId,
     provider,
@@ -473,9 +479,10 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
   const safeUserInput = userInput ? sanitizeForPrompt(userInput) : null;
   // The compaction summary keeps its tags, role labels and line breaks; its text is sanitized.
-  const safeModelMessages = withTaggedProjects(
-    sanitizeMessagesKeepingSummary(modelMessages || [], compactionSummary, sanitizeForPrompt),
-  );
+  const sanitizedMessages = sanitizeMessagesKeepingSummary(modelMessages || [], compactionSummary, sanitizeForPrompt);
+  // Asked to change a project, the model writes only the files it changes.
+  const base = currentProject(sanitizedMessages, { open: openCreation, target: requestedBuilderTarget });
+  const safeModelMessages = withTaggedProjects(sanitizedMessages, base !== null);
 
   const stream = createUIMessageStream({
     originalMessages,
@@ -532,8 +539,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       let isRestarted = false;
       let draftStartedAt = Date.now();
-      // Asked to change a project, the model writes only the files it changes.
-      const base = currentProject(safeModelMessages);
       const draftSystem = base ? `${systemPrompt}\n\n${PROJECT_CHANGES_RULE}` : systemPrompt;
       let draft = await runPass("draft", { system: draftSystem, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
       if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS) {

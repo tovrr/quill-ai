@@ -1,6 +1,7 @@
 import type { ModelMessage } from "ai";
-import { FILE_PATH, inferEntryFromFiles, parseBuilderArtifact, type BuilderArtifact } from "@/lib/builder/artifacts";
+import { inferEntryFromFiles, parseBuilderArtifact, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
 import { splitTaggedFiles } from "@/lib/builder/tagged-files";
+import { readSharedCreation } from "@/lib/chat/shared-creation";
 
 export type ProjectArtifact = Extract<BuilderArtifact, { type: "react-app" | "nextjs-bundle" }>;
 
@@ -55,6 +56,11 @@ function isBlank(code: string | undefined): boolean {
   return !code?.trim();
 }
 
+/** A file can be called "constructor", which every object has. */
+function codeOf(files: Record<string, string>, path: string): string | undefined {
+  return Object.hasOwn(files, path) ? files[path] : undefined;
+}
+
 function withFiles(base: ProjectArtifact, files: Record<string, string>): ProjectArtifact {
   const { entry } = base.payload;
   const isKept = entry === undefined || files[entry] !== undefined || files[entry.replace(/^\.?\//, "")] !== undefined;
@@ -82,11 +88,19 @@ function applyChanges(text: string, base: ProjectArtifact): ProjectArtifact | nu
   for (const path of deleted) delete files[path];
   for (const [name, code] of Object.entries(written?.files ?? {})) {
     const path = knownPath(name, base);
-    const current = base.payload.files[path];
+    const current = codeOf(base.payload.files, path);
     if (current === undefined ? !isNewPath(path) : isBlank(code) && !isBlank(current)) return null;
     files[path] = code;
   }
-  return Object.keys(files).length > 0 ? withFiles(base, files) : null;
+  return Object.keys(files).length > 0 ? readable(withFiles(base, files)) : null;
+}
+
+/** The project, when it can be read again once saved: the next change starts from it. */
+function readable(project: ProjectArtifact): ProjectArtifact | null {
+  const saved = parseBuilderArtifact(`<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact: project })}\n</quill-artifact>`);
+  const files = isProject(saved) ? Object.entries(saved.payload.files) : [];
+  const isSame = files.length === Object.keys(project.payload.files).length && files.every(([path, code]) => project.payload.files[path] === code);
+  return isSame ? project : null;
 }
 
 /** "/src/App.jsx" and "./src/App.jsx" are the "src/App.jsx" of the project, and a new file is named the same way. */
@@ -95,20 +109,32 @@ function knownPath(path: string, base: ProjectArtifact): string {
   return Object.keys(base.payload.files).find((name) => plain(name) === plain(path)) ?? plain(path);
 }
 
-/** A name a project can hold and read again: no space, and nothing above its folder. */
+/** A name for a new file: no sign that a system refuses, no space around a name, nothing above the project. */
 function isNewPath(path: string): boolean {
-  return FILE_PATH.test(path) && !path.split(/[/\\]/).includes("..");
+  return !/[\u0000-\u001f:*?<>|"]/.test(path) && path.split(/[/\\]/).every((name) => name !== "" && name !== ".." && name === name.trim());
 }
 
 /** A whole answer where changes were expected: the files it does not name stay, as nothing asks to remove them. */
-function mergeProject(answer: ProjectArtifact, base: ProjectArtifact): ProjectArtifact {
+function mergeProject(answer: ProjectArtifact, base: ProjectArtifact): ProjectArtifact | null {
   const files = { ...base.payload.files };
   for (const [name, code] of Object.entries(answer.payload.files)) {
     const path = knownPath(name, base);
-    if (!isBlank(code) || isBlank(files[path])) files[path] = code;
+    if (!isBlank(code) || isBlank(codeOf(files, path))) files[path] = code;
   }
   const entry = answer.payload.entry ?? base.payload.entry;
-  return withFiles({ ...answer, payload: { ...base.payload, ...answer.payload, entry } } as ProjectArtifact, files);
+  const { title = base.title, metadata = base.metadata } = answer;
+  return readable(withFiles({ ...answer, title, metadata, payload: { ...base.payload, ...answer.payload, entry } } as ProjectArtifact, files));
+}
+
+/**
+ * A whole `base` written again with tags. The parser takes no name such as "public/_redirects" there,
+ * which the project may have.
+ */
+function readWholeAsChanges(text: string, base: ProjectArtifact): ProjectArtifact | null {
+  const body = /<quill-artifact>([\s\S]*)<\/quill-artifact>/i.exec(text)?.[1];
+  const header = body && splitTaggedFiles(body)?.header;
+  if (!body || !header?.includes(`"${base.type}"`) || text.search(NEW_PROJECT) >= 0) return null;
+  return applyChanges(`<quill-changes>${body.slice(body.indexOf(header) + header.length)}</quill-changes>`, base);
 }
 
 /**
@@ -119,6 +145,7 @@ function mergeProject(answer: ProjectArtifact, base: ProjectArtifact): ProjectAr
 export function readCreation(text: string, base: ProjectArtifact | null, mayBeNew = true): BuilderArtifact | null {
   if (hasChanges(text)) return base && applyChanges(text, base);
   const artifact = parseBuilderArtifact(text);
+  if (!artifact && base) return readWholeAsChanges(text, base);
   if (!base || !isProject(artifact) || artifact.type !== base.type) return artifact;
   const isNew = mayBeNew && text.slice(0, text.search(ARTIFACT_OPEN)).search(NEW_PROJECT) >= 0;
   return isNew ? artifact : mergeProject(artifact, base);
@@ -130,14 +157,59 @@ export function readImprovement(text: string, current: ProjectArtifact): Project
   return isProject(improved) && improved.type === current.type ? improved : null;
 }
 
-/** The project the chat works on, as the model sees it: null when the last creation is a page or a document. */
-export function currentProject(messages: readonly ModelMessage[]): ProjectArtifact | null {
-  for (const { role, content } of [...messages].reverse()) {
-    if (role !== "assistant") continue;
-    const texts = typeof content === "string" ? [content] : content.map((part) => (part.type === "text" ? part.text : ""));
-    const text = texts.find((part) => /<quill-artifact>/i.test(part));
-    const artifact = text ? parseBuilderArtifact(text) : null;
-    if (artifact) return isProject(artifact) ? artifact : null;
+const CODE = /```|<quill-(?:artifact|file)/i;
+
+/** A creation the builder saved: its JSON can be read as it is. Another one may lack files. */
+function readSaved(text: string): BuilderArtifact | null {
+  const json = /<quill-artifact>([\s\S]*)<\/quill-artifact>/i.exec(text)?.[1];
+  if (!json) return null;
+  let raw: { artifact?: { payload?: { files?: object } } } | null;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
   }
-  return null;
+  const creation = parseBuilderArtifact(text);
+  const isWhole = !isProject(creation) || Object.keys(raw?.artifact?.payload?.files ?? {}).length === Object.keys(creation.payload.files).length;
+  return isWhole ? creation : null;
+}
+
+/**
+ * The project that the message asks to change, from the messages before they are put in the format
+ * for the model. Null when the chat leaves a doubt; the model then writes a whole creation, as for a
+ * first one. It never looks behind the last creation: an older version would come back unnoticed.
+ */
+export function currentProject(
+  messages: readonly ModelMessage[],
+  { open, target = "auto" }: { open?: BuilderSessionContext; target?: BuilderTarget } = {},
+): ProjectArtifact | null {
+  let last: ProjectArtifact | null = null;
+  for (const { role, content } of [...messages].reverse()) {
+    if (role !== "assistant" && role !== "user") continue;
+    const text = typeof content === "string" ? content : content.map((part) => (part.type === "text" ? part.text : "")).join("\n\n");
+    const isCreation = role === "assistant" && (/<quill-artifact/i.test(text) || readSharedCreation(text) !== null);
+    if (!last) {
+      if (isCreation) {
+        const saved = readSaved(text);
+        if (!isProject(saved)) return null;
+        last = saved;
+      } else if (CODE.test(text)) {
+        // Code given after the project, by the user or in an answer: it may be a newer version of a file.
+        return null;
+      }
+    } else if (isCreation) {
+      // Two projects in the chat: the message may be about the first one.
+      const older = readSaved(text);
+      if (older?.type !== last.type || !isSameTitle(older.title, last.title)) return null;
+    }
+  }
+  // The user looks at another creation or at none, or asks for another kind.
+  if (!last || (target !== "auto" && target !== last.type)) return null;
+  if (open && open.lastArtifactType !== last.type) return null;
+  return isSameTitle(open?.lastArtifactTitle, last.title) ? last : null;
+}
+
+/** An unknown title says nothing. */
+function isSameTitle(one: string | undefined, other: string | undefined): boolean {
+  return !one?.trim() || !other?.trim() || one.trim() === other.trim();
 }

@@ -10,6 +10,7 @@ vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: vi.fn() }));
 
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { currentProject, readCreation, readImprovement, type ProjectArtifact } from "@/lib/builder/project-changes";
+import { toTaggedFiles } from "@/lib/builder/tagged-files";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
@@ -54,7 +55,8 @@ describe("the changes to a project", () => {
     ["no end", changes(file("src/App.jsx", NEW_APP)).replace("</quill-changes>", "")],
     ["a file after them", `${changes(file("src/App.jsx", NEW_APP))}\n${file("src/Row.jsx", "export {};\n")}`],
     ["a file with nothing left in it", changes(file("src/App.jsx", "\n"))],
-    ["a name with a space", changes(file("src/App.jsx", NEW_APP), file("src/my row.jsx", "export {};\n"))],
+    ["a name no system takes", changes(file("src/App.jsx", NEW_APP), file("src/a:b.jsx", "export {};\n"))],
+    ["a space around a name", changes(file("src/App.jsx", NEW_APP), file("src/ row.jsx", "export {};\n"))],
     ["a name outside the project", changes(file("src/App.jsx", NEW_APP), file("src/../row.jsx", "export {};\n"))],
     ["text before the files", changes("I changed the title.", file("src/App.jsx", NEW_APP))],
   ])("are refused with %s", (_name, text) => {
@@ -116,6 +118,33 @@ describe("the project a chat works on", () => {
     expect(currentProject([says("assistant", SAVED), says("assistant", page)])).toBeNull();
     expect(currentProject([says("user", SAVED)])).toBeNull();
   });
+
+  it("is null when a file of the last version cannot be read", () => {
+    expect(currentProject([says("assistant", SAVED.replace('"files":{', '"files":{"src/a.js":5,'))])).toBeNull();
+  });
+
+  it("is never an older version than the last one", () => {
+    const unreadable = SAVED.replace('"files"', '"files');
+    const cut = SAVED.slice(0, -40);
+    for (const last of [unreadable, cut, `<quill-artifact>\n{}\n</quill-artifact>`, toTaggedFiles(BASE)!]) {
+      expect(currentProject([says("assistant", SAVED), says("user", "blue"), says("assistant", last), says("user", "red")]), last).toBeNull();
+    }
+  });
+
+  it("is left to a whole new answer when the chat leaves a doubt", () => {
+    const other = SAVED.replace('"title":"Tasks"', '"title":"Notes"');
+    const next = says("user", "blue");
+    expect(currentProject([says("assistant", other), says("user", "tasks"), says("assistant", SAVED), next])).toBeNull();
+    expect(currentProject([says("assistant", page), says("user", "tasks"), says("assistant", SAVED), next])).toBeNull();
+    expect(currentProject([says("assistant", SAVED), says("user", "why?"), says("assistant", "Use this:\n```jsx\nlet a;\n```"), next])).toBeNull();
+    expect(currentProject([says("assistant", SAVED), says("user", "My version, make it blue:\n```jsx\nlet a;\n```")])).toBeNull();
+    expect(currentProject([says("assistant", SAVED), says("user", "why?"), says("assistant", "It is a list."), next])).toEqual(BASE);
+    expect(currentProject([says("assistant", SAVED), next], { target: "page" })).toBeNull();
+    expect(currentProject([says("assistant", SAVED), next], { target: "react-app", open: { lastArtifactType: "react-app", lastArtifactTitle: "Tasks" } })).toEqual(BASE);
+    for (const open of [{}, { lastArtifactType: "page" as const }, { lastArtifactType: "react-app" as const, lastArtifactTitle: "Notes" }]) {
+      expect(currentProject([says("assistant", SAVED), next], { open })).toBeNull();
+    }
+  });
 });
 
 describe("the builder, asked to change a project", () => {
@@ -158,7 +187,11 @@ describe("the builder, asked to change a project", () => {
     return mocks.saveMessage.mock.calls[0][0].content as string;
   }
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // An answer left over by a test must not be the first one of the next.
+    mocks.streamText.mockReset();
+  });
 
   it("saves the whole project, from the files the draft and the rewrite changed", async () => {
     modelSays(changes(file("src/App.jsx", NEW_APP)), "- colour", changes(file("src/old.css", "h1 { color: blue }\n")));
@@ -210,6 +243,99 @@ describe("the builder, asked to change a project", () => {
     modelSays(changes(`Here it is:\n${file("src/App.jsx", NEW_APP)}`), part, part);
     expect(parseBuilderArtifact(await build())?.payload).toEqual({ entry: "src/main.jsx", files: { ...FILES, "src/App.jsx": NEW_APP } });
   });
+
+  const saves = (files: Record<string, string>, title = "Tasks") =>
+    `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", title, payload: { entry: "src/main.jsx", files } } })}\n</quill-artifact>`;
+
+  it("reads a whole project written again with tags, whatever the names of its files", async () => {
+    const files = { ...FILES, "public/_redirects": "/* /index.html 200\n" };
+    const base = { ...BASE, payload: { ...BASE.payload, files } } as typeof BASE;
+    const again = toTaggedFiles({ ...base, payload: { ...base.payload, files: { ...files, "src/App.jsx": NEW_APP } } } as typeof BASE)!;
+    expect(readCreation(again, base)?.payload).toEqual({ entry: "src/main.jsx", files: { ...files, "src/App.jsx": NEW_APP } });
+    expect(readCreation(again.slice(0, -30), base)).toBeNull();
+    expect(readCreation(`<quill-new-project />\n${again}`, base)).toBeNull();
+    expect(readCreation(changes(file("constructor", "")), base)?.payload).toMatchObject({ files });
+  });
+
+  it("starts from the last version, whatever the names of its files", async () => {
+    const second = { ...FILES, "src/App.jsx": NEW_APP, "public/_redirects": "/* /index.html 200\n", "public/my logo.svg": "<svg/>\n" };
+    const history: ModelMessage[] = [SAVED, saves(second)].flatMap((text) => [
+      { role: "user", content: [{ type: "text", text: "Go on" }] },
+      { role: "assistant", content: [{ type: "text", text }] },
+    ]);
+    modelSays(changes(file("src/Row.jsx", "export {};\n"), file("public/CNAME", "example.com\n")), "- fine", "");
+    const saved = await build(history);
+    expect(parseBuilderArtifact(saved)?.payload).toEqual({ entry: "src/main.jsx", files: { ...second, "src/Row.jsx": "export {};\n", "public/CNAME": "example.com\n" } });
+  });
+
+  it("ends each turn of a long chat with the project that its answers describe", async () => {
+    let seed = 11;
+    const next = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
+    const names = ["src/App.jsx", "src/old.css", "src/Row.jsx", "public/_redirects", "public/CNAME", "Dockerfile", ".env.example", "public/my logo.svg", "src/[...slug]/p.jsx", "src/İşlem.jsx", "README.md"];
+    const seen = { changed: 0, whole: 0, failed: 0, undone: 0 };
+    for (let chat = 0; chat < 150; chat += 1) {
+      type Turn = { messages: ModelMessage[]; files: Record<string, string>; title: string; hasDoubt: boolean };
+      const turns: Turn[] = [{ messages: [], files: FILES, title: "Tasks", hasDoubt: false }];
+      const say = (role: "user" | "assistant", text: string) => ({ role, content: [{ type: "text", text }] }) as ModelMessage;
+      turns[0].messages.push(say("user", "An app"), say("assistant", SAVED));
+      for (let turn = 1; turn < 9; turn += 1) {
+        const before = turns.at(-1)!;
+        const messages = turns.flatMap((one) => one.messages);
+        const kind = next(10);
+        if (kind === 0 && turns.length > 1) {
+          // The user goes back: the last turn is asked again.
+          turns.pop();
+          seen.undone += 1;
+          continue;
+        }
+        if (kind <= 2) {
+          const code = kind === 1 ? "" : "\n```jsx\nlet a;\n```";
+          turns.push({ ...before, messages: [say("user", "Why?"), say("assistant", `So.${code}`)], hasDoubt: before.hasDoubt || code !== "" });
+          continue;
+        }
+        const files = { ...before.files };
+        const parts: string[] = [];
+        const name = names[next(names.length)];
+        files[name] = `// ${chat}.${turn}\n`;
+        parts.push(file(name, files[name]));
+        const gone = names[next(names.length)];
+        if (gone !== name && gone !== "src/App.jsx" && files[gone] && next(3) === 0) {
+          delete files[gone];
+          parts.push(`<quill-delete path="${gone}" />`);
+        }
+        mocks.streamText.mockReset();
+        mocks.saveMessage.mockReset();
+        let after: Turn = { ...before, files, messages: [] };
+        if (kind === 3) {
+          modelSays(changes("lost"), "- x", changes("lost"), changes("lost"), changes("lost"));
+          after = { ...before, messages: [] };
+          seen.failed += 1;
+        } else if (before.hasDoubt) {
+          modelSays(saves(files, before.title), "- x", "");
+          seen.whole += 1;
+        } else if (kind === 4) {
+          after = { files: { "src/main.jsx": MAIN, "src/App.jsx": `// ${chat}.${turn}\n` }, title: `Other ${turn}`, hasDoubt: true, messages: [] };
+          modelSays(`<quill-new-project />\n${saves(after.files, after.title)}`, "- x", "");
+          seen.whole += 1;
+        } else {
+          modelSays(changes(...parts), "- x", "");
+          seen.changed += 1;
+        }
+        const saved = await build(messages);
+        const context = JSON.stringify({ chat, turn, kind, before: { ...before, messages: undefined }, saved });
+        expect(prompts()[0].includes("<quill-changes>"), context).toBe(!before.hasDoubt);
+        if (kind === 3) expect(saved, context).toBe(BUILD_FAILED_TEXT);
+        else expect(parseBuilderArtifact(saved), context).toMatchObject({ title: after.title, payload: { files: after.files } });
+        if (kind !== 3) expect(Object.keys((parseBuilderArtifact(saved)?.payload as { files: object }).files).sort(), context).toEqual(Object.keys(after.files).sort());
+        // A whole answer given after a code block settles the doubt, unless two projects share the chat.
+        const hasOther = after.title !== "Tasks" ;
+        after.hasDoubt = kind === 3 ? before.hasDoubt : hasOther;
+        after.messages = [say("user", "Change it"), say("assistant", saved)];
+        turns.push(after);
+      }
+    }
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(40);
+  }, 60_000);
 
   it("loses no file unless the model asks to remove it, whatever each call answers", async () => {
     let seed = 7;
