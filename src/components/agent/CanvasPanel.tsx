@@ -439,7 +439,7 @@ export function CanvasPanel({
         onProgress: (status) => console.log("[export]", status),
         onError: (error) => {
           console.error("[export] Error:", error);
-          alert(t("Export failed: {error}", { error: String(error) }));
+          alert(t("Export failed: {error}", { error: systemText(String(error)) }));
         },
       });
     } catch (error) {
