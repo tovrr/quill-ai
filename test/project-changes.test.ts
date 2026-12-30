@@ -358,7 +358,9 @@ describe("the builder, asked to change a project", () => {
     const again = toTaggedFiles({ ...base, payload: { ...base.payload, files: { ...files, "src/App.jsx": NEW_APP } } } as typeof BASE)!;
     expect(read(again, base)?.payload).toEqual({ entry: "src/main.jsx", files: { ...files, "src/App.jsx": NEW_APP } });
     expect(read(again.slice(0, -30), base)).toBeNull();
-    expect(read(`<quill-new-project />\n${again}`, base)).toBeNull();
+    expect(read(`<quill-new-project />\n${again}`, base)?.payload).toMatchObject({ files: { ...files, "src/App.jsx": NEW_APP } });
+    const odd = { ...base, payload: { ...base.payload, files: { ...files, "public/my file": "x\n" } } } as typeof BASE;
+    expect(read(toTaggedFiles(odd)!, odd)?.payload).toMatchObject({ files: odd.payload.files });
     expect(read(changes(file("constructor", "")), base)?.payload).toMatchObject({ files });
   });
 

@@ -26,6 +26,11 @@ const FILE_CLOSE = "</quill-file>";
 /** What may stand between two files: nothing that could be a piece of one. */
 const ONLY_SPACE = /^(?:\s|```\w*)*$/;
 
+/** A name for a new file: no sign that a system refuses, no space around a name, nothing above the project. */
+export function isNewPath(path: string): boolean {
+  return !/[\u0000-\u001f:*?<>|"]/.test(path) && path.split(/[/\\]/).every((name) => name !== "" && name !== ".." && name === name.trim());
+}
+
 export function hasTaggedFiles(content: string): boolean {
   return content.search(FILE_OPEN) >= 0;
 }
