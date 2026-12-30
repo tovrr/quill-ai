@@ -35,6 +35,7 @@ describe("the changes to a project", () => {
 
   it("know a file of the project by another writing of its path", () => {
     expect(filesOf(changes(file("./src/App.jsx", NEW_APP), '<quill-delete path="/src/old.css"></quill-delete>'))).toEqual({ "src/main.jsx": MAIN, "src/App.jsx": NEW_APP });
+    expect(filesOf(changes(file("/src/Row.jsx", "export {};\n")))).toEqual({ ...FILES, "src/Row.jsx": "export {};\n" });
   });
 
   it("can only remove files, and then find the file that starts the app", () => {

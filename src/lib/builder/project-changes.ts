@@ -8,12 +8,12 @@ export type ProjectArtifact = Extract<BuilderArtifact, { type: "react-app" | "ne
 export const PROJECT_CHANGES_RULE = [
   "To change the current project, write only the files that change, inside <quill-changes> instead of <quill-artifact>:",
   "<quill-changes>",
-  '<quill-file path="src/App.jsx">',
+  '<quill-file path="path/of/the/file.jsx">',
   "the full new code of the file, from its first line to its last",
   "</quill-file>",
-  '<quill-delete path="src/Old.jsx" />',
+  '<quill-delete path="path/of/another-file.jsx" />',
   "</quill-changes>",
-  "Every file you do not write stays exactly as it is. A new file is written the same way. Use <quill-delete> only for a file that nothing uses any more.",
+  "To change a file, write it under the exact path it has in the current project. Every file you do not write stays exactly as it is. A new file is written the same way. Use <quill-delete> only for a file that nothing uses any more.",
   "Write a whole <quill-artifact> only when the user asks for a different project, or for another kind of artifact.",
 ].join("\n");
 
@@ -58,10 +58,10 @@ function applyChanges(text: string, base: ProjectArtifact): ProjectArtifact | nu
   return Object.keys(files).length > 0 ? withFiles(base, files) : null;
 }
 
-/** "/src/App.jsx" and "./src/App.jsx" are the "src/App.jsx" of the project. */
+/** "/src/App.jsx" and "./src/App.jsx" are the "src/App.jsx" of the project, and a new file is named the same way. */
 function knownPath(path: string, base: ProjectArtifact): string {
   const plain = (name: string) => name.replace(/^(?:\.?\/)+/, "");
-  return Object.keys(base.payload.files).find((name) => plain(name) === plain(path)) ?? path;
+  return Object.keys(base.payload.files).find((name) => plain(name) === plain(path)) ?? plain(path);
 }
 
 /** The creation in an answer: a whole one, or the changes to the project the model was given. */
