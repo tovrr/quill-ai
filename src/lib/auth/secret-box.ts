@@ -45,3 +45,8 @@ export function decryptSecret(cipherText: string): string {
 
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
+
+/** Reads a stored value in either of its two formats, sealed by `encryptSecret` or not. */
+export function readStoredSecret(value: string): string {
+  return value.startsWith(`${SECRET_PREFIX}:`) ? decryptSecret(value) : value;
+}
