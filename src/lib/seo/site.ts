@@ -17,10 +17,10 @@ export function getSiteUrl(): string {
 }
 
 /** Marketing pages that search engines may index. */
-export const PUBLIC_PAGES = ["/", "/pricing", "/about", "/docs", "/privacy", "/terms", "/security", "/delete-account"] as const;
+export const PUBLIC_PAGES = ["/", "/pricing", "/about", "/download", "/docs", "/privacy", "/terms", "/security", "/delete-account"] as const;
 
 /** The pages that also exist in French, at /fr. */
-export const TRANSLATED_PAGES: readonly SitePage[] = ["/", "/pricing", "/about", "/security", "/delete-account"];
+export const TRANSLATED_PAGES: readonly SitePage[] = ["/", "/pricing", "/about", "/download", "/security", "/delete-account"];
 
 const siteUrl = (base: string, path: string) => (path === "/" ? base : `${base}${path}`);
 
