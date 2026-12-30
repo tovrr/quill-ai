@@ -4,6 +4,7 @@ import { AUTO_REPAIR_MAX_USD, AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-r
 const mocks = vi.hoisted(() => ({
   build: vi.fn(),
   resolveModel: vi.fn(),
+  checkedMode: vi.fn(),
   hasPaidAccess: true,
 }));
 
@@ -25,7 +26,10 @@ vi.mock("@/lib/observability/rate-limit", () => ({
   checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
 }));
 vi.mock("@/lib/chat/access-gates", () => ({
-  evaluateChatAccess: async () => ({ userTier: mocks.hasPaidAccess ? "pro" : "free", hasPaidAccess: mocks.hasPaidAccess }),
+  evaluateChatAccess: async ({ selectedMode }: { selectedMode: string }) => {
+    mocks.checkedMode(selectedMode);
+    return { userTier: mocks.hasPaidAccess ? "pro" : "free", hasPaidAccess: mocks.hasPaidAccess };
+  },
 }));
 vi.mock("@/lib/chat/token-budgets", () => ({
   checkTokenBudget: async () => ({ allowed: true }),
@@ -67,6 +71,7 @@ beforeEach(() => {
 describe("chat route: a repair no one asked for", () => {
   it("has a cost limit and never uses the largest model", async () => {
     expect((await send(["a shop", "project", FIX], { autoRepair: true })).status).toBe(200);
+    expect(mocks.checkedMode).toHaveBeenCalledWith("thinking");
     expect(mocks.resolveModel.mock.calls[0][0]).toBe("thinking");
     expect(mocks.build.mock.calls[0][0]).toMatchObject({ maxCostUsd: AUTO_REPAIR_MAX_USD, selectedMode: "thinking" });
   });

@@ -571,7 +571,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       let draftStartedAt = Date.now();
       const draftSystem = base ? `${systemPrompt}\n\n${PROJECT_CHANGES_RULE}` : systemPrompt;
       let draft = await runPass("draft", { system: draftSystem, messages: safeModelMessages }, Math.min(deadlineAt, draftStartedAt + DRAFT_MS));
-      if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS) {
+      const canPayAgain = maxCostUsd - spentUsd() >= spentUsd();
+      if (draft.timedOut && !stopSignal?.aborted && deadlineAt - Date.now() > MIN_DRAFT_MS && canPayAgain) {
         draftStartedAt = Date.now();
         isRestarted = true;
         const system = `${draftSystem}\n\n${SECOND_DRAFT_RULE}`;

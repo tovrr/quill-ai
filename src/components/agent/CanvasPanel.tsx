@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
@@ -55,11 +55,13 @@ interface CanvasPanelProps {
   isWorking?: boolean;
   /** Asks the builder to correct an error of this creation. Absent when it would work on another one. */
   onFixError?: (error: string) => void;
-  /** Starts a Next.js project as soon as it is written. */
-  autoRun?: boolean;
-  /** Sends an error of that start to the builder. Absent when Nirlo has repaired enough. */
-  onAutoRepair?: (error: string) => void;
+  /** The Live Preview of a Next.js project: the page keeps it while the Canvas is closed. */
+  livePreview?: LivePreview;
+  onStartLivePreview?: () => void;
+  onDismissLivePreview?: () => void;
 }
+
+const NO_LIVE_PREVIEW: LivePreview = { status: "idle" };
 
 type Tab = "preview" | "code";
 
@@ -238,8 +240,9 @@ export function CanvasPanel({
   onToggleExpanded,
   isWorking = false,
   onFixError,
-  autoRun = false,
-  onAutoRepair,
+  livePreview: lastLivePreview = NO_LIVE_PREVIEW,
+  onStartLivePreview,
+  onDismissLivePreview,
 }: CanvasPanelProps) {
   const t = useT();
   const systemText = useSystemText();
@@ -248,11 +251,7 @@ export function CanvasPanel({
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
   const streamContainerRef = useRef<HTMLDivElement>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [lastLivePreview, setLivePreview] = useState<LivePreview>({ status: "idle" });
-  const livePreview = livePreviewFor(lastLivePreview, content);
-  const previewStartRef = useRef(0);
-  const autoRunContentRef = useRef<string | null>(null);
-  const autoRepairRef = useRef(onAutoRepair);
+  const livePreview = livePreviewFor(lastLivePreview, content, isWorking);
   const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -395,72 +394,6 @@ export function CanvasPanel({
 
   const handleDownload = () => (savedFile ? saveFile(savedFile) : handleExportAsZip());
 
-  const handleLivePreview = async (isAuto = false) => {
-    if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
-    if (livePreview.status === "booting" && !isAuto) return;
-    const start = ++previewStartRef.current;
-    // Another creation, or a newer start, took its place.
-    const isOutdated = () => start !== previewStartRef.current;
-    setLivePreview({ status: "booting" });
-    try {
-      const response = await fetch("/api/sandbox/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          artifactType: "nextjs-bundle",
-          files: fileBundle.payload.files,
-          chatId,
-          ...(isAuto ? { auto: true } : {}),
-        }),
-      });
-      const data = (await response.json().catch(() => null)) as {
-        previewUrl?: string;
-        error?: string;
-        codeError?: string;
-      } | null;
-      if (isOutdated()) return;
-      if (!response.ok || !data?.previewUrl) {
-        // No one asked for this start: without an error of the code, the files stay on screen.
-        const repair = isAuto && data?.codeError ? autoRepairRef.current : undefined;
-        if (isAuto && (!data?.codeError || repair)) {
-          setLivePreview({ status: "idle" });
-          if (data?.codeError) repair?.(data.codeError);
-          return;
-        }
-        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed.", codeError: data?.codeError, content });
-        return;
-      }
-      setLivePreview({ status: "ready", url: data.previewUrl });
-    } catch (err) {
-      if (isOutdated()) return;
-      if (isAuto) {
-        setLivePreview({ status: "idle" });
-        return;
-      }
-      setLivePreview({
-        status: "error",
-        error: err instanceof Error ? err.message : "Preview sandbox request failed.",
-        content,
-      });
-    }
-  };
-
-  // A start that was running says nothing any more once the creation is replaced or being changed.
-  // Before the automatic start below, which belongs to the new creation.
-  useEffect(() => {
-    previewStartRef.current += 1;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- its answer is ignored from now on
-    setLivePreview((current) => (current.status === "booting" ? { status: "idle" } : current));
-  }, [content, isWorking]);
-  const startPreview = useEffectEvent(() => void handleLivePreview(true));
-  useEffect(() => {
-    autoRepairRef.current = onAutoRepair;
-  }, [onAutoRepair]);
-  useEffect(() => {
-    if (!autoRun || autoRunContentRef.current === content) return;
-    autoRunContentRef.current = content;
-    startPreview();
-  }, [autoRun, content]);
   const handleDownloadSetupScript = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
     try {
@@ -650,7 +583,7 @@ export function CanvasPanel({
 
             {fileBundle?.type === "nextjs-bundle" && (
               <Button
-                onClick={() => handleLivePreview()}
+                onClick={onStartLivePreview}
                 type="button"
                 variant="ghost"
                 disabled={livePreview.status === "booting"}
@@ -856,17 +789,14 @@ export function CanvasPanel({
                     </pre>
                     <FixErrorButton
                       error={livePreview.codeError}
-                      onFix={(error) => {
-                        setLivePreview({ status: "idle" });
-                        onFixError(error);
-                      }}
+                      onFix={onFixError}
                     />
                   </>
                 )}
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => setLivePreview({ status: "idle" })}
+                  onClick={onDismissLivePreview}
                   className="text-xs px-3 py-1.5 rounded-lg border border-quill-border text-quill-muted hover:text-quill-text"
                 >
                   {t("Dismiss")}

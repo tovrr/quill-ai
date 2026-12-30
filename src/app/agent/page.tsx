@@ -43,6 +43,7 @@ import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { AUTO_REPAIRS_MAX, AUTO_RUN_ENABLED, repairsInARow } from "@/lib/builder/auto-run";
+import { createLivePreviews } from "@/lib/builder/live-preview";
 import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
@@ -313,6 +314,8 @@ export default function AgentPage() {
   const [answerArrived, setAnswerArrived] = useState(false);
   /** The text of the last answer that arrived whole since the page was opened. */
   const [newCreation, setNewCreation] = useState<string | null>(null);
+  const [livePreviews] = useState(() => createLivePreviews());
+  const livePreview = useSyncExternalStore(livePreviews.subscribe, livePreviews.get, livePreviews.get);
   useEffect(() => {
     if (!answerArrived) return;
     const timer = setTimeout(() => setAnswerArrived(false), 3000);
@@ -748,6 +751,7 @@ export default function AgentPage() {
     (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean; autoRepair?: boolean }) => {
       setPageError(null);
       setAnswerArrived(false);
+      livePreviews.stop();
       answerTurnRef.current = questionSent(Date.now());
       streamTelemetryRef.current = {
         startedAt: performance.now(),
@@ -760,7 +764,7 @@ export default function AgentPage() {
       };
       sendMessage(payload, Object.keys(body).length > 0 ? { body } : undefined);
     },
-    [sendMessage],
+    [sendMessage, livePreviews],
   );
 
   useEffect(() => {
@@ -1339,6 +1343,19 @@ export default function AgentPage() {
     (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error), undefined, { autoRepair: true }),
     [dispatchSend, t],
   );
+
+  useEffect(() => {
+    livePreviews.update({
+      content: canvasContent,
+      chatId,
+      files: artifact?.type === "nextjs-bundle" ? artifact.payload.files : null,
+      isCanvasOpen: canvasMode,
+      isWorking: isLoading,
+      canAutoRun,
+      repair: repairs < AUTO_REPAIRS_MAX ? handleAutoRepair : undefined,
+    });
+  }, [livePreviews, canvasContent, chatId, artifact, canvasMode, isLoading, canAutoRun, repairs, handleAutoRepair]);
+  useEffect(() => () => livePreviews.stop(), [livePreviews]);
 
   const answerSearchOffer = useCallback(
     (search: boolean) => {
@@ -1990,8 +2007,9 @@ export default function AgentPage() {
                 onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
                 onFixError={isLastCreationOpen && !isLoading ? handleFixPreviewError : undefined}
-                autoRun={canAutoRun}
-                onAutoRepair={canAutoRun && repairs < AUTO_REPAIRS_MAX ? handleAutoRepair : undefined}
+                livePreview={livePreview}
+                onStartLivePreview={() => void livePreviews.start()}
+                onDismissLivePreview={livePreviews.dismiss}
               />
             ) : null
           }

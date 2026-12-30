@@ -3,8 +3,8 @@ import type { ModelMessage } from "ai";
 /**
  * An error of a creation that ran in the preview, and the message that hands it to the builder.
  *
- * The text comes from generated code: it is cleaned and cut here, shown to the user before it is
- * sent, and sent only when they press the button.
+ * The text comes from generated code: it is cleaned and cut here. The user sees it before pressing
+ * the button. An automatic repair (auto-run.ts) sends it by itself, and it stays in the chat.
  */
 
 export const PREVIEW_ERROR_MAX = 600;
@@ -48,12 +48,12 @@ export function readServerError(output: string): string | null {
   return NOT_THE_CODE.test(text) ? null : text.trim().slice(0, PREVIEW_ERROR_MAX);
 }
 
-/** What the button sends, as the user's own message. `intro` is one of the two texts above. */
+/** What the button or an automatic repair sends, as the user's own message. `intro` is one of the two texts above. */
 export function previewErrorRequest(intro: string, error: string): string {
   return `${intro}\n${error}`;
 }
 
-/** Sent by the button, not typed: there is nothing to guess. */
+/** Sent by the button or by an automatic repair, not typed: there is nothing to guess. */
 export function isPreviewErrorRequest(text: string): boolean {
   return [FIX_PREVIEW_ERROR_TEXT, FIX_PREVIEW_ERROR_TEXT_FR].some((intro) => text.startsWith(`${intro}\n`));
 }
