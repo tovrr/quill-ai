@@ -150,13 +150,24 @@ describe("chat route: chat or Canvas", () => {
       const rule = "invent a short fictional one that fits the subject";
       const asks = async (turns: Turn[], body = {}) => {
         await rulesOf(turns, body);
-        return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt.includes(rule);
+        return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt.split(rule).length - 1;
       };
       const dentist = "Build a landing page for a dentist";
-      expect(await asks([["user", dentist]])).toBe(true);
-      expect(await asks(retry(dentist, "Build it again"))).toBe(true);
-      expect(await asks([["user", "Write a report on bees in the canvas"]])).toBe(false);
-      expect(await asks([["user", "Make the title blue"]], { builderSession: { lastArtifactType: "page" } })).toBe(false);
+      for (const turns of [
+        [["user", dentist]],
+        retry(dentist, "Build it again"),
+        retry("Build a React to-do app", "Build it again"),
+        retry("Build a Next.js app", "Build it again"),
+        retry("Build a Next.js app", dentist),
+        retry("Write a report on bees in the canvas", dentist),
+      ] as Turn[][]) {
+        expect(await asks(turns), JSON.stringify(turns)).toBe(1);
+      }
+      for (const text of ["Write a report on bees in the canvas", "Écris un article sur React dans le canvas"]) {
+        expect(await asks([["user", text]]), text).toBe(0);
+        expect(await asks(retry(text, "Build it again")), text).toBe(0);
+      }
+      expect(await asks([["user", "Make the title blue"]], { builderSession: { lastArtifactType: "page" } })).toBe(0);
     });
 
     it("changes nothing for a text in the Canvas that speaks of React or of an app", async () => {

@@ -345,7 +345,6 @@ function buildCanvasArtifactPrompt(
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
     ...projectTypeRules,
-    ...(newRequest === null || mayBeDocument ? [] : [OWN_NAME_RULE]),
     ...documentRules,
     ...pageQualityRules,
     ...tailwindRules,
@@ -715,11 +714,12 @@ export async function POST(req: Request) {
         ),
       );
 
-      if (failedRequest) {
-        systemPromptParts.push(failedBuildPrompt(failedRequest));
-        // Nothing is open then: it is a new creation too.
-        if (openArtifact !== "document") systemPromptParts.push(OWN_NAME_RULE);
-      }
+      const isText =
+        requestedBuilderTarget === "auto" &&
+        (canvasIntent.textInCanvas || isFailedText || (typeRequest?.isAfterFailure === true && openArtifact === "document"));
+      if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
+
+      if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {
