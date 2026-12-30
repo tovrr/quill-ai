@@ -35,11 +35,11 @@ import { ANSWER_REPORT_RETENTION_DAYS, REPORTED_ANSWER_MAX_CHARS } from "@/lib/c
 import { answerReportsCutoff, purgeOldAnswerReports } from "@/lib/data/answer-reports";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const post = (body: unknown) =>
+const post = (body: unknown, ip = "203.0.113.7") =>
   POST(
     new Request("http://localhost/api/answer-report", {
       method: "POST",
-      headers: { "x-forwarded-for": "203.0.113.7" },
+      headers: { "x-forwarded-for": ip },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -88,12 +88,51 @@ describe("POST /api/answer-report", () => {
     expect(mocks.values).not.toHaveBeenCalled();
   });
 
-  it("has a daily limit for all reports without an account, which leaves signed-in users alone", async () => {
-    mocks.checkRateLimit.mockImplementation(async ({ key }) => ({ allowed: key !== "report:guests", retryAfterSeconds: 60 }));
-    expect((await post(report)).status).toBe(201);
-    mocks.getSession.mockResolvedValue(null);
-    expect((await post(guestReport)).status).toBe(429);
-    expect(mocks.values).toHaveBeenCalledTimes(1);
+  describe("without an account", () => {
+    const keys = () => mocks.checkRateLimit.mock.calls.map(([{ key }]) => key as string);
+    const refuse = (prefix: string, more = {}) =>
+      mocks.checkRateLimit.mockImplementation(async ({ key }) => ({ allowed: !key.startsWith(prefix), retryAfterSeconds: 60, ...more }));
+    beforeEach(() => mocks.getSession.mockResolvedValue(null));
+
+    it("limits one network to 5 a day; past it, nothing counts in the common limit", async () => {
+      refuse("report:guest-day:");
+      const response = await post(guestReport);
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({ tomorrow: true });
+      expect(mocks.checkRateLimit).toHaveBeenLastCalledWith({ key: "report:guest-day:203.0.113.7", max: 5, windowMs: 86_400_000 });
+      expect(keys()).not.toContain("report:guests");
+      expect(mocks.values).not.toHaveBeenCalled();
+    });
+
+    it("groups the IPv6 addresses of one network, like new accounts", async () => {
+      for (const ip of ["2001:db8:1:100::1", "2001:db8:1:1ff::1", "2001:db8:1:200::1"]) await post(guestReport, ip);
+      const [first, second, other] = keys().filter((key) => key.startsWith("report:guest-day:"));
+      expect(second).toBe(first);
+      expect(other).not.toBe(first);
+    });
+
+    it("warns when the common limit refuses, without any data", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      refuse("report:guests");
+      const response = await post(guestReport);
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({ tomorrow: true });
+      expect(warn.mock.calls).toEqual([['{"event":"answer_report.guests_limited"}']]);
+      expect(mocks.values).not.toHaveBeenCalled();
+
+      // The counter did not answer: the limit is not reached.
+      warn.mockClear();
+      refuse("report:guests", { unavailable: true });
+      expect(await (await post(guestReport)).json()).toMatchObject({ tomorrow: false });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("leaves signed-in users out of both limits", async () => {
+      mocks.getSession.mockResolvedValue({ user: { id: "u1" } });
+      expect((await post(report)).status).toBe(201);
+      expect(keys()).toEqual(["report:user:u1"]);
+    });
   });
 
   it("refuses too many reports", async () => {

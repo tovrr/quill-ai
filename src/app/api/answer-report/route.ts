@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth/server";
+import { guestNetwork } from "@/lib/auth/sign-in-limits";
 import { REPORT_REASONS, REPORTED_ANSWER_MAX_CHARS } from "@/lib/chat/answer-report";
 import { saveAnswerReport } from "@/lib/data/answer-reports";
 import { getClientIp, scheduleErrorReport } from "@/lib/observability/logging";
@@ -11,8 +12,9 @@ export const dynamic = "force-dynamic";
 
 const ROUTE = "/api/answer-report";
 const REPORTS_PER_HOUR = 20;
-/** All reports without an account together. Signed-in users have their own limit only. */
-const GUEST_REPORTS_PER_DAY = 100;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Reports without an account: from one network, then all together. Signed-in users have their own limit only. */
+const GUEST_REPORTS_PER_DAY = { network: 5, all: 100 };
 
 const reportSchema = z.object({
   /** What the window told the user about the account ID. */
@@ -21,8 +23,23 @@ const reportSchema = z.object({
   answer: z.string().trim().min(1).max(REPORTED_ANSWER_MAX_CHARS),
 });
 
-function tooManyReports(retryAfterSeconds: number) {
-  return NextResponse.json({ error: "Too many reports" }, { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } });
+/** `tomorrow`: a daily limit is reached, so the window does not ask to try again now. */
+function tooManyReports(retryAfterSeconds: number, tomorrow = false) {
+  return NextResponse.json(
+    { error: "Too many reports", tomorrow },
+    { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
+  );
+}
+
+/** The answer to a visitor past a daily limit, or null. The common count comes last: a report refused before does not use it. */
+async function refuseGuest(req: Request) {
+  const { network, all } = GUEST_REPORTS_PER_DAY;
+  const own = await checkRateLimit({ key: `report:guest-day:${guestNetwork(req)}`, max: network, windowMs: DAY_MS });
+  if (!own.allowed) return tooManyReports(own.retryAfterSeconds, !own.unavailable);
+  const common = await checkRateLimit({ key: "report:guests", max: all, windowMs: DAY_MS });
+  if (common.allowed) return null;
+  if (!common.unavailable) console.warn(JSON.stringify({ event: "answer_report.guests_limited" }));
+  return tooManyReports(common.retryAfterSeconds, !common.unavailable);
 }
 
 /** Reports an answer of the AI. Open without an account, like the chat. */
@@ -51,8 +68,8 @@ export async function POST(req: Request) {
     }
 
     if (!userId) {
-      const guests = await checkRateLimit({ key: "report:guests", max: GUEST_REPORTS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 });
-      if (!guests.allowed) return tooManyReports(guests.retryAfterSeconds);
+      const refused = await refuseGuest(req);
+      if (refused) return refused;
     }
 
     await saveAnswerReport({ userId, ...content });

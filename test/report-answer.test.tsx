@@ -42,6 +42,13 @@ describe("reporting an answer (Google Play)", () => {
     expect(form("sent", "other")).not.toContain("Send report");
     expect(sendButton(form("sending", "other"))).toContain("disabled");
   });
+
+  it("does not ask to try again now when a daily limit is reached", () => {
+    const limited = form("tomorrow", "other");
+    expect(limited).toContain("Try again tomorrow.");
+    expect(limited).not.toContain("Please try again.");
+    expect(sendButton(limited)).toContain("disabled=");
+  });
 });
 
 describe("what a report sends", () => {
@@ -74,6 +81,15 @@ describe("what a report sends", () => {
   });
 });
 
+it.each([
+  [{ tomorrow: true }, { sent: false, tomorrow: true }],
+  [{ tomorrow: false }, { sent: false }],
+])("tells a daily limit from another one: %o", async (body, result) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429, json: async () => body }));
+  expect(await sendAnswerReport("Hello.", "other", false)).toEqual(result);
+  vi.unstubAllGlobals();
+});
+
 describe("what the window shows after Send", () => {
   const run = async (send: () => Promise<ReportResult>) => {
     const shown: unknown[] = [];
@@ -84,6 +100,7 @@ describe("what the window shows after Send", () => {
   it("thanks only for a saved report", async () => {
     expect(await run(async () => ({ sent: true }))).toEqual(["sending", "sent"]);
     expect(await run(async () => ({ sent: false }))).toEqual(["sending", "failed"]);
+    expect(await run(async () => ({ sent: false, tomorrow: true }))).toEqual(["sending", "tomorrow"]);
     expect(await run(async () => Promise.reject(new Error("offline")))).toEqual(["sending", "failed"]);
   });
 

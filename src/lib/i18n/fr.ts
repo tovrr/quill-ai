@@ -457,6 +457,7 @@ export const FR = {
   "Something else": "Autre chose",
   "Send report": "Envoyer le signalement",
   "Thank you. Your report was sent.": "Merci. Votre signalement est envoyé.",
+  "Try again tomorrow.": "Réessayez demain.",
   "Your report was not sent. Please try again.": "Votre signalement n’est pas parti. Réessayez.",
   "Regenerate response": "Refaire la réponse",
   "Continue": "Continuer",

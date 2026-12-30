@@ -24,6 +24,8 @@ export type ReportResult = {
   sent: boolean;
   /** Set when the window was wrong about the account: nothing was saved, it must first say what is sent. */
   signedIn?: boolean;
+  /** Set when a daily limit is reached: trying again now cannot work. */
+  tomorrow?: boolean;
 };
 
 /** `signedIn` is what the window told the user: the server saves the report only if it is true. */
@@ -36,9 +38,10 @@ export const sendAnswerReport: SendReport = async (answer, reason, signedIn) => 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reason, signedIn, answer: withoutInlineImages(answer).slice(0, REPORTED_ANSWER_MAX_CHARS) }),
     });
-    if (response.status !== 409) return { sent: response.ok };
-    const { signedIn: actual } = (await response.json()) as { signedIn?: unknown };
-    return typeof actual === "boolean" ? { sent: false, signedIn: actual } : { sent: false };
+    if (response.status !== 409 && response.status !== 429) return { sent: response.ok };
+    const refusal = (await response.json()) as { signedIn?: unknown; tomorrow?: unknown };
+    if (typeof refusal.signedIn === "boolean") return { sent: false, signedIn: refusal.signedIn };
+    return refusal.tomorrow === true ? { sent: false, tomorrow: true } : { sent: false };
   } catch {
     return { sent: false };
   }

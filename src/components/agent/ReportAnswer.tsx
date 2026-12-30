@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason, type ReportResult } from "@/lib/chat/answer-report";
 
-export type ReportStep = "choose" | "sending" | "sent" | "failed";
+export type ReportStep = "choose" | "sending" | "sent" | "failed" | "tomorrow";
 
 /** Sends the report, then shows what happened. A window that was wrong about the account says so before a retry. */
 export async function submitReport(
@@ -16,7 +16,7 @@ export async function submitReport(
   show.step("sending");
   const result = await send().catch((): ReportResult => ({ sent: false }));
   if (result.signedIn !== undefined) show.signedIn(result.signedIn);
-  show.step(result.sent ? "sent" : "failed");
+  show.step(result.sent ? "sent" : result.tomorrow ? "tomorrow" : "failed");
 }
 
 export function ReportAnswerDialog({
@@ -116,16 +116,16 @@ export function ReportForm({
           </Button>
         ))}
       </div>
-      {step === "failed" && (
+      {(step === "failed" || step === "tomorrow") && (
         <p role="alert" className="mt-3 text-sm text-quill-accent-2">
-          {t("Your report was not sent. Please try again.")}
+          {step === "tomorrow" ? t("Try again tomorrow.") : t("Your report was not sent. Please try again.")}
         </p>
       )}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose} disabled={sending} className="h-11">
           {t("Cancel")}
         </Button>
-        <Button type="button" onClick={onSend} disabled={!reason || sending} className="h-11">
+        <Button type="button" onClick={onSend} disabled={!reason || sending || step === "tomorrow"} className="h-11">
           {t("Send report")}
         </Button>
       </div>
