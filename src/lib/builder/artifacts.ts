@@ -1,5 +1,5 @@
 import { pageHasOwnStyles, usesTailwind } from "@/lib/builder/page-styles";
-import { hasTaggedFiles, splitTaggedFiles } from "@/lib/builder/tagged-files";
+import { hasTaggedFiles, isNewPath, splitTaggedFiles } from "@/lib/builder/tagged-files";
 export type BuilderArtifactType = "page" | "react-app" | "nextjs-bundle" | "document";
 export type BuilderTarget = "auto" | "page" | "react-app" | "nextjs-bundle";
 
@@ -684,7 +684,11 @@ function extractJsonFence(content: string): string | null {
  */
 function parseTaggedFiles(body: string): BuilderArtifact | null {
   const split = splitTaggedFiles(body);
-  if (!split || !Object.keys(split.files).every((path) => FILE_PATH.test(path))) return null;
+  // The tag names the file: "public/CNAME" needs no extension to be told from another field, as in
+  // JSON. With spaces and no extension, it is a description of a file, not its name.
+  const isFile = (path: string) =>
+    FILE_PATH.test(path) || (isNewPath(path.replace(/^(?:\.?\/)+/, "")) && (!/\s/.test(path) || /\.[\w-]+$/.test(path)));
+  if (!split || !Object.keys(split.files).every(isFile)) return null;
   const header = unwrapEnvelope(safeJsonParse(split.header) ?? parseLooseJson(split.header));
   const { payload, ...rest } = hasRecord(header) ? header : {};
   const artifact = { ...rest, payload: { ...(hasRecord(payload) ? payload : {}), files: split.files } };
