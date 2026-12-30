@@ -237,13 +237,22 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     expect(textOf(chunks, "validation-note")).toContain("Heads-up");
   });
 
-  it("keeps the original when a valid repair drops files of the bundle", async () => {
+  it("keeps the files that a repair leaves out", async () => {
     modelSays("draft", "critic", envelope(BROKEN_FILES), envelope({ "src/App.jsx": GOOD_FILES["src/App.jsx"] }));
     const chunks = await run();
     expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    expect(mocks.createArtifactVersion.mock.calls[0][0].payload.files).toEqual({ ...BROKEN_FILES, "src/App.jsx": GOOD_FILES["src/App.jsx"] });
+    expect(textOf(chunks, "validation-note")).toBe("");
+    expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: true, issuesAfter: 0 });
+  });
+
+  it("keeps the original when a repair removes a file of the bundle", async () => {
+    const removed = Object.keys(BROKEN_FILES).find((path) => path !== "src/App.jsx");
+    modelSays("draft", "critic", envelope(BROKEN_FILES), `<quill-changes>\n<quill-file path="src/App.jsx">\n${GOOD_FILES["src/App.jsx"]}\n</quill-file>\n<quill-delete path="${removed}" />\n</quill-changes>`);
+    const chunks = await run();
     expect(Object.keys(mocks.createArtifactVersion.mock.calls[0][0].payload.files)).toEqual(Object.keys(BROKEN_FILES));
     expect(textOf(chunks, "validation-note")).toContain("Heads-up");
-    expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false, issuesAfter: 0 });
+    expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: false });
   });
 
   it("keeps the original, shows the note and counts the tokens when the repair fails mid-stream", async () => {

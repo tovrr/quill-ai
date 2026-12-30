@@ -7,7 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
-import { currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation } from "@/lib/builder/project-changes";
+import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { paleTitles } from "@/lib/builder/pale-title";
@@ -87,7 +87,7 @@ function safeRecordBuilderMetric(input: {
   }
 }
 
-const CHANGES_ONLY = `Return only the changes to the files below. ${PROJECT_CHANGES_RULE}`;
+const CHANGES_ONLY = `Return only the changes to the files below. ${CHANGES_FORMAT}`;
 
 const BLOCK_FORMAT =
   " wrapped in <quill-artifact>...</quill-artifact>: valid JSON, and for a nextjs-bundle a JSON header, then one <quill-file> tag per file.";
@@ -579,7 +579,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       const fullPassMs = (Date.now() - draftStartedAt) * 1.2;
       const hasTimeFor = (ms: number, until = improveUntil) => !stopSignal?.aborted && until - Date.now() > ms;
 
+      // The next passes would see an unreadable change, but not its project: what they write would
+      // take the place of the whole project. Start again from the chat, which holds it.
+      const isLostChange = !draftArtifact && (base !== null || hasChanges(draft.text));
+
       const improve = async () => {
+        if (isLostChange) return null;
         if (!hasTimeFor(fullPassMs + CRITIC_MS)) return null;
         // The critic only gives advice: a cut list is still usable, so its stop reason is logged only.
         const critic = await runPass("critic", {
@@ -593,15 +598,15 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       };
       const rewrite = await improve();
 
-      const rewritten = rewrite && !rewrite.incomplete ? readCreation(rewrite.text, draftProject) : null;
+      const rewritten = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null)) : null;
       let finalText = isProject(rewritten) ? toModelText(rewritten) : (rewrite?.text ?? draftText);
       let finalMetadata = rewrite ? rewrite.providerMetadata : draft.providerMetadata;
 
       // A rewrite that is cut, empty, or the same as the draft adds nothing: keep the draft,
       // which is complete, and skip the repair and quality passes, which would only spend
       // more calls on it.
-      const rewriteStop: RewriteStop | "incomplete_rewrite" | "no_time_for_rewrite" | null = !rewrite
-        ? "no_time_for_rewrite"
+      const rewriteStop: RewriteStop | "incomplete_rewrite" | "no_time_for_rewrite" | "unreadable_change" | null = !rewrite
+        ? isLostChange ? "unreadable_change" : "no_time_for_rewrite"
         : rewrite.incomplete
           ? "incomplete_rewrite"
           : classifyRewrite(draftText, finalText);
@@ -617,8 +622,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         if (artifact) finalText = draftText;
       }
 
-      // Changes that cannot be read are not repaired: without the project, the model would make another one.
-      if (!artifact && !hasChanges(finalText) && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
+      if (!artifact && !isLostChange && (!rewriteStop || !rewrite || rewrite.timedOut) && hasTimeFor(fullPassMs, deadlineAt)) {
         logUnreadable(rewriteStop ? "draft" : "rewrite", finalText);
         const repair = await runPass("repair", {
           system: systemPrompt,
@@ -635,8 +639,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       }
 
       // The repair works from the broken text and often keeps its fault: start again from the request, once.
-      if (!artifact && !isRestarted && (hasChanges(finalText) || readSharedCreation(finalText)) && hasTimeFor(fullPassMs, deadlineAt)) {
-        const system = `${systemPrompt}\n\n${UNREADABLE_DRAFT_RULE}`;
+      if (!artifact && !isRestarted && (isLostChange || readSharedCreation(finalText)) && hasTimeFor(fullPassMs, deadlineAt)) {
+        const system = `${draftSystem}\n\n${UNREADABLE_DRAFT_RULE}`;
         const restart = await runPass("restart", { system, messages: safeModelMessages });
         artifact = restart.incomplete ? null : readCreation(restart.text, base);
         if (artifact) {
@@ -669,7 +673,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             .join("\n");
 
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
-          const retriedArtifact = retry.incomplete ? null : readCreation(retry.text, isProject(artifact) ? artifact : null);
+          const retriedArtifact = retry.incomplete ? null : isProject(artifact) ? readImprovement(retry.text, artifact) : readCreation(retry.text, null);
           if (retriedArtifact) {
             const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({
@@ -713,11 +717,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             system: systemPrompt,
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toModelText(artifact), before.issues ?? [], issueCount(before)),
           });
-          const repaired = repair.incomplete
-            ? null
-            : hasChanges(repair.text)
-              ? readCreation(repair.text, isProject(artifact) ? artifact : null)
-              : parseBuilderArtifact(repair.text);
+          const repaired = repair.incomplete || !isProject(artifact) ? null : readImprovement(repair.text, artifact);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
           if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
@@ -751,7 +751,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           console.warn(JSON.stringify({ event: "builder.unreadable_artifact", provider, model: modelId }));
           finalText = BUILD_FAILED_TEXT;
         } else {
-          finalText = sanitizeAssistantOutputText(finalText) || NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT;
+          finalText = sanitizeAssistantOutputText(withoutNewProjectTag(finalText)).trim() || NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT;
         }
       }
 

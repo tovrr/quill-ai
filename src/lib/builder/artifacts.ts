@@ -345,7 +345,7 @@ function isEscaped(text: string, at: number): boolean {
   return slashes % 2 === 1;
 }
 
-const FILE_PATH = /^[^\s:*?<>|]*(?:\.[\w-]+|(?:^|[/\\])(?:Dockerfile|Makefile|Procfile|LICENSE|README))$/i;
+export const FILE_PATH = /^[^\s:*?<>|]*(?:\.[\w-]+|(?:^|[/\\])(?:Dockerfile|Makefile|Procfile|LICENSE|README))$/i;
 
 /** How many braces are open at the end of `text`, those in its strings left out. */
 function openBraces(text: string): number {

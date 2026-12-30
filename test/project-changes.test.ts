@@ -9,7 +9,7 @@ vi.mock("@/lib/chat/budget-reservations", () => ({ EXPECTED_OUTPUT_TOKENS: { fas
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: vi.fn() }));
 
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { currentProject, readCreation, type ProjectArtifact } from "@/lib/builder/project-changes";
+import { currentProject, readCreation, readImprovement, type ProjectArtifact } from "@/lib/builder/project-changes";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
@@ -51,6 +51,11 @@ describe("the changes to a project", () => {
   it.each([
     ["nothing in them", changes()],
     ["a file without its end", changes(`<quill-file path="src/App.jsx">\n${NEW_APP}`)],
+    ["no end", changes(file("src/App.jsx", NEW_APP)).replace("</quill-changes>", "")],
+    ["a file after them", `${changes(file("src/App.jsx", NEW_APP))}\n${file("src/Row.jsx", "export {};\n")}`],
+    ["a file with nothing left in it", changes(file("src/App.jsx", "\n"))],
+    ["a name with a space", changes(file("src/App.jsx", NEW_APP), file("src/my row.jsx", "export {};\n"))],
+    ["a name outside the project", changes(file("src/App.jsx", NEW_APP), file("src/../row.jsx", "export {};\n"))],
     ["text before the files", changes("I changed the title.", file("src/App.jsx", NEW_APP))],
   ])("are refused with %s", (_name, text) => {
     expect(readCreation(text, BASE)).toBeNull();
@@ -67,11 +72,38 @@ describe("the changes to a project", () => {
     expect(performance.now() - start).toBeLessThan(1_500);
   });
 
-  it("are also a whole project in which the model left files out", () => {
-    const part = `<quill-artifact>\n{ "artifactVersion": 1, "artifact": { "type": "react-app", "payload": {} } }\n${file("src/App.jsx", NEW_APP)}\n</quill-artifact>`;
-    expect(filesOf(part)).toEqual({ ...FILES, "src/App.jsx": NEW_APP });
-    const other = part.replace("src/App.jsx", "src/Game.jsx");
-    expect(filesOf(other)).toEqual({ "src/Game.jsx": NEW_APP });
+  it("may come in two blocks, one after the other", () => {
+    const text = `${changes(file("src/App.jsx", NEW_APP))}\n${changes(file("src/Row.jsx", "export {};\n"))}`;
+    expect(filesOf(text)).toEqual({ ...FILES, "src/App.jsx": NEW_APP, "src/Row.jsx": "export {};\n" });
+  });
+});
+
+describe("a whole project, written where changes were expected", () => {
+  const whole = (files: Record<string, string>, title = "Other") =>
+    `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", title, payload: { files } } })}\n</quill-artifact>`;
+
+  it("keeps the files it leaves out, whatever it adds", () => {
+    expect(filesOf(whole({ "src/App.jsx": NEW_APP }))).toEqual({ ...FILES, "src/App.jsx": NEW_APP });
+    expect(filesOf(whole({ "src/App.jsx": NEW_APP, "src/Row.jsx": "export {};\n" }))).toEqual({ ...FILES, "src/App.jsx": NEW_APP, "src/Row.jsx": "export {};\n" });
+    expect(filesOf(`İ ${changes(file("src/App.jsx", NEW_APP))}`)).toEqual({ ...FILES, "src/App.jsx": NEW_APP });
+    expect(filesOf(whole({ "src/App.jsx": "", "src/old.css": "h1 {}\n" }))).toEqual({ ...FILES, "src/old.css": "h1 {}\n" });
+    expect(readCreation(whole({ "src/App.jsx": NEW_APP }), BASE)).toMatchObject({ title: "Other", payload: { entry: "src/main.jsx" } });
+  });
+
+  it("takes the place of the current one when the model says it is another project", () => {
+    const files = { "src/main.jsx": MAIN, "src/App.jsx": NEW_APP };
+    for (const tag of ["<quill-new-project />", "<quill-new-project/>", "<quill-new-project></quill-new-project>"]) {
+      expect(readCreation(`${tag}\n${whole(files)}`, BASE)).toMatchObject({ title: "Other", payload: { files } });
+      expect(filesOf(`${tag}\n${whole(files)}`)).toEqual(files);
+    }
+    const quoted = { "src/App.jsx": 'export default () => "<quill-new-project />";\n' };
+    expect(filesOf(whole(quoted))).toEqual({ ...FILES, ...quoted });
+  });
+
+  it("never replaces a project in a call that asked for changes only", () => {
+    const page = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","payload":{"html":"<html></html>"}}}</quill-artifact>';
+    expect(readImprovement(page, BASE)).toBeNull();
+    expect(readImprovement(`<quill-new-project />\n${whole({ "src/App.jsx": NEW_APP })}`, BASE)?.payload.files).toEqual({ ...FILES, "src/App.jsx": NEW_APP });
   });
 });
 
@@ -90,19 +122,23 @@ describe("the builder, asked to change a project", () => {
   const prompts = () => mocks.streamText.mock.calls.map(([call]) => `${call.system ?? ""}\n${call.prompt ?? ""}`);
 
   function modelSays(...texts: string[]) {
-    for (const text of texts) {
+    modelEnds(...texts.map((text) => [text, "stop"] as const));
+  }
+
+  function modelEnds(...answers: (readonly [text: string, finishReason: string])[]) {
+    for (const [text, finishReason] of answers) {
       mocks.streamText.mockImplementationOnce(() => ({
         textStream: (async function* () {
           yield text;
         })(),
         usage: Promise.resolve(undefined),
-        finishReason: Promise.resolve("stop"),
+        finishReason: Promise.resolve(finishReason),
         providerMetadata: Promise.resolve(undefined),
       }));
     }
   }
 
-  async function build(history: ModelMessage[] = [{ role: "user", content: "An app" }, { role: "assistant", content: [{ type: "text", text: SAVED }] }]) {
+  async function build(history: ModelMessage[] = [{ role: "user", content: "An app" }, { role: "assistant", content: [{ type: "text", text: SAVED }] }], qualityRetryThreshold = 0) {
     const stream = buildTwoPassBuilderStream({
       userInput: "Rename the title",
       requestedBuilderTarget: "auto",
@@ -111,7 +147,7 @@ describe("the builder, asked to change a project", () => {
       provider: "google",
       modelMessages: [...history, { role: "user", content: "Rename the title" }],
       systemPrompt: "system",
-      qualityRetryThreshold: 0,
+      qualityRetryThreshold,
       shouldPersist: true,
       userId: "user-1",
       chatId: "chat-1",
@@ -156,11 +192,81 @@ describe("the builder, asked to change a project", () => {
     expect(mocks.streamText).toHaveBeenCalledTimes(4);
   });
 
-  it("starts again, once, when no change can be read, and never shows them", async () => {
-    modelSays(changes("lost"), "- broken", changes("lost again"), changes(file("src/App.jsx", NEW_APP)));
-    expect(parseBuilderArtifact(await build())?.payload).toMatchObject({ files: { "src/App.jsx": NEW_APP, "src/main.jsx": MAIN } });
+  it("starts again from the chat, once, when no change can be read, and never shows them", async () => {
+    modelSays(changes("lost"), changes(file("src/App.jsx", NEW_APP)));
+    expect(parseBuilderArtifact(await build())?.payload).toEqual({ entry: "src/main.jsx", files: { ...FILES, "src/App.jsx": NEW_APP } });
+    expect(mocks.streamText).toHaveBeenCalledTimes(2);
+    // The second start knows the project and the way to change it.
+    expect(prompts()[1]).toContain("<quill-changes>");
+    expect(JSON.stringify(mocks.streamText.mock.calls[1][0].messages)).toContain("src/old.css");
     vi.clearAllMocks();
-    modelSays(changes("lost"), "- broken", changes("lost again"), changes("lost for good"));
+    modelSays(changes("lost"), changes("lost for good"));
     expect(await build()).toBe(BUILD_FAILED_TEXT);
+    expect(mocks.streamText).toHaveBeenCalledTimes(2);
   });
+
+  it("does not let a call that sees only a part of the project write it again", async () => {
+    const part = `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", payload: { files: { "src/App.jsx": NEW_APP } } } })}</quill-artifact>`;
+    modelSays(changes(`Here it is:\n${file("src/App.jsx", NEW_APP)}`), part, part);
+    expect(parseBuilderArtifact(await build())?.payload).toEqual({ entry: "src/main.jsx", files: { ...FILES, "src/App.jsx": NEW_APP } });
+  });
+
+  it("loses no file unless the model asks to remove it, whatever each call answers", async () => {
+    let seed = 7;
+    const next = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
+    const whole = (files: Record<string, string>, type = "react-app") =>
+      `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact: { type, title: "New", payload: { files } } })}\n</quill-artifact>`;
+    const BROKEN = "export default () => <h1>My tasks;\n";
+    const codes = [NEW_APP, BROKEN, "", "export default () => <p>Hi</p>;\n"];
+    const paths = ["src/App.jsx", "./src/App.jsx", "/src/main.jsx", "src/old.css", "src/Row.jsx", "src/my row.jsx", "../up.jsx"];
+    const files = () => Object.fromEntries(Array.from({ length: 1 + next(3) }, () => [paths[next(paths.length)], codes[next(codes.length)]]));
+    const tags = () => Object.entries(files()).map(([path, code]) => file(path, code));
+    const remove = '<quill-delete path="src/old.css" />';
+    const answers = [
+      () => "",
+      () => "I changed the title.",
+      () => changes(),
+      () => changes(...tags()),
+      () => changes(...tags(), remove),
+      () => changes("Here:", ...tags()),
+      () => `${changes(...tags())}\n${changes(...tags())}`,
+      () => tags().join("\n"),
+      () => whole(files()),
+      () => `<quill-new-project />\n${whole(files())}`,
+      () => whole({ ...FILES, "src/App.jsx": NEW_APP }),
+      () => whole(files()).replace('"files"', '"files'),
+      () => `Done.\n${whole(files())}\n${changes(...tags())}`,
+    ];
+    const seen = { project: 0, text: 0, removed: 0 };
+    for (let round = 0; round < 1_500; round += 1) {
+      mocks.streamText.mockReset();
+      mocks.saveMessage.mockReset();
+      const said = Array.from({ length: 7 }, () => {
+        const text = answers[next(answers.length)]();
+        return next(4) === 0 ? text.slice(0, next(text.length + 1)) : text;
+      });
+      modelEnds(...said.map((text) => [text, next(12) === 0 ? "length" : "stop"] as const));
+      const saved = await build(undefined, next(2) * 100);
+      const calls = said.slice(0, mocks.streamText.mock.calls.length);
+      const context = JSON.stringify({ round, calls, saved });
+      expect(saved, context).not.toMatch(/<\/?quill-(?:changes|new-project|delete)/);
+      const project = parseBuilderArtifact(saved);
+      if (!project) {
+        seen.text += 1;
+        continue;
+      }
+      seen.project += 1;
+      if (calls.some((text) => text.startsWith("<quill-new-project />"))) continue;
+      const kept = (project.payload as { files: Record<string, string> }).files;
+      const canRemove = calls.some((text) => text.includes(remove));
+      for (const path of Object.keys(FILES)) {
+        if (path === "src/old.css" && canRemove) {
+          if (!kept[path]) seen.removed += 1;
+          continue;
+        }
+        expect(kept[path]?.trim(), `${path} ${context}`).toBeTruthy();
+      }
+    }
+    expect(Math.min(seen.project, seen.text, seen.removed)).toBeGreaterThan(20);
+  }, 60_000);
 });
