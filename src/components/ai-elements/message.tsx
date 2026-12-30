@@ -27,15 +27,6 @@ import {
 // quill-* equivalents defined in src/app/globals.css so this doesn't
 // become a 15th file needing a theme-completeness fix later (see
 // ROADMAP.md Track A / Track B.4).
-//
-// NOTE: MessageResponse (the Streamdown wrapper, which pulls in
-// @streamdown/{cjk,code,math,mermaid} -- mermaid alone is a large diagram
-// renderer) intentionally lives in a separate file, message-response.tsx.
-// Splitting it out keeps this file's consumers (MessageAction, used for
-// small things like a code-block copy button) from pulling ~700KB of
-// unrelated diagram/math rendering code into their bundle. Verified via
-// `npm run bundle:check` -- importing Streamdown transitively here pushed
-// the /agent route's largest JS chunk over the CI budget (773KB > 650KB).
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
