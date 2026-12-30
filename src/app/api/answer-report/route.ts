@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth/server";
 import { guestNetwork } from "@/lib/auth/sign-in-limits";
-import { REPORT_REASONS, REPORTED_ANSWER_MAX_CHARS } from "@/lib/chat/answer-report";
+import { REPORT_REASONS, REPORTED_ANSWER_MAX_CHARS, type ReportWait } from "@/lib/chat/answer-report";
 import { saveAnswerReport } from "@/lib/data/answer-reports";
 import { getClientIp, scheduleErrorReport } from "@/lib/observability/logging";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
@@ -23,10 +23,10 @@ const reportSchema = z.object({
   answer: z.string().trim().min(1).max(REPORTED_ANSWER_MAX_CHARS),
 });
 
-/** `tomorrow`: a daily limit is reached, so the window does not ask to try again now. */
-function tooManyReports(retryAfterSeconds: number, tomorrow = false) {
+/** `wait`: the limit that is reached, so the window does not ask to try again now. Null when no count could be read. */
+function tooManyReports(retryAfterSeconds: number, wait: ReportWait | null) {
   return NextResponse.json(
-    { error: "Too many reports", tomorrow },
+    { error: "Too many reports", wait },
     { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
   );
 }
@@ -35,11 +35,11 @@ function tooManyReports(retryAfterSeconds: number, tomorrow = false) {
 async function refuseGuest(req: Request) {
   const { network, all } = GUEST_REPORTS_PER_DAY;
   const own = await checkRateLimit({ key: `report:guest-day:${guestNetwork(req)}`, max: network, windowMs: DAY_MS });
-  if (!own.allowed) return tooManyReports(own.retryAfterSeconds, !own.unavailable);
+  if (!own.allowed) return tooManyReports(own.retryAfterSeconds, own.unavailable ? null : "tomorrow");
   const common = await checkRateLimit({ key: "report:guests", max: all, windowMs: DAY_MS });
   if (common.allowed) return null;
   if (!common.unavailable) console.warn(JSON.stringify({ event: "answer_report.guests_limited" }));
-  return tooManyReports(common.retryAfterSeconds, !common.unavailable);
+  return tooManyReports(common.retryAfterSeconds, common.unavailable ? null : "tomorrow");
 }
 
 /** Reports an answer of the AI. Open without an account, like the chat. */
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
       max: REPORTS_PER_HOUR,
       windowMs: 60 * 60 * 1000,
     });
-    if (!rateLimit.allowed) return tooManyReports(rateLimit.retryAfterSeconds);
+    if (!rateLimit.allowed) return tooManyReports(rateLimit.retryAfterSeconds, rateLimit.unavailable ? null : "later");
 
     const parsed = await readJsonBody(req);
     if (!parsed.ok) return NextResponse.json({ error: parsed.message }, { status: parsed.status });

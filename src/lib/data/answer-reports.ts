@@ -1,11 +1,11 @@
-import { lt } from "drizzle-orm";
+import { and, count, gte, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { answerReports } from "@/db/schema";
 import { ANSWER_REPORT_RETENTION_DAYS, type ReportReason } from "@/lib/chat/answer-report";
 
 /**
- * Nothing announces a report yet: the owner reads the table in the database console, at least once
- * within the retention (ANSWER_REPORT_RETENTION_DAYS):
+ * An email announces new reports, without their text (src/lib/email/answer-report-notice.ts). The
+ * owner reads them in the database console, within the retention (ANSWER_REPORT_RETENTION_DAYS):
  * SELECT "createdAt", "reason", "answer" FROM "answer_report" ORDER BY "createdAt" DESC;
  */
 export async function saveAnswerReport(report: {
@@ -14,6 +14,16 @@ export async function saveAnswerReport(report: {
   answer: string;
 }): Promise<void> {
   await db.insert(answerReports).values({ ...report, createdAt: new Date() });
+}
+
+/** How many reports came for each reason, from `start` up to `end`. A reason without a report is absent. */
+export async function countAnswerReports(start: Date, end: Date): Promise<Partial<Record<ReportReason, number>>> {
+  const rows = await db
+    .select({ reason: answerReports.reason, total: count() })
+    .from(answerReports)
+    .where(and(gte(answerReports.createdAt, start), lt(answerReports.createdAt, end)))
+    .groupBy(answerReports.reason);
+  return Object.fromEntries(rows.map(({ reason, total }) => [reason, total]));
 }
 
 export function answerReportsCutoff(now: Date): Date {

@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   purgeOldAgentActions: vi.fn(),
   purgeOldAgentRequests: vi.fn(),
   purgeOldAnswerReports: vi.fn(),
+  sendAnswerReportNotice: vi.fn(),
   purgeExpiredRateLimitCounters: vi.fn(),
   checkRateLimit: vi.fn(),
   claimedAt: vi.fn(),
@@ -105,6 +106,7 @@ vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resol
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/data/agent-actions", () => ({ purgeOldAgentActions: mocks.purgeOldAgentActions }));
 vi.mock("@/lib/data/answer-reports", () => ({ purgeOldAnswerReports: mocks.purgeOldAnswerReports }));
+vi.mock("@/lib/email/answer-report-notice", () => ({ sendAnswerReportNotice: mocks.sendAnswerReportNotice }));
 vi.mock("@/lib/data/agent-control", () => ({ purgeOldAgentRequests: mocks.purgeOldAgentRequests }));
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
@@ -230,6 +232,7 @@ describe("autopilot cron: agent action log purge", () => {
     expect(mocks.purgeOldAgentActions).toHaveBeenCalledTimes(1);
     expect(mocks.purgeOldAgentRequests).toHaveBeenCalledTimes(1);
     expect(mocks.purgeOldAnswerReports).toHaveBeenCalledTimes(1);
+    expect(mocks.sendAnswerReportNotice).toHaveBeenCalledTimes(1);
     expect(mocks.purgeExpiredRateLimitCounters).toHaveBeenCalledTimes(1);
   });
 

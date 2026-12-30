@@ -4,9 +4,15 @@ import { useRef, useState } from "react";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason, type ReportResult } from "@/lib/chat/answer-report";
+import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason, type ReportResult, type ReportWait } from "@/lib/chat/answer-report";
 
-export type ReportStep = "choose" | "sending" | "sent" | "failed" | "tomorrow";
+export type ReportStep = "choose" | "sending" | "sent" | "failed" | ReportWait;
+
+const FAILURES = {
+  failed: "Your report was not sent. Please try again.",
+  later: "Too many requests. Please try again later.",
+  tomorrow: "Try again tomorrow.",
+} as const;
 
 /** Sends the report, then shows what happened. A window that was wrong about the account says so before a retry. */
 export async function submitReport(
@@ -16,7 +22,7 @@ export async function submitReport(
   show.step("sending");
   const result = await send().catch((): ReportResult => ({ sent: false }));
   if (result.signedIn !== undefined) show.signedIn(result.signedIn);
-  show.step(result.sent ? "sent" : result.tomorrow ? "tomorrow" : "failed");
+  show.step(result.sent ? "sent" : (result.wait ?? "failed"));
 }
 
 export function ReportAnswerDialog({
@@ -99,6 +105,7 @@ export function ReportForm({
     );
   }
   const sending = step === "sending";
+  const waiting = step === "later" || step === "tomorrow";
   return (
     <>
       <div role="group" aria-label={t("Report this answer")} className="mt-4 space-y-2">
@@ -116,16 +123,16 @@ export function ReportForm({
           </Button>
         ))}
       </div>
-      {(step === "failed" || step === "tomorrow") && (
+      {(step === "failed" || waiting) && (
         <p role="alert" className="mt-3 text-sm text-quill-accent-2">
-          {step === "tomorrow" ? t("Try again tomorrow.") : t("Your report was not sent. Please try again.")}
+          {t(FAILURES[step])}
         </p>
       )}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose} disabled={sending} className="h-11">
           {t("Cancel")}
         </Button>
-        <Button type="button" onClick={onSend} disabled={!reason || sending || step === "tomorrow"} className="h-11">
+        <Button type="button" onClick={onSend} disabled={!reason || sending || waiting} className="h-11">
           {t("Send report")}
         </Button>
       </div>
