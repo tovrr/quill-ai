@@ -2,8 +2,9 @@ import type { BuilderArtifact } from "@/lib/builder/artifacts";
 
 /**
  * A Next.js project as the model writes it: a JSON header, then one tag per file with its code as it
- * is. In a JSON string, one missed escape loses the whole project: 3 of 10 could not be read. A React
- * app stays in JSON: it was always read, and with tags the model used packages the preview lacks.
+ * is. In a JSON string, one missed escape loses the whole project: 3 of 10 could not be read. A new
+ * React app is written in JSON: it was always read, and with tags the model used packages the preview
+ * lacks. Changes to either are written with tags (project-changes.ts).
  * The chat, the saved answers and the versions keep the JSON envelope for both.
  */
 export const NEXT_FILES_RULE = [
@@ -57,9 +58,12 @@ export function splitTaggedFiles(body: string): { header: string; files: Record<
   return { header: body.slice(0, opens[0].index).trim(), files: Object.fromEntries(files) };
 }
 
-/** A Next.js project in the format above, to show it to the model. Null for the rest, which stays in JSON. */
+/**
+ * A project in the format above, to show it to the model, which writes its changes the same way
+ * (project-changes.ts). Null for a page or a document, which stay in JSON.
+ */
 export function toTaggedFiles(artifact: BuilderArtifact): string | null {
-  if (artifact.type !== "nextjs-bundle") return null;
+  if (artifact.type !== "react-app" && artifact.type !== "nextjs-bundle") return null;
   const { files, ...payload } = artifact.payload;
   const { artifactVersion, type, title, metadata } = artifact;
   const text = [
