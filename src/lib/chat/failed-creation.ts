@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
+import { asksForNewThing, asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { withoutFilesNote } from "@/lib/chat/saved-files";
@@ -44,14 +44,19 @@ export function failedBuildRequest(messages: Messages): string | null {
 
 /**
  * What the next creation is, to choose its type: the last message, with the failed request before it
- * when it only changes that request or speaks of the failure.
+ * when it only changes that request or speaks of the failure (`isAfterFailure`). Null when what failed
+ * was a change to a creation: that one keeps its type.
  */
-export function requestForType(messages: Messages): string {
+export function requestForType(messages: Messages): { text: string; isAfterFailure: boolean } | null {
   const last = messages.at(-1)?.content ?? "";
   const before = beforeFailure(messages);
-  if (!before || detectBuildIntent(last)) return last;
-  return [...requestBefore(before).asks, last].join("\n");
+  if (!before || detectBuildIntent(last) || (asksForNewThing(last) && !ADDS.test(last))) return { text: last, isAfterFailure: false };
+  const { asks, isChange } = requestBefore(before);
+  return isChange ? null : { text: [...asks, last].join("\n"), isAfterFailure: true };
 }
+
+/** "I want a tracker too": one more part of what was asked for. */
+const ADDS = /(?<!\p{L})(?:too|also|as well|aussi|en plus|[ée]galement)(?!\p{L})/iu;
 
 /** The reason the user read, without the advice on what to select, and an end to the request. */
 function closedBuildText(answer: string): string {
@@ -92,7 +97,7 @@ function beforeFailure(messages: Messages): Messages | undefined {
  * "Build it again" and "it is blank" do not say what to build: look further back, through the builds
  * that failed in a row, up to the request that began them or the creation it was to change.
  */
-function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: string[] } {
+function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: string[]; isChange?: boolean } {
   const asks: string[] = [];
   let brokenType: BuilderArtifactType | undefined;
   let hasOnlyFailed = true;
@@ -101,7 +106,7 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
     if (role === "assistant") {
       if (builderNotice(content)) continue;
       const creation = readSharedCreation(content);
-      if (creation && !isUnreadableCreation(content)) return { type: brokenType ?? creation.type, asks: [] };
+      if (creation && !isUnreadableCreation(content)) return { type: brokenType ?? creation.type, asks: [], isChange: true };
       // "document" is also what a creation too broken to say its type gives.
       if (creation && creation.type !== "document") brokenType ??= creation.type;
       if (creation) continue;
