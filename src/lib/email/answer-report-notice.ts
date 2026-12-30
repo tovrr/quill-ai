@@ -12,7 +12,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const PERIOD_MS = 6 * HOUR_MS;
 
 const REASONS_FR: Record<ReportReason, string> = {
-  offensive: "Haineux ou offensant",
+  offensive: "Haineux ou choquant",
   sexual: "Contenu sexuel",
   dangerous: "Violent ou dangereux",
   misleading: "Trompeur ou frauduleux",
@@ -23,8 +23,9 @@ const REASONS_FR: Record<ReportReason, string> = {
 export function answerReportNotice(counts: Partial<Record<ReportReason, number>>): Email {
   const reasons = REPORT_REASONS.filter((reason) => counts[reason]);
   const total = reasons.reduce((sum, reason) => sum + (counts[reason] ?? 0), 0);
-  const subject = total === 1 ? "Nirlo : 1 réponse signalée" : `Nirlo : ${total} réponses signalées`;
+  const subject = `Alerte automatique de nirlo.app : ${total === 1 ? "1 réponse signalée" : `${total} réponses signalées`}`;
   const lines = [
+    "Cet e-mail est envoyé par le site nirlo.app quand quelqu'un utilise le bouton « Signaler » sous une réponse de l'IA.",
     `Reçu ces dernières heures : ${reasons.map((reason) => `${REASONS_FR[reason]} (${counts[reason]})`).join(", ")}.`,
     "À faire : lire les réponses signalées dans la base du site, table answer_report. Elles sont supprimées après 90 jours.",
   ];
