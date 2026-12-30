@@ -4,12 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import AboutPage, { metadata as about } from "@/app/about/page";
 import DeleteAccountPage, { metadata as deleteAccount } from "@/app/delete-account/page";
+import DownloadPage, { metadata as download } from "@/app/download/page";
 import DocsPage, { metadata as docs } from "@/app/docs/page";
 import GuidePage, { generateMetadata as guideMetadata } from "@/app/docs/[slug]/page";
 import FrenchAboutPage, { metadata as frenchAbout } from "@/app/fr/about/page";
 import FrenchSecurityPage, { metadata as frenchSecurity } from "@/app/fr/security/page";
 import SecurityPage, { metadata as security } from "@/app/security/page";
 import FrenchDeleteAccountPage, { metadata as frenchDeleteAccount } from "@/app/fr/delete-account/page";
+import FrenchDownloadPage, { metadata as frenchDownload } from "@/app/fr/download/page";
 import FrenchHomePage, { metadata as frenchHome } from "@/app/fr/page";
 import FrenchPricingPage, { metadata as frenchPricing } from "@/app/fr/pricing/page";
 import HomePage, { metadata as home } from "@/app/page";
@@ -31,6 +33,7 @@ const PAGES: [string, "on" | "sur", () => ReactNode | Promise<ReactNode>, Metada
   ["/pricing", "on", PricingPage, pricing],
   ["/delete-account", "on", DeleteAccountPage, deleteAccount],
   ["/security", "on", SecurityPage, security],
+  ["/download", "on", DownloadPage, download],
   ["/docs", "on", DocsPage, docs],
   ["/docs/[slug]", "on", () => GuidePage(guide), guideMetadata(guide)],
   ["/privacy", "on", PrivacyPage, privacy],
@@ -40,13 +43,14 @@ const PAGES: [string, "on" | "sur", () => ReactNode | Promise<ReactNode>, Metada
   ["/fr/pricing", "sur", FrenchPricingPage, frenchPricing],
   ["/fr/delete-account", "sur", FrenchDeleteAccountPage, frenchDeleteAccount],
   ["/fr/security", "sur", FrenchSecurityPage, frenchSecurity],
+  ["/fr/download", "sur", FrenchDownloadPage, frenchDownload],
 ];
 
 const organizations = (html: string) =>
   [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
 
 /** These pages have two footers, and the screen shows one: `MobileFooter` under `xl`, `FooterLinks` above. */
-const TWO_FOOTERS = /^(\/fr)?(\/|\/about|\/pricing|\/security)?$/;
+const TWO_FOOTERS = /^(\/fr)?(\/|\/about|\/pricing|\/security|\/download)?$/;
 
 describe("the profiles of Nirlo on LinkedIn and X", () => {
   it.each(PAGES)("are linked once per footer from %s, with a name to read aloud, and X knows the account", async (path, on, Page, metadata) => {

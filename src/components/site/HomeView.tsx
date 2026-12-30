@@ -37,6 +37,12 @@ export function HomeView({ locale }: { locale: Locale }) {
               >
                 {t("Pricing")}
               </Link>
+              <Link
+                href={sitePath(locale, "/download")}
+                className="max-md:hidden flex items-center h-9 px-3 rounded-xl text-sm text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all"
+              >
+                {t("Install")}
+              </Link>
             </WebsiteOnly>
             <Link
               href={sitePath(locale, "/about")}
@@ -132,6 +138,26 @@ export function HomeView({ locale }: { locale: Locale }) {
             </p>
           </div>
         </section>
+
+        {/* On phones the bar has no room for the Install link: this band is the way in. The app needs neither. */}
+        <WebsiteOnly>
+          <section aria-labelledby="download-title" className="border-t border-quill-border px-4 py-12 sm:px-6 sm:py-16">
+            <div className="mx-auto flex max-w-4xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
+              <div>
+                <h2 id="download-title" className="text-balance text-xl font-semibold sm:text-2xl">
+                  {t("Nirlo on your phone and your computer.")}
+                </h2>
+                <p className="mt-1.5 text-sm text-quill-muted">{t("Install it from your browser today. The apps are coming.")}</p>
+              </div>
+              <Link
+                href={sitePath(locale, "/download")}
+                className="flex h-11 shrink-0 items-center rounded-xl border border-quill-border-2 px-5 text-sm font-medium transition-all hover:bg-quill-border"
+              >
+                {t("Install")}
+              </Link>
+            </div>
+          </section>
+        </WebsiteOnly>
       </main>
 
       <footer className="shrink-0 border-t border-quill-border px-4 pb-5 pt-7 sm:px-6 xl:py-6">

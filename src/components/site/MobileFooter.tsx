@@ -53,6 +53,11 @@ export function MobileFooter({ locale, page }: { locale: Locale; page: SitePage 
             <Link href={sitePath(locale, "/pricing")} className={LINK}>{t("Pricing")}</Link>
           </WebsiteOnly>
         )}
+        {page !== "/download" && (
+          <WebsiteOnly>
+            <Link href={sitePath(locale, "/download")} className={LINK}>{t("Install")}</Link>
+          </WebsiteOnly>
+        )}
         <Link href="/docs" className={LINK}>Docs<InEnglish locale={locale} short /></Link>
       </Group>
       <Group title={t("Legal")}>

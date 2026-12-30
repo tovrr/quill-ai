@@ -10,7 +10,7 @@ import type { Locale } from "@/lib/i18n/translate";
 const LINK = "hover:text-quill-text transition-colors";
 
 /**
- * The links at the bottom of the home, about, pricing and security pages, in a single row on a wide screen.
+ * The links at the bottom of the home, about, pricing, download and security pages, in a single row on a wide screen.
  * Under `xl`, `MobileFooter` takes over. A page does not link to itself.
  */
 export function FooterLinks({ locale, page }: { locale: Locale; page: SitePage }) {
@@ -21,6 +21,11 @@ export function FooterLinks({ locale, page }: { locale: Locale; page: SitePage }
       {page !== "/pricing" && (
         <WebsiteOnly>
           <Link href={sitePath(locale, "/pricing")} className={LINK}>{t("Pricing")}</Link>
+        </WebsiteOnly>
+      )}
+      {page !== "/download" && (
+        <WebsiteOnly>
+          <Link href={sitePath(locale, "/download")} className={LINK}>{t("Install")}</Link>
         </WebsiteOnly>
       )}
       <Link href="/docs" className={LINK}>{t("Docs")}<InEnglish locale={locale} /></Link>

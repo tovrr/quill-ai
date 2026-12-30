@@ -6,6 +6,8 @@ import FrenchAboutPage, { metadata as frenchAboutMetadata } from "@/app/fr/about
 import FrenchSecurityPage, { metadata as frenchSecurityMetadata } from "@/app/fr/security/page";
 import SecurityPage, { metadata as securityMetadata } from "@/app/security/page";
 import FrenchDeleteAccountPage, { metadata as frenchDeleteAccountMetadata } from "@/app/fr/delete-account/page";
+import DownloadPage, { metadata as downloadMetadata } from "@/app/download/page";
+import FrenchDownloadPage, { metadata as frenchDownloadMetadata } from "@/app/fr/download/page";
 import FrenchHomePage, { metadata as frenchHomeMetadata } from "@/app/fr/page";
 import FrenchPricingPage, { metadata as frenchPricingMetadata } from "@/app/fr/pricing/page";
 import HomePage, { metadata as homeMetadata } from "@/app/page";
@@ -35,6 +37,7 @@ const PAGES = [
   { en: "/pricing", fr: "/fr/pricing", English: PricingPage, French: FrenchPricingPage, metadata: pricingMetadata, frenchMetadata: frenchPricingMetadata },
   { en: "/delete-account", fr: "/fr/delete-account", English: DeleteAccountPage, French: FrenchDeleteAccountPage, metadata: deleteAccountMetadata, frenchMetadata: frenchDeleteAccountMetadata },
   { en: "/security", fr: "/fr/security", English: SecurityPage, French: FrenchSecurityPage, metadata: securityMetadata, frenchMetadata: frenchSecurityMetadata },
+  { en: "/download", fr: "/fr/download", English: DownloadPage, French: FrenchDownloadPage, metadata: downloadMetadata, frenchMetadata: frenchDownloadMetadata },
 ];
 const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
 /** The same word in both languages. */
@@ -68,7 +71,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", `© ${new Date().getFullYear()} Nirlo`, "LinkedIn", SHORT_DOCS];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "Android", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", `© ${new Date().getFullYear()} Nirlo`, "LinkedIn", SHORT_DOCS];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 
@@ -77,13 +80,14 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
     expect(languageLink(french)).toEqual([en, "en"]);
     expect(languageLink(english)).toEqual([fr, "fr"]);
     const links = [...french.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((link) => !link.includes('hrefLang="en"'));
-    expect(links.filter((link) => /href="\/(about|pricing)?"/.test(link))).toEqual([]);
+    expect(links.filter((link) => /href="\/(about|pricing|download)?"/.test(link))).toEqual([]);
   });
 
   it("names both addresses for search engines", () => {
     const languages = { en: url(en), fr: url(fr), "x-default": url(en) };
     expect(metadata.alternates).toEqual({ canonical: url(en), languages });
     expect(frenchMetadata.alternates).toEqual({ canonical: url(fr), languages });
+    expect(metadata.openGraph).toMatchObject({ url: url(en) });
     expect(frenchMetadata.openGraph).toMatchObject({ locale: "fr_FR", url: url(fr) });
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://nirlo.app");
     const entries = sitemap().filter((entry) => entry.url === url(en) || entry.url === url(fr));
