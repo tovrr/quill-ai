@@ -43,9 +43,12 @@ describe("reporting an answer (Google Play)", () => {
     expect(sendButton(form("sending", "other"))).toContain("disabled");
   });
 
-  it("does not ask to try again now when a daily limit is reached", () => {
-    const limited = form("tomorrow", "other");
-    expect(limited).toContain("Try again tomorrow.");
+  it.each([
+    ["later", "Too many requests. Please try again later."],
+    ["tomorrow", "Try again tomorrow."],
+  ] as const)("does not ask to try again now when a limit is reached: %s", (step, text) => {
+    const limited = form(step, "other");
+    expect(limited).toContain(text);
     expect(limited).not.toContain("Please try again.");
     expect(sendButton(limited)).toContain("disabled=");
   });
@@ -82,9 +85,10 @@ describe("what a report sends", () => {
 });
 
 it.each([
-  [{ tomorrow: true }, { sent: false, tomorrow: true }],
-  [{ tomorrow: false }, { sent: false }],
-])("tells a daily limit from another one: %o", async (body, result) => {
+  [{ wait: "tomorrow" }, { sent: false, wait: "tomorrow" }],
+  [{ wait: "later" }, { sent: false, wait: "later" }],
+  [{ wait: null }, { sent: false }],
+])("tells which limit is reached: %o", async (body, result) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429, json: async () => body }));
   expect(await sendAnswerReport("Hello.", "other", false)).toEqual(result);
   vi.unstubAllGlobals();
@@ -100,7 +104,8 @@ describe("what the window shows after Send", () => {
   it("thanks only for a saved report", async () => {
     expect(await run(async () => ({ sent: true }))).toEqual(["sending", "sent"]);
     expect(await run(async () => ({ sent: false }))).toEqual(["sending", "failed"]);
-    expect(await run(async () => ({ sent: false, tomorrow: true }))).toEqual(["sending", "tomorrow"]);
+    expect(await run(async () => ({ sent: false, wait: "tomorrow" }))).toEqual(["sending", "tomorrow"]);
+    expect(await run(async () => ({ sent: false, wait: "later" }))).toEqual(["sending", "later"]);
     expect(await run(async () => Promise.reject(new Error("offline")))).toEqual(["sending", "failed"]);
   });
 
