@@ -98,7 +98,7 @@ describe("POST /api/answer-report", () => {
       refuse("report:guest-day:");
       const response = await post(guestReport);
       expect(response.status).toBe(429);
-      expect(await response.json()).toMatchObject({ tomorrow: true });
+      expect(await response.json()).toMatchObject({ wait: "tomorrow" });
       expect(mocks.checkRateLimit).toHaveBeenLastCalledWith({ key: "report:guest-day:203.0.113.7", max: 5, windowMs: 86_400_000 });
       expect(keys()).not.toContain("report:guests");
       expect(mocks.values).not.toHaveBeenCalled();
@@ -116,14 +116,14 @@ describe("POST /api/answer-report", () => {
       refuse("report:guests");
       const response = await post(guestReport);
       expect(response.status).toBe(429);
-      expect(await response.json()).toMatchObject({ tomorrow: true });
+      expect(await response.json()).toMatchObject({ wait: "tomorrow" });
       expect(warn.mock.calls).toEqual([['{"event":"answer_report.guests_limited"}']]);
       expect(mocks.values).not.toHaveBeenCalled();
 
       // The counter did not answer: the limit is not reached.
       warn.mockClear();
       refuse("report:guests", { unavailable: true });
-      expect(await (await post(guestReport)).json()).toMatchObject({ tomorrow: false });
+      expect(await (await post(guestReport)).json()).toMatchObject({ wait: null });
       expect(warn).not.toHaveBeenCalled();
       warn.mockRestore();
     });
@@ -135,9 +135,14 @@ describe("POST /api/answer-report", () => {
     });
   });
 
-  it("refuses too many reports", async () => {
-    mocks.checkRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 60 });
-    expect((await post(report)).status).toBe(429);
+  it.each([
+    ["the limit of the hour is reached", {}, "later"],
+    ["the counter does not answer", { unavailable: true }, null],
+  ])("refuses a report when %s", async (_name, more, wait) => {
+    mocks.checkRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 60, ...more });
+    const response = await post(report);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ wait });
     expect(mocks.values).not.toHaveBeenCalled();
   });
 
