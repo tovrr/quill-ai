@@ -129,7 +129,7 @@ describe("what Copy and Save give", () => {
     const script = setupScriptFile(files);
     expect(script.name).toBe("nirlo-nextjs-setup.ps1");
     expect(script.text).toContain("./nirlo-nextjs-app");
-    expect(script.text).toContain('"app/page.tsx": "export default 1;"');
+    expect(script.text).toContain('"path": "app/page.tsx",\n    "text": "export default 1;"');
   });
 });
 

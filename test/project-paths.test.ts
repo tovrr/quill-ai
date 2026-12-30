@@ -151,7 +151,8 @@ describe("the files that leave Nirlo", () => {
     const json = text.slice(text.indexOf("@'\n") + 3, text.indexOf("\n'@\n"));
     expect(json).toMatch(/^[\n\x20-\x7e]*$/);
     expect(json).not.toContain("'");
-    expect(JSON.parse(json)).toEqual({ "a.ts": code, "l’été.ts": "" });
-    expect(text).toContain("Set-Content -LiteralPath $fullPath");
+    expect(JSON.parse(json)).toEqual([{ path: "a.ts", text: code }, { path: "l’été.ts", text: "" }]);
+    // Windows PowerShell 5.1 does not know it.
+    expect(text).not.toContain("-AsHashtable");
   });
 });

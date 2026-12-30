@@ -32,11 +32,14 @@ export const setupScriptFile = (files: Record<string, string>): CanvasFile => se
 function createNextJsSetupScript(files: Record<string, string>): string {
   // Plain ASCII without a single quote, so that accents, quotes and emoji come back as written
   // whatever encoding PowerShell expects.
-  const escaped = JSON.stringify(withProjectPaths(files), null, 2).replace(
+  const list = Object.entries(withProjectPaths(files)).map(([path, text]) => ({ path, text }));
+  const escaped = JSON.stringify(list, null, 2).replace(
     /[^\n\x20-\x7e]|'/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 
+  // Only commands of Windows PowerShell 5.1, the version that comes with Windows. The files are
+  // written by .NET: Set-Content of 5.1 puts a mark at the start of a UTF-8 file.
   return [
     '$ErrorActionPreference = "Stop"',
     '$Target = if ($args.Length -gt 0) { $args[0] } else { "./nirlo-nextjs-app" }',
@@ -44,15 +47,15 @@ function createNextJsSetupScript(files: Record<string, string>): string {
     "$json = @'",
     escaped,
     "'@",
-    "$files = $json | ConvertFrom-Json -AsHashtable",
-    "foreach ($path in $files.Keys) {",
-    "  $fullPath = Join-Path $Target $path",
-    "  $dir = Split-Path $fullPath -Parent",
-    "  if ($dir) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }",
-    "  Set-Content -LiteralPath $fullPath -Value $files[$path] -Encoding UTF8",
+    "$files = $json | ConvertFrom-Json",
+    "$root = (Resolve-Path -LiteralPath $Target).ProviderPath",
+    "foreach ($file in $files) {",
+    "  $fullPath = [System.IO.Path]::Combine($root, $file.path)",
+    "  [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($fullPath)) | Out-Null",
+    "  [System.IO.File]::WriteAllText($fullPath, $file.text)",
     "}",
     'Write-Host "Next.js bundle files written to $Target"',
-    "Push-Location $Target",
+    "Push-Location -LiteralPath $Target",
     "try {",
     "  npm install",
     "  npm run build",
