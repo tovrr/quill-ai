@@ -5,7 +5,6 @@ import { auth } from "@/lib/auth/server";
 import { deletePushSubscription, refreshPushSubscription, savePushSubscription } from "@/lib/data/push-subscriptions";
 import { getLocaleMessages } from "@/lib/i18n/server";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
-import { scheduleAlert, WELCOME_ALERT } from "@/lib/push/alerts";
 import { arePushKeys, isPushEndpoint, pushPublicKey } from "@/lib/push/web-push";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +44,6 @@ export function POST(request: Request) {
     const limit = await checkRateLimit({ key: `push-devices:${user.id}`, max: TURNED_ON_PER_DAY, windowMs: DAY_MS });
     if (!limit.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     await savePushSubscription({ endpoint, ...keys }, session.id, (await getLocaleMessages()).locale);
-    scheduleAlert(user.id, WELCOME_ALERT);
     return NextResponse.json({ on: true });
   });
 }

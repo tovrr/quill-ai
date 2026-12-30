@@ -9,6 +9,8 @@ import { sendPush, type PushTarget } from "@/lib/push/web-push";
 /**
  * What Nirlo tells the user's devices. An alert can be read on a locked screen: it names the
  * workflow, never the command that waits nor the result.
+ * Chrome on Android hides as spam the texts that press the reader ("is waiting for you", "Approve it to
+ * resume"). Say where the thing is, and try a new text on a real phone, in both languages.
  */
 export type Alert = {
   title: Message;
@@ -33,13 +35,13 @@ export function autopilotAlert(
 ): Alert {
   const common = { name: workflow.name, tag: `autopilot-${workflow.id}`, ttlSeconds: DAY_SECONDS, urgent: false };
   if (status === "refused") {
-    return { ...common, title: '"{name}" is waiting for you', body: "The tools Autopilot may use changed. Approve it to resume.", url: "/approvals" };
+    return { ...common, title: '"{name}" is paused', body: "The reason is in Approvals.", url: "/approvals" };
   }
   if (status === "failed") {
     return { ...common, title: '"{name}" failed', body: "The reason is in the run history.", url: "/autopilot" };
   }
   if (mode === "observe") {
-    return { ...common, title: '"{name}": dry run complete', body: "Read the result, then turn it on if you are happy with it.", url: "/autopilot" };
+    return { ...common, title: '"{name}": dry run complete', body: "The result is in Autopilot, where you can turn it on.", url: "/autopilot" };
   }
   return chatId
     ? { ...common, title: '"{name}" is done', body: "The result is in your chats.", url: `/agent?chat=${chatId}` }
@@ -48,24 +50,14 @@ export function autopilotAlert(
 
 export function agentRequestAlert(requestId: string): Alert {
   return {
-    title: "Claude Code is waiting for you",
-    body: "Answer within 5 minutes, or the action is denied.",
+    title: "Claude Code asks for your approval",
+    body: "The request is in Approvals for 5 minutes.",
     url: "/approvals",
     tag: `agent-request-${requestId}`,
     ttlSeconds: REQUEST_WAIT_MS / 1000,
     urgent: true,
   };
 }
-
-/** Shown once on a device where alerts were just turned on: it proves that they arrive. */
-export const WELCOME_ALERT: Alert = {
-  title: "Alerts are on",
-  body: "Nirlo will tell you here when something ends, fails or needs you.",
-  url: "/approvals",
-  tag: "alerts-on",
-  ttlSeconds: 60,
-  urgent: true,
-};
 
 /** What public/sw.js receives. */
 export function alertText(alert: Alert, locale: Locale): string {
