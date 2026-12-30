@@ -10,7 +10,7 @@ import type { BuilderArtifactType } from "@/lib/builder/artifacts";
 import { hasRoomForMessage } from "@/lib/chat/access-gates";
 import type { RequestedChatMode } from "@/lib/chat/auto-mode";
 import { releaseBudget, reserveDollarBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
-import { asksForCanvas, detectBuildIntent, isRefineRequest } from "@/lib/chat/build-intent";
+import { asksForTextInCanvas, detectBuildIntent, isRefineRequest } from "@/lib/chat/build-intent";
 import { resolveIntentModel, type ResolvedModel } from "@/lib/chat/model-selection";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
@@ -41,7 +41,7 @@ export function isCanvasIntentModelEnabled(): boolean {
 }
 
 function ruleIntent(text: string | null, openArtifact?: BuilderArtifactType): CanvasIntent {
-  return { build: detectBuildIntent(text, openArtifact), textInCanvas: asksForCanvas(text) };
+  return { build: detectBuildIntent(text, openArtifact), textInCanvas: asksForTextInCanvas(text) };
 }
 
 /** With a creation open, "make it blue" is about it, and no word says so: every message is ambiguous. */

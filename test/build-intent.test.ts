@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { asksForCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
+import { asksForCanvas, asksForTextInCanvas, detectBuildIntent } from "@/lib/chat/build-intent";
 import { STARTER_PROMPTS } from "@/components/HeroInput";
 import { HOME_SUGGESTIONS } from "@/components/agent/ChatHome";
 import { FR } from "@/lib/i18n/fr";
@@ -66,6 +66,52 @@ describe("detectBuildIntent", () => {
   it("handles no text", () => {
     expect(detectBuildIntent(null)).toBe(false);
     expect(detectBuildIntent("")).toBe(false);
+  });
+});
+
+describe("asksForTextInCanvas", () => {
+  it.each([
+    "Build an expense tracker app in the canvas",
+    "Create a React dashboard app with auth UI and preview it live in canvas",
+    "Crée une appli de recettes dans le canvas",
+    "Fais un site pour mon club dans le Canvas",
+    "Use the canvas to build a to-do app",
+    "Build an expense tracker app",
+    "Please build me a simple website for my club in the canvas",
+    "Can you create a quiz app that keeps the score in the canvas?",
+    "I want a recipe app in the canvas",
+    "Crée un site moderne pour mon restaurant dans le canvas",
+    "Build a login form in React in the canvas",
+    "Build an expense tracker app. Show it in the canvas",
+  ])("%s asks for no text there", (text) => {
+    expect(asksForTextInCanvas(text)).toBe(false);
+  });
+
+  it.each([
+    "Write a report on bees in the canvas",
+    "Écris un article sur React dans le canvas",
+    "Write my landing page copy in the canvas",
+    "Create a report about dashboard apps in the canvas",
+    "Crée un cahier des charges pour mon appli dans le canvas",
+    "Create a user guide for my app in the canvas",
+    "Mets ce texte dans le canvas",
+    ...["Give me", "Make", "Prepare", "Generate", "Write", "Create", "I need", "I want"].map((verb) => `${verb} a plan to build a website in the canvas`),
+    "Rédige un plan pour créer un site dans le canvas",
+    "Prépare un plan pour créer un site dans le canvas",
+    "Fais-moi un plan pour créer un site dans le canvas",
+    "Rédige un guide pour créer une landing page dans le canvas",
+    "Rédige les étapes pour créer une appli dans le canvas",
+    "Rédige une proposition pour créer une appli pour notre client dans le canvas",
+    "Rédige un devis pour créer un site web dans le canvas",
+    "Fais un plan d'application web dans le canvas",
+    "Create a one-page summary of this in the canvas",
+    "Create an app specification in the canvas",
+    "Create an app launch plan in the canvas",
+    "Create a website requirements document in the canvas",
+    "Create a report and a landing page in the canvas",
+    "Make a page of notes in the canvas",
+  ])("%s asks for a text there", (text) => {
+    expect(asksForTextInCanvas(text)).toBe(true);
   });
 });
 

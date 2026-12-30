@@ -9,7 +9,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
-import { asksForCanvas } from "@/lib/chat/build-intent";
+import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { failedBuildPrompt, failedBuildRequest, requestForType, failedCreationType, withClosedBuild } from "@/lib/chat/failed-creation";
 import { buildNoWebAccessNote, detectResearchIntent } from "@/lib/chat/research-intent";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
@@ -232,6 +232,10 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
   return ["Builder iteration context:", ...lines].join("\n");
 }
 
+// The system prompt says who the assistant is, and the model gave that name to the user's page.
+const OWN_NAME_RULE =
+  "The creation is about the user's own project, not about you. When they give no brand name, invent a short fictional one that fits the subject.";
+
 const PAGE_REQUEST_WORDS = ["landing page", "website", "hero", "marketing", "tailwind"];
 const namesPage = (lower: string) => PAGE_REQUEST_WORDS.some((word) => lower.includes(word));
 const namesNextJs = (lower: string) => lower.includes("next.js") || lower.includes("nextjs");
@@ -243,7 +247,7 @@ const namesNextJs = (lower: string) => lower.includes("next.js") || lower.includ
 function choosesProjectType(request: string | null): boolean {
   if (!request) return false;
   const lower = request.toLowerCase();
-  return !asksForCanvas(request) && !namesNextJs(lower) && (!namesPage(lower) || lower.includes("react"));
+  return !namesNextJs(lower) && (!namesPage(lower) || lower.includes("react"));
 }
 
 const PROJECT_TYPE_RULES = [
@@ -468,6 +472,7 @@ export async function POST(req: Request) {
     const failedRequest = builderSession.lastArtifactType ? null : failedBuildRequest(textMsgs);
     // After a failed build, the type is chosen again, from what the user asked for.
     const typeRequest = builderSession.lastArtifactType ? null : requestForType(textMsgs);
+    const isFailedText = typeRequest?.isAfterFailure === true && asksForTextInCanvas(typeRequest.text);
     const isNewBuild = !builderSession.lastArtifactType && openArtifact !== "document" && openArtifact !== "nextjs-bundle";
     const userCustomization = normalizeUserProfile(body.userCustomization);
     const webSearchRequested = body.webSearch === true;
@@ -702,12 +707,17 @@ export async function POST(req: Request) {
       systemPromptParts.push(
         buildCanvasArtifactPrompt(
           summarizedUserInput ?? textMsgs.at(-1)?.content ?? null,
-          canvasIntent.textInCanvas || asksForCanvas(typeRequest),
+          canvasIntent.textInCanvas || isFailedText,
           requestedBuilderTarget,
           openArtifact,
-          isNewBuild ? typeRequest : null,
+          isNewBuild ? (typeRequest?.text ?? null) : null,
         ),
       );
+
+      const isText =
+        requestedBuilderTarget === "auto" &&
+        (canvasIntent.textInCanvas || isFailedText || (typeRequest?.isAfterFailure === true && openArtifact === "document"));
+      if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
 
       if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
 

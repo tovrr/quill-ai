@@ -63,6 +63,7 @@ import { AUTOPILOT_MIGRATION_FILE, guardAutopilotSchema } from "@/lib/autopilot/
 import { purgeOldAgentActions } from "@/lib/data/agent-actions";
 import { purgeOldAgentRequests } from "@/lib/data/agent-control";
 import { purgeOldAnswerReports } from "@/lib/data/answer-reports";
+import { sendAnswerReportNotice } from "@/lib/email/answer-report-notice";
 import { autopilotAlert, scheduleAlert } from "@/lib/push/alerts";
 import { purgeExpiredRateLimitCounters } from "@/lib/observability/rate-limit-postgres";
 
@@ -104,6 +105,7 @@ async function handleCron(req: NextRequest) {
   if (purgedRequests !== null) console.info(JSON.stringify({ event: "agent_request.purged", rows: purgedRequests }));
   const purgedReports = await purgeOldAnswerReports();
   if (purgedReports !== null) console.info(JSON.stringify({ event: "answer_report.purged", rows: purgedReports }));
+  await sendAnswerReportNotice();
   const purgedCounters = await purgeExpiredRateLimitCounters();
   if (purgedCounters !== null) console.info(JSON.stringify({ event: "rate_limit_counter.purged", rows: purgedCounters }));
 
