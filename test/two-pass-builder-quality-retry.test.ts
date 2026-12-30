@@ -145,6 +145,26 @@ describe("shouldAcceptQualityRetry", () => {
   });
 });
 
+describe("two-pass builder: quality retry of a title that cannot be read", () => {
+  const titled = (background: string) =>
+    `<html><head><meta name="viewport" content="width=device-width"><style>.hero{background:${background};color:#fff} @media (max-width: 600px){.hero{padding:1rem}}</style></head>` +
+    '<body><section class="hero"><h1>BeanBox</h1><a href="#s">Get started</a></section></body></html>';
+
+  it("saves the corrected page", async () => {
+    modelSays("A draft", "- nothing", envelope(titled("#e0f7fa")), envelope(titled("#0b3d91")));
+    await run();
+    expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    expect(mocks.streamText.mock.calls[3][0].prompt).toContain('The title "BeanBox" is white on a pale background');
+    expect(savedHtml()).toContain("#0b3d91");
+  });
+
+  it("asks nothing more for a readable title", async () => {
+    modelSays("A draft", "- nothing", envelope(titled("#0b3d91")));
+    await run();
+    expect(mocks.streamText).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("two-pass builder: quality retry of an unstyled page", () => {
   it("keeps the styled retry scoring 58, not the unstyled original capped at 40", async () => {
     // draft, critic, rewrite (unstyled page), quality retry (styled, below the 70 target)

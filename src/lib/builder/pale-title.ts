@@ -2,13 +2,25 @@
  * A white title on a pale background cannot be read. This finds the sure cases in the code of a page,
  * for the builder to correct: a title in white whose nearest background is known to be pale. Anything
  * else (a picture, a variable, a transparent layer, a rule this does not read) is not reported.
+ *
+ * It does not work out which rule wins: every colour that the CSS gives to an element must be white,
+ * and every background pale. CSS that can paint and whose target is not clear ends the reading.
  */
 const VOID = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
 const TAG = /<(\/?)([a-z][a-z0-9-]{0,40})((?:"[^"]{0,2000}"|'[^']{0,2000}'|[^"'<>]){0,2000})>/gi;
 /** What is inside is not read as tags. */
 const OPAQUE = /^(?:script|style|svg|template|noscript|textarea)$/;
 const STATE = /:(?:hover|focus|focus-visible|focus-within|active|visited)\b/;
-const PALE_SHADE = /^(?:white|[a-z]+-(?:50|100|200))$/;
+const PALE_SHADE =
+  /^(?:white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|100|200))$/;
+const BACKGROUND = /^background(?:-color|-image)?$/;
+const COLOR = /^(?:color|-webkit-text-fill-color)$/;
+/** A declaration that can change what this reads. */
+const PAINTS = /(?:^|[;{\s])(?:background(?:-color|-image)?|color|-webkit-text-fill-color|position|all)\s?:|@apply/;
+/** Parts that the browser draws elsewhere: never behind a title. */
+const ELSEWHERE = /::(?:-webkit-scrollbar|selection|-moz-selection|placeholder|marker|backdrop|file-selector-button)/;
+/** Style sheets that bring only letters or icons. */
+const LETTERS = /font|icon/;
 /** Light enough for white to have a contrast under 2. */
 const PALE_LIGHT = 0.5;
 const MAX_TITLES = 20;
@@ -28,12 +40,12 @@ function light(color: string): number | null {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-/** What a list of declarations says of one property; the last one wins. */
-function declared(css: string, name: RegExp): string | undefined {
-  return css.split(";").reduce<string | undefined>((found, line) => {
+/** Every value that a list of declarations gives to a property. */
+function declared(css: string, name: RegExp): string[] {
+  return css.split(";").flatMap((line) => {
     const colon = line.indexOf(":");
-    return colon > 0 && name.test(line.slice(0, colon).trim()) ? line.slice(colon + 1).trim() : found;
-  }, undefined);
+    return colon > 0 && name.test(line.slice(0, colon).trim()) ? [line.slice(colon + 1).trim()] : [];
+  });
 }
 
 function paintOf(value: string): Paint {
@@ -56,10 +68,13 @@ function without(text: string, start: string, end: string): string {
   return kept + text.slice(from);
 }
 
-/** The elements of the page in order, with the text that an h1 or h2 starts with, and its CSS. */
-function elementsOf(html: string): { elements: Element[]; css: string } {
+/** The elements of the page in order, with the text that an h1 or h2 starts with, and its CSS; null when some of it is elsewhere. */
+function elementsOf(html: string): { elements: Element[]; css: string } | null {
   const all: Element[] = [];
   const css: string[] = [];
+  // A page without these tags has them all the same, and the CSS can paint them.
+  const root = (tag: string, parent: Element | null): Element => ({ tag, classes: [], id: "", style: "", title: "", parent, children: [] });
+  const body = root("body", root("html", null));
   const open: Element[] = [];
   const counts = new Map<string, number>();
   const source = without(html, "<!--", "-->");
@@ -79,19 +94,25 @@ function elementsOf(html: string): { elements: Element[]; css: string } {
     if (OPAQUE.test(tag)) {
       const end = lower.indexOf(`</${tag}`, TAG.lastIndex);
       if (end < 0) break;
+      if (tag === "style" && /\smedia\s?=/i.test(match[3])) return null;
       if (tag === "style") css.push(without(lower.slice(TAG.lastIndex, end), "/*", "*/"));
       TAG.lastIndex = end;
       continue;
     }
-    const attributes = new Map(
-      [...match[3].matchAll(/([a-z-]+)\s?=\s?(?:"([^"]*)"|'([^']*)')/gi)].map((one) => [one[1].toLowerCase(), one[2] ?? one[3]] as const),
-    );
-    const parent = open.at(-1) ?? null;
+    const attributes = new Map<string, string>();
+    for (const one of match[3].matchAll(/([^\s"'=<>/]{1,100})\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+      const name = one[1].toLowerCase();
+      if (!attributes.has(name)) attributes.set(name, one[2] ?? one[3] ?? one[4]);
+    }
+    if (tag === "link" && /stylesheet/i.test(attributes.get("rel") ?? "") && !LETTERS.test((attributes.get("href") ?? "").toLowerCase())) return null;
+    const above = open.at(-1) ?? null;
+    if (above?.tag === "html") body.parent = above;
+    const parent = /^(?:html|head|body)$/.test(tag) ? (above ?? (tag === "html" ? null : body.parent)) : above && above.tag !== "html" ? above : body;
     const element: Element = {
       tag,
       classes: (attributes.get("class") ?? "").split(/\s+/).filter(Boolean),
       id: (attributes.get("id") ?? "").toLowerCase(),
-      style: (attributes.get("style") ?? "").toLowerCase(),
+      style: `${attributes.has("bgcolor") ? `background:${attributes.get("bgcolor")};` : ""}${attributes.get("style") ?? ""}`.toLowerCase(),
       title: /^h[12]$/.test(tag) ? source.slice(TAG.lastIndex, TAG.lastIndex + 200).split("<")[0].trim() : "",
       parent,
       children: [],
@@ -108,26 +129,42 @@ function elementsOf(html: string): { elements: Element[]; css: string } {
 
 type Rules = { plain: Map<string, string>; unknown: Set<string> };
 
-/** Plain rules (.hero, #hero, section). Every other selector is only a name whose look is unknown. */
-function rulesOf(css: string): Rules {
+/**
+ * Plain rules (.hero, #hero, section). Every other selector that names an element gives it an unknown
+ * look. Null when a rule can paint and what it paints is not clear.
+ */
+function rulesOf(css: string): Rules | null {
   const plain = new Map<string, string>();
   const unknown = new Set<string>();
   const around: string[] = [];
   let from = 0;
   for (const { 0: mark, index } of css.matchAll(/[{};]/g)) {
     const text = css.slice(from, index).trim();
-    if (mark === "{") around.push(text);
+    if (mark === "{") {
+      // A rule inside another one, after declarations: they would be read with the wrong rule.
+      if (text.includes(";") && PAINTS.test(text.slice(0, text.lastIndexOf(";")))) return null;
+      around.push(text);
+    }
     if (mark === ";" && around.length > 0) continue;
     from = index + 1;
+    if (mark === ";" && text.startsWith("@import") && !LETTERS.test(text)) return null;
     if (mark !== "}") continue;
     const selectors = around.pop() ?? "";
-    if (!text || selectors.startsWith("@")) continue;
+    if (!PAINTS.test(text)) {
+      if (around.length === 0 && /^[.#]?[\w-]+$/.test(selectors)) plain.set(selectors, `${plain.get(selectors) ?? ""};${text}`);
+      continue;
+    }
+    if (selectors.startsWith("@") || around.some((one) => one.includes("keyframes"))) return null;
     for (const selector of selectors.split(",").map((one) => one.trim())) {
-      if (around.length === 0 && /^[.#]?[\w-]+$/.test(selector)) plain.set(selector, `${plain.get(selector) ?? ""};${text}`);
-      else if (/background|color|position/.test(text) && !STATE.test(selector)) {
-        // The last element that the selector names, without its pseudo-elements.
-        for (const name of (selector.split(/[\s>+~]+/).at(-1) ?? "").split(":")[0].match(/[.#]?[\w-]+/g) ?? []) unknown.add(name);
+      if (STATE.test(selector) || ELSEWHERE.test(selector)) continue;
+      if (around.length === 0 && /^[.#]?[\w-]+$/.test(selector) && !text.includes("@apply")) {
+        plain.set(selector, `${plain.get(selector) ?? ""};${text}`);
+        continue;
       }
+      // The last element that the selector names, without its states.
+      const last = (selector.split(/[\s>+~]+/).at(-1) ?? "").split(/[:[]/)[0];
+      if (!/^[.#\w-]+$/.test(last)) return null;
+      for (const name of last.match(/[.#]?[\w-]+/g)!) unknown.add(name);
     }
   }
   return { plain, unknown };
@@ -135,10 +172,14 @@ function rulesOf(css: string): Rules {
 
 /** The text of each unreadable title. */
 export function paleTitles(html: string): string[] {
-  const { elements, css } = elementsOf(html);
+  const read = elementsOf(html);
+  if (!read) return [];
+  const { elements, css } = read;
   const titles = elements.filter((element) => element.title).slice(0, MAX_TITLES);
   if (titles.length === 0) return [];
-  const { plain, unknown } = rulesOf(css);
+  const rulesRead = rulesOf(css);
+  if (!rulesRead) return [];
+  const { plain, unknown } = rulesRead;
   const names = ({ tag, id, classes }: Element) => [tag, ...classes.map((one) => `.${one.toLowerCase()}`), `#${id}`];
   const isUnknown = (element: Element) => names(element).some((name) => unknown.has(name));
   const rules = (element: Element) => [...names(element).map((name) => plain.get(name) ?? ""), element.style].join(";");
@@ -146,9 +187,12 @@ export function paleTitles(html: string): string[] {
   const background = (element: Element): Paint | null => {
     if (isUnknown(element) || /url\(|var\(/.test(rules(element))) return "other";
     const own = element.classes.filter((name) => /^(?:!?bg-|from-|via-|to-)/.test(name) || /:(?:bg|from|via|to)-/.test(name) && !/hover:|focus|active:/.test(name));
-    const value = declared(rules(element), /^background(?:-color|-image)?$/);
-    if (own.length && value) return "other";
-    if (value) return /^(?:none|transparent)$/.test(value) ? null : paintOf(value);
+    const values = declared(rules(element), BACKGROUND);
+    if (own.length && values.length) return "other";
+    if (values.length) {
+      if (values.every((value) => /^(?:none|transparent)$/.test(value))) return null;
+      return values.every((value) => paintOf(value) === "pale") ? "pale" : "other";
+    }
     const colors = own.filter((name) => !/^bg-(?:gradient-|linear-|cover|center|fixed|no-repeat)/.test(name));
     if (!own.length) return null;
     return colors.length && colors.every((name) => PALE_SHADE.test(name.replace(/^[a-z]+-/, ""))) ? "pale" : "other";
@@ -156,14 +200,14 @@ export function paleTitles(html: string): string[] {
   const white = (element: Element): boolean | null => {
     if (isUnknown(element)) return false;
     const own = element.classes.filter((name) => /(?:^|:)text-(?:white|black|transparent|current|inherit|\[|[a-z]+-\d+)/.test(name) && !/hover:|focus|active:/.test(name));
-    const value = declared(rules(element), /^color$/);
-    if (own.length && value) return false;
+    const values = declared(rules(element), COLOR);
+    if (own.length && values.length) return false;
     if (own.length) return own.every((name) => name === "text-white");
-    return value === undefined ? null : (light(value) ?? 0) > 0.95;
+    return values.length ? values.every((value) => (light(value) ?? 0) > 0.95) : null;
   };
   const floats = (element: Element) => isUnknown(element) || element.classes.some((name) => /^(?:absolute|fixed)$/.test(name)) || /position\s*:\s*(?:absolute|fixed)/.test(rules(element));
 
-  const shaded = (element: Element) => Boolean(declared(rules(element), /^text-shadow$/)) || element.classes.some((name) => name.includes("text-shadow"));
+  const shaded = (element: Element) => declared(rules(element), /^text-shadow$/).length > 0 || element.classes.some((name) => name.includes("text-shadow"));
 
   return titles.filter((title) => {
     const chain: Element[] = [];

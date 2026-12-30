@@ -5,9 +5,10 @@ import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
-import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
+import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
+import { paleTitles } from "@/lib/builder/pale-title";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
 import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
 import { classifyRewrite, type RewriteStop } from "@/lib/agent/loop-guards";
@@ -392,6 +393,21 @@ export function shouldAcceptQualityRetry(input: {
   return (input.retriedIssues ?? []).every((issue) => originalIssues.has(issue));
 }
 
+/** The quality of a new creation. A title that cannot be read asks for the retry, whatever the threshold. */
+export function builderQuality(artifact: BuilderArtifact, threshold: number): ArtifactQuality {
+  const quality = analyzeArtifactQuality(artifact);
+  const [title] = artifact.type === "page" ? paleTitles(artifact.payload.html) : [];
+  if (!title) return quality;
+  return {
+    ...quality,
+    score: Math.min(quality.score, Math.max(0, threshold - 1)),
+    issues: [
+      ...quality.issues,
+      `The title "${title}" is white on a pale background and cannot be read. Use dark text in its section, or a dark background, and keep the rest of the page as it is.`,
+    ],
+  };
+}
+
 export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
   const {
     originalMessages,
@@ -592,7 +608,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       }
 
       if (artifact && !rewriteStop) {
-        const quality = analyzeArtifactQuality(artifact);
+        const quality = builderQuality(artifact, qualityRetryThreshold);
         if (quality.score < qualityRetryThreshold && hasTimeFor(fullPassMs)) {
           const qualityRetryPrompt = [
             "Improve this artifact to meet production quality.",
@@ -615,7 +631,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
           const retriedArtifact = retry.incomplete ? null : parseBuilderArtifact(retry.text);
           if (retriedArtifact) {
-            const retriedQuality = analyzeArtifactQuality(retriedArtifact);
+            const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({
               original: artifact,
               originalScore: quality.score,
