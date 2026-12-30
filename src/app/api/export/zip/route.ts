@@ -4,6 +4,7 @@ import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { findPageImageIds } from "@/lib/builder/page-images";
 import { extractPageImages } from "@/lib/builder/page-images-server";
+import { withProjectPaths } from "@/lib/builder/project-paths";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { createApiRequestContext, logApiCompletion, logApiStart } from "@/lib/observability/logging";
 
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Add files to ZIP
-    for (const [path, content] of Object.entries({ ...files, ...images })) {
+    for (const [path, content] of Object.entries(withProjectPaths<string | Buffer>({ ...files, ...images }))) {
       zip.file(path, content);
     }
 
