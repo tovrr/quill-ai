@@ -122,6 +122,7 @@ Send a message to the AI chat and receive a streaming response.
 | `429` | Rate limit or daily quota exceeded |
 | `499` | Client closed connection |
 | `500` | Internal server error |
+| `503` | The limits could not be read; retry after `Retry-After` |
 
 ---
 
@@ -373,6 +374,7 @@ Generate a builder prompt from a template.
 | `auth_required_web_search` | 401 | Sign in needed for web search | "Sign in required for web search." |
 | `chat_forbidden` | 403 | Chat belongs to another user | "You do not have access to this chat." |
 | `rate_limit` | 429 | Too many requests per minute | "Too many requests. Please slow down." |
+| `rate_limit_unavailable` | 503 | The limit counter could not answer | "Nirlo could not answer just now. Please try again in a moment." |
 | `daily_quota_reached` | 429 | Daily message limit reached | "Daily message limit reached." |
 | `web_search_daily_quota_reached` | 429 | Daily web search limit reached | "Daily web search limit reached." |
 | `paid_mode_required` | 402 | Paid plan needed | "This feature requires a paid plan." |

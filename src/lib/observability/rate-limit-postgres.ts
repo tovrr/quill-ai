@@ -58,14 +58,15 @@ function logFailure(event: string, error: unknown) {
 /** Runs one counter query with the time bound and the backoff. Null when skipped or failed. */
 async function runCounterQuery<T>(event: string, query: () => Promise<T>): Promise<T | null> {
   if (Date.now() < skipUntil) return null;
-  // Promise.resolve: a drizzle query runs each time it is awaited, and this one is awaited twice.
-  const running = Promise.resolve(query());
+  let running: Promise<T> | undefined;
   try {
+    // Promise.resolve: a drizzle query runs each time it is awaited, and this one is awaited twice.
+    running = Promise.resolve(query());
     return await withTimeout(running, POSTGRES_COUNTER_TIMEOUT_MS);
   } catch (error) {
     skipUntil = Date.now() + POSTGRES_COUNTER_BACKOFF_MS;
     logFailure(event, error);
-    if (error instanceof CounterTimeoutError) endBackoffOnAnswer(running);
+    if (running && error instanceof CounterTimeoutError) endBackoffOnAnswer(running);
     return null;
   }
 }

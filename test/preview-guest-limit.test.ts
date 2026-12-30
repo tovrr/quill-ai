@@ -37,7 +37,11 @@ it("does not count those of an account by day", async () => {
   expect(checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ windowMs: 60_000 }));
 });
 
-it("does not say that the free previews are used up when the count could not be read", async () => {
+it.each([
+  ["a guest", null],
+  ["an account", { user: { id: "u1" } }],
+])("does not say that a limit is reached when the count could not be read, for %s", async (_who, session) => {
+  getSession.mockResolvedValue(session);
   checkRateLimit.mockResolvedValue({ allowed: false, unavailable: true, retryAfterSeconds: 30 });
   const response = await preview();
   expect(response.status).toBe(503);

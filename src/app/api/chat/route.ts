@@ -758,7 +758,7 @@ export async function POST(req: Request) {
       webSearch: webSearchAsTool,
       knowledgeBase: isKnowledgeBaseAvailable(),
       chargeWebSearch: webSearchAuto
-        ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
+        ? () => consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })
         : undefined,
       // No approval tool where the answer streams plain text only: it could never be answered.
       approvals: toolApprovalsAvailable() && !textOnlyStream,
