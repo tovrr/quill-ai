@@ -69,9 +69,9 @@ beforeEach(() => {
 });
 
 describe("chat route: a repair no one asked for", () => {
-  it("has a cost limit and never uses the largest model", async () => {
+  it("has a cost limit, never uses the largest model, and counts in the mode of the user", async () => {
     expect((await send(["a shop", "project", FIX], { autoRepair: true })).status).toBe(200);
-    expect(mocks.checkedMode).toHaveBeenCalledWith("thinking");
+    expect(mocks.checkedMode).toHaveBeenCalledWith("advanced");
     expect(mocks.resolveModel.mock.calls[0][0]).toBe("thinking");
     expect(mocks.build.mock.calls[0][0]).toMatchObject({ maxCostUsd: AUTO_REPAIR_MAX_USD, selectedMode: "thinking" });
   });

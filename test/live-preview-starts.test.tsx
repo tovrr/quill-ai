@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasPanel } from "@/components/agent/CanvasPanel";
 import { PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
 import { createLivePreviews, type LivePreviewView } from "@/lib/builder/live-preview";
@@ -7,15 +7,27 @@ import { createLivePreviews, type LivePreviewView } from "@/lib/builder/live-pre
 type Answer = { previewUrl?: string; error?: string; codeError?: string };
 
 const BROKEN: Answer = { error: "Preview sandbox failed.", codeError: "Module not found: uuid" };
+/** The server keeps one place for each user until a start ends. */
+let running = 0;
+let refused = 0;
 const answers: { end: (answer: Answer | Error) => Promise<void>; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
   answers.length = 0;
+  running = 0;
+  refused = 0;
   vi.stubGlobal("fetch", (_url: string, init: { body: string }) =>
     new Promise((resolve, reject) => {
+      if (running > 0) {
+        refused += 1;
+        resolve({ ok: false, json: async () => ({ error: "Another live preview is still starting." }) });
+        return;
+      }
+      running += 1;
       answers.push({
         body: JSON.parse(init.body),
         end: async (answer) => {
+          running -= 1;
           if (answer instanceof Error) reject(answer);
           else resolve({ ok: Boolean(answer.previewUrl), json: async () => answer });
           await new Promise((done) => setTimeout(done, 0));
@@ -24,6 +36,8 @@ beforeEach(() => {
     }),
   );
 });
+
+afterEach(() => expect(refused).toBe(0));
 
 /** The page: every call of `show` is one render, with what changed since the last one. */
 function openPage(first: Partial<LivePreviewView> = {}) {
@@ -205,6 +219,48 @@ describe("a start asked with the button", () => {
     show({ isCanvasOpen: false });
     show({ isCanvasOpen: true, content: "older" });
     await answers[0].end({ previewUrl: "https://a" });
+    expect(previews.get()).toEqual({ status: "idle" });
+  });
+});
+
+describe("a start while an outdated one still runs", () => {
+  it("waits for its end, then starts the new version once", async () => {
+    const { previews, show, wait } = openPage();
+    show({ content: "v2", files: { "app/page.tsx": "v2" } });
+    show({ content: "v3", files: { "app/page.tsx": "v3" } });
+    expect(answers).toHaveLength(1);
+    expect(previews.get()).toEqual({ status: "booting" });
+    wait(80);
+    await answers[0].end(BROKEN);
+    expect(answers).toHaveLength(2);
+    expect(answers[1].body).toMatchObject({ auto: true, files: { "app/page.tsx": "v3" } });
+    await answers[1].end({ previewUrl: "https://v3" });
+    wait(PREVIEW_LIFETIME_SECONDS - 1);
+    show({ isCanvasOpen: false });
+    show({ isCanvasOpen: true });
+    expect(previews.get()).toEqual({ status: "ready", url: "https://v3" });
+  });
+
+  it("waits with the button too, even when the old one loses the network", async () => {
+    const { previews, show } = openPage();
+    previews.stop();
+    show({ isWorking: true });
+    show({ isWorking: false });
+    void previews.start();
+    expect(answers).toHaveLength(1);
+    await answers[0].end(new Error("network"));
+    expect(answers).toHaveLength(2);
+    expect(answers[1].body).not.toHaveProperty("auto");
+    await answers[1].end({ previewUrl: "https://a" });
+    expect(previews.get()).toEqual({ status: "ready", url: "https://a" });
+  });
+
+  it("uses no preview when it is outdated before its turn", async () => {
+    const { previews, show } = openPage();
+    show({ content: "v2" });
+    previews.stop();
+    await answers[0].end({ previewUrl: "https://a" });
+    expect(answers).toHaveLength(1);
     expect(previews.get()).toEqual({ status: "idle" });
   });
 });

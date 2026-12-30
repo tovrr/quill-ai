@@ -551,10 +551,6 @@ export async function POST(req: Request) {
       selectedMode = requestedMode;
     }
 
-    // The largest model costs too much for a call that no one asked for.
-    const isAutoRepair = body.autoRepair === true;
-    if (isAutoRepair && selectedMode === "advanced") selectedMode = "thinking";
-
     // Search that Quill turned on by itself is not charged here and never blocks the message:
     // the web_search tool charges the daily quota at its first real search (web-search-quota.ts).
     const access = await evaluateChatAccess({
@@ -576,6 +572,7 @@ export async function POST(req: Request) {
     const userTier = access.userTier;
 
     // The two-pass builder holds the cost limit of an automatic repair.
+    const isAutoRepair = body.autoRepair === true;
     if (isAutoRepair) {
       const allowed =
         canvasBuildIntent && TWO_PASS_BUILDER_ENABLED && allowsAutoRepair({ messages: textMsgs, hasPaidAccess: access.hasPaidAccess });
@@ -583,6 +580,9 @@ export async function POST(req: Request) {
         logApiCompletion(requestContext, { status: 403, error: "auto_repair_refused" });
         return jsonResponse({ error: AUTO_RUN_REFUSED_TEXT }, 403, { "x-request-id": requestContext.requestId });
       }
+      // The largest model costs too much for a call that no one asked for. Changed after the access
+      // check: the daily limit is the one of the mode that the user chose.
+      if (selectedMode === "advanced") selectedMode = "thinking";
     }
 
     // Search that Quill turned on by itself runs only for paid accounts. A free account is asked

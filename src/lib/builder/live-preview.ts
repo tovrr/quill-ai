@@ -44,6 +44,8 @@ export function createLivePreviews(now: () => number = Date.now) {
   let autoStarted: string | null = null;
   /** What the state above is about. The machine lives from `at` on. */
   let started = { content: "", at: 0, isAuto: false };
+  /** The request in progress, its answer awaited or not: the server refuses a second one meanwhile. */
+  let request: Promise<unknown> | null = null;
   const listeners = new Set<() => void>();
 
   const set = (next: LivePreview) => {
@@ -70,11 +72,21 @@ export function createLivePreviews(now: () => number = Date.now) {
     started = { content, at: now(), isAuto };
     set({ status: "booting" });
     try {
-      const response = await fetch("/api/sandbox/preview", {
+      if (request) {
+        await request;
+        if (isOutdated()) return;
+        started.at = now();
+      }
+      const sent = fetch("/api/sandbox/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ artifactType: "nextjs-bundle", files, chatId, ...(isAuto ? { auto: true } : {}) }),
       });
+      const settled = sent.catch(() => {}).then(() => {
+        if (request === settled) request = null;
+      });
+      request = settled;
+      const response = await sent;
       const data = (await response.json().catch(() => null)) as {
         previewUrl?: string;
         error?: string;
