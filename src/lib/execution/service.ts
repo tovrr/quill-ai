@@ -10,6 +10,7 @@
  *   // Works the same whether local or remote
  */
 
+import { readServerError } from "@/lib/builder/preview-error";
 import { isSandboxEnabled, executeCode as executeLocal } from "./docker";
 
 export type ExecuteCodeRequest = {
@@ -361,6 +362,8 @@ export const E2B_PREVIEW_TEMPLATES = {
   node: "base",
 } as const;
 
+const MAX_SERVER_OUTPUT = 50_000;
+
 export type PreviewSandboxRequest = {
   /** E2B template name (e.g. "code-interpreter-v1", "base") */
   template: string;
@@ -383,6 +386,8 @@ export type PreviewSandboxResult = {
   sbxId?: string;
   previewUrl?: string;
   error?: string;
+  /** The error of the project itself, when its server showed one: the builder can correct it. */
+  codeError?: string;
 };
 
 /**
@@ -432,11 +437,22 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       };
     }
 
+    // Kept to say what stopped the project.
+    let output = "";
+    const keepOutput = (data: string) => {
+      output = (output + data).slice(-MAX_SERVER_OUTPUT);
+    };
+
     // Start dev server in background — kill sandbox if start command fails
     try {
       // By default E2B stops a command after 60 s, background or not. 0 lets the server run as
       // long as the sandbox, which ends by itself (timeoutMs above).
-      await sandbox.commands.run(request.startCommand, { background: true, timeoutMs: 0 });
+      await sandbox.commands.run(request.startCommand, {
+        background: true,
+        timeoutMs: 0,
+        onStdout: keepOutput,
+        onStderr: keepOutput,
+      });
     } catch (startErr) {
       await sandbox.kill().catch(() => undefined);
       return {
@@ -468,7 +484,11 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
 
     if (!reachable) {
       await sandbox.kill().catch(() => undefined);
-      return { ok: false, error: `Preview server did not become reachable within ${readyTimeoutMs}ms.` };
+      return {
+        ok: false,
+        error: `Preview server did not become reachable within ${readyTimeoutMs}ms.`,
+        codeError: readServerError(output) ?? undefined,
+      };
     }
 
     return { ok: true, sbxId, previewUrl };

@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { embedPageImages } from "@/lib/builder/page-images-client";
 import { embedTailwind } from "@/lib/builder/page-tailwind-client";
-import { answerPreviewReady, PREVIEW_SHELL_PATH } from "@/lib/preview-isolation";
+import { readPreviewError } from "@/lib/builder/preview-error";
+import { answerPreviewReady, PREVIEW_SHELL_PATH, previewErrorOf } from "@/lib/preview-isolation";
 
 /**
  * Runs generated HTML in an isolated iframe (see preview-isolation.ts). This iframe holds the shell,
@@ -15,12 +16,15 @@ export function PreviewFrame({
   title,
   className,
   chatId,
+  onError,
 }: {
   html: string;
   title: string;
   className?: string;
   /** The conversation whose images the page may show. */
   chatId?: string | null;
+  /** The page had an error when it ran. The text comes from the page: never trust it. */
+  onError?: (error: string) => void;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
 
@@ -38,6 +42,16 @@ export function PreviewFrame({
       window.removeEventListener("message", sendHtml);
     };
   }, [html, chatId]);
+
+  useEffect(() => {
+    if (!onError) return;
+    const readError = (event: MessageEvent) => {
+      const error = readPreviewError(previewErrorOf(event, frameRef.current?.contentWindow));
+      if (error) onError(error);
+    };
+    window.addEventListener("message", readError);
+    return () => window.removeEventListener("message", readError);
+  }, [onError]);
 
   return <iframe ref={frameRef} src={PREVIEW_SHELL_PATH} className={className} title={title} />;
 }

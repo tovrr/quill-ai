@@ -23,9 +23,10 @@ import { canvasSource, isCanvasRenderableContent } from "@/components/agent/canv
 import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { savedFileText, styledReactPreview } from "@/lib/builder/page-tailwind-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
-import { PreviewFrame } from "@/components/agent/PreviewFrame";
+import { FixErrorButton, RunningPreview } from "@/components/agent/RunningPreview";
 import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
 import { openCanvasTab } from "@/lib/builder/canvas-tab";
+import { livePreviewFor, type LivePreview } from "@/lib/builder/live-preview";
 import { copyText } from "@/lib/clipboard";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
@@ -52,6 +53,8 @@ interface CanvasPanelProps {
   expanded?: boolean;
   onToggleExpanded?: () => void;
   isWorking?: boolean;
+  /** Asks the builder to correct an error of this creation. Absent when it would work on another one. */
+  onFixError?: (error: string) => void;
 }
 
 type Tab = "preview" | "code";
@@ -59,13 +62,14 @@ type Tab = "preview" | "code";
 type PreviewState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "success"; html: string }
+  | { status: "success"; html: string; stale?: boolean }
   | { status: "error"; message: string }
   | { status: "auth-required"; message: string };
 
 type PreviewAction =
   | { type: "loading" }
-  | { type: "success"; html: string }
+  /** `stale`: the HTML of an earlier version, shown because the new one could not be prepared. */
+  | { type: "success"; html: string; stale?: boolean }
   | { type: "error"; message: string }
   | { type: "auth-required"; message: string };
 
@@ -74,7 +78,7 @@ function previewReducer(_state: PreviewState, action: PreviewAction): PreviewSta
     case "loading":
       return { status: "loading" };
     case "success":
-      return { status: "success", html: action.html };
+      return { status: "success", html: action.html, stale: action.stale };
     case "error":
       return { status: "error", message: action.message };
     case "auth-required":
@@ -229,6 +233,7 @@ export function CanvasPanel({
   expanded = false,
   onToggleExpanded,
   isWorking = false,
+  onFixError,
 }: CanvasPanelProps) {
   const t = useT();
   const systemText = useSystemText();
@@ -237,11 +242,8 @@ export function CanvasPanel({
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
   const streamContainerRef = useRef<HTMLDivElement>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [livePreview, setLivePreview] = useState<{
-    status: "idle" | "booting" | "ready" | "error";
-    url?: string;
-    error?: string;
-  }>({ status: "idle" });
+  const [lastLivePreview, setLivePreview] = useState<LivePreview>({ status: "idle" });
+  const livePreview = livePreviewFor(lastLivePreview, content);
   const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -315,7 +317,7 @@ export function CanvasPanel({
           }
 
           if (previewHtmlRef.current) {
-            dispatchPreview({ type: "success", html: previewHtmlRef.current });
+            dispatchPreview({ type: "success", html: previewHtmlRef.current, stale: true });
             return;
           }
 
@@ -401,9 +403,10 @@ export function CanvasPanel({
       const data = (await response.json().catch(() => null)) as {
         previewUrl?: string;
         error?: string;
+        codeError?: string;
       } | null;
       if (!response.ok || !data?.previewUrl) {
-        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed." });
+        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed.", codeError: data?.codeError, content });
         return;
       }
       setLivePreview({ status: "ready", url: data.previewUrl });
@@ -411,6 +414,7 @@ export function CanvasPanel({
       setLivePreview({
         status: "error",
         error: err instanceof Error ? err.message : "Preview sandbox request failed.",
+        content,
       });
     }
   };
@@ -722,8 +726,9 @@ export function CanvasPanel({
           ) : isHTML ? (
             effectiveTab === "preview" ? (
               /* Live iframe */
-              <PreviewFrame
+              <RunningPreview
                 key={htmlPreviewSrc}
+                onFixError={onFixError}
                 chatId={chatId}
                 html={htmlPreviewSrc}
                 className="w-full h-full border-0"
@@ -740,8 +745,9 @@ export function CanvasPanel({
           ) : fileBundle?.type === "react-app" ? (
             effectiveTab === "preview" ? (
               preview.status === "success" ? (
-                <PreviewFrame
+                <RunningPreview
                   key={preview.html}
+                  onFixError={preview.stale ? undefined : onFixError}
                   chatId={chatId}
                   html={preview.html}
                   className="w-full h-full border-0 bg-quill-surface-2"
@@ -797,6 +803,20 @@ export function CanvasPanel({
               <div className="max-w-md rounded-xl border border-quill-glow-22 bg-quill-glow-10 p-4 text-center space-y-2">
                 <p className="text-sm font-semibold text-quill-accent-2">{t("Preview sandbox failed")}</p>
                 <p className="text-xs text-quill-text">{systemText(livePreview.error ?? "Preview sandbox failed.")}</p>
+                {livePreview.codeError && onFixError && (
+                  <>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-left font-mono text-[11px] text-quill-muted">
+                      {livePreview.codeError}
+                    </pre>
+                    <FixErrorButton
+                      error={livePreview.codeError}
+                      onFix={(error) => {
+                        setLivePreview({ status: "idle" });
+                        onFixError(error);
+                      }}
+                    />
+                  </>
+                )}
                 <Button
                   type="button"
                   variant="ghost"

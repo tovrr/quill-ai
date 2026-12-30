@@ -1,3 +1,5 @@
+import { PREVIEW_ERROR_MESSAGE } from "@/lib/preview-isolation";
+
 /**
  * Generates a self-contained HTML preview document for a React artifact bundle.
  *
@@ -115,6 +117,15 @@ export function generatePreviewHtml(
       window.addEventListener("unhandledrejection", (event) => {
         showError("Unhandled rejection: " + (event.reason?.message || String(event.reason)));
       });
+
+      // An error caught below never reaches the listeners of the frame (preview-isolation.ts).
+      const showCaughtError = async (message) => {
+        showError(message);
+        // Without Babel or React, the network failed, not the app: there is nothing to correct in it.
+        const loaded = typeof Babel !== "undefined" && (await Promise.all([import("react"), import("react-dom/client"), import("react/jsx-runtime")]).then(() => true, () => false));
+        if (!loaded) return;
+        window.parent.postMessage({ type: "${PREVIEW_ERROR_MESSAGE}", error: message.slice(0, 2000) }, location.origin);
+      };
 
       const moduleUrlCache = new Map();
 
@@ -238,7 +249,7 @@ export function generatePreviewHtml(
       };
 
       if (!entry) {
-        showError("No entry file found in the React artifact. Expected one of: src/main.tsx, src/index.tsx, App.tsx");
+        showCaughtError("No entry file found in the React artifact. Expected one of: src/main.tsx, src/index.tsx, App.tsx");
       } else {
         try {
           const entryUrl = toModuleUrl(entry);
@@ -251,7 +262,7 @@ export function generatePreviewHtml(
             createRoot(root).render(createElement(app));
           }
         } catch (err) {
-          showError("Preview error: " + (err instanceof Error ? err.message : String(err)));
+          showCaughtError("Preview error: " + (err instanceof Error ? err.message : String(err)));
         }
       }
     </script>

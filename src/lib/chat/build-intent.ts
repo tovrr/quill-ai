@@ -7,6 +7,7 @@
 // "ui", and "a report on how to build a website" is a report.
 
 import type { BuilderArtifactType } from "@/lib/builder/artifacts";
+import { isPreviewErrorRequest } from "@/lib/builder/preview-error";
 
 const START = String.raw`(?<![\p{L}\p{N}])`;
 const END = String.raw`(?![\p{L}\p{N}])`;
@@ -294,7 +295,7 @@ export function isAboutLastBuild(text: string): boolean {
 
 /** Sent by a button of the chat, not typed: there is nothing to guess. */
 export function isRefineRequest(text: string): boolean {
-  return REFINE_ARTIFACT.test(text);
+  return REFINE_ARTIFACT.test(text) || isPreviewErrorRequest(text);
 }
 
 /** "Build it again", "try again", "refais-la": the whole message, about the creation of this chat. */

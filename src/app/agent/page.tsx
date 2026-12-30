@@ -42,6 +42,7 @@ import { CanvasLayout } from "@/components/agent/CanvasLayout";
 import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { failedCreationType } from "@/lib/chat/failed-creation";
@@ -653,6 +654,12 @@ export default function AgentPage() {
         : undefined),
     [artifact, settledMessages],
   );
+  // The builder works on the last creation of the chat: an older one, opened again, gets no "fix" button.
+  const isLastCreationOpen = useMemo(() => {
+    if (!settledMessages || !canvasContent) return false;
+    const last = settledMessages.findLast((message) => message.role === "assistant" && isCanvasRenderableContent(extractMessageText(message)));
+    return last !== undefined && extractMessageText(last) === canvasContent;
+  }, [settledMessages, canvasContent]);
   const displayMessages = useMemo(
     () =>
       messages
@@ -1307,6 +1314,11 @@ export default function AgentPage() {
     [dispatchSend, offerWebSearchFor],
   );
 
+  const handleFixPreviewError = useCallback(
+    (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error)),
+    [dispatchSend, t],
+  );
+
   const answerSearchOffer = useCallback(
     (search: boolean) => {
       const offer = activeSearchOffer;
@@ -1956,6 +1968,7 @@ export default function AgentPage() {
                 expanded={canvasExpanded}
                 onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
+                onFixError={isLastCreationOpen && !isLoading ? handleFixPreviewError : undefined}
               />
             ) : null
           }

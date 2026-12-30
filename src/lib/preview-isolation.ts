@@ -30,6 +30,13 @@ export const PREVIEW_FRAME_PATH = "/api/preview/frame";
 /** Sent by the frame once it listens, answered by the app with a PREVIEW_HTML_MESSAGE. */
 export const PREVIEW_READY_MESSAGE = "nirlo-preview-ready";
 export const PREVIEW_HTML_MESSAGE = "nirlo-preview-html";
+/** Sent by the frame when the page has an error. The page can send it too: its text is never trusted. */
+export const PREVIEW_ERROR_MESSAGE = "nirlo-preview-error";
+
+/** The error that `frame` sent, or null: any other window can send the same message. */
+export function previewErrorOf(event: Pick<MessageEvent, "source" | "data">, frame: Window | null | undefined): unknown {
+  return frame && event.source === frame && event.data?.type === PREVIEW_ERROR_MESSAGE ? event.data.error : null;
+}
 
 /** unpkg and esm.sh serve Babel and React to the React preview (react-preview-html.ts). */
 export const PREVIEW_CSP = [
@@ -63,12 +70,24 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
       (function () {
         // location.origin is the site's; the document's own origin is opaque ("null").
         var appOrigin = location.origin;
+        var app = window.parent;
+        function report(error) {
+          app.postMessage({ type: "${PREVIEW_ERROR_MESSAGE}", error: String(error).slice(0, 2000) }, appOrigin);
+        }
         function receive(event) {
           if (event.source !== window.parent || event.origin !== appOrigin) return;
           var data = event.data;
           if (!data || data.type !== "${PREVIEW_HTML_MESSAGE}" || typeof data.html !== "string") return;
           window.removeEventListener("message", receive);
           document.open();
+          // After open(), which removes every listener, and before the page's own scripts.
+          window.addEventListener("error", function (event) {
+            // An error of the browser itself (storage refused) leaves event.message empty.
+            report((event.error && event.error.message) || event.message);
+          });
+          window.addEventListener("unhandledrejection", function (event) {
+            report((event.reason && event.reason.message) || event.reason);
+          });
           document.write(data.html);
           document.close();
           document.addEventListener("click", submitWithoutNavigation);
@@ -123,7 +142,7 @@ export const PREVIEW_SHELL_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
 };
 
-/** Holds the frame, and passes on "ready" (frame to app) and the HTML (app to frame), nothing else. */
+/** Holds the frame, and passes on "ready" and an error's text (frame to app) and the HTML (app to frame), nothing else. */
 export const PREVIEW_SHELL_HTML = `<!doctype html>
 <html>
   <head>
@@ -143,6 +162,8 @@ export const PREVIEW_SHELL_HTML = `<!doctype html>
           if (!data || !frame) return;
           if (event.source === frame && data.type === "${PREVIEW_READY_MESSAGE}") {
             window.parent.postMessage({ type: "${PREVIEW_READY_MESSAGE}" }, appOrigin);
+          } else if (event.source === frame && data.type === "${PREVIEW_ERROR_MESSAGE}" && typeof data.error === "string") {
+            window.parent.postMessage({ type: "${PREVIEW_ERROR_MESSAGE}", error: data.error.slice(0, 2000) }, appOrigin);
           } else if (
             event.source === window.parent &&
             event.origin === appOrigin &&
