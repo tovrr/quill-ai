@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { authClient } from "@/lib/auth/client";
+import { signOut } from "@/lib/auth/sign-out";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
@@ -58,12 +59,7 @@ export function UserProfile({ className }: UserProfileProps) {
   }, []);
 
   const handleSignOut = async () => {
-    try {
-      await authClient.signOut();
-      setUser(null);
-    } catch (error) {
-      console.error("Failed to sign out:", error);
-    }
+    if (await signOut()) setUser(null);
   };
 
   const handleUpdateProfile = async (e: React.FormEvent) => {

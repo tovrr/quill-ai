@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 29, 2026"
+      lastUpdated="December 30, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -43,6 +43,7 @@ export default function PrivacyPage() {
             "Conversation history is stored in our Neon PostgreSQL database and linked to your account.",
             "Signed-in users can manage and delete conversation history directly in the app.",
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
+            "When you report an AI answer, we keep that answer, your choice and, if you are signed in, your account ID, so that we can review it. Reports are deleted with your account, and after 90 days at most.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account at any time from Settings → Account.",
             "When you delete your account, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
@@ -63,6 +64,7 @@ export default function PrivacyPage() {
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
             "MCP servers: Nirlo does not use them yet. If you saved one before, we keep its address and its access until you remove it or delete your account.",
             "Claude Code: if you connect it, the Nirlo plugin on your computer sends us the name of each tool it uses, whether it worked, how long it took, an identifier of the session, the first line of each command, the path of each changed file and the address of each web page. Before a command that sends code, deletes files or data, or puts something online, it also sends us the lines that do it and the folder it runs in, so that you can approve them. It does not send your files or your conversation, but the first line of a command can contain part of them. We delete these actions after 90 days.",
+            "Alerts: if you turn them on, the service of your browser (Google, Apple, Mozilla or Microsoft) delivers them to your device. Nirlo encrypts their text, so this service cannot read it. They stop when you turn them off or sign out.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
             "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email.",

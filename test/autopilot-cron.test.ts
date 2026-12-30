@@ -34,10 +34,12 @@ const mocks = vi.hoisted(() => ({
   recordModelUsage: vi.fn(),
   purgeOldAgentActions: vi.fn(),
   purgeOldAgentRequests: vi.fn(),
+  purgeOldAnswerReports: vi.fn(),
   purgeExpiredRateLimitCounters: vi.fn(),
   checkRateLimit: vi.fn(),
   claimedAt: vi.fn(),
   releaseRateLimit: vi.fn(),
+  scheduleAlert: vi.fn(),
 }));
 
 // asc()/desc() return a marker the db mock below can sort by. Everything else in
@@ -102,6 +104,7 @@ vi.mock("@/lib/chat/budget-reservations", () => ({
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: mocks.resolveUserEntitlements }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/data/agent-actions", () => ({ purgeOldAgentActions: mocks.purgeOldAgentActions }));
+vi.mock("@/lib/data/answer-reports", () => ({ purgeOldAnswerReports: mocks.purgeOldAnswerReports }));
 vi.mock("@/lib/data/agent-control", () => ({ purgeOldAgentRequests: mocks.purgeOldAgentRequests }));
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   purgeExpiredRateLimitCounters: mocks.purgeExpiredRateLimitCounters,
@@ -109,6 +112,10 @@ vi.mock("@/lib/observability/rate-limit-postgres", () => ({
 vi.mock("@/lib/observability/rate-limit", () => ({
   checkRateLimit: mocks.checkRateLimit,
   releaseRateLimit: mocks.releaseRateLimit,
+}));
+vi.mock("@/lib/push/alerts", async (original) => ({
+  ...(await original<typeof import("@/lib/push/alerts")>()),
+  scheduleAlert: mocks.scheduleAlert,
 }));
 vi.mock("@/lib/data/db-helpers", () => ({
   // The claim is the first update of a workflow; null means that another pass took it.
@@ -185,6 +192,7 @@ beforeEach(() => {
   mocks.recordModelUsage.mockResolvedValue(undefined);
   mocks.purgeOldAgentActions.mockResolvedValue(0);
   mocks.purgeOldAgentRequests.mockResolvedValue(0);
+  mocks.purgeOldAnswerReports.mockResolvedValue(0);
   mocks.purgeExpiredRateLimitCounters.mockResolvedValue(0);
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -221,6 +229,7 @@ describe("autopilot cron: agent action log purge", () => {
     expect(res.status).toBe(200);
     expect(mocks.purgeOldAgentActions).toHaveBeenCalledTimes(1);
     expect(mocks.purgeOldAgentRequests).toHaveBeenCalledTimes(1);
+    expect(mocks.purgeOldAnswerReports).toHaveBeenCalledTimes(1);
     expect(mocks.purgeExpiredRateLimitCounters).toHaveBeenCalledTimes(1);
   });
 
@@ -1383,5 +1392,24 @@ describe("autopilot cron: a workflow runs only on its schedule", () => {
     expect(await (await runCron()).json()).toMatchObject({ ran: 0, skipped: 1 });
     expect(savedDate()).toEqual(new Date("2029-03-31T22:30:00Z"));
     parser.mockRestore();
+  });
+});
+
+describe("autopilot cron: alerts", () => {
+  it("tells each owner how their run ended", async () => {
+    mocks.dueRows = [workflow(1), workflow(2)];
+    mocks.checkTokenBudget.mockResolvedValueOnce({ allowed: true }).mockResolvedValueOnce({ allowed: false, reason: "limit" });
+    await GET(cronRequest("GET", `Bearer ${SECRET}`));
+    expect(mocks.scheduleAlert.mock.calls.map(([userId, alert]) => [userId, alert.title, alert.url])).toEqual([
+      ["owner-1", '"{name}" is done', "/agent?chat=chat-for-owner-1"],
+      ["owner-2", '"{name}" failed', "/autopilot"],
+    ]);
+  });
+
+  it("says nothing of a workflow that did not run", async () => {
+    mocks.dueRows = [workflow(1)];
+    mocks.updateAutopilotWorkflowByUserId.mockResolvedValueOnce(null);
+    await GET(cronRequest("GET", `Bearer ${SECRET}`));
+    expect(mocks.scheduleAlert).not.toHaveBeenCalled();
   });
 });

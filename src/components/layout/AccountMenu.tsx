@@ -9,6 +9,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { authClient } from "@/lib/auth/client";
 import { signOutToLogin } from "@/lib/auth/sign-out";
+import { readDeviceAlerts } from "@/lib/push/device";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { useAndroidApp } from "@/components/AndroidApp";
@@ -47,6 +48,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
         if (data?.user) {
           setSession({ user: data.user });
           setSessionStatus("authenticated");
+          readDeviceAlerts().catch(() => {});
           fetch("/api/me/entitlements", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
             .then((entitlements: { planLabel?: string } | null) => {
