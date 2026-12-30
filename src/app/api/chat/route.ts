@@ -232,6 +232,10 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
   return ["Builder iteration context:", ...lines].join("\n");
 }
 
+// The system prompt says who the assistant is, and the model gave that name to the user's page.
+const OWN_NAME_RULE =
+  "The creation is about the user's own project, not about you. When they give no brand name, invent a short fictional one that fits the subject.";
+
 const PAGE_REQUEST_WORDS = ["landing page", "website", "hero", "marketing", "tailwind"];
 const namesPage = (lower: string) => PAGE_REQUEST_WORDS.some((word) => lower.includes(word));
 const namesNextJs = (lower: string) => lower.includes("next.js") || lower.includes("nextjs");
@@ -341,6 +345,7 @@ function buildCanvasArtifactPrompt(
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
     ...projectTypeRules,
+    ...(newRequest === null || mayBeDocument ? [] : [OWN_NAME_RULE]),
     ...documentRules,
     ...pageQualityRules,
     ...tailwindRules,
@@ -709,7 +714,11 @@ export async function POST(req: Request) {
         ),
       );
 
-      if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
+      if (failedRequest) {
+        systemPromptParts.push(failedBuildPrompt(failedRequest));
+        // Nothing is open then: it is a new creation too.
+        if (openArtifact !== "document") systemPromptParts.push(OWN_NAME_RULE);
+      }
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);
       if (iterationPrompt) {
