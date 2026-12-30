@@ -593,6 +593,8 @@ export const FR = {
   "Files are too large (max 4 MB in total).": "Les fichiers sont trop gros (4 Mo au total au maximum).",
   "File \"{name}\" exceeds the 200 KB limit": "Le fichier «\u00a0{name}\u00a0» dépasse la limite de 200 Ko",
   "Total artifact size exceeds the 2 MB limit": "Le projet dépasse la limite de 2 Mo",
+  "Failed to generate ZIP archive": "Le fichier ZIP n’a pas pu être créé",
+  "Export failed with status {n}": "erreur {n}",
   "I could not render that response. Please retry.": "La réponse n’a pas pu être affichée. Veuillez réessayer.",
   "I could not complete that response. Please retry, or switch to a different mode.": "La réponse n’a pas pu être terminée. Réessayez, ou changez de mode.",
   "The answer did not reach your browser. Please retry, or reload the page.": "La réponse n’est pas arrivée jusqu’à votre navigateur. Réessayez, ou rechargez la page.",

@@ -7,6 +7,8 @@ vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => nul
 vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: mocks.check }));
 
 import { POST } from "@/app/api/export/zip/route";
+import { PROJECT_MAX_BYTES } from "@/lib/builder/project-limits";
+import { pullRepoFiles } from "@/lib/integrations/github-app";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 
 const send = (files: Record<string, unknown> = { "a.ts": "1" }, address = "1.2.3.4") =>
@@ -57,12 +59,32 @@ describe("POST /api/export/zip", () => {
     expect(await res.json()).toEqual({ error: "Too many files (max 200)" });
   });
 
-  it("takes 2 MB, names included, not more", async () => {
-    expect((await send({ "a.ts": "é".repeat(999_998) })).status).toBe(200);
-    for (const files of [{ "a.ts": "é".repeat(999_999) }, { ["a".repeat(2_000_001)]: "" }]) {
-      const res = await send(files);
-      expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: "Total artifact size exceeds the 2 MB limit" });
-    }
+  it("takes a project imported at the limit, and refuses one past it", async () => {
+    // The import takes 8 files of 256 KB and skips the ninth.
+    const file = "a".repeat(256 * 1024);
+    const path = (at: number) => `src/${"long-folder-name/".repeat(50)}${at}.ts`;
+    const tree = Array.from({ length: 9 }, (_, at) => ({ path: path(at), type: "blob", sha: `${at}`, size: file.length }));
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.includes("/branches/")
+          ? { commit: { commit: { tree: { sha: "t" } } } }
+          : url.includes("/git/trees/")
+            ? { tree }
+            : { content: Buffer.from(file).toString("base64"), encoding: "base64", size: file.length },
+      ),
+    );
+    const pulled = await pullRepoFiles("token", "a/b", "main").finally(() => vi.unstubAllGlobals());
+    if (!pulled.ok) throw new Error(pulled.error);
+    expect(Object.keys(pulled.files)).toHaveLength(8);
+    expect(Object.values(pulled.files).join("")).toHaveLength(PROJECT_MAX_BYTES);
+    expect((await send(pulled.files)).status).toBe(200);
+
+    const res = await send({ ...pulled.files, "more.ts": "é".repeat(110_000) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Total artifact size exceeds the 2 MB limit" });
+  });
+
+  it("counts the names", async () => {
+    expect((await send({ ["a".repeat(2_500_000)]: "" })).status).toBe(400);
   });
 });

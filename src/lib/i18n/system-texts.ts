@@ -43,6 +43,8 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Files are too large (max 4 MB in total).",
   "File \"{name}\" exceeds the 200 KB limit",
   "Total artifact size exceeds the 2 MB limit",
+  "Failed to generate ZIP archive",
+  "Export failed with status {n}",
   "I could not render that response. Please retry.",
   "I could not complete that response. Please retry, or switch to a different mode.",
   "The answer did not reach your browser. Please retry, or reload the page.",

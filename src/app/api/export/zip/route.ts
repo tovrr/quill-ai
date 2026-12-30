@@ -4,6 +4,7 @@ import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { findPageImageIds } from "@/lib/builder/page-images";
 import { extractPageImages } from "@/lib/builder/page-images-server";
+import { PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from "@/lib/builder/project-limits";
 import { withProjectPaths } from "@/lib/builder/project-paths";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
@@ -15,9 +16,8 @@ export const maxDuration = 30;
 
 /** Far above what one person clicks, and wide enough for an office behind one address. */
 const EXPORTS_PER_MINUTE = 30;
-/** The largest projects written so far have about 20 files and 40 KB. */
-const MAX_FILES = 200;
-const MAX_TOTAL_BYTES = 2_000_000;
+/** Contents and names together: a project imported at its limit can leave, whatever its names. */
+const MAX_TOTAL_BYTES = PROJECT_MAX_BYTES + PROJECT_MAX_FILES * 1024;
 
 interface ExportRequest {
   artifactType: "page" | "document" | "react-app" | "nextjs-bundle";
@@ -47,8 +47,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const limit = await checkRateLimit({ key: `export-zip:ip:${requestContext.ip}`, max: EXPORTS_PER_MINUTE, windowMs: 60_000 });
-    if (limit.unavailable) return refuse(503, "limit_unavailable", LIMIT_UNAVAILABLE_MESSAGE, limit.retryAfterSeconds);
-    if (!limit.allowed) return refuse(429, "rate_limited", "Too many requests. Please retry shortly.", limit.retryAfterSeconds);
+    if (limit.unavailable) return refuse(503, "rate_limit_unavailable", LIMIT_UNAVAILABLE_MESSAGE, limit.retryAfterSeconds);
+    if (!limit.allowed) return refuse(429, "rate_limit", "Too many requests. Please retry shortly.", limit.retryAfterSeconds);
 
     const parsed = await readJsonBody<ExportRequest>(req);
     if (!parsed.ok) {
@@ -68,8 +68,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (Object.keys(body.files).length > MAX_FILES) {
-      return refuse(400, "too_many_files", `Too many files (max ${MAX_FILES})`);
+    if (Object.keys(body.files).length > PROJECT_MAX_FILES) {
+      return refuse(400, "too_many_files", `Too many files (max ${PROJECT_MAX_FILES})`);
     }
     const bytes = Object.entries(body.files).reduce(
       (sum, [path, content]) => sum + Buffer.byteLength(path) + (typeof content === "string" ? Buffer.byteLength(content) : 0),
