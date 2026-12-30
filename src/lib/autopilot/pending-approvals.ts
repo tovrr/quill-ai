@@ -30,6 +30,14 @@ export function pendingApprovals<T extends ApprovalWorkflow>(workflows: readonly
   };
 }
 
+/**
+ * Whether the next runs of a workflow go through. After a refused run they do not, until its owner
+ * approves: /autopilot then shows it as paused, as its alert says.
+ */
+export function willRun({ status, lastRunStatus }: Pick<ApprovalWorkflow, "status" | "lastRunStatus">): boolean {
+  return status === "active" && lastRunStatus !== "refused";
+}
+
 /** The body of PATCH /api/autopilot/workflows/[id] that records the owner's approval. */
 export function approvalPatch(kind: ApprovalKind): { approvePolicy: true } | { mode: "active" } {
   return kind === "policy" ? { approvePolicy: true } : { mode: "active" };

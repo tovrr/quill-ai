@@ -34,7 +34,7 @@ import { readApiError } from "@/lib/autopilot/api-error";
 import { isKnownTimezone, saveWorkflowEdit, type WorkflowFields } from "@/lib/autopilot/edit-workflow";
 import { afterDelete, closeForm, openNewForm, startEdit, type WorkflowForm } from "@/lib/autopilot/workflow-form";
 import { fillFromExample, type WorkflowExample } from "@/lib/autopilot/examples";
-import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
+import { approvalQuestion, willRun } from "@/lib/autopilot/pending-approvals";
 import { RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { requestRunNow } from "@/lib/autopilot/run-request";
 import { NETWORK_ERROR_MESSAGE, sendWorkflowStatus } from "@/lib/autopilot/status-change";
@@ -629,8 +629,7 @@ export default function AutopilotPage() {
                 const lastRun = recentRunsByWorkflow.get(workflow.id);
                 const isRunning = runningIds.has(workflow.id);
                 const isActioning = isRunning || actioningId === workflow.id;
-                // Until its owner approves again, every run is refused: the alert says "paused" too.
-                const runs = workflow.status === "active" && workflow.lastRunStatus !== "refused";
+                const isLive = willRun(workflow);
 
                 return (
                   <div
@@ -641,7 +640,7 @@ export default function AutopilotPage() {
                     <div className="shrink-0 pt-0.5">
                       <span
                         className={`block h-2 w-2 rounded-full ${
-                          runs ? "bg-quill-green" : "bg-quill-muted"
+                          isLive ? "bg-quill-green" : "bg-quill-muted"
                         }`}
                       />
                     </div>
@@ -655,12 +654,12 @@ export default function AutopilotPage() {
                         </span>
                         <span
                           className={`rounded px-1.5 py-0.5 text-xs font-medium ${
-                            runs
+                            isLive
                               ? "bg-quill-green/10 text-quill-green"
                               : "bg-quill-muted/10 text-quill-muted"
                           }`}
                         >
-                          {runs ? t("active|workflow") : t("paused")}
+                          {isLive ? t("active|workflow") : t("paused")}
                         </span>
                         {workflow.mode === "observe" && (
                           <span className="rounded border border-quill-border px-1.5 py-0.5 text-xs font-medium text-quill-muted">
