@@ -5,7 +5,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 import { ActivityPreview } from "@/components/home/ActivityPreview";
 import { ControlPreview } from "@/components/home/ControlPreview";
+import { Copyright } from "@/components/site/Copyright";
 import { FooterLinks } from "@/components/site/FooterLinks";
+import { MobileFooter } from "@/components/site/MobileFooter";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
@@ -102,9 +104,9 @@ export function HomeView({ locale }: { locale: Locale }) {
         <section
           id="chat"
           aria-labelledby="chat-title"
-          className="relative flex flex-col items-center overflow-hidden border-t border-quill-border px-4 pb-28 pt-16 sm:px-6 sm:pb-52 sm:pt-24"
+          className="relative flex flex-col items-center overflow-hidden border-t border-quill-border px-4 pb-11 pt-16 sm:px-6 sm:pt-24 xl:pb-52"
         >
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 sm:px-6" aria-hidden="true">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-6 max-xl:hidden" aria-hidden="true">
             <NirloBackdrop />
           </div>
           <h2
@@ -132,10 +134,10 @@ export function HomeView({ locale }: { locale: Locale }) {
         </section>
       </main>
 
-      {/* Minimal footer */}
-      <footer className="shrink-0 border-t border-quill-border px-4 py-6 sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 xl:flex-row">
-          <p className="order-last text-xs text-quill-muted xl:order-none">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
+      <footer className="shrink-0 border-t border-quill-border px-4 pb-5 pt-7 sm:px-6 xl:py-6">
+        <MobileFooter locale={locale} page="/" />
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 max-xl:hidden">
+          <p className="text-xs text-quill-muted"><Copyright />. {t("Secure control center for AI agents.")}</p>
           <FooterLinks locale={locale} page="/" />
         </div>
       </footer>

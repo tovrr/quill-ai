@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FooterLinks } from "@/components/site/FooterLinks";
+import { MobileFooter } from "@/components/site/MobileFooter";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
@@ -174,6 +175,7 @@ export function SecurityView({ locale }: { locale: Locale }) {
         </div>
 
         <footer className="mt-16 flex justify-center border-t border-quill-border pt-8">
+          <MobileFooter locale={locale} page="/security" />
           <FooterLinks locale={locale} page="/security" />
         </footer>
       </main>

@@ -4,7 +4,9 @@ import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { CheckoutButton } from "@/components/pricing/CheckoutButton";
 import { TrialLink } from "@/components/pricing/TrialLink";
 import { PLANS, PRO_SALES_OPEN } from "@/lib/stripe/types";
+import { Copyright } from "@/components/site/Copyright";
 import { FooterLinks } from "@/components/site/FooterLinks";
+import { MobileFooter } from "@/components/site/MobileFooter";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
@@ -180,12 +182,15 @@ export function PricingView({ locale }: { locale: Locale }) {
         </div>
 
         {/* Footer links */}
-        <div className="mt-14 pt-8 border-t border-quill-border flex flex-col xl:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <NirloWordmark height={18} />
+        <div className="mt-14 pt-8 border-t border-quill-border">
+          <MobileFooter locale={locale} page="/pricing" />
+          <div className="flex items-center justify-between gap-4 max-xl:hidden">
+            <div className="flex items-center gap-2">
+              <NirloWordmark height={18} />
+            </div>
+            <p className="text-xs text-quill-muted"><Copyright /></p>
+            <FooterLinks locale={locale} page="/pricing" />
           </div>
-          <p className="order-last text-xs text-quill-muted xl:order-none">© 2026 Nirlo</p>
-          <FooterLinks locale={locale} page="/pricing" />
         </div>
       </div>
     </div>

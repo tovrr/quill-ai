@@ -26,6 +26,16 @@ export function NirloWordmark({ height = 24 }: { height?: number }) {
   );
 }
 
+/** The whole logo across its column, at the very bottom of a page on a phone. Its dot beats like a control light. Decorative. */
+export function NirloSignature() {
+  return (
+    <svg viewBox={brand.wordmarkViewBox} className="block w-full text-quill-text" aria-hidden="true">
+      <path fill="currentColor" d={brand.wordmark} />
+      <path fill="var(--color-quill-accent)" className="motion-safe:animate-pulse" d={brand.dot} />
+    </svg>
+  );
+}
+
 /** The top of the logo, very large, cropped by whatever sits under it (home page). Decorative. */
 export function NirloBackdrop() {
   return (
