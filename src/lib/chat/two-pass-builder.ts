@@ -688,15 +688,16 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       let artifactValidationResult = await validateBundle(artifact);
       let validationRepair: { attempted: boolean; accepted: boolean; issuesBefore: number; issuesAfter?: number } | undefined;
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
-      // stopped gets none, like the quality retry.
-      if (artifact && !rewriteStop && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasTimeFor(fullPassMs)) {
+      // stopped gets none, like the quality retry. A draft that left too little time for a rewrite gets one,
+      // and more time than an improvement: without it, the user would get a creation that does not run.
+      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasTimeFor(fullPassMs, deadlineAt)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {
           const repair = await runPass("validation-repair", {
             system: systemPrompt,
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toTaggedFiles(artifact) ?? finalText, before.issues ?? [], issueCount(before)),
-          }, improveUntil);
+          });
           const repaired = repair.incomplete ? null : parseBuilderArtifact(repair.text);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;

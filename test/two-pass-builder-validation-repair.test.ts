@@ -65,7 +65,7 @@ function modelSays(...texts: string[]) {
 
 type Chunk = { type: string; id?: string; delta?: string };
 
-async function run(qualityRetryThreshold = 0): Promise<Chunk[]> {
+async function run(qualityRetryThreshold = 0, improveUntil?: number): Promise<Chunk[]> {
   const stream = buildTwoPassBuilderStream({
     userInput: "A hello world React app",
     requestedBuilderTarget: "react-app",
@@ -76,6 +76,7 @@ async function run(qualityRetryThreshold = 0): Promise<Chunk[]> {
     systemPrompt: "system",
     // No quality retry: these tests count the validation repair call alone.
     qualityRetryThreshold,
+    improveUntil,
     shouldPersist: true,
     userId: "user-1",
     chatId: "chat-1",
@@ -286,5 +287,21 @@ describe("the instructions of the request", () => {
     // The second call is the critic: it writes a list of advice, not the creation.
     for (const call of [calls[0], ...calls.slice(2)]) expect(call.system).toBe("system");
     prompts.forEach((prompt, index) => expect(calls[index + 2].prompt).toMatch(prompt));
+  });
+});
+
+describe("a draft that left no time for a rewrite", () => {
+  it("still has its errors repaired", async () => {
+    modelSays(envelope(BROKEN_FILES), envelope(GOOD_FILES));
+    const text = textOf(await run(0, Date.now()), "final");
+    expect(mocks.streamText).toHaveBeenCalledTimes(2);
+    expect(text).toContain("</main>");
+    expect(text).not.toContain("Heads-up");
+  });
+
+  it("costs no other call when nothing is wrong", async () => {
+    modelSays(envelope(GOOD_FILES));
+    await run(0, Date.now());
+    expect(mocks.streamText).toHaveBeenCalledTimes(1);
   });
 });
