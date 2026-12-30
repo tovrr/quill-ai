@@ -1,7 +1,8 @@
 name: android-apk
 
 # Builds the Android app (mobile/) and keeps a debug APK as an artifact, so the app can be
-# installed on a phone for testing. Debug builds only: no signing key, nothing is published.
+# installed on a phone for testing. Also checks that the release bundle builds, unsigned. No release
+# key here and nothing is published (android-release.yml makes the signed bundle).
 on:
   pull_request:
     paths:
@@ -66,12 +67,6 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
-      # Unsigned and thrown away: only proves that the bundle for Google Play still builds
-      # (android-release.yml signs it).
-      - name: Build the unsigned release bundle
-        working-directory: mobile/android
-        run: ./gradlew bundleRelease --no-daemon
-
       # The certificate fingerprint to put in ANDROID_APP_SHA256_CERT_FINGERPRINTS (public value).
       - name: Print the APK signing fingerprint
         working-directory: mobile/android
@@ -85,3 +80,9 @@ jobs:
           name: quill-ai-debug-apk
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+      # Unsigned and thrown away: only proves that the bundle for Google Play still builds
+      # (android-release.yml signs it).
+      - name: Build the unsigned release bundle
+        working-directory: mobile/android
+        run: ./gradlew bundleRelease --no-daemon

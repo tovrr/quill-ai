@@ -29,7 +29,9 @@ sync` to point the app at a preview deployment instead of production.
 hand, on `main` only, and it uploads nothing to Google: the owner downloads the
 `nirlo-release-aab` artifact and adds it in the Play Console.
 
-It needs four repository secrets, set by the owner. They are never written in this repository:
+It uses the GitHub environment `android-release`, created by the owner before the first run: limited
+to the `main` branch, with the owner as required reviewer, so each run waits for their approval.
+Its four environment secrets are never written in this repository:
 
 | Secret | Value |
 |---|---|
@@ -38,9 +40,12 @@ It needs four repository secrets, set by the owner. They are never written in th
 | `ANDROID_RELEASE_KEY_ALIAS` | the name of the key in it |
 | `ANDROID_RELEASE_KEY_PASSWORD` | the password of that key |
 
-The version code is the workflow's run number, so each run gives a new one. With Play App Signing,
-Google signs the installed app with its own key: the fingerprint that goes in
-`ANDROID_APP_SHA256_CERT_FINGERPRINTS` is the one shown in the Play Console, not the upload key's.
+The version code is the workflow's run number. For another build, start a new run: "Re-run jobs"
+keeps the same number, and Google refuses a version code that was already uploaded.
+
+With Play App Signing, Google signs the installed app with its own key. Add the fingerprint shown
+in the Play Console, not the upload key's, to `ANDROID_APP_SHA256_CERT_FINGERPRINTS`. It is a
+comma-separated list: keep the values already there, or the test APKs lose the App Link.
 
 ## Icons
 
