@@ -58,6 +58,7 @@ import {
 import { getKillerById, type Killer } from "@/lib/ai/killers";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS, parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { isCreationUnfinished, isPageUnfinished } from "@/lib/builder/creation-stream";
 import {
   DEFAULT_USER_PROFILE,
   normalizeUserProfile,
@@ -1183,10 +1184,10 @@ export default function AgentPage() {
     if (!lastAssistantWithText) return;
 
     const text = extractMessageText(lastAssistantWithText);
-    // The envelope is only written for a build request, so it needs no check of the question.
-    const isArtifactStream = isLoading && /<quill-artifact>|"artifactVersion"/i.test(text);
+    // The Canvas changes once, when the creation is whole: until then it keeps what it shows.
+    if (isLoading && (isCreationUnfinished(text) || isPageUnfinished(text))) return;
 
-    if (isCanvasRenderableContent(text) || isArtifactStream) {
+    if (isCanvasRenderableContent(text)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the streamed assistant text into the canvas panel
       setCanvasContent(text);
       if (uiSettings.autoOpenCanvas) setCanvasMode(true);

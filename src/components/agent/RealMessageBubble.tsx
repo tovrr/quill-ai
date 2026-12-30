@@ -26,6 +26,7 @@ import {
   resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
+import { isCreationUnfinished, isPageCode, unfinishedTitle } from "@/lib/builder/creation-stream";
 import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
@@ -320,7 +321,10 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
         </MessageActions>
       </div>
       <div className="relative bg-quill-surface-2">
-        <pre className="p-4 md:p-4 overflow-x-auto text-[11px] md:text-[12px] font-mono text-quill-muted leading-relaxed">
+        <pre
+          tabIndex={isPageCode(code) ? 0 : undefined}
+          className={`p-4 md:p-4 overflow-x-auto ${isPageCode(code) ? "max-h-80 overflow-y-auto" : ""} text-[11px] md:text-[12px] font-mono text-quill-muted leading-relaxed`}
+        >
           <code>{code}</code>
         </pre>
         {/* Mobile scroll hint */}
@@ -523,6 +527,19 @@ function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: 
   );
 }
 
+/** In place of the code of a creation while it is written: the same card, before it can be opened. */
+function UnfinishedCreation({ text }: { text: string }) {
+  const t = useT();
+  const title = unfinishedTitle(text);
+  return (
+    <div role="status" className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
+      <ArrowPathIcon className="h-4.5 w-4.5 shrink-0 animate-spin text-quill-muted" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-quill-text">{title ?? t("Building...")}</span>
+      {title && <span className="shrink-0 text-xs text-quill-muted">{t("Building...")}</span>}
+    </div>
+  );
+}
+
 // Touch screens have no hover: keep the response actions visible there and only
 // reveal them on hover or focus for a mouse or trackpad (pointer: fine).
 export const CONTEXTUAL_ACTIONS_VISIBILITY_CLASS =
@@ -616,7 +633,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
         };
       }
 
-      const hasArtifact = !isUser && Boolean(parseBuilderArtifact(text));
+      const isUnfinished = isStreaming && isAssistant && isCreationUnfinished(text);
+      const hasArtifact = !isUser && !isUnfinished && Boolean(parseBuilderArtifact(text));
 
       const node = isUser ? (
         <div
@@ -634,13 +652,17 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               : "w-full text-quill-text"
           }
         >
-          {hasArtifact ? (
+          {isUnfinished ? (
+            <UnfinishedCreation text={text} />
+          ) : hasArtifact ? (
             <ArtifactSummary text={text} onOpenCanvas={onOpenCanvasFromMessage} />
           ) : !isStreaming && isUnreadableCreation(text) ? (
             <div className="w-full rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
               <p className="text-sm font-semibold text-quill-text">{t("Builder artifact could not be parsed")}</p>
               <p className="mt-1 text-xs text-quill-muted">{t("Ask Nirlo to build it again.")}</p>
             </div>
+          ) : isPageCode(text) ? (
+            <CodeBlock lang="html" code={text} />
           ) : hasMarkdownSyntax(text) ? (
             <MarkdownText text={answerText(text)} />
           ) : (

@@ -1,0 +1,111 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { UIMessage } from "ai";
+import { describe, expect, it } from "vitest";
+import { CanvasPanel } from "@/components/agent/CanvasPanel";
+import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { isCreationUnfinished, isPageUnfinished, unfinishedTitle } from "@/lib/builder/creation-stream";
+
+const page = "<!DOCTYPE html><html><head><title>Café</title></head><body><h1>Café</h1></body></html>";
+const envelope = (artifact: object) => `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact })}\n</quill-artifact>`;
+const cases: Record<string, string> = {
+  page: envelope({ type: "page", title: "Café", payload: { html: page } }),
+  react: envelope({ type: "react-app", title: "Café", payload: { files: { "src/App.jsx": "export default function App() { return <h1>Hi</h1> }" } } }),
+  tagged: [
+    "<quill-artifact>",
+    JSON.stringify({ artifactVersion: 1, artifact: { type: "nextjs-bundle", title: "Café", payload: {} } }),
+    '<quill-file path="package.json">',
+    '{ "name": "cafe" }',
+    "</quill-file>",
+    '<quill-file path="app/page.tsx">',
+    "export default function Page() { return <main>Café</main> }",
+    "</quill-file>",
+    "</quill-artifact>",
+  ].join("\n"),
+  fenced: `\`\`\`json\n${envelope({ type: "page", title: "Café", payload: { html: page } })}\n\`\`\``,
+};
+
+/** The states of an answer at each letter, without the repeats. */
+function states(text: string): boolean[] {
+  const all = Array.from({ length: text.length }, (_, index) => isCreationUnfinished(text.slice(0, index + 1)));
+  return all.filter((state, index) => index === 0 || state !== all[index - 1]);
+}
+
+describe("isCreationUnfinished", () => {
+  it.each(Object.entries(cases))("changes once to unfinished and once to whole: %s", (_, text) => {
+    expect(states(`Here it is:\n\n${text}\n\nTell me.`)).toEqual([false, true, false]);
+  });
+
+  it("ends when an envelope without its tag is whole", () => {
+    const text = JSON.stringify({ artifactVersion: 1, artifact: { type: "page", title: "Café", payload: { html: page } } });
+    expect(isCreationUnfinished(text.slice(0, -5))).toBe(true);
+    expect(isCreationUnfinished(text)).toBe(false);
+  });
+
+  it.each([
+    "```js\nconsole.log('hello');\n",
+    "```html\n<!DOCTYPE html><html><body>",
+    '```json\n{ "name": "cafe", "version": "1.0.0" }',
+    "The `<quill-artifact>` tag holds a creation.",
+    "Compare a < b and <query> in the text",
+  ])("leaves the code of an ordinary answer: %s", (text) => {
+    expect(states(text)).toEqual([false]);
+  });
+});
+
+describe("isPageUnfinished", () => {
+  it("waits for the end of the page", () => {
+    expect(isPageUnfinished(`\`\`\`html\n${page.slice(0, -4)}`)).toBe(true);
+    expect(isPageUnfinished(`\`\`\`html\n${page}`)).toBe(false);
+    expect(isPageUnfinished("Hello")).toBe(false);
+  });
+});
+
+describe("unfinishedTitle", () => {
+  it("gives the title once it is whole, and never one of the code", () => {
+    expect(unfinishedTitle('<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","title":"Caf')).toBeNull();
+    expect(unfinishedTitle('<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","title":"Café","pay')).toBe("Café");
+    expect(unfinishedTitle('<quill-artifact>{"artifactVersion":1,"payload":{"files":{"a.json":"x"},"title":"No"')).toBeNull();
+  });
+});
+
+const bubble = (text: string, isStreaming: boolean) =>
+  renderToStaticMarkup(
+    createElement(RealMessageBubble, {
+      message: { id: "a1", role: "assistant", parts: [{ type: "text", text }] } as unknown as UIMessage,
+      isStreaming,
+    }),
+  );
+
+describe("the chat while a creation is written", () => {
+  it("shows its title and none of its code, then its card", () => {
+    const half = bubble(cases.react.slice(0, -40), true);
+    expect(half).toContain("Café");
+    expect(half).toContain("Building...");
+    expect(half).not.toContain("export default");
+    expect(bubble(cases.react, true)).toContain("React app");
+  });
+
+  it("says that a creation cut before its end cannot be read", () => {
+    const long = envelope({ type: "page", title: "Café", payload: { html: `<html>${"<p>text</p>".repeat(80)}</html>` } });
+    expect(bubble(long.slice(0, 700), false)).toContain("could not be parsed");
+  });
+
+  it("keeps the code of a page in a box, and other code in full", () => {
+    for (const isStreaming of [true, false]) {
+      const html = bubble(`Here it is:\n\n\`\`\`html\n${page}\n\`\`\``, isStreaming);
+      expect(html).toContain("&lt;!DOCTYPE html&gt;");
+      expect(html).toContain("max-h-80");
+      expect(bubble(page, isStreaming)).toContain("max-h-80");
+      expect(bubble("```js\nlet a = 1;\n```", isStreaming)).not.toContain("max-h-80");
+    }
+  });
+});
+
+describe("the Canvas while Nirlo works", () => {
+  it.each([true, false])("keeps the preview, working: %s", (isWorking) => {
+    const html = renderToStaticMarkup(createElement(CanvasPanel, { content: cases.page, onClose: () => {}, isWorking }));
+    expect(html).toContain("<iframe");
+    expect(html).not.toContain("<pre");
+  });
+});
