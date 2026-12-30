@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { getGithubConnectionByUserId, getGithubRepoSelectionsByUserId } from "@/lib/data/db-helpers";
 import { extractPageImages } from "@/lib/builder/page-images-server";
+import { withReadableNextConfig } from "@/lib/builder/next-config";
 import { withProjectPaths } from "@/lib/builder/project-paths";
 import { publishFilesAsPullRequest } from "@/lib/integrations/github-app";
 import { logAuditEvent } from "@/lib/data/audit-log";
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
     selection.repoFullName,
     baseBranch,
     newBranch,
-    withProjectPaths<string | Buffer>({ ...files, ...images }),
+    await withReadableNextConfig(withProjectPaths<string | Buffer>({ ...files, ...images })),
     commitMessage,
     title,
     prBody,

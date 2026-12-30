@@ -24,11 +24,11 @@ import { withPreviewBaseline } from "@/lib/builder/page-styles";
 import { savedFileText, styledReactPreview } from "@/lib/builder/page-tailwind-client";
 import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { FixErrorButton, RunningPreview } from "@/components/agent/RunningPreview";
-import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
+import type { CanvasFile } from "@/lib/builder/canvas-files";
 import { openCanvasTab } from "@/lib/builder/canvas-tab";
 import { livePreviewFor, type LivePreview } from "@/lib/builder/live-preview";
 import { copyText } from "@/lib/clipboard";
-import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
+import { exportArtifactAsZip, fetchSetupScript, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -421,7 +421,11 @@ export function CanvasPanel({
 
   const handleDownloadSetupScript = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
-    await saveFile(setupScriptFile(fileBundle.payload.files));
+    try {
+      await saveFile(await fetchSetupScript(fileBundle.payload.files));
+    } catch (error) {
+      alert(t("Export failed: {error}", { error: error instanceof Error ? error.message : String(error) }));
+    }
   };
 
   const handleExportAsZip = async () => {

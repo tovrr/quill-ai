@@ -24,11 +24,10 @@ export const documentFile = (markdown: string): CanvasFile => ({
 
 export const pageFile = (html: string): CanvasFile => ({ name: "nirlo-page.html", mime: "text/html", text: html });
 
-export const setupScriptFile = (files: Record<string, string>): CanvasFile => ({
-  name: "nirlo-nextjs-setup.ps1",
-  mime: "text/x-powershell",
-  text: createNextJsSetupScript(files),
-});
+export const setupScript = (text: string): CanvasFile => ({ name: "nirlo-nextjs-setup.ps1", mime: "text/x-powershell", text });
+
+/** Made on the server, by /api/export/zip. */
+export const setupScriptFile = (files: Record<string, string>): CanvasFile => setupScript(createNextJsSetupScript(files));
 
 function createNextJsSetupScript(files: Record<string, string>): string {
   // Plain ASCII without a single quote, so that accents, quotes and emoji come back as written
