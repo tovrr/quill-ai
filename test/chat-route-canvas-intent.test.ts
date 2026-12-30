@@ -146,6 +146,30 @@ describe("chat route: chat or Canvas", () => {
       }
     });
 
+    it("asks for a name of its own for a new creation, not when one is open", async () => {
+      const rule = "invent a short fictional one that fits the subject";
+      const asks = async (turns: Turn[], body = {}) => {
+        await rulesOf(turns, body);
+        return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt.split(rule).length - 1;
+      };
+      const dentist = "Build a landing page for a dentist";
+      for (const turns of [
+        [["user", dentist]],
+        retry(dentist, "Build it again"),
+        retry("Build a React to-do app", "Build it again"),
+        retry("Build a Next.js app", "Build it again"),
+        retry("Build a Next.js app", dentist),
+        retry("Write a report on bees in the canvas", dentist),
+      ] as Turn[][]) {
+        expect(await asks(turns), JSON.stringify(turns)).toBe(1);
+      }
+      for (const text of ["Write a report on bees in the canvas", "Écris un article sur React dans le canvas"]) {
+        expect(await asks([["user", text]]), text).toBe(0);
+        expect(await asks(retry(text, "Build it again")), text).toBe(0);
+      }
+      expect(await asks([["user", "Make the title blue"]], { builderSession: { lastArtifactType: "page" } })).toBe(0);
+    });
+
     it("changes nothing for a text in the Canvas that speaks of React or of an app", async () => {
       for (const text of [
         "Write a report comparing React and Vue in the canvas",
@@ -255,6 +279,7 @@ describe("chat route: chat or Canvas", () => {
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("Next.js bundle requirements");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("The previous build failed");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain('"Build a Next.js app"');
+      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("invent a short fictional one");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].userInput).toBe("Build a Next.js app\n\nAfter that build failed: Build it again");
       expect(mocks.streamText).not.toHaveBeenCalled();
     });
