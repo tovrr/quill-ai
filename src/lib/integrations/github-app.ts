@@ -29,6 +29,7 @@
  */
 
 import { createPrivateKey, createSign } from "node:crypto";
+import { PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from "@/lib/builder/project-limits";
 
 const GITHUB_APP_ID = process.env.GITHUB_APP_ID ?? "";
 const GITHUB_APP_PRIVATE_KEY = process.env.GITHUB_APP_PRIVATE_KEY ?? "";
@@ -372,8 +373,6 @@ export async function fetchInstallationRepos(installationToken: string): Promise
 // size to keep this a quick synchronous pull rather than something that
 // needs background job infrastructure we don't have.
 
-const PULL_MAX_FILES = 200;
-const PULL_MAX_TOTAL_BYTES = 2 * 1024 * 1024; // 2 MB
 const PULL_MAX_FILE_BYTES = 256 * 1024; // 256 KB per file
 
 // Paths/extensions that are almost always binary or noise we don't want in
@@ -440,7 +439,7 @@ export async function pullRepoFiles(
     let totalBytes = 0;
 
     for (const entry of blobs) {
-      if (Object.keys(files).length >= PULL_MAX_FILES) {
+      if (Object.keys(files).length >= PROJECT_MAX_FILES) {
         skipped.push(entry.path);
         continue;
       }
@@ -452,7 +451,7 @@ export async function pullRepoFiles(
         skipped.push(entry.path);
         continue;
       }
-      if (totalBytes + (entry.size ?? 0) > PULL_MAX_TOTAL_BYTES) {
+      if (totalBytes + (entry.size ?? 0) > PROJECT_MAX_BYTES) {
         skipped.push(entry.path);
         continue;
       }
