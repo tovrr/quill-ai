@@ -35,7 +35,7 @@ describe("the email about reported answers", () => {
     expect(mocks.sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "support@nirlo.app",
-        subject: "Nirlo : 3 réponses signalées",
+        subject: "Alerte automatique de nirlo.app : 3 réponses signalées",
         text: expect.stringContaining("Contenu sexuel (1), Autre chose (2)."),
       }),
     );

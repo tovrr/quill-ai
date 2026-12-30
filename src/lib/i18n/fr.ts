@@ -1044,7 +1044,7 @@ export const FR = {
   "Choose from pre-built templates": "Choisissez un modèle prêt à l’emploi",
   "Choose from our curated collection of templates": "Choisissez dans notre sélection de modèles",
   "Back to Home": "Retour à l’accueil",
-  "© 2026 Nirlo. Template Marketplace.": "© 2026 Nirlo. Modèles de page.",
+  "Template Marketplace.": "Modèles de page.",
   "Search templates...": "Rechercher un modèle…",
   "Search templates by name, description, or tags...": "Rechercher par nom, description ou mot-clé…",
   "Loading templates...": "Chargement des modèles…",

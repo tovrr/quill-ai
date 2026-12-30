@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
 import { eq, desc, and, gte, count, inArray, like, lt, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
-import { encryptSecret, decryptSecret } from "@/lib/auth/secret-box";
+import { decryptSecret, encryptSecret, readStoredSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
 import {
   GENERATED_IMAGE_ID_PREFIX,
@@ -915,10 +915,26 @@ export async function replaceMcpToolsForServer(
 
 // ─── Google Workspace connection ─────────────────────────────────────────────
 
-export async function getGoogleConnectionByUserId(userId: string) {
+async function getStoredGoogleConnection(userId: string) {
   return db.query.googleConnections.findFirst({
     where: eq(googleConnections.userId, userId),
   });
+}
+
+/** The connection with usable tokens. One that can no longer be read counts as no connection: the user connects again. */
+export async function getGoogleConnectionByUserId(userId: string) {
+  const row = await getStoredGoogleConnection(userId);
+  if (!row) return undefined;
+  try {
+    return {
+      ...row,
+      accessToken: readStoredSecret(row.accessToken),
+      refreshToken: row.refreshToken ? readStoredSecret(row.refreshToken) : row.refreshToken,
+    };
+  } catch {
+    console.warn(JSON.stringify({ event: "google_connection_unreadable" }));
+    return undefined;
+  }
 }
 
 export async function upsertGoogleConnection(input: {
@@ -930,7 +946,7 @@ export async function upsertGoogleConnection(input: {
   displayName?: string;
   scopes?: string;
 }) {
-  const existing = await getGoogleConnectionByUserId(input.userId);
+  const existing = await getStoredGoogleConnection(input.userId);
   if (existing) {
     const [row] = await db
       .update(googleConnections)

@@ -6,15 +6,44 @@ export const SITE_FR = {
   // Menus and footers
   "About": "À propos",
   "Pricing": "Tarifs",
-  "Docs": "Documentation (en anglais)",
-  "Privacy": "Confidentialité (en anglais)",
-  "Terms": "Conditions (en anglais)",
+  "Docs": "Documentation",
+  "Privacy": "Confidentialité",
+  "Terms": "Conditions",
+  "(in English)": "(en anglais)",
+  "Product": "Produit",
+  "Legal": "Légal",
+  "Keep an eye on your agents.": "Gardez un œil sur vos agents.",
   "Nirlo on LinkedIn": "Nirlo sur LinkedIn",
   "Nirlo on X": "Nirlo sur X",
   "Sign in": "Se connecter",
   "Try Free": "Essai gratuit",
   "Home": "Accueil",
   "Secure control center for AI agents.": "Poste de contrôle sécurisé pour agents IA.",
+
+  // Install (/download)
+  "Install": "Installer",
+  "Install it from your browser today. The apps are coming.": "Installez-le depuis votre navigateur dès aujourd’hui. Les applis arrivent.",
+  "Install Nirlo": "Installer Nirlo",
+  "From your browser today. The apps are coming.": "Depuis votre navigateur dès aujourd’hui. Les applis arrivent.",
+  "From your browser, now": "Depuis votre navigateur, maintenant",
+  "On nirlo.app, open the menu of Chrome or Edge and choose the option that installs the app, or adds it to your home screen. Nirlo then opens in its own window.":
+    "Sur nirlo.app, ouvrez le menu de Chrome ou d’Edge et choisissez l’option qui installe l’appli, ou qui l’ajoute à l’écran d’accueil. Nirlo s’ouvre ensuite dans sa propre fenêtre.",
+  "You will have your chats and your approvals in an app on your phone.": "Vous aurez vos chats et vos approbations dans une appli sur votre téléphone.",
+  "You will have Nirlo in its own window, with a keyboard shortcut to show or hide it.":
+    "Vous aurez Nirlo dans sa propre fenêtre, avec un raccourci clavier pour l’afficher ou la masquer.",
+  "You will see what your agents do, and stop them, from your terminal.": "Vous verrez ce que font vos agents, et les arrêterez, depuis votre terminal.",
+  "Nirlo on your phone and your computer.": "Nirlo sur votre téléphone et votre ordinateur.",
+  "Android": "Android",
+  "Your chats and your approvals, in an app on your phone.": "Vos chats et vos approbations, dans une appli sur votre téléphone.",
+  "Open in Google Play": "Ouvrir dans Google Play",
+  "Computer": "Ordinateur",
+  "Nirlo in its own window, with a keyboard shortcut to show or hide it.":
+    "Nirlo dans sa propre fenêtre, avec un raccourci clavier pour l’afficher ou la masquer.",
+  "Download for your computer": "Télécharger pour ordinateur",
+  "Command line": "Ligne de commande",
+  "See what your agents do, and stop them, from your terminal.": "Voyez ce que font vos agents, et arrêtez-les, depuis votre terminal.",
+  "Read the install guide": "Lire le guide d’installation",
+  "Open Nirlo": "Ouvrir Nirlo",
 
   // Home
   "Already have an account?": "Vous avez déjà un compte\u00a0?",
