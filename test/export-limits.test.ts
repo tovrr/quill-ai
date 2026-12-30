@@ -11,12 +11,12 @@ import { PROJECT_MAX_BYTES } from "@/lib/builder/project-limits";
 import { pullRepoFiles } from "@/lib/integrations/github-app";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 
-const send = (files: Record<string, unknown> = { "a.ts": "1" }, address = "1.2.3.4") =>
+const send = (files: Record<string, unknown> = { "a.ts": "1" }, address = "1.2.3.4", asScript = false) =>
   POST(
     new NextRequest("http://localhost/api/export/zip", {
       method: "POST",
       headers: { "x-forwarded-for": `${address}, 10.0.0.1` },
-      body: JSON.stringify({ artifactType: "react-app", artifactTitle: "x", files }),
+      body: JSON.stringify({ artifactType: "react-app", artifactTitle: "x", files, asScript }),
     }),
   );
 const allowed = { allowed: true, limit: 30, remaining: 29, retryAfterSeconds: 60 };
@@ -49,6 +49,12 @@ describe("POST /api/export/zip", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("retry-after")).toBe("30");
     expect(await res.json()).toEqual({ error: LIMIT_UNAVAILABLE_MESSAGE });
+  });
+
+  it("counts the setup script in the same limits", async () => {
+    expect((await send({ "a.ts": "1" }, "1.2.3.4", true)).headers.get("content-type")).toContain("text/plain");
+    expect(mocks.check.mock.calls[0][0].key).toBe("export-zip:ip:1.2.3.4");
+    expect((await send({ "a.ts": "a".repeat(2_500_000) }, "1.2.3.4", true)).status).toBe(400);
   });
 
   it("takes 200 files, not 201", async () => {

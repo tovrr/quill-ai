@@ -691,7 +691,24 @@ function parseTaggedFiles(body: string): BuilderArtifact | null {
   return validateArtifact(artifact) ?? coerceLooseToArtifact(artifact);
 }
 
+/** "/src/App.js" and "./src/App.js" are "src/App.js": the preview and the exports look for that name. */
+function withRelativePaths(artifact: BuilderArtifact | null): BuilderArtifact | null {
+  if (artifact?.type !== "react-app" && artifact?.type !== "nextjs-bundle") return artifact;
+  const { files, entry } = artifact.payload;
+  const relative = (path: string) => path.replace(/^\.?\/+/, "");
+  const paths = Object.keys(files);
+  // Two paths for one name: they stay as they are, no file is lost.
+  if (paths.every((path) => relative(path) === path) || new Set(paths.map(relative)).size < paths.length) return artifact;
+  artifact.payload.files = Object.fromEntries(Object.entries(files).map(([path, content]) => [relative(path), content]));
+  if (entry) artifact.payload.entry = relative(entry);
+  return artifact;
+}
+
 export function parseBuilderArtifact(content: string): BuilderArtifact | null {
+  return withRelativePaths(readArtifact(content));
+}
+
+function readArtifact(content: string): BuilderArtifact | null {
   if (!content.trim()) return null;
 
   const tagged = extractTaggedArtifactJson(content);

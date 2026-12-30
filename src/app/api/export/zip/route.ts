@@ -2,8 +2,10 @@ import { errorForLog } from "@/lib/observability/error-reporting";
 import { NextRequest, NextResponse } from "next/server";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
+import { setupScriptFile } from "@/lib/builder/canvas-files";
 import { findPageImageIds } from "@/lib/builder/page-images";
 import { extractPageImages } from "@/lib/builder/page-images-server";
+import { withReadableNextConfig } from "@/lib/builder/next-config";
 import { PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from "@/lib/builder/project-limits";
 import { withProjectPaths } from "@/lib/builder/project-paths";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
@@ -24,6 +26,8 @@ interface ExportRequest {
   artifactTitle: string;
   files: Record<string, string>;
   chatId?: unknown;
+  /** The project as a PowerShell script instead of a ZIP. */
+  asScript?: unknown;
 }
 
 /**
@@ -31,7 +35,7 @@ interface ExportRequest {
  *
  * Exports generated artifact files as a downloadable ZIP archive.
  * Accepts an object with artifactType, title, and file map.
- * Returns a binary ZIP stream with correct headers.
+ * Returns a binary ZIP stream with correct headers, or the setup script as text.
  */
 export async function POST(req: NextRequest) {
   const requestContext = createApiRequestContext(req, "/api/export/zip");
@@ -77,11 +81,22 @@ export async function POST(req: NextRequest) {
     );
     if (bytes > MAX_TOTAL_BYTES) return refuse(400, "too_large", "Total artifact size exceeds the 2 MB limit");
 
+    const textFiles = Object.fromEntries(Object.entries(body.files).filter(([, content]) => typeof content === "string"));
+
+    if (body.asScript === true) {
+      const script = setupScriptFile(await withReadableNextConfig<string>(textFiles));
+      logApiCompletion(requestContext, { status: 200 });
+      // Streamed, as the ZIP below.
+      return new NextResponse(new Blob([script.text]).stream(), {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "x-request-id": requestContext.requestId },
+      });
+    }
+
     // Dynamically import JSZip (ESM-only package)
     const JSZip = (await import("jszip")).default;
     const zip = new JSZip();
 
-    const textFiles = Object.fromEntries(Object.entries(body.files).filter(([, content]) => typeof content === "string"));
     const hasImages = findPageImageIds(Object.values(textFiles).join("\n")).length > 0;
     const session = hasImages ? await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null) : null;
     const { files, images } = await extractPageImages(textFiles, {
@@ -91,7 +106,8 @@ export async function POST(req: NextRequest) {
     });
 
     // Add files to ZIP
-    for (const [path, content] of Object.entries(withProjectPaths<string | Buffer>({ ...files, ...images }))) {
+    const exported = await withReadableNextConfig(withProjectPaths<string | Buffer>({ ...files, ...images }));
+    for (const [path, content] of Object.entries(exported)) {
       zip.file(path, content);
     }
 

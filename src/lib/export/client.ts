@@ -3,6 +3,8 @@
  * Handles POST to /api/export/zip and triggers browser download.
  */
 
+import { setupScript, type CanvasFile } from "@/lib/builder/canvas-files";
+
 interface ExportOptions {
   artifactType: "page" | "document" | "react-app" | "nextjs-bundle";
   artifactTitle: string;
@@ -64,6 +66,20 @@ export async function exportArtifactAsZip(options: ExportOptions): Promise<void>
     onError?.(errorMessage);
     throw error;
   }
+}
+
+/** The PowerShell script that writes a Next.js project on the user's computer. */
+export async function fetchSetupScript(files: Record<string, string>): Promise<CanvasFile> {
+  const response = await fetch("/api/export/zip", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ artifactType: "nextjs-bundle", files, asScript: true }),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error ?? `Export failed with status ${response.status}`);
+  }
+  return setupScript(await response.text());
 }
 
 /**
