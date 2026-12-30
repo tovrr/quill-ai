@@ -139,7 +139,7 @@ export function HomeView({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        {/* On phones the bar has no room for a Download link: this band is the way in. The app needs neither. */}
+        {/* On phones the bar has no room for the Install link: this band is the way in. The app needs neither. */}
         <WebsiteOnly>
           <section aria-labelledby="download-title" className="border-t border-quill-border px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto flex max-w-4xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">

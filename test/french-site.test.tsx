@@ -87,6 +87,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
     const languages = { en: url(en), fr: url(fr), "x-default": url(en) };
     expect(metadata.alternates).toEqual({ canonical: url(en), languages });
     expect(frenchMetadata.alternates).toEqual({ canonical: url(fr), languages });
+    expect(metadata.openGraph).toMatchObject({ url: url(en) });
     expect(frenchMetadata.openGraph).toMatchObject({ locale: "fr_FR", url: url(fr) });
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://nirlo.app");
     const entries = sitemap().filter((entry) => entry.url === url(en) || entry.url === url(fr));
