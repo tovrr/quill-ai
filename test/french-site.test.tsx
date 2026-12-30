@@ -40,6 +40,9 @@ const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
 /** The same word in both languages. */
 const SAME = new Set(Object.entries({ ...FR, ...SITE_FR, ...HERO_FR }).flatMap(([en, fr]) => (en === fr ? [en] : [])));
 
+/** The link of the footer on a phone, where "Documentation" does not fit. */
+const SHORT_DOCS = "Docs";
+
 /** Every text and every spoken or hovered attribute of a page, one by one. */
 function shown(html: string): string[] {
   const attributes = [...html.matchAll(/ (?:alt|title|aria-label)="([^"]*)"/g)].map((match) => match[1]);
@@ -52,7 +55,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
 
   it("leaves none of the translated texts in English", () => {
     const texts = new Set<string>([...Object.keys(SITE_FR), ...Object.keys(HERO_FR), ...Object.keys(CHECKOUT_FR)].map((text) => text.trim()));
-    expect(shown(french).filter((text) => texts.has(text) && !SAME.has(text))).toEqual([]);
+    expect(shown(french).filter((text) => texts.has(text) && !SAME.has(text) && text !== SHORT_DOCS)).toEqual([]);
     expect(french).toContain('lang="fr"');
     expect(french).not.toContain("encore en anglais");
   });
@@ -65,7 +68,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
   // The theme button (src/components/ThemeToggle.tsx) belongs to the app, and is still in English.
   it("shares no text with the English page but names and numbers", () => {
     const common = shown(french).filter((text) => shown(english).includes(text) && /[a-z]{3}/i.test(text) && !SAME.has(text));
-    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", "© 2026 Nirlo", "LinkedIn"];
+    const names = [...ACTIVITY_ROWS.flatMap(({ where, action, detail }) => [where, action, detail]), "Theme", "Tab", "Free", "Pro", "Team", "Auto", "Nirlo", "support@nirlo.app", "security@nirlo.app", `© ${new Date().getFullYear()} Nirlo`, "LinkedIn", SHORT_DOCS];
     expect(common.filter((text) => !names.includes(text) && !text.startsWith("Theme —"))).toEqual([]);
   });
 

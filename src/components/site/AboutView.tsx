@@ -16,7 +16,9 @@ import {
 } from "@heroicons/react/24/outline";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Copyright } from "@/components/site/Copyright";
 import { FooterLinks } from "@/components/site/FooterLinks";
+import { MobileFooter } from "@/components/site/MobileFooter";
 import { SiteLanguage } from "@/components/site/SiteLanguage";
 import { siteTranslator, type SiteMessage } from "@/lib/i18n/site";
 import { sitePath } from "@/lib/i18n/site-path";
@@ -330,11 +332,12 @@ export function AboutView({ locale }: { locale: Locale }) {
 
       {/* Footer */}
       <footer className="border-t border-quill-border px-4 sm:px-6 py-8">
-        <div className="max-w-6xl mx-auto flex flex-col xl:flex-row items-center justify-between gap-4">
+        <MobileFooter locale={locale} page="/about" />
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4 max-xl:hidden">
           <div className="flex items-center gap-2">
             <NirloWordmark height={20} />
           </div>
-          <p className="order-last text-xs text-quill-muted xl:order-none text-center">© 2026 Nirlo. {t("Secure control center for AI agents.")}</p>
+          <p className="text-xs text-quill-muted text-center"><Copyright />. {t("Secure control center for AI agents.")}</p>
           <FooterLinks locale={locale} page="/about" />
         </div>
       </footer>

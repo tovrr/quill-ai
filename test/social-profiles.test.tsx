@@ -45,13 +45,17 @@ const PAGES: [string, "on" | "sur", () => ReactNode | Promise<ReactNode>, Metada
 const organizations = (html: string) =>
   [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
 
+/** These pages have two footers, and the screen shows one: `MobileFooter` under `xl`, `FooterLinks` above. */
+const TWO_FOOTERS = /^(\/fr)?(\/|\/about|\/pricing|\/security)?$/;
+
 describe("the profiles of Nirlo on LinkedIn and X", () => {
-  it.each(PAGES)("are linked once from %s, with a name to read aloud, and X knows the account", async (path, on, Page, metadata) => {
+  it.each(PAGES)("are linked once per footer from %s, with a name to read aloud, and X knows the account", async (path, on, Page, metadata) => {
     const html = renderToStaticMarkup(await Page());
     const links = html.match(/<a [^>]*(?:linkedin|x)\.com[^>]*>/g) ?? [];
-    expect(links).toHaveLength(2);
-    expect(links[0]).toContain(`href="${LINKEDIN}" aria-label="Nirlo ${on} LinkedIn"`);
-    expect(links[1]).toContain(`href="${X}" aria-label="Nirlo ${on} X"`);
+    expect(links).toHaveLength(TWO_FOOTERS.test(path) ? 4 : 2);
+    links.forEach((link, index) => {
+      expect(link).toContain(index % 2 === 0 ? `href="${LINKEDIN}" aria-label="Nirlo ${on} LinkedIn"` : `href="${X}" aria-label="Nirlo ${on} X"`);
+    });
     expect((await metadata).twitter).toMatchObject({ site: "@nirloapp" });
     expect(organizations(html)).toHaveLength(path === "/" || path === "/fr" ? 1 : 0);
   });
