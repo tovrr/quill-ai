@@ -327,14 +327,15 @@ function buildCanvasArtifactPrompt(
       ]
     : [];
 
+  const isNext = nextBundleRules.length > 0;
   return [
     "The user is asking for something that should render in the app canvas.",
     REQUEST_FIDELITY_RULES,
     targetHint,
-    "Return a typed builder artifact as valid JSON wrapped in <quill-artifact>...</quill-artifact>.",
+    `Return a typed builder artifact wrapped in <quill-artifact>...</quill-artifact>, as valid JSON${isNext ? ", except the files of a nextjs-bundle, which go in tags (see below)" : ""}.`,
     "Only allowed artifact.type values are: page, document, react-app, nextjs-bundle. Do not invent custom type names.",
     "Output the artifact block first, then optional explanation after it.",
-    "Use this shape:",
+    isNext ? "Use this shape for every type but nextjs-bundle:" : "Use this shape:",
     '{ "artifactVersion": 1, "artifact": { "type": "page|document|react-app|nextjs-bundle", "title": "...", "payload": { ... } } }',
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
     "Page HTML must run in a sandboxed iframe with no local imports or build step.",
@@ -342,7 +343,9 @@ function buildCanvasArtifactPrompt(
     "Remote images and videos do not load there either: draw them with short inline SVG (a few simple shapes) or CSS.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
-    nextBundleRules.length > 0 ? NEXT_FILES_RULE : `For react-app or nextjs-bundle: ${PROJECT_FILES_RULE}`,
+    // A request can name both: each type keeps its own way to write files.
+    ...(isNext && reactRuntimeRules.length === 0 ? [] : [`For react-app${isNext ? "" : " or nextjs-bundle"}: ${PROJECT_FILES_RULE}`]),
+    ...(isNext ? [NEXT_FILES_RULE] : []),
     wantsFrameworkCode
       ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",

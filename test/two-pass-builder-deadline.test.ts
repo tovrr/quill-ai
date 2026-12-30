@@ -13,6 +13,7 @@ import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { EXPECTED_OUTPUT_TOKENS } from "@/lib/chat/budget-reservations";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { endlessOutputCheck } from "@/lib/chat/endless-output";
+import { validateGeneratedModule } from "@/lib/tools/validator";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
 const page = (title: string) =>
@@ -107,6 +108,22 @@ describe("the builder answers before the platform stops the request", () => {
     // Draft and critic: 3 in and 5 out each. The cut rewrite: its prompt, and the output expected of a call.
     expect(counted.inputTokens).toBeGreaterThan(6 + page("Draft").length / 4);
     expect(counted.outputTokens).toBe(10 + EXPECTED_OUTPUT_TOKENS.fast);
+  });
+
+  it("repairs the code of the draft when the rewrite is cut", async () => {
+    const issues = [{ file: "a.js", kind: "syntax" as const, message: "TS1005" }];
+    vi.mocked(validateGeneratedModule).mockResolvedValueOnce({ success: false, exitCode: 1, issues });
+    const app = (code: string) =>
+      `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", title: "App", payload: { files: { "a.js": code } } } })}</quill-artifact>`;
+    const cut = new AbortController();
+    const never = new AbortController().signal;
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(never).mockReturnValueOnce(never).mockImplementationOnce(() => {
+      setTimeout(() => cut.abort(new DOMException("Too long", "TimeoutError")), 20);
+      return cut.signal;
+    }).mockReturnValue(never);
+    const run = build([{ text: app("broken"), ms: 1 }, { text: "- better", ms: 1 }, { text: app("cut"), ms: 60_000 }, { text: app("repaired"), ms: 1 }], 60_000);
+    expect(await finish(run)).toContain("repaired");
+    expect(run.calls()).toBe(4);
   });
 
   it("stops improving a readable draft early, long before the deadline", async () => {

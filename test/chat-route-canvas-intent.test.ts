@@ -59,6 +59,8 @@ vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selec
 
 import { maxDuration, POST } from "@/app/api/chat/route";
 import { FIX_PREVIEW_ERROR_TEXT, fixPreviewErrorPrompt, previewErrorRequest } from "@/lib/builder/preview-error";
+import { PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
+import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 
@@ -154,6 +156,20 @@ describe("chat route: chat or Canvas", () => {
     ])("lets the model choose between a page and a React app: %s", async (text) => {
       expect(await rulesOf([["user", text]])).toEqual([CHOOSE, REACT]);
       for (const last of ["Build it again", "The page is blank"]) expect(await rulesOf(retry(text, last)), last).toEqual([CHOOSE, REACT]);
+    });
+
+    it.each([
+      ["Build a Next.js site", {}, [true, false]],
+      ["Build a site", { builderTarget: "nextjs-bundle" }, [true, false]],
+      ["Make the title bigger", { builderSession: { lastArtifactType: "nextjs-bundle" } }, [true, false]],
+      ["Build a React app", {}, [false, true]],
+      ["Build a React app", { builderTarget: "react-app" }, [false, true]],
+      ["Build a counter with React or Next.js, as you like", {}, [true, true]],
+    ])("asks for the files in tags for Next.js, in JSON for React: %s %j", async (text, body, expected) => {
+      await rulesOf([["user", text]], body);
+      const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0];
+      expect([systemPrompt.includes(NEXT_FILES_RULE), systemPrompt.includes(PROJECT_FILES_RULE)]).toEqual(expected);
+      expect(systemPrompt.includes("as valid JSON.")).toBe(!expected[0]);
     });
 
     it("changes nothing for Next.js, a landing page or a website", async () => {
