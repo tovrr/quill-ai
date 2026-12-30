@@ -424,7 +424,7 @@ export function CanvasPanel({
     try {
       await saveFile(await fetchSetupScript(fileBundle.payload.files));
     } catch (error) {
-      alert(t("Export failed: {error}", { error: error instanceof Error ? error.message : String(error) }));
+      alert(t("Export failed: {error}", { error: systemText(error instanceof Error ? error.message : String(error)) }));
     }
   };
 
