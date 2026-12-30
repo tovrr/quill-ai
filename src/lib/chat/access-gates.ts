@@ -4,9 +4,13 @@ import { isWebSearchConfigured } from "@/lib/integrations/web-search";
 import { getDailyLimitForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { consumeGuestMessageQuota } from "@/lib/chat/guest-quota";
 import { consumeWebSearchQuota } from "@/lib/chat/web-search-quota";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import type { RequestedChatMode } from "@/lib/chat/auto-mode";
 import { checkTokenBudget, type UserTier } from "@/lib/chat/token-budgets";
 import { PRO_SALES_OPEN } from "@/lib/stripe/types";
+
+/** Refused because the count could not be read, not because the limit is reached. */
+const LIMIT_UNAVAILABLE = { status: 503, errorCode: "rate_limit_unavailable", message: LIMIT_UNAVAILABLE_MESSAGE };
 
 const ALL_MODES: ChatMode[] = ["fast", "thinking", "advanced"];
 /** What the token check of the route counts for the shortest message. */
@@ -107,6 +111,7 @@ export async function evaluateChatAccess(input: EvaluateChatAccessInput): Promis
     const searchQuota = await consumeWebSearchQuota({ userId, hasPaidAccess });
     const dailySearchLimit = searchQuota.limit;
 
+    if (searchQuota.unavailable) return { hasPaidAccess, userTier, failure: LIMIT_UNAVAILABLE };
     if (!searchQuota.allowed) {
       return {
         hasPaidAccess,
@@ -154,6 +159,7 @@ export async function evaluateChatAccess(input: EvaluateChatAccessInput): Promis
   // Last, so that a message refused for another reason is not counted.
   if (!shouldPersist) {
     const guestQuota = await consumeGuestMessageQuota(clientIp);
+    if (guestQuota.unavailable) return { hasPaidAccess, userTier, failure: LIMIT_UNAVAILABLE };
     if (!guestQuota.allowed) {
       return {
         hasPaidAccess,

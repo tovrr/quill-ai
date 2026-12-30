@@ -3,6 +3,7 @@ import { google } from "@ai-sdk/google";
 import { generateImage } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import {
   buildRateLimitHeaders,
@@ -125,6 +126,10 @@ export async function POST(req: Request) {
       remaining: rateLimit.remaining,
       retryAfterSeconds: rateLimit.retryAfterSeconds,
     });
+    if (rateLimit.unavailable) {
+      logApiCompletion(requestContext, { status: 503, error: "rate_limit_unavailable" });
+      return jsonResponse({ error: LIMIT_UNAVAILABLE_MESSAGE }, 503, headers);
+    }
     logApiCompletion(requestContext, { status: 429, error: "rate_limit" });
     return jsonResponse({ error: "Too many image requests. Please retry shortly." }, 429, headers);
   }

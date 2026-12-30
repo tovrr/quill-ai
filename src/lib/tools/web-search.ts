@@ -74,17 +74,20 @@ function isWebUrl(url: string): boolean {
   }
 }
 
+/** Uses one unit of the daily search quota. `unavailable`: refused because the count could not be read. */
+export type ChargeSearchQuota = () => Promise<{ allowed: boolean; unavailable?: boolean }>;
+
 /**
  * Builds the tool for one request. `search` is injectable for tests. Source ids keep
  * counting across the searches of the request, so two searches never both have a [1].
  */
 export function buildWebSearchTool(
   search: (query: string, max: number) => Promise<WebSearchItem[]> = searchWeb,
-  options: { chargeQuota?: () => Promise<boolean> } = {},
+  options: { chargeQuota?: ChargeSearchQuota } = {},
 ) {
   let calls = 0;
   // Search that Quill turned on by itself is charged here, once, at the first real search.
-  let quotaCheck: Promise<boolean> | null = null;
+  let quotaCheck: ReturnType<ChargeSearchQuota> | null = null;
   let nextId = 1;
   const seen = new Map<string, number>();
 
@@ -105,12 +108,14 @@ export function buildWebSearchTool(
       calls += 1;
 
       if (options.chargeQuota) {
-        quotaCheck ??= options.chargeQuota().catch(() => false);
-        if (!(await quotaCheck)) {
+        quotaCheck ??= options.chargeQuota().catch(() => ({ allowed: false, unavailable: true }));
+        const quota = await quotaCheck;
+        if (!quota.allowed) {
+          const reason = quota.unavailable ? "Web search could not answer just now." : "Daily web search limit reached.";
           return {
             ok: false,
             query: q,
-            error: "Daily web search limit reached. Answer from what you know and say your facts may be out of date.",
+            error: `${reason} Answer from what you know and say your facts may be out of date.`,
           };
         }
       }

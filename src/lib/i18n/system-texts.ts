@@ -1,4 +1,5 @@
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 
 /**
@@ -70,6 +71,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Think and Pro are paid modes.",
   "Think and Pro are part of the Pro plan, which is not on sale yet.",
   "Too many requests. Please retry shortly.",
+  LIMIT_UNAVAILABLE_MESSAGE,
   "You do not have access to this chat.",
   "Image generation failed. Please try again.",
   "This image could not be saved. Download it now: it will be gone when you reload the page.",

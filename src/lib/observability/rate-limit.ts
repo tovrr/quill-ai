@@ -98,12 +98,15 @@ function getUpstashConfig(): { url: string; token: string } | null {
   return null;
 }
 
+/** Asked of a caller refused because no counter answered: the window of the limit says nothing about it. */
+const UNAVAILABLE_RETRY_SECONDS = 30;
+
 function failClosedRateLimit(input: CheckRateLimitInput): RateLimitResult {
   return {
     allowed: false,
     limit: input.max,
     remaining: 0,
-    retryAfterSeconds: Math.max(1, Math.ceil(input.windowMs / 1000)),
+    retryAfterSeconds: Math.max(1, Math.min(UNAVAILABLE_RETRY_SECONDS, Math.ceil(input.windowMs / 1000))),
     unavailable: true,
   };
 }

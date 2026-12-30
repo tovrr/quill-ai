@@ -6,6 +6,7 @@ import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
 import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extensions/customization";
 import { createChat, getChatFiles, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
 import { recordModelUsage } from "@/lib/observability/metrics";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { buildWebSearchContext, isWebSearchConfigured, searchWeb } from "@/lib/integrations/web-search";
 import { decideCanvasIntent } from "@/lib/chat/canvas-intent";
@@ -414,6 +415,10 @@ export async function POST(req: Request) {
         remaining: rateLimit.remaining,
         retryAfterSeconds: rateLimit.retryAfterSeconds,
       });
+      if (rateLimit.unavailable) {
+        logApiCompletion(requestContext, { status: 503, error: "rate_limit_unavailable" });
+        return jsonResponse({ error: LIMIT_UNAVAILABLE_MESSAGE }, 503, headers);
+      }
       logApiCompletion(requestContext, { status: 429, error: "rate_limit" });
       return jsonResponse({ error: "Too many requests. Please retry shortly." }, 429, headers);
     }
@@ -753,7 +758,7 @@ export async function POST(req: Request) {
       webSearch: webSearchAsTool,
       knowledgeBase: isKnowledgeBaseAvailable(),
       chargeWebSearch: webSearchAuto
-        ? async () => (await consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })).allowed
+        ? () => consumeWebSearchQuota({ userId, hasPaidAccess: access.hasPaidAccess })
         : undefined,
       // No approval tool where the answer streams plain text only: it could never be answered.
       approvals: toolApprovalsAvailable() && !textOnlyStream,

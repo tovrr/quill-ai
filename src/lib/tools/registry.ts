@@ -3,7 +3,7 @@ import type { ChatAccessEvaluationResult } from "@/lib/chat/access-gates";
 import { buildSearchKnowledgeBaseTool, SEARCH_KNOWLEDGE_BASE_DESCRIPTION, searchKnowledgeBaseInputSchema } from "./knowledge-base";
 import { buildRunCodeTool, RUN_CODE_DESCRIPTION, runCodeInputSchema } from "./run-code";
 import { type ActionLogScope, withActionLog } from "@/lib/agent/action-log";
-import { buildWebSearchTool, WEB_SEARCH_DESCRIPTION, webSearchInputSchema } from "./web-search";
+import { buildWebSearchTool, type ChargeSearchQuota, WEB_SEARCH_DESCRIPTION, webSearchInputSchema } from "./web-search";
 
 /**
  * What a tool can do to the world, from least to most consequential:
@@ -41,7 +41,7 @@ export type ToolContext = {
    * Set when Quill turned search on by itself: the tool charges the user's daily search quota
    * at its first search and refuses past the limit. Absent: the quota was charged up front.
    */
-  chargeWebSearch?: () => Promise<boolean>;
+  chargeWebSearch?: ChargeSearchQuota;
   /**
    * The server can sign approval requests (src/lib/tools/approvals.ts). Absent means no: a
    * tool that needs an approval is then left out rather than run without one.

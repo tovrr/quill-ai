@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   countSavedImages: vi.fn(),
   getStoredFileBytes: vi.fn(),
   saveGeneratedImage: vi.fn(),
+  checkRateLimit: vi.fn(),
   paid: false,
   imagesToday: 0,
 }));
@@ -31,7 +32,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: vi.fn() }));
 vi.mock("@/lib/observability/rate-limit", () => ({
-  checkRateLimit: async () => ({ allowed: true, limit: 2, remaining: 1, retryAfterSeconds: 0 }),
+  checkRateLimit: mocks.checkRateLimit,
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.paid }) }));
 vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
@@ -47,6 +48,7 @@ import {
   IMAGE_TOO_LARGE_TEXT,
   MAX_GENERATED_IMAGE_BYTES,
 } from "@/lib/chat/generated-images";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 
 const send = (body: object) =>
   POST(new Request("http://localhost/api/generate-image", { method: "POST", body: JSON.stringify(body) }));
@@ -58,11 +60,24 @@ beforeEach(() => {
   mocks.paid = false;
   mocks.imagesToday = 0;
   for (const level of ["info", "log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true, limit: 2, remaining: 1, retryAfterSeconds: 0 });
   mocks.countSavedImages.mockResolvedValue(0);
   mocks.getStoredFileBytes.mockResolvedValue(0);
   mocks.saveMessage.mockResolvedValue({});
   mocks.saveGeneratedImage.mockResolvedValue(SAVED);
   mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "AAAA" }, usage: {} });
+});
+
+it.each([
+  { unavailable: true, status: 503, error: LIMIT_UNAVAILABLE_MESSAGE },
+  { unavailable: undefined, status: 429, error: "Too many image requests. Please retry shortly." },
+])("refuses with $status when the count per minute refuses, unavailable: $unavailable", async ({ unavailable, status, error }) => {
+  mocks.checkRateLimit.mockResolvedValue({ allowed: false, limit: 2, remaining: 0, retryAfterSeconds: 30, unavailable });
+  const res = await send({ prompt: "a red bicycle", chatId: "chat-1" });
+  expect(res.status).toBe(status);
+  expect(res.headers.get("retry-after")).toBe("30");
+  expect(await res.json()).toEqual({ error });
+  expect(mocks.generateImage).not.toHaveBeenCalled();
 });
 
 describe("/api/generate-image keeps the image with its conversation", () => {

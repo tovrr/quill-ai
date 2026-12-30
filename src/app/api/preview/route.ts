@@ -3,6 +3,7 @@ import { generatePreviewHtml } from "@/lib/react-preview-html";
 import { PREVIEW_HEADERS } from "@/lib/preview-isolation";
 import { headers as nextHeaders } from "next/headers";
 import { auth } from "@/lib/auth/server";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 
 const MAX_FILES = 50;
@@ -24,6 +25,13 @@ function getRequestIp(req: NextRequest): string {
 function getPositiveIntEnv(name: string, fallback: number): number {
   const parsed = Number(process.env[name]);
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+function limitUnavailable(retryAfterSeconds: number) {
+  return Response.json(
+    { error: LIMIT_UNAVAILABLE_MESSAGE },
+    { status: 503, headers: { "retry-after": String(retryAfterSeconds) } },
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -52,6 +60,7 @@ export async function POST(req: NextRequest) {
       windowMs: guestWindowMs,
     });
 
+    if (guestQuota.unavailable) return limitUnavailable(guestQuota.retryAfterSeconds);
     if (!guestQuota.allowed) {
       return Response.json(
         {
@@ -69,6 +78,7 @@ export async function POST(req: NextRequest) {
     windowMs: 60_000,
   });
 
+  if (rateLimit.unavailable) return limitUnavailable(rateLimit.retryAfterSeconds);
   if (!rateLimit.allowed) {
     return Response.json(
       { error: "Too many preview requests. Please retry shortly." },

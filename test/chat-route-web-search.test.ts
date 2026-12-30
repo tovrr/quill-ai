@@ -75,6 +75,7 @@ vi.mock("@/lib/rag/search", () => ({ searchChunks: vi.fn() }));
 
 import { POST } from "@/app/api/chat/route";
 import { WEB_SEARCH_AUTO_SYSTEM_NOTE, WEB_SEARCH_SYSTEM_NOTE } from "@/lib/tools/web-search";
+import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import type { PolicyRuntimeInput } from "@/lib/chat/policy-runtime";
 import { buildNoWebAccessNote } from "@/lib/chat/research-intent";
 
@@ -140,6 +141,27 @@ beforeEach(() => {
   mocks.buildTwoPassBuilderStream.mockImplementation(() => emptyStream());
   mocks.searchWeb.mockResolvedValue([{ title: "T", url: "https://example.com", snippet: "S" }]);
   mocks.buildWebSearchContext.mockReturnValue("SEARCH CONTEXT");
+});
+
+describe("chat route: limit per minute", () => {
+  const refusal = { allowed: false, limit: 20, remaining: 0, retryAfterSeconds: 30 };
+
+  it("says that Nirlo could not answer when the count could not be read, and calls no model", async () => {
+    mocks.checkRateLimit.mockResolvedValue({ ...refusal, unavailable: true });
+    const res = await POST(chatRequest());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("30");
+    expect(await res.json()).toEqual({ error: LIMIT_UNAVAILABLE_MESSAGE });
+    expect(mocks.streamText).not.toHaveBeenCalled();
+  });
+
+  it("still answers 429 past the limit", async () => {
+    mocks.checkRateLimit.mockResolvedValue(refusal);
+    const res = await POST(chatRequest());
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toContain("Too many requests");
+    expect(mocks.streamText).not.toHaveBeenCalled();
+  });
 });
 
 describe("chat route: web search", () => {
@@ -269,6 +291,23 @@ describe("chat route: research messages without the Web search button, paid acco
 
     expect(result).toMatchObject({ ok: false });
     expect(result.error).toContain("Daily web search limit reached");
+    expect(mocks.searchWeb).not.toHaveBeenCalled();
+  });
+
+  it("does not tell the model that the limit is reached when the count could not be read", async () => {
+    mocks.checkRateLimit.mockImplementation(async ({ key }: { key: string }) => ({
+      allowed: !key.startsWith("websearch:"),
+      unavailable: key.startsWith("websearch:"),
+    }));
+    await POST(chatRequest(RESEARCH_STARTER, false));
+    const result = await mocks.streamText.mock.calls[0][0].tools.web_search.execute(
+      { query: "AI coding assistants 2026" },
+      { toolCallId: "t1", messages: [] },
+    );
+
+    expect(result).toMatchObject({ ok: false });
+    expect(result.error).toContain("Web search could not answer just now.");
+    expect(result.error).not.toContain("limit reached");
     expect(mocks.searchWeb).not.toHaveBeenCalled();
   });
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // the backoff behave. The queries are built by the real drizzle; db.insert/select/delete are
 // replaced only where a result or an error is needed.
 
-const failing = vi.hoisted(() => ({ mode: "real" as "real" | "reject" | "hang" | "rows", rows: [] as unknown[] }));
+const failing = vi.hoisted(() => ({ mode: "real" as "real" | "reject" | "hang" | "slow" | "rows", rows: [] as unknown[], delayMs: 0, sent: 0 }));
 
 vi.mock("@/db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/db")>();
@@ -12,8 +12,12 @@ vi.mock("@/db", async (importOriginal) => {
     new Proxy(builder, {
       get(target, prop, receiver) {
         if (prop === "then" && failing.mode !== "real") {
+          failing.sent += 1;
+          const { rows, delayMs } = failing;
           const outcome =
-            failing.mode === "reject"
+            failing.mode === "slow"
+              ? new Promise((resolve) => setTimeout(() => resolve(rows), delayMs))
+              : failing.mode === "reject"
               ? Promise.reject(Object.assign(new Error("relation does not exist"), { code: "42P01" }))
               : failing.mode === "hang"
                 ? new Promise(() => {})
@@ -51,6 +55,7 @@ import {
 beforeEach(() => {
   failing.mode = "real";
   failing.rows = [];
+  failing.sent = 0;
   resetPostgresCounterBackoff();
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -139,6 +144,28 @@ describe("counter results and failures", () => {
 
     vi.advanceTimersByTime(POSTGRES_COUNTER_BACKOFF_MS);
     expect(await incrementPostgresCounter("k", 60_000)).toMatchObject({ count: 1 });
+  });
+
+  it("waits for a database that takes a few seconds to answer, and counts once", async () => {
+    vi.useFakeTimers();
+    Object.assign(failing, { mode: "slow", delayMs: 3_000, rows: [{ count: 1, resetAt: new Date() }] });
+    const pending = incrementPostgresCounter("k", 60_000);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await pending).toMatchObject({ count: 1 });
+    expect(failing.sent).toBe(1);
+  });
+
+  it("uses the counter again as soon as a late answer shows that the database works", async () => {
+    vi.useFakeTimers();
+    Object.assign(failing, { mode: "slow", delayMs: POSTGRES_COUNTER_TIMEOUT_MS + 1_000, rows: [{ count: 1, resetAt: new Date() }] });
+    const pending = incrementPostgresCounter("k", 60_000);
+    await vi.advanceTimersByTimeAsync(POSTGRES_COUNTER_TIMEOUT_MS);
+    expect(await pending).toBeNull();
+    failing.mode = "rows";
+    expect(await incrementPostgresCounter("k", 60_000)).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await incrementPostgresCounter("k", 60_000)).toMatchObject({ count: 1 });
+    expect(failing.sent).toBe(2);
   });
 
   it("purge returns the number deleted, or null on an error", async () => {
