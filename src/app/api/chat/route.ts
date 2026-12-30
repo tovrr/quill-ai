@@ -714,9 +714,7 @@ export async function POST(req: Request) {
         ),
       );
 
-      const isText =
-        requestedBuilderTarget === "auto" &&
-        (canvasIntent.textInCanvas || isFailedText || (typeRequest?.isAfterFailure === true && openArtifact === "document"));
+      const isText = requestedBuilderTarget === "auto" && (canvasIntent.textInCanvas || isFailedText);
       if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
 
       if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
