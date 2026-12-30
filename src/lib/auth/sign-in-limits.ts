@@ -71,6 +71,9 @@ function networkOf(source: Source, options: BetterAuthOptions, ipv6Subnet: numbe
   return getIP(source, { ...options, advanced }) || "unknown";
 }
 
+/** The network of a visitor without an account, for a daily limit: grouped like the one of new accounts. */
+export const guestNetwork = (request: Request) => networkOf(request, {}, IPV6_BLOCK.newAccounts);
+
 /** The keys of the two counts. The address of the account itself is not written in them. */
 function wrongPasswordKeys(email: string, network: string) {
   const account = createHash("sha256").update(email.trim().toLowerCase()).digest("hex");

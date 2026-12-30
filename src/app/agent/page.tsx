@@ -42,6 +42,7 @@ import { CanvasLayout } from "@/components/agent/CanvasLayout";
 import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { failedCreationType } from "@/lib/chat/failed-creation";
 import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
@@ -1787,6 +1788,8 @@ export default function AgentPage() {
                       compact={uiSettings.compactMessages}
                       isStreaming={Boolean(isLoading && isLastAssistant)}
                       onToolApprovalResponse={isLastAssistant && !isLoading ? addToolApprovalResponse : undefined}
+                      onReport={sendAnswerReport}
+                      signedIn={isAuthenticated}
                     />
                   );
                 })}

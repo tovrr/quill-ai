@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 29, 2026"
+      lastUpdated="December 30, 2026"
       sections={[
         {
           title: "Information We Collect",
@@ -43,6 +43,7 @@ export default function PrivacyPage() {
             "Conversation history is stored in our Neon PostgreSQL database and linked to your account.",
             "Signed-in users can manage and delete conversation history directly in the app.",
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
+            "When you report an AI answer, we keep that answer, your choice and, if you are signed in, your account ID, so that we can review it. Reports are deleted with your account, and after 90 days at most.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account at any time from Settings → Account.",
             "When you delete your account, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
