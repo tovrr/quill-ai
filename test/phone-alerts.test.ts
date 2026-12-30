@@ -92,9 +92,9 @@ describe("the text of an alert", () => {
       tag: "autopilot-w1",
     });
     expect(read({ status: "success", mode: "active" })).toMatchObject({ body: "The result is in the run history.", url: "/autopilot" });
-    expect(read({ status: "success", mode: "observe" })).toMatchObject({ title: '"Weekly update": dry run complete', url: "/autopilot" });
+    expect(read({ status: "success", mode: "observe" })).toMatchObject({ title: '"Weekly update": dry run complete', body: "The result is in Autopilot, where you can turn it on.", url: "/autopilot" });
     expect(read({ status: "failed", mode: "active" })).toMatchObject({ title: '"Weekly update" failed', url: "/autopilot" });
-    expect(read({ status: "refused", mode: "active" }, "fr")).toMatchObject({ title: "«\u00a0Weekly update\u00a0» est en pause", url: "/approvals" });
+    expect(read({ status: "refused", mode: "active" }, "fr")).toMatchObject({ title: "«\u00a0Weekly update\u00a0» est en pause", body: "La raison est dans Approbations.", url: "/approvals" });
   });
 
   it("cuts a very long name: the push services refuse a long message", () => {
@@ -139,6 +139,7 @@ describe("sendAlert", () => {
 
 it("the setting says what to do where alerts cannot be turned on", () => {
   expect(deviceAlertsView("off", false, false).canChange).toBe(true);
+  expect(deviceAlertsView("on", false, false).hint).toContain("Alerts are on.");
   expect(deviceAlertsView(null, false, false).canChange).toBe(false);
   expect(deviceAlertsView("blocked", false, false).canChange).toBe(false);
   expect(deviceAlertsView("needs-home-screen", false, false).hint).toContain("Home Screen");
