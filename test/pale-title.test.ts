@@ -67,6 +67,11 @@ describe("paleTitles", () => {
       "a style for some screens": `<style media="screen">.hero { background: #111 }</style>${HERO}`,
       "a colour name of the project": page("", '<section class="bg-primary-50 text-white"><h1>Hi</h1></section>'),
       "a dark letter colour": page("h1 { -webkit-text-fill-color: #111 }"),
+      "a tag that is too long": page("", `<section class="text-white" style="color: #fff; ${"--a: 1; ".repeat(400)} background: #111"><h1>Hi</h1></section>`),
+      "a rule for when the mouse is away": page(".hero:not(:hover) { background: #111 }"),
+      "a last rule that is not closed": page(".hero { background: #111"),
+      "a picture in the same grid cell": page(".hero { display: grid } .hero div { grid-area: 1 / 1 } .shade { grid-area: 1 / 1; background: #111 }"),
+      "a layer in the same grid cell": page("", '<section class="grid text-white"><div class="col-start-1 row-start-1 bg-black"></div><h1>Hi</h1></section>'),
       "no title": page("", '<p class="text-white">Hi</p>'),
     };
     for (const [name, html] of Object.entries(kept)) expect(paleTitles(html), name).toEqual([]);
@@ -102,6 +107,10 @@ describe("the quality of a page whose title cannot be read", () => {
       expect(quality.issues).toEqual([expect.stringContaining('"Your Smile" is white on a pale background')]);
       expect(builderQuality(dark, threshold)).toEqual(analyzeArtifactQuality(dark));
     }
+    // Another fault puts both below the threshold: the readable one still scores more.
+    const faulty = (one: BuilderArtifact) => ({ ...one, payload: { html: (one.payload as { html: string }).html.replace(/<meta[^>]*>/, "").replace(/h1/g, "h2") } }) as BuilderArtifact;
+    expect(builderQuality(faulty(dark), 72).score).toBeLessThan(72);
+    expect(builderQuality(faulty(pale), 72).score).toBeLessThan(builderQuality(faulty(dark), 72).score);
     // 0 turns the retry off.
     expect(builderQuality(pale, 0).score).toBe(0);
   });
