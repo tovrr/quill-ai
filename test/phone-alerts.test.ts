@@ -48,13 +48,12 @@ beforeEach(() => {
 });
 
 describe("/api/me/push", () => {
-  it("ties the browser to the session that turned the alerts on, and shows one", async () => {
-    mocks.targets.mockResolvedValue([device(1, "fr")]);
+  it("ties the browser to the session that turned the alerts on", async () => {
     const response = await POST(json({ endpoint, expirationTime: null, keys }));
     expect(await response.json()).toEqual({ on: true });
     expect(mocks.save).toHaveBeenCalledWith({ endpoint, ...keys }, "s1", "fr");
-    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(mocks.send.mock.calls[0][1] as string).title).toBe("Alertes activées");
+    // Chrome on Android hides a first alert of that kind as spam: the settings page confirms instead.
+    expect(mocks.targets).not.toHaveBeenCalled();
   });
 
   it("is for a signed-in user, and only for the push service of a browser", async () => {
@@ -95,7 +94,7 @@ describe("the text of an alert", () => {
     expect(read({ status: "success", mode: "active" })).toMatchObject({ body: "The result is in the run history.", url: "/autopilot" });
     expect(read({ status: "success", mode: "observe" })).toMatchObject({ title: '"Weekly update": dry run complete', url: "/autopilot" });
     expect(read({ status: "failed", mode: "active" })).toMatchObject({ title: '"Weekly update" failed', url: "/autopilot" });
-    expect(read({ status: "refused", mode: "active" }, "fr")).toMatchObject({ title: "«\u00a0Weekly update\u00a0» vous attend", url: "/approvals" });
+    expect(read({ status: "refused", mode: "active" }, "fr")).toMatchObject({ title: "«\u00a0Weekly update\u00a0» est en pause", url: "/approvals" });
   });
 
   it("cuts a very long name: the push services refuse a long message", () => {
@@ -117,9 +116,9 @@ describe("sendAlert", () => {
     await sendAlert("u1", alert);
     expect(mocks.targets).toHaveBeenCalledWith("u1");
     expect(mocks.send.mock.calls.map(([, text]) => JSON.parse(text as string).title)).toEqual([
-      "Claude Code is waiting for you",
-      "Claude Code vous attend",
-      "Claude Code is waiting for you",
+      "Claude Code asks for your approval",
+      "Claude Code demande votre accord",
+      "Claude Code asks for your approval",
     ]);
     expect(mocks.forget.mock.calls).toEqual([[`${endpoint}-2`]]);
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("secret-address");

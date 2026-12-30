@@ -7,7 +7,7 @@ import type { Message } from "@/lib/i18n/translate";
 import { readDeviceAlerts, turnAlertsOff, turnAlertsOn, type DeviceAlerts as State } from "@/lib/push/device";
 
 const HINTS: Record<State, Message> = {
-  on: "When an Autopilot workflow ends, fails or needs you, and when Claude Code waits for your approval.",
+  on: "Alerts are on. You will see one when an Autopilot workflow ends, fails or needs you, and when Claude Code waits for your approval.",
   off: "When an Autopilot workflow ends, fails or needs you, and when Claude Code waits for your approval.",
   blocked: "Alerts are blocked. Allow notifications for Nirlo in your browser settings, then reload this page.",
   unsupported: "This browser cannot show alerts.",
