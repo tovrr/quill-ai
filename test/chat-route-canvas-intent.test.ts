@@ -195,6 +195,10 @@ describe("chat route: chat or Canvas", () => {
       ];
       for (const last of ["Make the title red", "Make a bigger title and change the background", "Make a snake animation", "Mets le titre en rouge", "Build it again"]) expect(await rulesOf([...turns, ["user", last]]), last).toEqual([]);
       expect(await rulesOf([...turns, ["user", "Build an expense tracker app"]])).toEqual([CHOOSE, REACT]);
+      // A whole new thing that failed is no change to that page, even when it names a part.
+      for (const request of ["Make a quiz with a header", "Make a snake game with sidebar", "Make a portfolio with a header", "Create a quiz about color", "Make a better version of Tetris"]) {
+        expect(await rulesOf([...turns.slice(0, 2), ["user", request], ["assistant", BUILD_FAILED_TEXT], ["user", "Build it again"]]), request).toEqual([CHOOSE, REACT]);
+      }
     });
 
     it("reads a new request alone, also when only its words say that it is new", async () => {
