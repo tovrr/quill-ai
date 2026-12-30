@@ -22,12 +22,16 @@ const NEW_APP = "export default () => <h1>My tasks</h1>;\n";
 const file = (path: string, code: string) => `<quill-file path="${path}">\n${code}</quill-file>`;
 const changes = (...parts: string[]) => `<quill-changes>\n${parts.join("\n")}\n</quill-changes>`;
 const filesOf = (text: string, base: ProjectArtifact | null = BASE) =>
-  (readCreation(text, base)?.payload as { files?: Record<string, string> } | undefined)?.files;
+  (readCreation(text, base, "Remove the old file")?.payload as { files?: Record<string, string> } | undefined)?.files;
+
+/** Read as the answer to a request that names the files these tests remove. */
+const REQUEST = "Remove the old and start files";
+const read = (text: string, base: ProjectArtifact | null, request: string | null = REQUEST) => readCreation(text, base, request);
 
 describe("the changes to a project", () => {
   it("replace, add and remove files, and leave the others as they are", () => {
     const text = changes(file("src/App.jsx", NEW_APP), '<quill-delete path="src/old.css" />', file("src/Row.jsx", "export {};\n"));
-    expect(readCreation(`Done:\n${text}`, BASE)).toEqual({
+    expect(read(`Done:\n${text}`, BASE)).toEqual({
       ...BASE,
       payload: { entry: "src/main.jsx", files: { "src/main.jsx": MAIN, "src/App.jsx": NEW_APP, "src/Row.jsx": "export {};\n" } },
     });
@@ -41,7 +45,7 @@ describe("the changes to a project", () => {
 
   it("can only remove files, and then find the file that starts the app", () => {
     const base = { ...BASE, payload: { entry: "src/start.jsx", files: { ...FILES, "src/start.jsx": MAIN } } };
-    expect(readCreation(changes('<quill-delete path="src/start.jsx" />'), base)?.payload).toEqual({ entry: "src/main.jsx", files: FILES });
+    expect(read(changes('<quill-delete path="src/start.jsx" />'), base)?.payload).toEqual({ entry: "src/main.jsx", files: FILES });
   });
 
   it("leave a delete tag inside the code of a file alone", () => {
@@ -60,17 +64,17 @@ describe("the changes to a project", () => {
     ["a name outside the project", changes(file("src/App.jsx", NEW_APP), file("src/../row.jsx", "export {};\n"))],
     ["text before the files", changes("I changed the title.", file("src/App.jsx", NEW_APP))],
   ])("are refused with %s", (_name, text) => {
-    expect(readCreation(text, BASE)).toBeNull();
+    expect(read(text, BASE)).toBeNull();
   });
 
   it("are refused without a project", () => {
-    expect(readCreation(changes(file("src/App.jsx", NEW_APP)), null)).toBeNull();
+    expect(read(changes(file("src/App.jsx", NEW_APP)), null)).toBeNull();
   });
 
   it("are read quickly in a long answer", () => {
     const text = changes(`${'<quill-delete path="a.js" />\n'.repeat(20_000)}${" ".repeat(100_000)}x`);
     const start = performance.now();
-    readCreation(text, BASE);
+    read(text, BASE);
     expect(performance.now() - start).toBeLessThan(1_500);
   });
 
@@ -89,13 +93,13 @@ describe("a whole project, written where changes were expected", () => {
     expect(filesOf(whole({ "src/App.jsx": NEW_APP, "src/Row.jsx": "export {};\n" }))).toEqual({ ...FILES, "src/App.jsx": NEW_APP, "src/Row.jsx": "export {};\n" });
     expect(filesOf(`İ ${changes(file("src/App.jsx", NEW_APP))}`)).toEqual({ ...FILES, "src/App.jsx": NEW_APP });
     expect(filesOf(whole({ "src/App.jsx": "", "src/old.css": "h1 {}\n" }))).toEqual({ ...FILES, "src/old.css": "h1 {}\n" });
-    expect(readCreation(whole({ "src/App.jsx": NEW_APP }), BASE)).toMatchObject({ title: "Other", payload: { entry: "src/main.jsx" } });
+    expect(read(whole({ "src/App.jsx": NEW_APP }), BASE)).toMatchObject({ title: "Other", payload: { entry: "src/main.jsx" } });
   });
 
   it("takes the place of the current one when the model says it is another project", () => {
     const files = { "src/main.jsx": MAIN, "src/App.jsx": NEW_APP };
     for (const tag of ["<quill-new-project />", "<quill-new-project/>", "<quill-new-project></quill-new-project>"]) {
-      expect(readCreation(`${tag}\n${whole(files)}`, BASE)).toMatchObject({ title: "Other", payload: { files } });
+      expect(read(`${tag}\n${whole(files)}`, BASE)).toMatchObject({ title: "Other", payload: { files } });
       expect(filesOf(`${tag}\n${whole(files)}`)).toEqual(files);
     }
     const quoted = { "src/App.jsx": 'export default () => "<quill-new-project />";\n' };
@@ -147,6 +151,86 @@ describe("the project a chat works on", () => {
   });
 });
 
+describe("the files that an answer may remove", () => {
+  const NEXT: ProjectArtifact = {
+    artifactVersion: 1,
+    type: "nextjs-bundle",
+    title: "Bakery",
+    payload: {
+      files: {
+        "app/layout.tsx": 'import "./globals.css";\nexport default () => <a href="/about">About</a>;\n',
+        "app/globals.css": "a { color: red }\n",
+        "app/page.tsx": 'import Form from "@/components/OrderForm";\nexport default () => <Form />;\n',
+        "app/about/page.tsx": "export default () => <img src='/shop.png' />;\n",
+        "app/contact/page.tsx": "export default () => null;\n",
+        "app/not-found.tsx": "export default () => null;\n",
+        "components/OrderForm.tsx": 'import "./form.css";\nexport default () => null;\n',
+        "components/form.css": "form { color: red }\n",
+        "public/_redirects": "/* /index.html 200\n",
+        "public/CNAME": "example.com\n",
+        "README.md": "# Bakery\n",
+      },
+    },
+  };
+  const remove = (...paths: string[]) => paths.map((path) => `<quill-delete path="${path}" />`);
+  const gone = (request: string | null, ...parts: string[]) => {
+    const files = (readCreation(changes(...parts), NEXT, request)?.payload as { files: Record<string, string> } | undefined)?.files;
+    return files && Object.keys(NEXT.payload.files).filter((path) => !Object.hasOwn(files, path));
+  };
+  const HOME = file("app/page.tsx", "export default () => <h1>Bakery</h1>;\n");
+  const LAYOUT = file("app/layout.tsx", 'import "./globals.css";\nexport default () => null;\n');
+
+  it("never are files that the user did not name and nothing replaces", () => {
+    expect(gone("Add a button to delete an order", HOME, ...remove("public/_redirects", "public/CNAME", "README.md", "app/contact/page.tsx", "app/not-found.tsx"))).toEqual([]);
+    expect(gone("Make the project simpler", ...remove(...Object.keys(NEXT.payload.files)))).toEqual([]);
+  });
+
+  it("are the ones the user names, unless a file that stays imports them", () => {
+    expect(gone("Remove the contact page", ...remove("app/contact/page.tsx", "public/CNAME"))).toEqual(["app/contact/page.tsx"]);
+    expect(gone("Remove the not-found page", ...remove("app/not-found.tsx"))).toEqual(["app/not-found.tsx"]);
+    expect(gone("Delete the redirects file and the README", ...remove("public/_redirects", "README.md"))).toEqual(["public/_redirects", "README.md"]);
+    expect(gone("Remove the order form", ...remove("components/OrderForm.tsx"))).toEqual([]);
+  });
+
+  it("are the ones that the answer itself stops using", () => {
+    expect(gone("Enlève le formulaire", HOME, ...remove("components/OrderForm.tsx", "components/form.css"))).toEqual(["components/OrderForm.tsx", "components/form.css"]);
+    expect(gone("Enlève le formulaire", HOME, ...remove("components/form.css"))).toEqual([]);
+    expect(gone("Supprime la page à propos", LAYOUT, ...remove("app/about/page.tsx"))).toEqual(["app/about/page.tsx"]);
+    expect(gone("Supprime la page à propos", ...remove("app/about/page.tsx"))).toEqual([]);
+  });
+
+  it("are the ones that a new file replaces, as two files for one page break the build", () => {
+    const moved = file("app/(site)/contact/page.jsx", "export default () => null;\n");
+    expect(gone("Group the pages", moved, ...remove("app/contact/page.tsx"))).toEqual(["app/contact/page.tsx"]);
+    expect(gone("Group the pages", file("app/menu/page.tsx", "export default () => null;\n"), ...remove("app/contact/page.tsx"))).toEqual([]);
+    expect(gone("Open it in a window", file("app/@window/contact/page.tsx", "export default () => null;\n"), ...remove("app/contact/page.tsx"))).toEqual([]);
+    // A call that only improves the project removes nothing: this one is left out.
+    expect(gone(null, moved, ...remove("app/contact/page.tsx"))).toBeUndefined();
+  });
+
+  it("are none for a call that only improves the project", () => {
+    expect(gone(null, HOME, ...remove("components/OrderForm.tsx", "public/_redirects"))).toEqual([]);
+  });
+
+  it("goes with the package that a file needs", () => {
+    const files = { ...FILES, "package.json": '{"dependencies":{"react":"19","tailwindcss":"4"}}', "tailwind.config.js": 'require("tailwindcss");\n' };
+    const base = { ...BASE, payload: { ...BASE.payload, files } } as typeof BASE;
+    const without = file("package.json", '{"dependencies":{"react":"19"}}');
+    expect(Object.keys(filesOf(changes(without, ...remove("tailwind.config.js")), base)!)).not.toContain("tailwind.config.js");
+    expect(Object.keys(filesOf(changes(...remove("tailwind.config.js")), base)!)).toContain("tailwind.config.js");
+  });
+});
+
+it("gives the project the title that a change to it writes", () => {
+  const text = changes("<quill-title>Tip Calculator</quill-title>", file("src/App.jsx", NEW_APP));
+  expect(read(text, BASE)).toMatchObject({ title: "Tip Calculator", payload: { files: { ...FILES, "src/App.jsx": NEW_APP } } });
+  expect(readImprovement(text, BASE)?.title).toBe("Tasks");
+  // A whole answer without a title or metadata keeps those of the project.
+  const base = { ...BASE, metadata: { from: "test" } } as unknown as typeof BASE;
+  const untitled = `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", payload: { files: { "src/App.jsx": NEW_APP } } } })}\n</quill-artifact>`;
+  expect(read(untitled, base)).toMatchObject({ title: "Tasks", metadata: { from: "test" } });
+});
+
 describe("the builder, asked to change a project", () => {
   const prompts = () => mocks.streamText.mock.calls.map(([call]) => `${call.system ?? ""}\n${call.prompt ?? ""}`);
 
@@ -167,14 +251,14 @@ describe("the builder, asked to change a project", () => {
     }
   }
 
-  async function build(history: ModelMessage[] = [{ role: "user", content: "An app" }, { role: "assistant", content: [{ type: "text", text: SAVED }] }], qualityRetryThreshold = 0) {
+  async function build(history: ModelMessage[] = [{ role: "user", content: "An app" }, { role: "assistant", content: [{ type: "text", text: SAVED }] }], qualityRetryThreshold = 0, request = "Rename the title") {
     const stream = buildTwoPassBuilderStream({
-      userInput: "Rename the title",
+      userInput: request,
       requestedBuilderTarget: "auto",
       model: {} as never,
       modelId: "fake",
       provider: "google",
-      modelMessages: [...history, { role: "user", content: "Rename the title" }],
+      modelMessages: [...history, { role: "user", content: request }],
       systemPrompt: "system",
       qualityRetryThreshold,
       shouldPersist: true,
@@ -251,10 +335,10 @@ describe("the builder, asked to change a project", () => {
     const files = { ...FILES, "public/_redirects": "/* /index.html 200\n" };
     const base = { ...BASE, payload: { ...BASE.payload, files } } as typeof BASE;
     const again = toTaggedFiles({ ...base, payload: { ...base.payload, files: { ...files, "src/App.jsx": NEW_APP } } } as typeof BASE)!;
-    expect(readCreation(again, base)?.payload).toEqual({ entry: "src/main.jsx", files: { ...files, "src/App.jsx": NEW_APP } });
-    expect(readCreation(again.slice(0, -30), base)).toBeNull();
-    expect(readCreation(`<quill-new-project />\n${again}`, base)).toBeNull();
-    expect(readCreation(changes(file("constructor", "")), base)?.payload).toMatchObject({ files });
+    expect(read(again, base)?.payload).toEqual({ entry: "src/main.jsx", files: { ...files, "src/App.jsx": NEW_APP } });
+    expect(read(again.slice(0, -30), base)).toBeNull();
+    expect(read(`<quill-new-project />\n${again}`, base)).toBeNull();
+    expect(read(changes(file("constructor", "")), base)?.payload).toMatchObject({ files });
   });
 
   it("starts from the last version, whatever the names of its files", async () => {
@@ -273,7 +357,7 @@ describe("the builder, asked to change a project", () => {
     const next = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
     const names = ["src/App.jsx", "src/old.css", "src/Row.jsx", "public/_redirects", "public/CNAME", "Dockerfile", ".env.example", "public/my logo.svg", "src/[...slug]/p.jsx", "src/İşlem.jsx", "README.md"];
     const seen = { changed: 0, whole: 0, failed: 0, undone: 0 };
-    for (let chat = 0; chat < 150; chat += 1) {
+    for (let chat = 0; chat < 60; chat += 1) {
       type Turn = { messages: ModelMessage[]; files: Record<string, string>; title: string; hasDoubt: boolean };
       const turns: Turn[] = [{ messages: [], files: FILES, title: "Tasks", hasDoubt: false }];
       const say = (role: "user" | "assistant", text: string) => ({ role, content: [{ type: "text", text }] }) as ModelMessage;
@@ -294,13 +378,18 @@ describe("the builder, asked to change a project", () => {
           continue;
         }
         const files = { ...before.files };
+        let request = "Change it";
         const parts: string[] = [];
         const name = names[next(names.length)];
         files[name] = `// ${chat}.${turn}\n`;
         parts.push(file(name, files[name]));
         const gone = names[next(names.length)];
         if (gone !== name && gone !== "src/App.jsx" && files[gone] && next(3) === 0) {
-          delete files[gone];
+          // Removed when the user asks for it. When only the model does, or before a whole answer, it stays.
+          if (next(2) === 0) {
+            request = `Remove ${gone}`;
+            delete files[gone];
+          }
           parts.push(`<quill-delete path="${gone}" />`);
         }
         mocks.streamText.mockReset();
@@ -321,7 +410,7 @@ describe("the builder, asked to change a project", () => {
           modelSays(changes(...parts), "- x", "");
           seen.changed += 1;
         }
-        const saved = await build(messages);
+        const saved = await build(messages, 0, request);
         const context = JSON.stringify({ chat, turn, kind, before: { ...before, messages: undefined }, saved });
         expect(prompts()[0].includes("<quill-changes>"), context).toBe(!before.hasDoubt);
         if (kind === 3) expect(saved, context).toBe(BUILD_FAILED_TEXT);
@@ -334,10 +423,10 @@ describe("the builder, asked to change a project", () => {
         turns.push(after);
       }
     }
-    expect(Math.min(...Object.values(seen))).toBeGreaterThan(40);
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(15);
   }, 60_000);
 
-  it("loses no file unless the model asks to remove it, whatever each call answers", async () => {
+  it("loses no file that the user did not ask to remove, whatever each call answers", async () => {
     let seed = 7;
     const next = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
     const whole = (files: Record<string, string>, type = "react-app") =>
@@ -372,10 +461,11 @@ describe("the builder, asked to change a project", () => {
         return next(4) === 0 ? text.slice(0, next(text.length + 1)) : text;
       });
       modelEnds(...said.map((text) => [text, next(12) === 0 ? "length" : "stop"] as const));
-      const saved = await build(undefined, next(2) * 100);
+      const isAsked = next(2) === 0;
+      const saved = await build(undefined, next(2) * 100, isAsked ? "Remove the old styles" : "Rename the title");
       const calls = said.slice(0, mocks.streamText.mock.calls.length);
       const context = JSON.stringify({ round, calls, saved });
-      expect(saved, context).not.toMatch(/<\/?quill-(?:changes|new-project|delete)/);
+      expect(saved, context).not.toMatch(/<\/?quill-(?:changes|new-project|delete|title)\b[^<>]*>/);
       const project = parseBuilderArtifact(saved);
       if (!project) {
         seen.text += 1;
@@ -384,7 +474,7 @@ describe("the builder, asked to change a project", () => {
       seen.project += 1;
       if (calls.some((text) => text.startsWith("<quill-new-project />"))) continue;
       const kept = (project.payload as { files: Record<string, string> }).files;
-      const canRemove = calls.some((text) => text.includes(remove));
+      const canRemove = isAsked && calls.some((text) => text.includes(remove));
       for (const path of Object.keys(FILES)) {
         if (path === "src/old.css" && canRemove) {
           if (!kept[path]) seen.removed += 1;

@@ -1,26 +1,38 @@
 import type { ModelMessage } from "ai";
 import { inferEntryFromFiles, parseBuilderArtifact, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
+import { allowedDeletes, isReplaced } from "@/lib/builder/project-deletes";
 import { splitTaggedFiles } from "@/lib/builder/tagged-files";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 
 export type ProjectArtifact = Extract<BuilderArtifact, { type: "react-app" | "nextjs-bundle" }>;
 
-/** How the model writes changes to a project: the files that change, and the others stay as they are. */
-export const CHANGES_FORMAT = [
-  "Write only the files that change, inside <quill-changes> instead of <quill-artifact>:",
-  "<quill-changes>",
+const FILES_FORMAT = [
   '<quill-file path="path/of/the/file.jsx">',
   "the full new code of the file, from its first line to its last",
   "</quill-file>",
-  '<quill-delete path="path/of/another-file.jsx" />',
+];
+const PATH_RULE =
+  "To change a file, write it under the exact path it has in the current project. Every file you do not write stays exactly as it is. A new file is written the same way.";
+
+/** How a call that improves a project writes its changes: it removes no file. */
+export const CHANGES_FORMAT = [
+  "Write only the files that change, inside <quill-changes> instead of <quill-artifact>:",
+  "<quill-changes>",
+  ...FILES_FORMAT,
   "</quill-changes>",
-  "To change a file, write it under the exact path it has in the current project. Every file you do not write stays exactly as it is. A new file is written the same way. Use <quill-delete> only for a file that nothing uses any more.",
+  `${PATH_RULE} Keep every file of the project.`,
 ].join("\n");
 
 /** For an answer to the user, who may also ask for something else than a change. */
 export const PROJECT_CHANGES_RULE = [
   "To change the current project:",
-  CHANGES_FORMAT,
+  "Write only the files that change, inside <quill-changes> instead of <quill-artifact>:",
+  "<quill-changes>",
+  ...FILES_FORMAT,
+  '<quill-delete path="path/of/another-file.jsx" />',
+  "</quill-changes>",
+  `${PATH_RULE} Use <quill-delete> only for a file that the user asks to remove, or that a file you write replaces.`,
+  "When a change turns the project into something else, write <quill-title>its new title</quill-title> first, inside <quill-changes>.",
   "Only when the user asks for a different project instead of the current one, write <quill-new-project /> and then a whole <quill-artifact>. For a page or a document, write a whole <quill-artifact>.",
 ].join("\n");
 
@@ -67,14 +79,21 @@ function withFiles(base: ProjectArtifact, files: Record<string, string>): Projec
   return { ...base, payload: { ...base.payload, files, entry: isKept ? entry : inferEntryFromFiles(files) } } as ProjectArtifact;
 }
 
+/** What the user asked, or null for a call that only improves the project: it removes no file. */
+type Request = string | null;
+
+const TITLE = /^\s*<quill-title>([^<>\n]{1,200})<\/quill-title>/i;
+
 /** `base` with the changes of an answer, or null when one of them cannot be read: half a change breaks the project. */
-function applyChanges(text: string, base: ProjectArtifact): ProjectArtifact | null {
+function applyChanges(text: string, base: ProjectArtifact, request: Request): ProjectArtifact | null {
   const start = text.search(CHANGES_OPEN);
   const end = [...text.matchAll(CHANGES_CLOSE)].at(-1)?.index ?? -1;
   // Without its end, the block may lack files.
   if (start < 0 || end < start) return null;
   if (OUTSIDE.test(text.slice(0, start)) || OUTSIDE.test(text.slice(end))) return null;
-  const body = text.slice(start + "<quill-changes>".length, end).replace(NEXT_BLOCK, "$1").trim();
+  const block = text.slice(start + "<quill-changes>".length, end);
+  const title = TITLE.exec(block)?.[1].trim();
+  const body = block.replace(TITLE, "").replace(NEXT_BLOCK, "$1").trim();
   const deleted: string[] = [];
   const outside = body.replace(DELETES, (_all, before: string, tags: string) => {
     for (const [, path] of tags.matchAll(DELETED_PATH)) deleted.push(knownPath(path.trim(), base));
@@ -85,14 +104,18 @@ function applyChanges(text: string, base: ProjectArtifact): ProjectArtifact | nu
   if (written?.header) return null;
 
   const files = { ...base.payload.files };
-  for (const path of deleted) delete files[path];
   for (const [name, code] of Object.entries(written?.files ?? {})) {
     const path = knownPath(name, base);
     const current = codeOf(base.payload.files, path);
     if (current === undefined ? !isNewPath(path) : isBlank(code) && !isBlank(current)) return null;
     files[path] = code;
   }
-  return Object.keys(files).length > 0 ? readable(withFiles(base, files)) : null;
+  // A file written again in the same answer is not removed.
+  const asked = deleted.filter((path) => files[path] === base.payload.files[path]);
+  // Both files would stay, and two files for one page break the build: the project was better before.
+  if (request === null && asked.some((path) => isReplaced(path, base.payload.files, files))) return null;
+  for (const path of request === null ? [] : allowedDeletes(asked, base.payload.files, files, request)) delete files[path];
+  return Object.keys(files).length > 0 ? readable(withFiles(request !== null && title ? { ...base, title } : base, files)) : null;
 }
 
 /** The project, when it can be read again once saved: the next change starts from it. */
@@ -130,30 +153,30 @@ function mergeProject(answer: ProjectArtifact, base: ProjectArtifact): ProjectAr
  * A whole `base` written again with tags. The parser takes no name such as "public/_redirects" there,
  * which the project may have.
  */
-function readWholeAsChanges(text: string, base: ProjectArtifact): ProjectArtifact | null {
+function readWholeAsChanges(text: string, base: ProjectArtifact, request: Request): ProjectArtifact | null {
   const body = /<quill-artifact>([\s\S]*)<\/quill-artifact>/i.exec(text)?.[1];
   const header = body && splitTaggedFiles(body)?.header;
   if (!body || !header?.includes(`"${base.type}"`) || text.search(NEW_PROJECT) >= 0) return null;
-  return applyChanges(`<quill-changes>${body.slice(body.indexOf(header) + header.length)}</quill-changes>`, base);
+  return applyChanges(`<quill-changes>${body.slice(body.indexOf(header) + header.length)}</quill-changes>`, base, request);
 }
 
 /**
  * The creation in an answer: changes to `base`, the project the model was given, or a whole creation.
- * A file of `base` goes away only when the answer says so: with a delete tag, with the tag of a new
- * project, or with a creation of another kind.
+ * A file of `base` goes away only with a delete tag that `allowedDeletes` accepts, with the tag of a
+ * new project, or with a creation of another kind.
  */
-export function readCreation(text: string, base: ProjectArtifact | null, mayBeNew = true): BuilderArtifact | null {
-  if (hasChanges(text)) return base && applyChanges(text, base);
+export function readCreation(text: string, base: ProjectArtifact | null, request: Request): BuilderArtifact | null {
+  if (hasChanges(text)) return base && applyChanges(text, base, request);
   const artifact = parseBuilderArtifact(text);
-  if (!artifact && base) return readWholeAsChanges(text, base);
+  if (!artifact && base) return readWholeAsChanges(text, base, request);
   if (!base || !isProject(artifact) || artifact.type !== base.type) return artifact;
-  const isNew = mayBeNew && text.slice(0, text.search(ARTIFACT_OPEN)).search(NEW_PROJECT) >= 0;
+  const isNew = request !== null && text.slice(0, text.search(ARTIFACT_OPEN)).search(NEW_PROJECT) >= 0;
   return isNew ? artifact : mergeProject(artifact, base);
 }
 
 /** An improved `current`, from a call that was asked for changes only: never another creation in its place. */
 export function readImprovement(text: string, current: ProjectArtifact): ProjectArtifact | null {
-  const improved = readCreation(text, current, false);
+  const improved = readCreation(text, current, null);
   return isProject(improved) && improved.type === current.type ? improved : null;
 }
 

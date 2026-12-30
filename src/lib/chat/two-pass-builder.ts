@@ -101,7 +101,7 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
     "Review the draft artifact and return concise, actionable issues only.",
     "First compare the draft with the user request: list what it names and the draft lacks or does not make work, then what the draft adds without being asked.",
     "Then check: artifact validity, mobile responsiveness, accessibility basics, visual hierarchy, and implementation completeness.",
-    "Never suggest a section or feature the request does not call for. Parts kept from earlier turns of an edited artifact are fine.",
+    "Never suggest a section or feature the request does not call for. Parts kept from earlier turns of an edited artifact are fine. Never suggest removing a file.",
     "Return max 10 bullets, ordered by impact.",
     "",
     "User request:",
@@ -478,6 +478,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
   const reportModelError = ({ error }: { error: unknown }) => onStreamError?.(error);
 
   const safeUserInput = userInput ? sanitizeForPrompt(userInput) : null;
+  const request = safeUserInput ?? "";
   // The compaction summary keeps its tags, role labels and line breaks; its text is sanitized.
   const sanitizedMessages = sanitizeMessagesKeepingSummary(modelMessages || [], compactionSummary, sanitizeForPrompt);
   // Asked to change a project, the model writes only the files it changes.
@@ -577,7 +578,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         writer.write({ type: "finish", finishReason: "stop" });
         return;
       }
-      const draftArtifact = readCreation(draft.text, base);
+      const draftArtifact = readCreation(draft.text, base, request);
       const draftProject = isProject(draftArtifact) ? draftArtifact : null;
       const draftText = draftProject ? toModelText(draftProject) : draft.text;
       // A pass that writes the whole creation again takes about as long as the draft did.
@@ -603,7 +604,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       };
       const rewrite = await improve();
 
-      const rewritten = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null)) : null;
+      const rewritten = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null, request)) : null;
       let finalText = isProject(rewritten) ? toModelText(rewritten) : (rewrite?.text ?? draftText);
       let finalMetadata = rewrite ? rewrite.providerMetadata : draft.providerMetadata;
 
@@ -647,7 +648,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       if (!artifact && !isRestarted && (isLostChange || readSharedCreation(finalText)) && hasTimeFor(fullPassMs, deadlineAt)) {
         const system = `${draftSystem}\n\n${UNREADABLE_DRAFT_RULE}`;
         const restart = await runPass("restart", { system, messages: safeModelMessages });
-        artifact = restart.incomplete ? null : readCreation(restart.text, base);
+        artifact = restart.incomplete ? null : readCreation(restart.text, base, request);
         if (artifact) {
           finalText = isProject(artifact) ? toModelText(artifact) : restart.text;
           finalMetadata = restart.providerMetadata;
@@ -678,7 +679,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             .join("\n");
 
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
-          const retriedArtifact = retry.incomplete ? null : isProject(artifact) ? readImprovement(retry.text, artifact) : readCreation(retry.text, null);
+          const retriedArtifact = retry.incomplete ? null : isProject(artifact) ? readImprovement(retry.text, artifact) : readCreation(retry.text, null, request);
           if (retriedArtifact) {
             const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({
