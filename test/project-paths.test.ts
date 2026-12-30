@@ -154,5 +154,7 @@ describe("the files that leave Nirlo", () => {
     expect(JSON.parse(json)).toEqual([{ path: "a.ts", text: code }, { path: "l’été.ts", text: "" }]);
     // Windows PowerShell 5.1 does not know it.
     expect(text).not.toContain("-AsHashtable");
+    const [, afterInstall, afterBuild] = text.split(/^  npm .*$/m);
+    for (const next of [afterInstall, afterBuild]) expect(next).toMatch(/^\n  if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}\n/);
   });
 });

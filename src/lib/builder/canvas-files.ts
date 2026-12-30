@@ -57,8 +57,11 @@ function createNextJsSetupScript(files: Record<string, string>): string {
     'Write-Host "Next.js bundle files written to $Target"',
     "Push-Location -LiteralPath $Target",
     "try {",
+    // A program that fails does not stop PowerShell. npm has said why, and the files stay in place.
     "  npm install",
+    "  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
     "  npm run build",
+    "  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
     '  Write-Host "Bundle validated. Run: npm run dev"',
     "} finally {",
     "  Pop-Location",
