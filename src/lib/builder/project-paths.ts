@@ -2,13 +2,19 @@
 const RESERVED = /^(?:(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(?:\.|$)|(?:\.git|git~\d+)$)/i;
 const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 
+/** After the name, not before it: Next.js gives no address to a folder that starts with "_". */
+const mark = (name: string) => name.replace(/^\.?[^.]+/, "$&_");
+
 function segment(text: string): string {
   // Windows drops the dots and spaces at the end of a name.
   const name = text.replace(INVISIBLE, "").replace(/[<>:"|?*]/g, "_").trim().replace(/[. ]+$/, "");
-  return RESERVED.test(name) ? `_${name}` : name;
+  return RESERVED.test(name) ? mark(name) : name;
 }
 
-/** A path of a project, inside its own folder and valid on every system. An ordinary path stays as it is. */
+/**
+ * A path of a project, inside its own folder and valid on every system. An ordinary path stays as
+ * it is. Only the name changes: an import or a link to a renamed file has to be corrected by hand.
+ */
 export function projectPath(path: string): string {
   return path.split(/[\\/]+/).map(segment).filter(Boolean).join("/") || "file";
 }
@@ -22,7 +28,7 @@ export function withProjectPaths<T>(files: Record<string, T>): Record<string, T>
     entries.map(([path, content]) => {
       let name = projectPath(path);
       if (name === path) return [name, content];
-      while (taken.has(name.toLowerCase())) name = name.replace(/[^/]*$/, (file) => `_${file}`);
+      while (taken.has(name.toLowerCase())) name = name.replace(/[^/]*$/, mark);
       taken.add(name.toLowerCase());
       return [name, content];
     }),

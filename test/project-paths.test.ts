@@ -49,12 +49,14 @@ describe("projectPath", () => {
     ["\\\\server\\share\\a.ts", "server/share/a.ts"],
     ["a.txt:other", "a.txt_other"],
     ["a.ts. .", "a.ts"],
-    ["src/aux.ts", "src/_aux.ts"],
-    ["NUL", "_NUL"],
-    ["com1 .txt", "_com1 .txt"],
-    [".git/config", "_.git/config"],
-    [".g\u200bit/config", "_.git/config"],
-    ["GIT~1/config", "_GIT~1/config"],
+    ["src/aux.ts", "src/aux_.ts"],
+    ["src/aux.test.ts", "src/aux_.test.ts"],
+    ["app/con/page.tsx", "app/con_/page.tsx"],
+    ["NUL", "NUL_"],
+    ["com1 .txt", "com1 _.txt"],
+    [".git/config", ".git_/config"],
+    [".g\u200bit/config", ".git_/config"],
+    ["GIT~1/config", "GIT~1_/config"],
     ["a\n\u202eb.ts", "ab.ts"],
     ["..", "file"],
     ["", "file"],
@@ -66,7 +68,7 @@ describe("projectPath", () => {
 
 describe("withProjectPaths", () => {
   it("loses no file when two paths become the same", () => {
-    expect(withProjectPaths({ "../a.ts": 1, "a.ts": 2, "/A.ts": 3 })).toEqual({ "_a.ts": 1, "a.ts": 2, "__A.ts": 3 });
+    expect(withProjectPaths({ "../a.ts": 1, "a.ts": 2, "/A.ts": 3 })).toEqual({ "a_.ts": 1, "a.ts": 2, "A__.ts": 3 });
   });
 
   it("keeps the files and their order", () => {
