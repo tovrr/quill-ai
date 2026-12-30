@@ -1,6 +1,8 @@
 // What the Canvas's "Copy" and "Save" give: the user's own content, never the artifact envelope.
 // A whole project is saved as a ZIP by src/lib/export/client.ts.
 
+import { withProjectPaths } from "@/lib/builder/project-paths";
+
 export interface CanvasFile {
   name: string;
   mime: string;
@@ -29,7 +31,12 @@ export const setupScriptFile = (files: Record<string, string>): CanvasFile => ({
 });
 
 function createNextJsSetupScript(files: Record<string, string>): string {
-  const escaped = JSON.stringify(files, null, 2).replace(/<\//g, "<\\/");
+  // Plain ASCII without a single quote, so that accents, quotes and emoji come back as written
+  // whatever encoding PowerShell expects.
+  const escaped = JSON.stringify(withProjectPaths(files), null, 2).replace(
+    /[^\n\x20-\x7e]|'/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 
   return [
     '$ErrorActionPreference = "Stop"',
@@ -43,7 +50,7 @@ function createNextJsSetupScript(files: Record<string, string>): string {
     "  $fullPath = Join-Path $Target $path",
     "  $dir = Split-Path $fullPath -Parent",
     "  if ($dir) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }",
-    "  Set-Content -Path $fullPath -Value $files[$path] -Encoding UTF8",
+    "  Set-Content -LiteralPath $fullPath -Value $files[$path] -Encoding UTF8",
     "}",
     'Write-Host "Next.js bundle files written to $Target"',
     "Push-Location $Target",
