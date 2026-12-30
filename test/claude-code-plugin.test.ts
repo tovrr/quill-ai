@@ -72,6 +72,12 @@ describe("the files of the plugin", () => {
     expect(manifest.userConfig.strict_mode).toMatchObject({ type: "boolean", default: false });
   });
 
+  it("carry the license of the repository and a README with the install command", () => {
+    const text = (path: string) => readFileSync(path, "utf8");
+    expect(text("integrations/claude-code/LICENSE")).toBe(text("LICENSE"));
+    expect(text("integrations/claude-code/README.md")).toContain("claude plugin install nirlo@nirlo");
+  });
+
   it("check an action before it runs, report it in the background after, and leave reads out", () => {
     const { hooks } = read("integrations/claude-code/hooks/hooks.json");
     expect(Object.keys(hooks)).toEqual(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
