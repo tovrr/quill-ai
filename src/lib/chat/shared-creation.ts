@@ -1,4 +1,5 @@
 import { inferBundleTypeFromFiles, type BuilderArtifactType } from "@/lib/builder/artifacts";
+import { hasTaggedFiles } from "@/lib/builder/tagged-files";
 
 export type SharedCreation = { type: BuilderArtifactType; title: string | null };
 
@@ -53,7 +54,7 @@ function hasTaggedCreation(content: string): boolean {
   if (/^\s*(?:```\w*\s*)?<quill-artifact/i.test(content)) return true;
   for (const { index, 0: tag } of content.matchAll(TAG)) {
     const after = content.slice(index + tag.length, index + tag.length + TAG_REACH);
-    if (JSON_START.test(after) || HTML.test(after)) return true;
+    if (JSON_START.test(after) || HTML.test(after) || hasTaggedFiles(after)) return true;
   }
   return /<quill-artifact>/i.test(content) && HTML.test(content);
 }

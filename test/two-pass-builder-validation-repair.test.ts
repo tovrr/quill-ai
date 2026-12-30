@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +21,8 @@ vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordMo
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuilderMetric }));
 // The real validator runs: these tests cover the whole path from model output to the note.
 
+import { parseBuilderArtifact, type BuilderArtifact } from "@/lib/builder/artifacts";
+import { toTaggedFiles } from "@/lib/builder/tagged-files";
 import { REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import {
   buildTwoPassBuilderStream,
@@ -65,17 +68,18 @@ function modelSays(...texts: string[]) {
 
 type Chunk = { type: string; id?: string; delta?: string };
 
-async function run(qualityRetryThreshold = 0): Promise<Chunk[]> {
+async function run(qualityRetryThreshold = 0, improveUntil?: number, modelMessages: ModelMessage[] = []): Promise<Chunk[]> {
   const stream = buildTwoPassBuilderStream({
     userInput: "A hello world React app",
     requestedBuilderTarget: "react-app",
     model: {} as never,
     modelId: "fake-model-id",
     provider: "google",
-    modelMessages: [],
+    modelMessages,
     systemPrompt: "system",
     // No quality retry: these tests count the validation repair call alone.
     qualityRetryThreshold,
+    improveUntil,
     shouldPersist: true,
     userId: "user-1",
     chatId: "chat-1",
@@ -286,5 +290,52 @@ describe("the instructions of the request", () => {
     // The second call is the critic: it writes a list of advice, not the creation.
     for (const call of [calls[0], ...calls.slice(2)]) expect(call.system).toBe("system");
     prompts.forEach((prompt, index) => expect(calls[index + 2].prompt).toMatch(prompt));
+  });
+});
+
+describe("a draft that left no time for a rewrite", () => {
+  it("still has its errors repaired", async () => {
+    modelSays(envelope(BROKEN_FILES), envelope(GOOD_FILES));
+    const text = textOf(await run(0, Date.now()), "final");
+    expect(mocks.streamText).toHaveBeenCalledTimes(2);
+    expect(text).toContain("</main>");
+    expect(text).not.toContain("Heads-up");
+  });
+
+  it("costs no other call when nothing is wrong", async () => {
+    modelSays(envelope(GOOD_FILES));
+    await run(0, Date.now());
+    expect(mocks.streamText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a Next.js project written in tags", () => {
+  const project = (code: string): BuilderArtifact => ({
+    artifactVersion: 1,
+    type: "nextjs-bundle",
+    title: "Site",
+    payload: { files: { "app/page.tsx": code, "package.json": "{}\n" } },
+  });
+  const GOOD = project("export default function Page() {\n  return <p>Hello</p>;\n}\n");
+  const BROKEN = project("export default function Page() {\n  return <p>Hello;\n}\n");
+  const json = (artifact: BuilderArtifact) => `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact })}\n</quill-artifact>`;
+
+  it("is shown and saved as JSON, while the model reads and repairs it in tags", async () => {
+    const history: ModelMessage[] = [
+      { role: "user", content: "Build a site" },
+      // As the SDK converts them: a list of parts.
+      { role: "assistant", content: [{ type: "text", text: json(GOOD) }] },
+      { role: "user", content: "Say hello" },
+    ];
+    modelSays(toTaggedFiles(BROKEN)!, "critique", toTaggedFiles(project("export default function Page() {\n  return <b>Hello;\n}\n"))!, toTaggedFiles(GOOD)!);
+    const shown = textOf(await run(0, undefined, history), "final");
+    const saved = mocks.saveMessage.mock.calls[0][0].content;
+    for (const text of [shown, saved]) {
+      expect(text).not.toContain("<quill-file");
+      expect(parseBuilderArtifact(text)).toEqual(GOOD);
+    }
+    const calls = mocks.streamText.mock.calls.map(([call]) => call);
+    expect(JSON.stringify(calls[0].messages[1])).toContain("<quill-file path=");
+    expect(calls[3].prompt).toContain('<quill-file path="app/page.tsx">\nexport default');
   });
 });

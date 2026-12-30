@@ -64,6 +64,8 @@ function normalize(rel: string): string | null {
   return path.relative(VIRTUAL_BASE, dest).split(path.sep).join("/");
 }
 
+const DECLARATION_FILE = /\.d\.[cm]?ts$/i;
+
 const transpile = (ts: typeof TypeScript, file: string, content: string) =>
   ts.transpileModule(content, {
     fileName: file,
@@ -80,7 +82,7 @@ function syntaxIssues(ts: typeof TypeScript, file: string, content: string): Val
   // Syntax only: the bundle's dependencies (react, next, @types) are not here, so a type check
   // would report every import. transpileModule reports the parser's diagnostics, JSX included.
   // A declaration file has no output, and the compiler throws on it.
-  if (/\.d\.[cm]?ts$/i.test(file)) return [];
+  if (DECLARATION_FILE.test(file)) return [];
   const out = transpile(ts, file, content);
   return (out.diagnostics ?? []).map((d) => {
     const pos = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start) : null;
@@ -104,20 +106,25 @@ function jsonIssue(file: string, content: string): ValidationIssue | null {
 
 /** The packages the React preview has (react-preview-html.ts). */
 const PREVIEW_PACKAGES = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime"]);
-const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec|d))\.[cm]?[jt]sx?$/i;
+const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec))\.[cm]?[jt]sx?$/i;
 
-/** The packages a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
+/** The packages and the path aliases a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
 function packageIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
-  if (BUILD_FILE.test(file)) return [];
+  if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
   // Read from the output: an import of types only is gone there, as it is in the preview.
   const names = ts.preProcessFile(transpile(ts, file, content).outputText, true, true).importedFiles.map((ref) => ref.fileName);
-  return [...new Set(names)]
+  const unknown = [...new Set(names)];
+  const aliases = unknown
+    .filter((name) => /^(?:[@~]?\/|#)/.test(name))
+    .map((name) => ({ file, kind: "import" as const, message: `The preview has no alias for "${name}": import the file by its relative path` }));
+  const packages = unknown
     .filter((name) => /^(?:@[\w.-]+\/)?[\w-]/.test(name) && !name.includes(":") && !PREVIEW_PACKAGES.has(name))
     .map((name) => ({
       file,
       kind: "import" as const,
       message: `The preview has no package "${name}": write what it does in the files of the app`,
     }));
+  return [...aliases, ...packages];
 }
 
 /** `export default App;` in a file that names App nowhere else: the model renamed the component. */

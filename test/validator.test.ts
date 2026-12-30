@@ -124,6 +124,7 @@ describe("validateGeneratedModule: packages of a React app", () => {
     "src/a.css": "",
     "src/again.js": 'import { v4 } from "uuid"; import { v5 } from "uuid";',
     "vite.config.js": 'import { defineConfig } from "vite";',
+    "src/my types.d.ts": 'import type { X } from "x";\nexport type Y = X;',
     "src/App.test.jsx": 'import { render } from "@testing-library/react";',
   };
 
@@ -131,6 +132,7 @@ describe("validateGeneratedModule: packages of a React app", () => {
     const { success, issues } = await validateGeneratedModule(files, true);
     expect(success).toBe(false);
     expect(issues?.map(({ file, kind, message }) => [file, kind, /"(.+)"/.exec(message)?.[1]])).toEqual([
+      ["src/main.jsx", "import", "@/lib/x"],
       ["src/main.jsx", "import", "uuid"],
       ["src/main.jsx", "import", "@dnd/core"],
       ["src/again.js", "import", "uuid"],
