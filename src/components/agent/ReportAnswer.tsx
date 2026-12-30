@@ -1,34 +1,51 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason } from "@/lib/chat/answer-report";
+import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason, type ReportResult } from "@/lib/chat/answer-report";
 
 export type ReportStep = "choose" | "sending" | "sent" | "failed";
 
+/** Sends the report, then shows what happened. A window that was wrong about the account says so before a retry. */
+export async function submitReport(
+  send: () => Promise<ReportResult>,
+  show: { step: (step: ReportStep) => void; signedIn: (signedIn: boolean) => void },
+) {
+  show.step("sending");
+  const result = await send().catch((): ReportResult => ({ sent: false }));
+  if (result.signedIn !== undefined) show.signedIn(result.signedIn);
+  show.step(result.sent ? "sent" : "failed");
+}
+
 export function ReportAnswerDialog({
-  signedIn,
+  signedIn: signedInAtLoad,
   onSend,
   onClose,
 }: {
   signedIn: boolean;
-  onSend: (reason: ReportReason) => Promise<boolean>;
+  onSend: (reason: ReportReason, signedIn: boolean) => Promise<ReportResult>;
   onClose: () => void;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [step, setStep] = useState<ReportStep>("choose");
 
+  const [signedIn, setSignedIn] = useState(signedInAtLoad);
+  // The window has no Radix trigger to give the focus back to: remember what had it.
+  const openerRef = useRef<Element | null>(null);
+
   const send = async () => {
-    if (!reason) return;
-    setStep("sending");
-    setStep((await onSend(reason).catch(() => false)) ? "sent" : "failed");
+    if (reason) await submitReport(() => onSend(reason, signedIn), { step: setStep, signedIn: setSignedIn });
   };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md">
+      <DialogContent
+        className="w-[calc(100%-2rem)] max-w-md"
+        onOpenAutoFocus={() => { openerRef.current = document.activeElement; }}
+        onCloseAutoFocus={() => { if (openerRef.current instanceof HTMLElement) openerRef.current.focus(); }}
+      >
         <DialogHeader className="pr-6">
           <ReportHeading step={step} signedIn={signedIn} />
         </DialogHeader>
@@ -84,14 +101,13 @@ export function ReportForm({
   const sending = step === "sending";
   return (
     <>
-      <div role="radiogroup" aria-label={t("Report this answer")} className="mt-4 space-y-2">
+      <div role="group" aria-label={t("Report this answer")} className="mt-4 space-y-2">
         {REPORT_REASONS.map((id) => (
           <Button
             key={id}
             type="button"
             variant="outline"
-            role="radio"
-            aria-checked={reason === id}
+            aria-pressed={reason === id}
             disabled={sending}
             onClick={() => onReason(id)}
             className={`h-11 w-full justify-start font-normal ${reason === id ? "border-quill-accent" : ""}`}

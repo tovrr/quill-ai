@@ -919,7 +919,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             {reporting && onReport && (
               <ReportAnswerDialog
                 signedIn={signedIn}
-                onSend={(reason) => onReport(assistantPlainText, reason)}
+                onSend={(reason, shownSignedIn) => onReport(assistantPlainText, reason, shownSignedIn)}
                 onClose={() => setReporting(false)}
               />
             )}

@@ -2,9 +2,9 @@ import type { UIMessage } from "ai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
-import { ReportForm, reportQuestion, type ReportStep } from "@/components/agent/ReportAnswer";
+import { ReportForm, reportQuestion, submitReport, type ReportStep } from "@/components/agent/ReportAnswer";
 import { LocaleProvider } from "@/components/LocaleProvider";
-import { REPORT_REASON_LABELS, REPORT_REASONS, REPORTED_ANSWER_MAX_CHARS, sendAnswerReport, type ReportReason } from "@/lib/chat/answer-report";
+import { REPORT_REASON_LABELS, REPORT_REASONS, REPORTED_ANSWER_MAX_CHARS, sendAnswerReport, type ReportReason, type ReportResult } from "@/lib/chat/answer-report";
 import { FR } from "@/lib/i18n/fr";
 
 const message = (role: "user" | "assistant") => ({ id: "m1", role, parts: [{ type: "text", text: "Hello." }] }) as UIMessage;
@@ -15,7 +15,7 @@ const sendButton = (html: string) => /<button[^>]*>Send report<\/button>/.exec(h
 
 describe("reporting an answer (Google Play)", () => {
   it("is offered on an answer that can be reported, never on the user's message", () => {
-    const send = async () => true;
+    const send = async () => ({ sent: true });
     expect(renderToStaticMarkup(<RealMessageBubble message={message("assistant")} onReport={send} />)).toContain("Report this answer");
     expect(renderToStaticMarkup(<RealMessageBubble message={message("user")} onReport={send} />)).not.toContain("Report this answer");
     expect(renderToStaticMarkup(<RealMessageBubble message={message("assistant")} onReport={send} isStreaming />)).not.toContain("Report this answer");
@@ -37,7 +37,7 @@ describe("reporting an answer (Google Play)", () => {
   it("keeps the choice after a failure and says so; only a saved report ends the form", () => {
     const failed = form("failed", "other");
     expect(failed).toContain("Your report was not sent. Please try again.");
-    expect(failed).toContain('aria-checked="true"');
+    expect(failed).toContain('aria-pressed="true"');
     expect(sendButton(failed)).not.toContain("disabled=");
     expect(form("sent", "other")).not.toContain("Send report");
     expect(sendButton(form("sending", "other"))).toContain("disabled");
@@ -53,18 +53,41 @@ describe("what a report sends", () => {
   });
 
   it("sends the reason and the answer, cut, without the data of an unsaved image", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await sendAnswerReport("![A bee](data:image/png;base64,AAAA)", "sexual")).toBe(true);
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ reason: "sexual", answer: "[Image not saved: A bee]" });
-    await sendAnswerReport("a".repeat(REPORTED_ANSWER_MAX_CHARS + 1), "other");
+    expect(await sendAnswerReport("![A bee](data:image/png;base64,AAAA)", "sexual", true)).toEqual({ sent: true });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ reason: "sexual", signedIn: true, answer: "[Image not saved: A bee]" });
+    await sendAnswerReport("a".repeat(REPORTED_ANSWER_MAX_CHARS + 1), "other", false);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).answer).toHaveLength(REPORTED_ANSWER_MAX_CHARS);
   });
 
-  it("answers false when the server refuses or cannot be reached", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
-    expect(await sendAnswerReport("Hello.", "other")).toBe(false);
+  it("is not sent when the server refuses or cannot be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    expect(await sendAnswerReport("Hello.", "other", false)).toEqual({ sent: false });
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
-    expect(await sendAnswerReport("Hello.", "other")).toBe(false);
+    expect(await sendAnswerReport("Hello.", "other", false)).toEqual({ sent: false });
+  });
+
+  it("learns from the server that the window was wrong about the account", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ signedIn: true }) }));
+    expect(await sendAnswerReport("Hello.", "other", false)).toEqual({ sent: false, signedIn: true });
+  });
+});
+
+describe("what the window shows after Send", () => {
+  const run = async (send: () => Promise<ReportResult>) => {
+    const shown: unknown[] = [];
+    await submitReport(send, { step: (step) => shown.push(step), signedIn: (signedIn) => shown.push({ signedIn }) });
+    return shown;
+  };
+
+  it("thanks only for a saved report", async () => {
+    expect(await run(async () => ({ sent: true }))).toEqual(["sending", "sent"]);
+    expect(await run(async () => ({ sent: false }))).toEqual(["sending", "failed"]);
+    expect(await run(async () => Promise.reject(new Error("offline")))).toEqual(["sending", "failed"]);
+  });
+
+  it("corrects what it says about the account ID before a retry", async () => {
+    expect(await run(async () => ({ sent: false, signedIn: true }))).toEqual(["sending", { signedIn: true }, "failed"]);
   });
 });

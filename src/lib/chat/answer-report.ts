@@ -19,18 +19,27 @@ export const REPORTED_ANSWER_MAX_CHARS = 20_000;
 /** Days a report is kept. Older ones are deleted by the hourly cron. The privacy page says it too. */
 export const ANSWER_REPORT_RETENTION_DAYS = 90;
 
-/** Sends the report. False when it was not saved, so that the window never thanks for a lost one. */
-export type SendReport = (answer: string, reason: ReportReason) => Promise<boolean>;
+export type ReportResult = {
+  /** False when the report was not saved, so that the window never thanks for a lost one. */
+  sent: boolean;
+  /** Set when the window was wrong about the account: nothing was saved, it must first say what is sent. */
+  signedIn?: boolean;
+};
 
-export const sendAnswerReport: SendReport = async (answer, reason) => {
+/** `signedIn` is what the window told the user: the server saves the report only if it is true. */
+export type SendReport = (answer: string, reason: ReportReason, signedIn: boolean) => Promise<ReportResult>;
+
+export const sendAnswerReport: SendReport = async (answer, reason, signedIn) => {
   try {
     const response = await fetch("/api/answer-report", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ reason, answer: withoutInlineImages(answer).slice(0, REPORTED_ANSWER_MAX_CHARS) }),
+      body: JSON.stringify({ reason, signedIn, answer: withoutInlineImages(answer).slice(0, REPORTED_ANSWER_MAX_CHARS) }),
     });
-    return response.ok;
+    if (response.status !== 409) return { sent: response.ok };
+    const { signedIn: actual } = (await response.json()) as { signedIn?: unknown };
+    return typeof actual === "boolean" ? { sent: false, signedIn: actual } : { sent: false };
   } catch {
-    return false;
+    return { sent: false };
   }
 };

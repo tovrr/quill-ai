@@ -3,6 +3,7 @@
 ## Current Domain Map
 
 ### Chat
+- `/api/answer-report`
 - `/api/chat`
 - `/api/chats`
 - `/api/chats/[chatId]`

@@ -43,7 +43,9 @@ const post = (body: unknown) =>
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
-const report = { reason: "misleading", answer: "A false claim." };
+const content = { reason: "misleading", answer: "A false claim." };
+const report = { ...content, signedIn: true };
+const guestReport = { ...content, signedIn: false };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -55,12 +57,12 @@ beforeEach(() => {
 describe("POST /api/answer-report", () => {
   it("saves the answer, the reason and the account, and nothing else that is sent", async () => {
     expect((await post({ ...report, userId: "someone-else", chat: "the rest" })).status).toBe(201);
-    expect(mocks.values).toHaveBeenCalledWith({ ...report, userId: "u1", createdAt: expect.any(Date) });
+    expect(mocks.values).toHaveBeenCalledWith({ ...content, userId: "u1", createdAt: expect.any(Date) });
   });
 
   it("works without an account, limited by address", async () => {
     mocks.getSession.mockResolvedValue(null);
-    expect((await post(report)).status).toBe(201);
+    expect((await post(guestReport)).status).toBe(201);
     expect(mocks.values).toHaveBeenCalledWith(expect.objectContaining({ userId: null }));
     expect(mocks.checkRateLimit).toHaveBeenCalledWith(expect.objectContaining({ key: "report:ip:203.0.113.7" }));
   });
@@ -73,6 +75,25 @@ describe("POST /api/answer-report", () => {
   ])("refuses a bad report: %s", async (_name, body) => {
     expect((await post(body)).status).toBe(400);
     expect(mocks.values).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a user told that no account ID is sent", { user: { id: "u1" } }, guestReport, true],
+    ["a guest told that an account ID is sent", null, report, false],
+  ])("saves nothing for %s, and says which is true", async (_name, session, body, signedIn) => {
+    mocks.getSession.mockResolvedValue(session);
+    const response = await post(body);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ signedIn });
+    expect(mocks.values).not.toHaveBeenCalled();
+  });
+
+  it("has a daily limit for all reports without an account, which leaves signed-in users alone", async () => {
+    mocks.checkRateLimit.mockImplementation(async ({ key }) => ({ allowed: key !== "report:guests", retryAfterSeconds: 60 }));
+    expect((await post(report)).status).toBe(201);
+    mocks.getSession.mockResolvedValue(null);
+    expect((await post(guestReport)).status).toBe(429);
+    expect(mocks.values).toHaveBeenCalledTimes(1);
   });
 
   it("refuses too many reports", async () => {
