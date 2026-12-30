@@ -338,7 +338,7 @@ function buildCanvasArtifactPrompt(
     '{ "artifactVersion": 1, "artifact": { "type": "page|document|react-app|nextjs-bundle", "title": "...", "payload": { ... } } }',
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
     "Page HTML must run in a sandboxed iframe with no local imports or build step.",
-    "Scripts run there, but localStorage, sessionStorage, cookies, fetch and pop-ups are blocked: keep state in memory.",
+    "Scripts run there, but cookies, fetch and pop-ups are blocked, and localStorage and sessionStorage are emptied each time the page opens: keep state in memory.",
     "Remote images and videos do not load there either: draw them with short inline SVG (a few simple shapes) or CSS.",
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
