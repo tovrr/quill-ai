@@ -629,6 +629,8 @@ export default function AutopilotPage() {
                 const lastRun = recentRunsByWorkflow.get(workflow.id);
                 const isRunning = runningIds.has(workflow.id);
                 const isActioning = isRunning || actioningId === workflow.id;
+                // Until its owner approves again, every run is refused: the alert says "paused" too.
+                const runs = workflow.status === "active" && workflow.lastRunStatus !== "refused";
 
                 return (
                   <div
@@ -639,7 +641,7 @@ export default function AutopilotPage() {
                     <div className="shrink-0 pt-0.5">
                       <span
                         className={`block h-2 w-2 rounded-full ${
-                          workflow.status === "active" ? "bg-quill-green" : "bg-quill-muted"
+                          runs ? "bg-quill-green" : "bg-quill-muted"
                         }`}
                       />
                     </div>
@@ -653,12 +655,12 @@ export default function AutopilotPage() {
                         </span>
                         <span
                           className={`rounded px-1.5 py-0.5 text-xs font-medium ${
-                            workflow.status === "active"
+                            runs
                               ? "bg-quill-green/10 text-quill-green"
                               : "bg-quill-muted/10 text-quill-muted"
                           }`}
                         >
-                          {workflow.status === "active" ? t("active|workflow") : t("paused")}
+                          {runs ? t("active|workflow") : t("paused")}
                         </span>
                         {workflow.mode === "observe" && (
                           <span className="rounded border border-quill-border px-1.5 py-0.5 text-xs font-medium text-quill-muted">
