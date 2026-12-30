@@ -59,7 +59,7 @@ vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selec
 
 import { maxDuration, POST } from "@/app/api/chat/route";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
-import { BUILD_FAILED_TEXT, failedCreationType } from "@/lib/chat/failed-creation";
+import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
   new Request("http://localhost/api/chat", {
@@ -195,36 +195,6 @@ describe("chat route: chat or Canvas", () => {
       ];
       for (const last of ["Make the title red", "Make a bigger title and change the background", "Make a snake animation", "Mets le titre en rouge", "Build it again"]) expect(await rulesOf([...turns, ["user", last]]), last).toEqual([]);
       expect(await rulesOf([...turns, ["user", "Build an expense tracker app"]])).toEqual([CHOOSE, REACT]);
-    });
-
-    it("keeps the type of a creation whatever change to it failed", async () => {
-      const creation = (type: string, payload: unknown) =>
-        `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type, title: "Dentist", payload } })}</quill-artifact>`;
-      const page = creation("page", { html: "<!doctype html><html><body><h1>Dentist</h1></body></html>" });
-      const app = creation("react-app", { entry: "src/App.tsx", files: { "src/App.tsx": "export default function App() { return <h1>Dentist</h1>; }" } });
-      const failedAfter = (made: string, failed: string[], last: string): Turn[] => [
-        ["user", "Build a dentist app"],
-        ["assistant", made],
-        ...failed.flatMap((text): Turn[] => [["user", text], ["assistant", BUILD_FAILED_TEXT]]),
-        ["user", last],
-      ];
-      const changes = [
-        "Make the title blue", "Make a bigger title", "Create a contact section", "I want a darker background", "Fais un titre plus grand",
-        "Make the website darker", "Make the app faster", "Rends le site plus clair", "Crée une section de contact",
-      ];
-      for (const change of changes) {
-        for (const last of ["Make the title red", "Build it again", "Make a bigger title"]) {
-          for (const failed of [[change], ["Make a bigger title", change]]) {
-            expect(await rulesOf(failedAfter(page, failed, last)), `page: ${failed} / ${last}`).not.toContain(CHOOSE);
-            expect(await rulesOf(failedAfter(app, failed, last)), `app: ${failed} / ${last}`).not.toContain(CHOOSE);
-            expect(failedCreationType(failedAfter(app, failed, last).map(([role, content]) => ({ role, content }))), change).toBe("react-app");
-          }
-        }
-      }
-      // A new request that failed is not a change to what came before it.
-      for (const request of ["Build an expense tracker app", "Make a snake game", "Make a quiz about cats", "Create a calculator"]) {
-        expect(await rulesOf(failedAfter(page, [request], "Build it again")), request).toEqual([CHOOSE, REACT]);
-      }
     });
 
     it("reads a new request alone, also when only its words say that it is new", async () => {

@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
-import { asksForChange, asksForNewThing, asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
+import { asksForNewThing, asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { withoutFilesNote } from "@/lib/chat/saved-files";
@@ -102,7 +102,7 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
   let brokenType: BuilderArtifactType | undefined;
   let hasOnlyFailed = true;
   const found = () => ({ type: brokenType ?? (/next\.?js/i.test(asks.join("\n")) ? "nextjs-bundle" : "page"), asks }) as const;
-  for (const [at, { role, content }] of [...messages.entries()].toReversed()) {
+  for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
       if (builderNotice(content)) continue;
       const creation = readSharedCreation(content);
@@ -115,25 +115,8 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
     } else if (role === "user" && !isRefineRequest(content)) {
       const isRequest = detectBuildIntent(content) || (hasOnlyFailed && asksForOne(content));
       if (isRequest || (hasOnlyFailed && !isAboutLastBuild(content))) asks.unshift(content);
-      // "Make a bigger title" is a request only when there was nothing to change.
-      const changed = isRequest && asksForChange(content) ? creationToChange(messages.slice(0, at)) : undefined;
-      if (changed) return { type: brokenType ?? changed, asks, isChange: true };
       if (isRequest) return found();
     }
   }
   return found();
-}
-
-/** The type of the last creation, when nothing but failed changes to it came after. */
-function creationToChange(messages: Messages): BuilderArtifactType | undefined {
-  for (const { role, content } of messages.toReversed()) {
-    if (role === "assistant" && !builderNotice(content)) {
-      const creation = readSharedCreation(content);
-      if (!creation) return undefined;
-      if (!isUnreadableCreation(content)) return creation.type;
-    } else if (role === "user" && !isRefineRequest(content) && !asksForChange(content) && (detectBuildIntent(content) || asksForOne(content))) {
-      return undefined;
-    }
-  }
-  return undefined;
 }
