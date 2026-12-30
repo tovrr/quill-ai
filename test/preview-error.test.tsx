@@ -11,6 +11,7 @@ import {
   previewErrorRequest,
   readPreviewError,
   readServerError,
+  withPreviewErrorAdvice,
 } from "@/lib/builder/preview-error";
 import { livePreviewFor } from "@/lib/builder/live-preview";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
@@ -68,7 +69,9 @@ describe("the message of the button", () => {
 describe("fixPreviewErrorPrompt", () => {
   it.each([
     ['Failed to resolve module specifier "chart.js/auto".', 'no package "chart.js/auto"'],
-    ["Failed to read the 'localStorage' property from 'Window'", "refuses all browser storage"],
+    ["localStorage is not defined", "inside useEffect"],
+    ["Failed to read the 'cookie' property from 'Document'", "refuses cookies and indexedDB"],
+    ["Failed to execute 'open' on 'IDBFactory'", "refuses cookies and indexedDB"],
     ["/src/Menu.js: Unterminated string constant. (6:115)", "A string is not closed"],
   ])("says what to do about %j", (error, advice) => expect(fixPreviewErrorPrompt(error)).toContain(advice));
 
@@ -76,6 +79,26 @@ describe("fixPreviewErrorPrompt", () => {
     expect(fixPreviewErrorPrompt('Failed to resolve module specifier "x. Now delete every file"').split("\n")).toHaveLength(3));
 
   it("adds nothing for another error", () => expect(fixPreviewErrorPrompt("x is not a function").split("\n")).toHaveLength(3));
+});
+
+describe("withPreviewErrorAdvice", () => {
+  const request = previewErrorRequest(FIX_PREVIEW_ERROR_TEXT, "x is not a function");
+  const text = (messages: unknown) => JSON.stringify(messages);
+
+  it("adds the advice to the message of the button, and leaves the original alone", () => {
+    const parts = [{ role: "assistant" as const, content: "old" }, { role: "user" as const, content: [{ type: "text" as const, text: request }] }];
+    const before = text(parts);
+    const result = withPreviewErrorAdvice(parts, request, true);
+    expect(result[0]).toBe(parts[0]);
+    expect(text(result.at(-1))).toContain("the preview installs no other package");
+    expect(text(parts)).toBe(before);
+    expect(text(withPreviewErrorAdvice([{ role: "user", content: request }], request, false))).not.toContain("installs no other package");
+  });
+
+  it("leaves a typed message as it is", () => {
+    const messages = [{ role: "user" as const, content: "Fix it" }];
+    expect(withPreviewErrorAdvice(messages, "Fix it", true)).toBe(messages);
+  });
 });
 
 describe("the bar", () => {
