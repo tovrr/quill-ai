@@ -66,6 +66,12 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
+      # Unsigned and thrown away: only proves that the bundle for Google Play still builds
+      # (android-release.yml signs it).
+      - name: Build the unsigned release bundle
+        working-directory: mobile/android
+        run: ./gradlew bundleRelease --no-daemon
+
       # The certificate fingerprint to put in ANDROID_APP_SHA256_CERT_FINGERPRINTS (public value).
       - name: Print the APK signing fingerprint
         working-directory: mobile/android
