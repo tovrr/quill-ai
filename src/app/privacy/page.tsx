@@ -63,6 +63,7 @@ export default function PrivacyPage() {
             "When you choose to publish to GitHub, Nirlo creates a branch and a pull request in your repository.",
             "MCP servers: Nirlo does not use them yet. If you saved one before, we keep its address and its access until you remove it or delete your account.",
             "Claude Code: if you connect it, the Nirlo plugin on your computer sends us the name of each tool it uses, whether it worked, how long it took, an identifier of the session, the first line of each command, the path of each changed file and the address of each web page. Before a command that sends code, deletes files or data, or puts something online, it also sends us the lines that do it and the folder it runs in, so that you can approve them. It does not send your files or your conversation, but the first line of a command can contain part of them. We delete these actions after 90 days.",
+            "Alerts: if you turn them on, the service of your browser (Google, Apple, Mozilla or Microsoft) delivers them to your device. Nirlo encrypts their text, so this service cannot read it. They stop when you turn them off or sign out.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
             "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email.",

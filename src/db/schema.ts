@@ -780,6 +780,26 @@ export const agentRequests = pgTable(
   ],
 );
 
+// ─── Alerts on the user's devices ─────────────────────────────────────────────
+//
+// One browser that shows Nirlo's alerts (src/lib/push/). It belongs to the session that turned them
+// on: signing out, a new password and the deletion of the account end its alerts with the session.
+// Migration: src/db/migrations/2026-12-28-push-subscription.sql
+export const pushSubscriptions = pgTable(
+  "push_subscription",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    sessionId: text("sessionId")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    locale: varchar("locale", { enum: ["en", "fr"] }).notNull(),
+    createdAt: timestamp("createdAt").notNull(),
+  },
+  (table) => [index("push_subscription_session_idx").on(table.sessionId)],
+);
+
 // ─── Metrics ──────────────────────────────────────────────────────────────────
 
 export const metrics = pgTable(

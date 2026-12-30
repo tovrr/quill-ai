@@ -6,6 +6,7 @@ import { canControlAgents } from "@/lib/agent/control-access";
 import { agentCheckSchema, EXTERNAL_ACTIONS_PER_DAY, MAX_CHECK_LENGTH } from "@/lib/agent/external-actions";
 import { createAgentRequest, getAgentControl } from "@/lib/data/agent-control";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
+import { agentRequestAlert, scheduleAlert } from "@/lib/push/alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
         lines,
         folder: folder ?? null,
       });
+      scheduleAlert(key.userId, agentRequestAlert(id));
       // Whether the owner sees the lines and the folder as the agent sent them. If not, an approval does not replace
       // the agent's own question.
       const unchanged = folder === check.folder && lines.every((line, at) => line === check.lines[at]);
