@@ -260,6 +260,29 @@ export function asksForNewThing(text: string): boolean {
   return NEW_THING.test(sample) && !ON_THE_CREATION.test(sample);
 }
 
+const COMPARATIVE =
+  "(?:more|less|better|bigger|larger|smaller|wider|taller|longer|shorter|darker|lighter|brighter|bolder|easier|faster|slower|simpler|cleaner|nicer|plus|moins)";
+// Not a form, a menu or a calculator: those can be the whole creation.
+const PART_ONLY =
+  "title|titre|heading|colou?r|couleur|font|police|background|fond|button|bouton|header|footer|nav\\s?bar|sidebar|section";
+/** "Make a bigger title", "create a contact section", "make a darker version". */
+const ASKS_FOR_PART = new RegExp(
+  `${ASKS_FOR_ONE.source}(?:(?:[\\p{L}\\p{N}-]+\\s+){0,3}?(?:${PART_ONLY})(?=\\s*(?:$|[.,;:!?\\n])|\\s+(?:and|with|at|et|avec|dans|en|de|plus|moins)${END})|${COMPARATIVE}\\s+(?:one|version)${END})`,
+  "iu",
+);
+/** "Make the website darker", "rends le site plus clair", not "make the website for my club". */
+const RESTYLES = new RegExp(
+  `^\\W*(?:(?:please|ok(?:ay)?|now|maintenant|(?:can|could)\\s+you|peux-tu|pouvez-vous)\\W+)*(?:make|rend[sz]?|rendre|fai[st]|faire)\\s+` +
+    `(?:the|this|la|le|ce|cet|cette|l['’])\\s*(?:${SITE_OR_APP}|page)\\s+${COMPARATIVE}${END}`,
+  "iu",
+);
+
+/** "Make a bigger title", "make the app faster": sure to change a creation, when there is one. */
+export function asksForChange(text: string): boolean {
+  if (text.trim().length > MAX_REPORT_LENGTH) return false;
+  return RESTYLES.test(text) || (ASKS_FOR_PART.test(text) && !detectBuildIntent(text));
+}
+
 /**
  * A request without a verb that only looks like a report. Only sure forms, each matched as a whole:
  * whatever is not listed here stays a report, as people word those in many ways.
