@@ -90,7 +90,7 @@ describe("POST /api/agent/check", () => {
     expect(mocks.scheduleAlert).toHaveBeenCalledTimes(1);
     const [userId, alert] = mocks.scheduleAlert.mock.calls[0];
     expect(userId).toBe("u1");
-    expect(alert).toMatchObject({ title: "Claude Code is waiting for you", tag: "agent-request-r1" });
+    expect(alert).toMatchObject({ title: "Claude Code asks for your approval", tag: "agent-request-r1" });
     expect(JSON.stringify(alert)).not.toContain("git push");
   });
 
