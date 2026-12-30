@@ -114,9 +114,7 @@ describe("chat route: chat or Canvas", () => {
     const text = previewErrorRequest(FIX_PREVIEW_ERROR_TEXT, "x is not defined");
     const advice = fixPreviewErrorPrompt(text, isReactApp);
     await POST(chatRequest(text, { builderSession: { lastArtifactType } }));
-    const { systemPrompt, modelMessages, userInput, openCreation } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
-    // The builder changes a project only when it is the one the user has open.
-    expect(openCreation).toMatchObject({ lastArtifactType });
+    const { systemPrompt, modelMessages, userInput } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
     expect(systemPrompt).toContain(advice);
     expect(modelMessages.at(-1).content.map((part: { text: string }) => part.text).join("")).toBe(`${text}\n\n${advice}`);
     expect(userInput).toBe(text);

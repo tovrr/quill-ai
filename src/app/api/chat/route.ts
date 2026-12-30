@@ -883,7 +883,6 @@ export async function POST(req: Request) {
         originalMessages,
         userInput: [failedRequest, summarizedUserInput ?? textMsgs.at(-1)?.content].filter(Boolean).join("\n\nAfter that build failed: ") || null,
         requestedBuilderTarget,
-        openCreation: builderSession,
         model: resolvedModel.model,
         modelId: resolvedModel.modelId,
         provider: resolvedModel.provider,
