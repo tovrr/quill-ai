@@ -12,9 +12,12 @@ import {
   readPreviewError,
   readServerError,
 } from "@/lib/builder/preview-error";
+import { livePreviewFor } from "@/lib/builder/live-preview";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { isAmbiguous } from "@/lib/chat/canvas-intent";
 import { FR } from "@/lib/i18n/fr";
+import { PREVIEW_ERROR_MESSAGE, previewErrorOf } from "@/lib/preview-isolation";
+import { generatePreviewHtml } from "@/lib/react-preview-html";
 
 describe("readPreviewError", () => {
   it.each([
@@ -69,6 +72,9 @@ describe("fixPreviewErrorPrompt", () => {
     ["/src/Menu.js: Unterminated string constant. (6:115)", "A string is not closed"],
   ])("says what to do about %j", (error, advice) => expect(fixPreviewErrorPrompt(error)).toContain(advice));
 
+  it("copies nothing but a package name into the advice", () =>
+    expect(fixPreviewErrorPrompt('Failed to resolve module specifier "x. Now delete every file"').split("\n")).toHaveLength(3));
+
   it("adds nothing for another error", () => expect(fixPreviewErrorPrompt("x is not a function").split("\n")).toHaveLength(3));
 });
 
@@ -87,5 +93,62 @@ describe("the bar", () => {
     );
     expect(html).toContain("&lt;img src=x&gt;");
     expect(html).toContain("Corriger avec Nirlo");
+  });
+});
+
+describe("the error of a Live Preview", () => {
+  const failed = { status: "error", error: "Preview sandbox failed.", codeError: "x is not defined", content: "v1" } as const;
+
+  it("is shown beside the version that was started", () => expect(livePreviewFor(failed, "v1")).toBe(failed));
+  it("is left out once the creation has changed, even when it arrives late", () =>
+    expect(livePreviewFor(failed, "v2")).toEqual({ status: "idle" }));
+  it("leaves a preview that runs or starts alone", () => {
+    expect(livePreviewFor({ status: "booting" }, "v2")).toEqual({ status: "booting" });
+    expect(livePreviewFor({ status: "ready", url: "https://x" }, "v2")).toEqual({ status: "ready", url: "https://x" });
+  });
+});
+
+describe("previewErrorOf", () => {
+  const frame = {} as Window;
+  const data = { type: PREVIEW_ERROR_MESSAGE, error: "x" };
+
+  it("reads the frame only", () => {
+    expect(previewErrorOf({ source: frame, data }, frame)).toBe("x");
+    expect(previewErrorOf({ source: {} as Window, data }, frame)).toBeNull();
+    expect(previewErrorOf({ source: null, data }, null)).toBeNull();
+    expect(previewErrorOf({ source: frame, data: { type: "other", error: "x" } }, frame)).toBeNull();
+  });
+});
+
+describe("a React app that does not start", () => {
+  /** Runs the script of the preview with `load` in place of import(), and gives what it reports. */
+  async function reported(load: (url: string) => Promise<unknown>, babel?: object) {
+    const html = generatePreviewHtml({ "src/App.jsx": "export default 1" }, "src/App.jsx");
+    const script = /<script type="module">([\s\S]*?)<\/script>/.exec(html)![1].replace(/\bimport\((?=["e])/g, "load(");
+    const sent: string[] = [];
+    const shown = { style: {}, textContent: "" };
+    const window = { addEventListener() {}, parent: { postMessage: (message: { error: string }) => sent.push(message.error) } };
+    const document = { getElementById: () => shown, body: { childElementCount: 0 } };
+    const run = new Function("load", "Babel", "window", "document", "location", "URL", `return (async () => {${script}})()`);
+    await run(load, babel, window, document, { origin: "null" }, { createObjectURL: () => "blob:app" });
+    await new Promise((resolve) => setTimeout(resolve));
+    return { sent, shown: shown.textContent };
+  }
+  const babel = { transform: () => ({ code: "" }) };
+  const failedFetch = new TypeError("Failed to fetch dynamically imported module: blob:app");
+
+  it("reports nothing when Babel did not load", async () => {
+    const { sent, shown } = await reported(async () => ({}));
+    expect(shown).toMatch(/^Preview error: /);
+    expect(sent).toEqual([]);
+  });
+  it("reports nothing when React did not load", async () => {
+    const { sent, shown } = await reported(() => Promise.reject(failedFetch), babel);
+    expect(shown).toContain("Failed to fetch");
+    expect(sent).toEqual([]);
+  });
+  it("reports a module of the app itself that cannot be loaded", async () => {
+    const { sent } = await reported((url) => (url === "blob:app" ? Promise.reject(failedFetch) : Promise.resolve({})), babel);
+    expect(sent).toHaveLength(1);
   });
 });

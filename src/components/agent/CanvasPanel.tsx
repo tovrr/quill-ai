@@ -26,6 +26,7 @@ import { CanvasDocument } from "@/components/agent/CanvasDocument";
 import { FixErrorButton, RunningPreview } from "@/components/agent/RunningPreview";
 import { setupScriptFile, type CanvasFile } from "@/lib/builder/canvas-files";
 import { openCanvasTab } from "@/lib/builder/canvas-tab";
+import { livePreviewFor, type LivePreview } from "@/lib/builder/live-preview";
 import { copyText } from "@/lib/clipboard";
 import { exportArtifactAsZip, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
@@ -61,13 +62,14 @@ type Tab = "preview" | "code";
 type PreviewState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "success"; html: string }
+  | { status: "success"; html: string; stale?: boolean }
   | { status: "error"; message: string }
   | { status: "auth-required"; message: string };
 
 type PreviewAction =
   | { type: "loading" }
-  | { type: "success"; html: string }
+  /** `stale`: the HTML of an earlier version, shown because the new one could not be prepared. */
+  | { type: "success"; html: string; stale?: boolean }
   | { type: "error"; message: string }
   | { type: "auth-required"; message: string };
 
@@ -76,7 +78,7 @@ function previewReducer(_state: PreviewState, action: PreviewAction): PreviewSta
     case "loading":
       return { status: "loading" };
     case "success":
-      return { status: "success", html: action.html };
+      return { status: "success", html: action.html, stale: action.stale };
     case "error":
       return { status: "error", message: action.message };
     case "auth-required":
@@ -240,12 +242,8 @@ export function CanvasPanel({
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
   const streamContainerRef = useRef<HTMLDivElement>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [livePreview, setLivePreview] = useState<{
-    status: "idle" | "booting" | "ready" | "error";
-    url?: string;
-    error?: string;
-    codeError?: string;
-  }>({ status: "idle" });
+  const [lastLivePreview, setLivePreview] = useState<LivePreview>({ status: "idle" });
+  const livePreview = livePreviewFor(lastLivePreview, content);
   const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -319,7 +317,7 @@ export function CanvasPanel({
           }
 
           if (previewHtmlRef.current) {
-            dispatchPreview({ type: "success", html: previewHtmlRef.current });
+            dispatchPreview({ type: "success", html: previewHtmlRef.current, stale: true });
             return;
           }
 
@@ -408,7 +406,7 @@ export function CanvasPanel({
         codeError?: string;
       } | null;
       if (!response.ok || !data?.previewUrl) {
-        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed.", codeError: data?.codeError });
+        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed.", codeError: data?.codeError, content });
         return;
       }
       setLivePreview({ status: "ready", url: data.previewUrl });
@@ -416,6 +414,7 @@ export function CanvasPanel({
       setLivePreview({
         status: "error",
         error: err instanceof Error ? err.message : "Preview sandbox request failed.",
+        content,
       });
     }
   };
@@ -748,7 +747,7 @@ export function CanvasPanel({
               preview.status === "success" ? (
                 <RunningPreview
                   key={preview.html}
-                  onFixError={onFixError}
+                  onFixError={preview.stale ? undefined : onFixError}
                   chatId={chatId}
                   html={preview.html}
                   className="w-full h-full border-0 bg-quill-surface-2"

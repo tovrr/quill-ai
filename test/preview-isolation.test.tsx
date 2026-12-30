@@ -67,7 +67,7 @@ describe("isolated preview of generated pages", () => {
     const script = generatePreviewHtml(files, "src/index.js").match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
     const modules: string[] = [];
     const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
-    const run = new AsyncFunction("document", "window", "location", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}"));
+    const run = new AsyncFunction("document", "window", "location", "Babel", "Blob", "URL", script.replace("await import(entryUrl)", "{}").replace(/import\((?=")/g, "Promise.resolve("));
     const postMessage = vi.fn();
     await run(
       { getElementById: () => ({ style: {} }), body: {} },
@@ -84,6 +84,7 @@ describe("isolated preview of generated pages", () => {
     expect(modules[1]).toContain('import "blob:0"');
     expect(modules[2]).toContain('from "blob:1"');
     // The app cannot start here (there is no page), and the user's app is told so.
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalled());
     expect(postMessage.mock.calls[0][0]).toMatchObject({ type: PREVIEW_ERROR_MESSAGE, error: expect.stringMatching(/^Preview error: /) });
   });
 

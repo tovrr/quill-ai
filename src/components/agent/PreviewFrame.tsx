@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { embedPageImages } from "@/lib/builder/page-images-client";
 import { embedTailwind } from "@/lib/builder/page-tailwind-client";
 import { readPreviewError } from "@/lib/builder/preview-error";
-import { answerPreviewReady, PREVIEW_ERROR_MESSAGE, PREVIEW_SHELL_PATH } from "@/lib/preview-isolation";
+import { answerPreviewReady, PREVIEW_SHELL_PATH, previewErrorOf } from "@/lib/preview-isolation";
 
 /**
  * Runs generated HTML in an isolated iframe (see preview-isolation.ts). This iframe holds the shell,
@@ -46,8 +46,7 @@ export function PreviewFrame({
   useEffect(() => {
     if (!onError) return;
     const readError = (event: MessageEvent) => {
-      if (event.source !== frameRef.current?.contentWindow || event.data?.type !== PREVIEW_ERROR_MESSAGE) return;
-      const error = readPreviewError(event.data.error);
+      const error = readPreviewError(previewErrorOf(event, frameRef.current?.contentWindow));
       if (error) onError(error);
     };
     window.addEventListener("message", readError);

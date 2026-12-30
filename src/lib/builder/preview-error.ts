@@ -58,7 +58,7 @@ export function isPreviewErrorRequest(text: string): boolean {
 
 /** What to do about the errors the preview gives most often: the message alone does not say it. */
 function adviceFor(error: string): string | null {
-  const specifier = /Failed to resolve module specifier "([^"]{1,100})"/.exec(error)?.[1];
+  const specifier = /Failed to resolve module specifier "([@\w./-]{1,100})"/.exec(error)?.[1];
   if (specifier) {
     return `The preview has no package ${JSON.stringify(specifier)}. Remove every import of it, in every file, and write what it did yourself: icons and charts as short inline SVG, animations as CSS.`;
   }

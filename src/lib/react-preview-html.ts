@@ -119,8 +119,11 @@ export function generatePreviewHtml(
       });
 
       // An error caught below never reaches the listeners of the frame (preview-isolation.ts).
-      const showCaughtError = (message) => {
+      const showCaughtError = async (message) => {
         showError(message);
+        // Without Babel or React, the network failed, not the app: there is nothing to correct in it.
+        const loaded = typeof Babel !== "undefined" && (await Promise.all([import("react"), import("react-dom/client"), import("react/jsx-runtime")]).then(() => true, () => false));
+        if (!loaded) return;
         window.parent.postMessage({ type: "${PREVIEW_ERROR_MESSAGE}", error: message.slice(0, 2000) }, location.origin);
       };
 

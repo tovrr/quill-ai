@@ -33,6 +33,11 @@ export const PREVIEW_HTML_MESSAGE = "nirlo-preview-html";
 /** Sent by the frame when the page has an error. The page can send it too: its text is never trusted. */
 export const PREVIEW_ERROR_MESSAGE = "nirlo-preview-error";
 
+/** The error that `frame` sent, or null: any other window can send the same message. */
+export function previewErrorOf(event: Pick<MessageEvent, "source" | "data">, frame: Window | null | undefined): unknown {
+  return frame && event.source === frame && event.data?.type === PREVIEW_ERROR_MESSAGE ? event.data.error : null;
+}
+
 /** unpkg and esm.sh serve Babel and React to the React preview (react-preview-html.ts). */
 export const PREVIEW_CSP = [
   // Applies the sandbox even when the document is opened outside our iframe.
