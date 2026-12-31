@@ -5,9 +5,10 @@ import { auth } from "@/lib/auth/server";
 import { setupScriptFile } from "@/lib/builder/canvas-files";
 import { findPageImageIds } from "@/lib/builder/page-images";
 import { extractPageImages } from "@/lib/builder/page-images-server";
-import { withReadableNextConfig } from "@/lib/builder/next-config";
+import { withInstallableNext, withReadableNextConfig } from "@/lib/builder/next-config";
 import { PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from "@/lib/builder/project-limits";
 import { withProjectPaths } from "@/lib/builder/project-paths";
+import { toViteProject } from "@/lib/builder/vite-project";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { readJsonBody } from "@/lib/observability/read-json-body";
@@ -26,9 +27,14 @@ interface ExportRequest {
   artifactTitle: string;
   files: Record<string, string>;
   chatId?: unknown;
+  /** For a React app: the file that starts it, and the CSS of its Tailwind classes. */
+  entry?: unknown;
+  styles?: { head?: unknown; body?: unknown };
   /** The project as a PowerShell script instead of a ZIP. */
   asScript?: unknown;
 }
+
+const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
 /**
  * POST /api/export/zip
@@ -79,12 +85,16 @@ export async function POST(req: NextRequest) {
       (sum, [path, content]) => sum + Buffer.byteLength(path) + (typeof content === "string" ? Buffer.byteLength(content) : 0),
       0,
     );
+    const styles = { head: textOf(body.styles?.head), body: textOf(body.styles?.body) };
+    if (Buffer.byteLength(styles.head + styles.body) > PROJECT_MAX_BYTES) {
+      return refuse(400, "too_large", "Total artifact size exceeds the 2 MB limit");
+    }
     if (bytes > MAX_TOTAL_BYTES) return refuse(400, "too_large", "Total artifact size exceeds the 2 MB limit");
 
     const textFiles = Object.fromEntries(Object.entries(body.files).filter(([, content]) => typeof content === "string"));
 
     if (body.asScript === true) {
-      const script = setupScriptFile(await withReadableNextConfig<string>(textFiles));
+      const script = setupScriptFile(withInstallableNext(await withReadableNextConfig<string>(textFiles)));
       logApiCompletion(requestContext, { status: 200 });
       // Streamed, as the ZIP below.
       return new NextResponse(new Blob([script.text]).stream(), {
@@ -99,7 +109,14 @@ export async function POST(req: NextRequest) {
 
     const hasImages = findPageImageIds(Object.values(textFiles).join("\n")).length > 0;
     const session = hasImages ? await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null) : null;
-    const { files, images } = await extractPageImages(textFiles, {
+    // The ZIP has to build where it goes, on a computer or at a host such as Vercel.
+    const project =
+      body.artifactType === "react-app"
+        ? await toViteProject(textFiles, { title: textOf(body.artifactTitle), entry: textOf(body.entry), styles })
+        : body.artifactType === "nextjs-bundle"
+          ? withInstallableNext(textFiles)
+          : textFiles;
+    const { files, images } = await extractPageImages(project, {
       userId: session?.user?.id,
       chatId: body.chatId,
       isApp: body.artifactType === "react-app" || body.artifactType === "nextjs-bundle",

@@ -523,6 +523,17 @@ export const FR = {
   "Export ZIP": "Exporter en ZIP",
   "Export files as ZIP": "Exporter les fichiers en ZIP",
   "Export PS": "Exporter en PS",
+  "Put your site online": "Mettre votre site en ligne",
+  "Vercel, another company, hosts the site under its own terms and prices. Anyone with the address can open it.":
+    "Vercel, une autre entreprise, héberge le site selon ses propres conditions et prix. Toute personne qui a l’adresse peut l’ouvrir.",
+  "1. Download the file of your site.": "1. Téléchargez le fichier de votre site.",
+  "Download the file": "Télécharger le fichier",
+  "2. Open Vercel and drop the file there, as it is.": "2. Ouvrez Vercel et déposez-y le fichier tel quel.",
+  "Open Vercel": "Ouvrir Vercel",
+  "You can try without an account. To keep the site online, create one at Vercel.":
+    "Vous pouvez essayer sans compte. Pour garder le site en ligne, créez-en un chez Vercel.",
+  "Vercel asks you to sign in or to create an account, then builds the site.":
+    "Vercel vous demande de vous connecter ou de créer un compte, puis construit le site.",
   "Download setup script": "Télécharger le script d’installation",
   "Export failed: {error}": "L’export a échoué\u00a0: {error}",
   "Launch live preview sandbox": "Lancer l’aperçu en direct",

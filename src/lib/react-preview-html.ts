@@ -48,7 +48,7 @@ function getBundleEntry(files: Record<string, string>, preferred?: string): stri
 const MOUNTS = /\b(?:createRoot|hydrateRoot)\b/;
 
 /** The file to run, and whether it only exports the app: the preview then shows its default export. */
-function getPreviewEntry(files: Record<string, string>, preferred?: string): { entry: string; mount: boolean } | null {
+export function getPreviewEntry(files: Record<string, string>, preferred?: string): { entry: string; mount: boolean } | null {
   const entry = getBundleEntry(files, preferred);
   if (!entry || MOUNTS.test(files[entry])) return entry ? { entry, mount: false } : null;
   // The model named App.js as the entry although index.js starts the app.

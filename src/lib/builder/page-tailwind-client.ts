@@ -15,7 +15,12 @@ export async function embedTailwind(html: string): Promise<string> {
   }
 }
 
-type ReactPreview = { files: Record<string, string>; addStyles: (html: string) => string };
+type ReactPreview = {
+  files: Record<string, string>;
+  addStyles: (html: string) => string;
+  /** What `addStyles` adds to the document. */
+  styles?: { head: string; body: string };
+};
 
 /** The files to preview, and what adds the CSS of their Tailwind classes to the preview's document. */
 export async function styledReactPreview(files: Record<string, string>): Promise<ReactPreview> {
@@ -27,6 +32,7 @@ export async function styledReactPreview(files: Record<string, string>): Promise
     if (!project) return plain;
     return {
       files: project.files,
+      styles: { head: project.head, body: project.body },
       // The first of each: they come before the project's files in the document.
       addStyles: (html) => html.replace("</head>", (end) => project.head + end).replace("<body>", (start) => start + project.body),
     };
