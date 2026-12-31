@@ -3,10 +3,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { CanvasPanel } from "@/components/agent/CanvasPanel";
 import { isReadyForCanvas } from "@/components/agent/canvas-utils";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
-import { isCreationUnfinished, isPageUnfinished, unfinishedTitle } from "@/lib/builder/creation-stream";
+import { buildLoopGuardMessage } from "@/lib/agent/loop-guards";
+import { CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
+import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
+import { FR } from "@/lib/i18n/fr";
+import { systemText } from "@/lib/i18n/system-texts";
+import { isCreationUnfinished, isPageUnfinished, splitPage, unfinishedTitle } from "@/lib/builder/creation-stream";
 
 const page = "<!DOCTYPE html><html><head><title>Café</title></head><body><h1>Café</h1></body></html>";
 const envelope = (artifact: object) => `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact })}\n</quill-artifact>`;
@@ -91,13 +97,14 @@ describe("unfinishedTitle", () => {
   });
 });
 
-const bubble = (text: string, isStreaming: boolean) =>
+const bubble = (text: string, isStreaming: boolean, messages: typeof FR | null = null) =>
   renderToStaticMarkup(
-    createElement(RealMessageBubble, {
-      message: { id: "a1", role: "assistant", parts: [{ type: "text", text }] } as unknown as UIMessage,
-      isStreaming,
-    }),
+    <LocaleProvider messages={messages}>
+      <RealMessageBubble message={{ id: "a1", role: "assistant", parts: [{ type: "text", text }] } as unknown as UIMessage} isStreaming={isStreaming} />
+    </LocaleProvider>,
   );
+/** The text on screen, outside the boxes of code. */
+const outsideCode = (html: string) => html.replace(/<pre[\s\S]*?<\/pre>/g, "").replace(/<[^>]+>/g, "\n");
 
 describe("the chat while a creation is written", () => {
   it("shows its title and none of its code, then its card", () => {
@@ -129,6 +136,48 @@ describe("the words after a page written without a code block", () => {
     const html = bubble(`${page}\n\nChange the **title** if you like.`, false);
     expect(html).toContain("title</strong>");
     expect(html.indexOf("</pre>")).toBeLessThan(html.indexOf("if you like"));
+  });
+});
+
+describe("the notices at the end of an answer with a page", () => {
+  const cut = page.slice(0, -20);
+  const answers = {
+    "whole page": page,
+    "page, then words": `${page}\n\nChange the title if you like.`,
+    "cut page": cut,
+    "page in a code block": `Here:\n\n\`\`\`html\n${page}\n\`\`\``,
+    "cut page in a code block": `Here:\n\n\`\`\`html\n${cut}`,
+  };
+  const notices = [buildLoopGuardMessage("tool_failures"), CHAT_INCOMPLETE_TEXT["step-limit"]];
+
+  it.each(Object.entries(answers))("are read in both languages, outside the code: %s", (_, text) => {
+    const saved = [text, ...notices].join("\n\n");
+    for (const messages of [null, FR]) {
+      const shown = outsideCode(bubble(saved, false, messages));
+      for (const notice of notices) expect(shown).toContain(systemText(messages, notice));
+      if (messages) expect(shown).not.toMatch(/I stopped here|This answer is incomplete/);
+      if (text.includes("Change the title")) expect(shown).toContain("Change the title if you like.");
+      if (text.startsWith("Here")) expect(shown).toContain("Here:");
+    }
+  });
+
+  it("stay as they were for an answer without a page", () => {
+    const html = bubble(["Settings\n\nDone", ...notices].join("\n\n"), false, FR);
+    expect(html).toContain(`Settings\n\nDone\n\n${systemText(FR, notices[0])}`);
+  });
+
+  it("the shared page keeps the whole code, without a box", () => {
+    const text = answers["page in a code block"];
+    expect(renderToStaticMarkup(<SharedMessageBody message={{ role: "assistant", kind: "text", text }} />)).not.toContain("max-h-80");
+  });
+});
+
+describe("splitPage", () => {
+  it("ends at the closing tag of the page, not at one named in a script or in the words after it", () => {
+    const script = page.replace("<h1>", '<script>const end = "</html>";</script><h1>');
+    expect(splitPage(`${script}\n\nThe </html> tag ends it.`)).toEqual([script, "The </html> tag ends it."]);
+    expect(splitPage(`${page} Tell me.`)).toEqual([page, "Tell me."]);
+    expect(splitPage("<html><body>")).toEqual(["<html><body>", ""]);
   });
 });
 

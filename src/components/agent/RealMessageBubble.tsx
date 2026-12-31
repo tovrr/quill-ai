@@ -26,7 +26,7 @@ import {
   resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
-import { isCreationUnfinished, isPageCode, splitPage, unfinishedTitle } from "@/lib/builder/creation-stream";
+import { holdsPageCode, isCreationUnfinished, isPageCode, splitPage, unfinishedTitle } from "@/lib/builder/creation-stream";
 import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
@@ -40,6 +40,7 @@ import type { SendReport } from "@/lib/chat/answer-report";
 import { copyText } from "@/lib/clipboard";
 import { canvasSource } from "@/components/agent/canvas-utils";
 import { useAnswerText, useSystemText, useT } from "@/components/LocaleProvider";
+import { splitNotices } from "@/lib/i18n/system-texts";
 import type { Message, Translate } from "@/lib/i18n/translate";
 
 type ConversationLayoutMode = "workspace" | "chat";
@@ -291,7 +292,8 @@ function renderInline(text: string) {
   });
 }
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
+/** `isBox`: a fixed height, with its own scroll. */
+function CodeBlock({ lang, code, isBox = false }: { lang: string; code: string; isBox?: boolean }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
 
@@ -322,8 +324,8 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
       </div>
       <div className="relative bg-quill-surface-2">
         <pre
-          tabIndex={isPageCode(code) ? 0 : undefined}
-          className={`p-4 md:p-4 overflow-x-auto ${isPageCode(code) ? "max-h-80 overflow-y-auto" : ""} text-[11px] md:text-[12px] font-mono text-quill-muted leading-relaxed`}
+          tabIndex={isBox ? 0 : undefined}
+          className={`${isBox ? "max-h-80 overflow-y-auto " : ""}p-4 md:p-4 overflow-x-auto text-[11px] md:text-[12px] font-mono text-quill-muted leading-relaxed`}
         >
           <code>{code}</code>
         </pre>
@@ -349,8 +351,11 @@ const indentOf = (space: string) => space.replace(/\t/g, "    ").length;
 /** Images of the conversation: saved, or not saved yet (data:). Any other is linked, as in the Canvas. */
 const OWN_IMAGE = /^(?:\/api\/files\/[\w-]+$|data:image\/)/;
 
-/** `images={false}`: an image is named, not shown. `images="link"`: a link to it is shown. */
-export function MarkdownText({ text, images = true }: { text: string; images?: boolean | "link" }) {
+/**
+ * `images={false}`: an image is named, not shown. `images="link"`: a link to it is shown.
+ * `boxPages`: the code of a page is in a box, for the chat, where the Canvas shows the page.
+ */
+export function MarkdownText({ text, images = true, boxPages = false }: { text: string; images?: boolean | "link"; boxPages?: boolean }) {
   const t = useT();
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];
@@ -375,7 +380,8 @@ export function MarkdownText({ text, images = true }: { text: string; images?: b
         codeLines.push(lines[i].startsWith(indent) ? lines[i].slice(indent.length) : lines[i].trimStart());
         i++;
       }
-      elements.push(<CodeBlock key={i} lang={lang.trim()} code={codeLines.join("\n")} />);
+      const code = codeLines.join("\n");
+      elements.push(<CodeBlock key={i} lang={lang.trim()} code={code} isBox={boxPages && isPageCode(code)} />);
       i++;
       continue;
     }
@@ -527,13 +533,24 @@ function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: 
   );
 }
 
-/** An answer that starts with the code of a page, outside a code block. */
-function PageAnswer({ text }: { text: string }) {
-  const [page, after] = splitPage(text);
+function PlainAnswer({ text }: { text: string }) {
+  if (hasMarkdownSyntax(text)) return <MarkdownText text={text} boxPages />;
+  return <p className="text-[15px] leading-[1.65] whitespace-pre-wrap wrap-break-word">{text}</p>;
+}
+
+/** The text of an answer. The notices at its end stay out of the box of a page, also of one that was cut. */
+function AnswerBody({ text }: { text: string }) {
+  const answerText = useAnswerText();
+  if (!holdsPageCode(text)) return <PlainAnswer text={answerText(text)} />;
+
+  const [answer, notices] = splitNotices(text);
+  const [page, after] = isPageCode(answer) ? splitPage(answer) : ["", answer];
   return (
     <>
-      <CodeBlock lang="html" code={page} />
-      {after && <MarkdownText text={after} />}
+      {page && <CodeBlock lang="html" code={page} isBox />}
+      {[after, ...notices].filter(Boolean).map((part, i) => (
+        <PlainAnswer key={i} text={answerText(part)} />
+      ))}
     </>
   );
 }
@@ -597,7 +614,6 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   const t = useT();
   const [reporting, setReporting] = useState(false);
   const systemText = useSystemText();
-  const answerText = useAnswerText();
   const [copied, setCopied] = useState(false);
   const isUser = message.role === "user";
   const parts = getMessageParts(message);
@@ -672,12 +688,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               <p className="text-sm font-semibold text-quill-text">{t("Builder artifact could not be parsed")}</p>
               <p className="mt-1 text-xs text-quill-muted">{t("Ask Nirlo to build it again.")}</p>
             </div>
-          ) : isPageCode(text) ? (
-            <PageAnswer text={text} />
-          ) : hasMarkdownSyntax(text) ? (
-            <MarkdownText text={answerText(text)} />
           ) : (
-            <p className="text-[15px] leading-[1.65] whitespace-pre-wrap wrap-break-word">{answerText(text)}</p>
+            <AnswerBody text={text} />
           )}
         </div>
       );

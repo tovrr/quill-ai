@@ -38,10 +38,21 @@ export function unfinishedTitle(text: string): string | null {
   }
 }
 
-/** A page written without a code block, and the words after it. */
+/**
+ * A page written without a code block, and the words after it. Its closing tag ends a line: a script
+ * of the page, or the words after it, can name that tag inside a line.
+ */
 export function splitPage(text: string): [page: string, after: string] {
-  const end = text.toLowerCase().lastIndexOf("</html>");
-  return end < 0 ? [text, ""] : [text.slice(0, end + "</html>".length), text.slice(end + "</html>".length).trim()];
+  const close = /<\/html>(?=[ \t]*(?:\r?\n|$))/i.exec(text);
+  const start = close?.index ?? text.toLowerCase().lastIndexOf("</html>");
+  if (start < 0) return [text, ""];
+  const end = start + "</html>".length;
+  return [text.slice(0, end), text.slice(end).trim()];
+}
+
+/** An answer with the code of a page, in a code block or not. */
+export function holdsPageCode(text: string): boolean {
+  return /(?:^|\n)\s*(?:<!doctype html|<html[\s>])/i.test(text);
 }
 
 /** A whole HTML page, or the start of one: the Canvas shows it, so the chat keeps its code in a box. */
