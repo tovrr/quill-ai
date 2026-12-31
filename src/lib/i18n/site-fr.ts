@@ -20,6 +20,58 @@ export const SITE_FR = {
   "Home": "Accueil",
   "Secure control center for AI agents.": "Poste de contrôle sécurisé pour agents IA.",
 
+  // What's new (/changelog)
+  "What’s new": "Nouveautés",
+  "What’s new in Nirlo": "Les nouveautés de Nirlo",
+  "What you can now do with Nirlo, newest first.": "Ce que vous pouvez maintenant faire avec Nirlo, du plus récent au plus ancien.",
+  "One card for each creation": "Une seule carte par création",
+  "When you change a page or an app, the chat keeps one card, for the latest version. The older versions still open from the chat, or from a menu in the Canvas.":
+    "Quand vous modifiez une page ou une application, le chat garde une seule carte, celle de la dernière version. Les anciennes s’ouvrent toujours depuis le chat, ou depuis un menu du Canvas.",
+  "Next.js projects start by themselves, with Pro": "Les projets Next.js démarrent tout seuls, avec Pro",
+  "With Pro or its free trial, the preview of a new Next.js project starts as soon as the project is written. If an error in its code stops the start, Nirlo tries to correct it, twice at most. Each correction counts as one of your messages of the day.":
+    "Avec Pro ou son essai gratuit, l’aperçu d’un nouveau projet Next.js démarre dès que le projet est écrit. Si une erreur dans son code bloque le démarrage, Nirlo essaie de la corriger, deux fois au plus. Chaque correction compte dans vos messages du jour.",
+  "Changes that leave the rest alone": "Des modifications qui ne touchent pas au reste",
+  "Ask for a change to a React app or a Next.js project: in most cases, Nirlo now rewrites only the files that need it, and the others stay as they were.":
+    "Demandez une modification d’une application React ou d’un projet Next.js\u00a0: dans la plupart des cas, Nirlo ne réécrit plus que les fichiers à changer, et les autres restent tels quels.",
+  "Send an error to Nirlo with one button": "Une erreur envoyée à Nirlo en un clic",
+  "When your latest creation breaks in the preview, Nirlo shows the error and a “Fix with Nirlo” button. It sends the error in the chat, like any other message.":
+    "Quand votre dernière création rencontre une erreur dans l’aperçu, Nirlo affiche l’erreur et un bouton «\u00a0Corriger avec Nirlo\u00a0». Il envoie l’erreur dans le chat, comme un message ordinaire.",
+  "Alerts on your phone or computer": "Des alertes sur votre téléphone ou votre ordinateur",
+  "Get an alert when a scheduled Autopilot workflow ends, fails or needs you, and, with Pro, when Claude Code waits for your approval. Turn them on in Settings, under General. On iPhone and iPad, first add Nirlo to your Home Screen.":
+    "Recevez une alerte quand un workflow Autopilot programmé se termine, échoue ou a besoin de vous, et, avec Pro, quand Claude Code attend votre accord. Activez-les dans Réglages, sous Général. Sur iPhone et iPad, ajoutez d’abord Nirlo à l’écran d’accueil.",
+  "Nirlo in its own window": "Nirlo dans sa propre fenêtre",
+  "Install Nirlo on your phone or your computer from the menu of Chrome or Edge.":
+    "Installez Nirlo sur votre téléphone ou votre ordinateur depuis le menu de Chrome ou d’Edge.",
+  "See how to install it": "Voir comment l’installer",
+  "Report an answer": "Signaler une réponse",
+  "A button under each AI answer lets you report it to us, with or without an account.":
+    "Un bouton sous chaque réponse de l’IA permet de nous la signaler, avec ou sans compte.",
+  "Edit an Autopilot workflow": "Modifier un workflow Autopilot",
+  "Change its name, its request, its schedule or its time zone without creating it again.":
+    "Changez son nom, sa demande, son horaire ou son fuseau horaire sans le recréer.",
+  "Strict mode for Claude Code": "Un mode strict pour Claude Code",
+  "Turn on this option of the plugin to refuse the risky commands Nirlo recognises when Nirlo cannot check them, for example during an outage.":
+    "Activez cette option du module pour refuser les commandes risquées que Nirlo reconnaît quand il ne peut pas les vérifier, par exemple pendant une panne.",
+  "Read the guide": "Lire le guide",
+  "Nirlo in French": "Nirlo en français",
+  "The app and the main pages of the site now exist in French. Choose the language of the app in Settings, under General.":
+    "L’appli et les principales pages du site existent maintenant en français. Choisissez la langue de l’appli dans Réglages, sous Général.",
+  "See what Claude Code does": "Voyez ce que fait Claude Code",
+  "Connect Claude Code and see its commands, the names of the files it changes and the web pages it opens, in one log. With Pro, approve the risky commands Nirlo recognises, or stop it before its next action.":
+    "Connectez Claude Code et voyez ses commandes, le nom des fichiers qu’il modifie et les pages web qu’il ouvre, dans un seul journal. Avec Pro, approuvez les commandes risquées que Nirlo reconnaît, ou arrêtez-le avant sa prochaine action.",
+  "Ask questions about your files": "Posez des questions sur vos fichiers",
+  "Attach a PDF, an image, a Word or Excel file, or a text file to your message. 3 MB at most per message.":
+    "Joignez un PDF, une image, un fichier Word ou Excel, ou un fichier texte à votre message. 3 Mo au plus par message.",
+  "Sign in with GitHub": "Se connecter avec GitHub",
+  "You can now sign in with your GitHub account, as well as with Google or your email address.":
+    "Vous pouvez maintenant vous connecter avec votre compte GitHub, en plus de Google et de votre adresse e-mail.",
+  "Your data in your hands": "Vos données entre vos mains",
+  "In Settings, download your account details and the text of your conversations, or delete your account.":
+    "Dans Réglages, téléchargez les informations de votre compte et le texte de vos conversations, ou supprimez votre compte.",
+  "Share a chat": "Partager un chat",
+  "Create a link that lets anyone read a chat without an account, and turn it off whenever you want. Images and attached files are not shared.":
+    "Créez un lien qui permet à tous de lire un chat sans compte, et coupez-le quand vous voulez. Les images et les fichiers joints ne sont pas partagés.",
+
   // Install (/download)
   "Install": "Installer",
   "Install it from your browser today. The apps are coming.": "Installez-le depuis votre navigateur dès aujourd’hui. Les applis arrivent.",
