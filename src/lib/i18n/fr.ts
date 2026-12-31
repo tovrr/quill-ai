@@ -1175,4 +1175,7 @@ export const FR = {
   "The reason is in Approvals.": "La raison est dans Approbations.",
   "Claude Code asks for your approval": "Claude Code demande votre accord",
   "The request is in Approvals for 5 minutes.": "La demande est dans Approbations, pendant 5 minutes.",
+  "Your Pro trial ends on {date}. Your account then moves to the Free plan. Your chats and creations stay.": "Votre essai de Pro se termine le {date}. Votre compte passera ensuite à l’offre Free. Vos chats et vos créations restent.",
+  "Your Pro trial has ended. You are on the Free plan. If you used Claude Code with Nirlo, it now follows its own permissions.": "Votre essai de Pro est terminé. Vous êtes sur l’offre Free. Si vous utilisiez Claude Code avec Nirlo, il suit maintenant ses propres autorisations.",
+  "Pro is not on sale yet.": "Pro n’est pas encore en vente.",
 } as const;

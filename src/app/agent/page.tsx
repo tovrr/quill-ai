@@ -27,6 +27,8 @@ import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
 import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
+import { TrialNotice } from "@/components/agent/TrialNotice";
+import { trialNoticeOf, type TrialNoticeFacts } from "@/lib/chat/trial-notice";
 import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import {
   AgentStatusBar,
@@ -338,6 +340,7 @@ export default function AgentPage() {
   const [canUsePaidModes, setCanUsePaidModes] = useState(false);
   const [planLabel, setPlanLabel] = useState("Free");
   const [emailToConfirm, setEmailToConfirm] = useState<string | null>(null);
+  const [trialNotice, setTrialNotice] = useState<TrialNoticeFacts | null>(null);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [webSearchState, setWebSearchState] = useState<"available" | "auth-required" | "coming-soon">("coming-soon");
   const [canvasMode, setCanvasMode] = useState(false);
@@ -908,6 +911,9 @@ export default function AgentPage() {
           canUsePaidModes?: boolean;
           planLabel?: string;
           trialDaysLeft?: number;
+          trialEndsAt?: string;
+          trialEnded?: boolean;
+          userId?: string;
           email?: string;
           confirmEmail?: boolean;
           webSearchState?: "available" | "auth-required" | "coming-soon";
@@ -918,6 +924,7 @@ export default function AgentPage() {
         setPlanLabel(data.planLabel ?? (data.canUsePaidModes ? "Paid access" : "Free"));
         setTrialDaysLeft(typeof data.trialDaysLeft === "number" ? data.trialDaysLeft : null);
         setEmailToConfirm(data.confirmEmail && data.email ? data.email : null);
+        setTrialNotice(trialNoticeOf(data));
         setWebSearchState(data.webSearchState ?? "coming-soon");
         setWebSearchQuota(data.webSearchQuota ?? null);
       } catch {
@@ -1783,6 +1790,7 @@ export default function AgentPage() {
         </header>
 
         {emailToConfirm && <ConfirmEmailNotice email={emailToConfirm} className="mx-3 mt-3 md:mx-6" />}
+        {isAuthenticated && trialNotice && <TrialNotice {...trialNotice} className="mx-3 mt-3 md:mx-6" />}
 
         {/* Mobile tab bar removed: only hamburger menu remains for navigation. */}
 
