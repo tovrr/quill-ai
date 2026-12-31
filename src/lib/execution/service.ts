@@ -381,10 +381,7 @@ export type PreviewSandboxRequest = {
   port?: number;
   /** How long to wait (ms) for the preview URL to become reachable (default 30_000) */
   readyTimeoutMs?: number;
-  /**
-   * The project shown, from previewProjectKey. Once this preview is ready, the older ones with the
-   * same key are stopped. Without it, none is.
-   */
+  /** The project shown, from previewProjectKey: stopOlderPreviews finds its older previews by it. */
   projectKey?: string;
   /** Called once E2B gave a machine, before any work. False stops the machine. */
   onMachine?: () => Promise<boolean>;
@@ -431,21 +428,25 @@ export function previewProjectKey(userId: string, chatId: unknown): string | und
 const isBusyError = (error: unknown) =>
   error instanceof Error && (error.name === "RateLimitError" || error.name === "ServiceBusyError");
 
-/** Stops the older previews of the same project. Never throws: a preview left open ends by itself. */
-async function stopOlderPreviews(
-  Sandbox: typeof import("@e2b/code-interpreter").Sandbox,
-  apiKey: string,
-  projectKey: string,
-  sbxId: string,
-) {
-  const options = { apiKey, requestTimeoutMs: 2_000, retries: 0 };
+/**
+ * Stops the previews of the same project that started before this one. It runs after the answer,
+ * when a newer one may have started: that one stays. Never throws: a preview left open ends by itself.
+ */
+export async function stopOlderPreviews(projectKey: string, sbxId: string): Promise<void> {
+  const apiKey = getRemoteExecutionConfig()?.apiKey;
+  if (!apiKey) return;
+  const options = { apiKey, requestTimeoutMs: 5_000, retries: 0 };
   try {
+    const { Sandbox } = await import("@e2b/code-interpreter");
     const running = await Sandbox.list({
       ...options,
       query: { metadata: { [PROJECT_LABEL]: projectKey }, state: ["running"] },
     }).nextItems();
     // The label is checked again here, so that a filter that E2B ignored stops no one else's preview.
-    const older = running.filter((one) => one.metadata?.[PROJECT_LABEL] === projectKey && one.sandboxId !== sbxId);
+    const mine = running.filter((one) => one.metadata?.[PROJECT_LABEL] === projectKey);
+    const current = mine.find((one) => one.sandboxId === sbxId);
+    // Without it in the list, its start time is unknown and nothing is stopped.
+    const older = current ? mine.filter((one) => one.startedAt < current.startedAt) : [];
     await Promise.allSettled(older.map((one) => Sandbox.kill(one.sandboxId, options)));
   } catch (error) {
     console.warn("[sandbox/preview] older previews not stopped:", error instanceof Error ? error.name : "unknown");
@@ -559,7 +560,6 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       };
     }
 
-    if (request.projectKey) await stopOlderPreviews(Sandbox, remoteConfig.apiKey, request.projectKey, sbxId);
     return { ok: true, sbxId, previewUrl };
   } catch (err) {
     if (isBusyError(err)) return { ok: false, error: PREVIEW_BUSY_TEXT, isBusy: true, detail: detailOf(err) };

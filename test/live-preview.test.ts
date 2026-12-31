@@ -19,7 +19,7 @@ vi.mock("@e2b/code-interpreter", () => ({ Sandbox: { create, list, kill: killOne
 
 import nextConfig from "../next.config";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
-import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, PREVIEW_UNAVAILABLE_TEXT, previewProjectKey } from "@/lib/execution/service";
+import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, PREVIEW_UNAVAILABLE_TEXT, previewProjectKey, stopOlderPreviews } from "@/lib/execution/service";
 import { RateLimitError, ServiceBusyError } from "e2b";
 import { systemText } from "@/lib/i18n/system-texts";
 import { FR } from "@/lib/i18n/fr";
@@ -93,8 +93,9 @@ describe("the machines of a project", () => {
   const key = previewProjectKey("user-1", "chat-1")!;
   const start = (extra: object = {}) =>
     createPreviewSandbox({ template: "t", files: {}, startCommand: "start", projectKey: key, ...extra });
-  const machine = (sandboxId: string, project?: string) => ({
+  const machine = (sandboxId: string, project?: string, minute = 0) => ({
     sandboxId,
+    startedAt: new Date(2026, 0, 1, 0, minute),
     metadata: project ? { nirloProject: project } : {},
   });
 
@@ -117,8 +118,10 @@ describe("the machines of a project", () => {
   it("stops the older previews of the same user and chat only, even if E2B lists them all", async () => {
     list.mockReturnValue({
       nextItems: async () => [
-        machine("abc", key),
+        machine("abc", key, 5),
         machine("older", key),
+        // Started while this answer was on its way: it is the one on screen.
+        machine("newer", key, 6),
         machine("other-chat", previewProjectKey("user-1", "chat-2")),
         machine("other-user", previewProjectKey("user-2", "chat-1")),
         machine("code-execution"),
@@ -127,31 +130,31 @@ describe("the machines of a project", () => {
     });
     expect((await start()).ok).toBe(true);
     expect(create.mock.calls[0][1]).toMatchObject({ metadata: { nirloProject: key } });
+    // The answer does not wait for it.
+    expect(list).not.toHaveBeenCalled();
+    await stopOlderPreviews(key, "abc");
     expect(list.mock.calls[0][0]).toMatchObject({ query: { metadata: { nirloProject: key }, state: ["running"] } });
     expect(killOne.mock.calls.map(([id]) => id)).toEqual(["older"]);
   });
 
-  it("keeps the older preview when the new one does not start", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
-    expect((await start({ readyTimeoutMs: 1 })).ok).toBe(false);
-    create.mockRejectedValueOnce(new RateLimitError("too many"));
-    expect((await start()).ok).toBe(false);
-    expect(list).not.toHaveBeenCalled();
+  it("stops nothing when its own preview is not in the list", async () => {
+    list.mockReturnValue({ nextItems: async () => [machine("older", key), machine("newer", key, 6)] });
+    await stopOlderPreviews(key, "abc");
     expect(killOne).not.toHaveBeenCalled();
   });
 
-  it("stops nothing without a chat", async () => {
+  it("gives no label without a chat", async () => {
     expect((await start({ projectKey: undefined })).ok).toBe(true);
-    expect(list).not.toHaveBeenCalled();
     expect(create.mock.calls[0][1]).not.toHaveProperty("metadata");
   });
 
-  it("shows the new preview even if the older one cannot be stopped", async () => {
-    list.mockReturnValue({ nextItems: async () => [machine("older", key)] });
+  it("never throws when an older preview cannot be stopped", async () => {
+    list.mockReturnValue({ nextItems: async () => [machine("abc", key, 5), machine("older", key)] });
     killOne.mockRejectedValue(new Error("no"));
-    expect((await start()).ok).toBe(true);
+    await expect(stopOlderPreviews(key, "abc")).resolves.toBeUndefined();
+    expect(killOne).toHaveBeenCalledTimes(1);
     list.mockReturnValue({ nextItems: async () => Promise.reject(new Error("no")) });
-    expect((await start()).ok).toBe(true);
+    await expect(stopOlderPreviews(key, "abc")).resolves.toBeUndefined();
   });
 
   it.each([new RateLimitError("429: 10 sandboxes, team x"), new ServiceBusyError("no capacity")])(
