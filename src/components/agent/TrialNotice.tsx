@@ -5,6 +5,7 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 import { WebsiteOnly } from "@/components/AndroidApp";
 import { LONG_DATE, useLocalDateTime } from "@/components/LocalDateTime";
 import { useT } from "@/components/LocaleProvider";
+import { ProSaleNotice } from "@/components/pricing/ProSaleNotice";
 import { Button } from "@/components/ui/button";
 import type { TrialNoticeFacts } from "@/lib/chat/trial-notice";
 import { PRO_SALES_OPEN } from "@/lib/stripe/types";
@@ -53,7 +54,13 @@ export function TrialNotice({ className, ...notice }: TrialNoticeFacts & { class
         ) : (
           <>
             {t("Your Pro trial has ended. You are on the Free plan. If you used Claude Code with Nirlo, it now follows its own permissions.")}
-            {!PRO_SALES_OPEN && <WebsiteOnly> {t("Pro is not on sale yet.")}</WebsiteOnly>}
+            {!PRO_SALES_OPEN && (
+              <WebsiteOnly>
+                {" "}
+                {t("Pro is not on sale yet.")}
+                <ProSaleNotice email={notice.email} className="mt-3" />
+              </WebsiteOnly>
+            )}
           </>
         )}
       </div>

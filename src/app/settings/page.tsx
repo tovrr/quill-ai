@@ -34,6 +34,7 @@ import { LocalDateTime } from "@/components/LocalDateTime";
 import { AgentKeys } from "@/components/settings/AgentKeys";
 import { DailyLimits } from "@/components/settings/DailyLimits";
 import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
+import { ProSaleNotice } from "@/components/pricing/ProSaleNotice";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { LinkGithub } from "@/components/settings/LinkGithub";
 import { SignOutButton } from "@/components/settings/SignOutButton";
@@ -396,6 +397,10 @@ export default async function SettingsPage({
                       {t("No card, no charge: when the trial ends, your account moves to the Free plan.")}
                     </p>
                   )}
+
+                  <WebsiteOnly>
+                    <ProSaleNotice email={sessionData.user.email} onlyIfAsked className="mt-4 border-t border-quill-border pt-4" />
+                  </WebsiteOnly>
 
                   {!hasGivenPro && showsBillingDetails(entitlement) && (
                     <div className="mt-4 space-y-3 border-t border-quill-border pt-4">

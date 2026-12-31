@@ -1178,4 +1178,9 @@ export const FR = {
   "Your Pro trial ends on {date}. Your account then moves to the Free plan. Your chats and creations stay.": "Votre essai de Pro se termine le {date}. Votre compte passera ensuite à l’offre Free. Vos chats et vos créations restent.",
   "Your Pro trial has ended. You are on the Free plan. If you used Claude Code with Nirlo, it now follows its own permissions.": "Votre essai de Pro est terminé. Vous êtes sur l’offre Free. Si vous utilisiez Claude Code avec Nirlo, il suit maintenant ses propres autorisations.",
   "Pro is not on sale yet.": "Pro n’est pas encore en vente.",
+  "Notify me": "Prévenez-moi",
+  "One email, to {email}, when Pro goes on sale.": "Un seul e-mail, à {email}, quand Pro sera en vente.",
+  "Done. We will write to {email}.": "C’est noté. Nous vous écrirons à {email}.",
+  "Do not notify me": "Ne plus me prévenir",
+  "Your request was not saved. Try again.": "Votre demande n’a pas été enregistrée. Réessayez.",
 } as const;
