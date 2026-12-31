@@ -46,6 +46,7 @@ import {
   parseChatRequestBody,
   summarizeLastUserInput,
 } from "@/lib/chat/request-utils";
+import { allowsAutoRepair, AUTO_REPAIR_MAX_USD, AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run";
 import { fixPreviewErrorPrompt, isPreviewErrorRequest, withPreviewErrorAdvice } from "@/lib/builder/preview-error";
 import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
@@ -485,7 +486,9 @@ export async function POST(req: Request) {
     const isFailedText = typeRequest?.isAfterFailure === true && asksForTextInCanvas(typeRequest.text);
     const isNewBuild = !builderSession.lastArtifactType && openArtifact !== "document" && openArtifact !== "nextjs-bundle";
     const userCustomization = normalizeUserProfile(body.userCustomization);
-    const webSearchRequested = body.webSearch === true;
+    // A repair that no one asked for searches nothing: the button was turned on for the user's messages.
+    const isAutoRepair = body.autoRepair === true;
+    const webSearchRequested = body.webSearch === true && !isAutoRepair;
     const killerId = body.killerId as string | undefined;
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
     const canvasIntent = await decideCanvasIntent({
@@ -570,6 +573,19 @@ export async function POST(req: Request) {
 
     const userTier = access.userTier;
 
+    // The two-pass builder holds the cost limit of an automatic repair.
+    if (isAutoRepair) {
+      const allowed =
+        canvasBuildIntent && TWO_PASS_BUILDER_ENABLED && allowsAutoRepair({ messages: textMsgs, hasPaidAccess: access.hasPaidAccess });
+      if (!allowed) {
+        logApiCompletion(requestContext, { status: 403, error: "auto_repair_refused" });
+        return jsonResponse({ error: AUTO_RUN_REFUSED_TEXT }, 403, { "x-request-id": requestContext.requestId });
+      }
+      // The largest model costs too much for a call that no one asked for. Changed after the access
+      // check: the daily limit is the one of the mode that the user chose.
+      if (selectedMode === "advanced") selectedMode = "thinking";
+    }
+
     // Search that Quill turned on by itself runs only for paid accounts. A free account is asked
     // first in the chat ("Search the web?"), and its answer comes back as the Web search flag.
     const webSearchActive = effectiveWebSearchRequested && (!policyRuntime.webSearchAuto || access.hasPaidAccess);
@@ -618,7 +634,7 @@ export async function POST(req: Request) {
       logApiCompletion(requestContext, { status: 400, error: "attachment_needs_file_model" });
       return jsonResponse({ error: ATTACHMENT_TEXT.textOnlyModel }, 400, { "x-request-id": requestContext.requestId });
     }
-    if (modelFiles.length > 0 && !readsFiles) contextMessages = withoutModelFiles(contextMessages);
+    if (modelFiles.length > 0 && (!readsFiles || isAutoRepair)) contextMessages = withoutModelFiles(contextMessages);
 
     // Monthly dollar budget: the expected cost is reserved (budget-reservations.ts). Guests save
     // no usage under an id, so they have no spend to check. An attached file is inlined in the
@@ -902,6 +918,7 @@ export async function POST(req: Request) {
         selectedMode,
         budgetTier: userTier,
         reservation,
+        maxCostUsd: isAutoRepair ? AUTO_REPAIR_MAX_USD : undefined,
         onStreamError: (error) => {
           noteFileRefusal(error);
           reportStreamError(requestContext, error);

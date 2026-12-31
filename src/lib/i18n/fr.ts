@@ -642,6 +642,7 @@ export const FR = {
   "Preview generation failed": "L’aperçu n’a pas pu être créé",
   "Preview unavailable.": "Aperçu indisponible.",
   "Preview unavailable right now.": "Aperçu indisponible pour le moment.",
+  "Automatic preview and repair are not available for this creation.": "L’aperçu et la réparation automatiques ne sont pas disponibles pour cette création.",
   "Preview sandbox failed.": "L’aperçu n’a pas pu démarrer.",
   "Preview sandbox request failed.": "La demande d’aperçu a échoué.",
   "Live preview sandboxes are not enabled on this server.": "L’aperçu en direct n’est pas activé sur ce serveur.",

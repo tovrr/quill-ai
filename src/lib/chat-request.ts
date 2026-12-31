@@ -42,6 +42,8 @@ export const chatRequestSchema = z.object({
   }).optional(),
   userCustomization: z.unknown().optional(),
   webSearch: z.boolean().optional(),
+  /** A preview error sent by the screen itself (auto-run.ts). */
+  autoRepair: z.boolean().optional(),
   killerId: z.string().optional(),
 }).catchall(z.unknown());
 

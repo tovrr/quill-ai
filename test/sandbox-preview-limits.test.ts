@@ -3,9 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: null as null | { user: { id: string } },
   createPreviewSandbox: vi.fn(),
+  canUsePaidModes: true,
 }));
 
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => mocks.session } } }));
+vi.mock("@/lib/auth/entitlements", () => ({
+  resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.canUsePaidModes }),
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/execution/service", () => ({
   createPreviewSandbox: mocks.createPreviewSandbox,
@@ -14,7 +18,8 @@ vi.mock("@/lib/execution/service", () => ({
 }));
 
 import { allowPreviewHost } from "@/lib/execution/next-preview";
-import { POST } from "@/app/api/sandbox/preview/route";
+import { FAILED_START_SECONDS } from "@/lib/builder/auto-run";
+import { maxDuration, POST } from "@/app/api/sandbox/preview/route";
 
 const RESULT = { ok: true, sbxId: "sbx", previewUrl: "https://preview.example.test" };
 const FILES = { "package.json": "{}" };
@@ -85,4 +90,17 @@ it("refuses files over 4 MB in total without using the quota", async () => {
   vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "1");
   expect((await send({ files: { "a.txt": "é".repeat(2_000_001) } })).status).toBe(400);
   expect((await send()).status).toBe(200);
+});
+
+it("starts by itself for a paid account only; the button stays for everyone", async () => {
+  mocks.canUsePaidModes = false;
+  expect((await send({ auto: true })).status).toBe(403);
+  expect(mocks.createPreviewSandbox).not.toHaveBeenCalled();
+  expect((await send()).status).toBe(200);
+  mocks.canUsePaidModes = true;
+  expect((await send({ auto: true })).status).toBe(200);
+});
+
+it("counts a failed start for as long as the route may last", () => {
+  expect(FAILED_START_SECONDS).toBe(maxDuration);
 });

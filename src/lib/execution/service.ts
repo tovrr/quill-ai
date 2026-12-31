@@ -10,6 +10,7 @@
  *   // Works the same whether local or remote
  */
 
+import { PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
 import { readServerError } from "@/lib/builder/preview-error";
 import { isSandboxEnabled, executeCode as executeLocal } from "./docker";
 
@@ -412,7 +413,7 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     // Create sandbox from template (timeout long enough for npm install + build)
     const sandbox = await Sandbox.create(request.template, {
       apiKey: remoteConfig.apiKey,
-      timeoutMs: 300_000,
+      timeoutMs: PREVIEW_LIFETIME_SECONDS * 1000,
     });
 
     const sbxId = sandbox.sandboxId;

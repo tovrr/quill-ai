@@ -42,6 +42,9 @@ import { CanvasLayout } from "@/components/agent/CanvasLayout";
 import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
+import { AUTO_REPAIRS_MAX, AUTO_RUN_ENABLED, repairsInARow } from "@/lib/builder/auto-run";
+import { creationToStart } from "@/lib/builder/creation-stream";
+import { createLivePreviews } from "@/lib/builder/live-preview";
 import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
@@ -310,6 +313,10 @@ export default function AgentPage() {
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
   /** A whole answer or an image just arrived: the bee may show itself. Never for a saved one. */
   const [answerArrived, setAnswerArrived] = useState(false);
+  /** The text of the last answer that arrived whole, its creation too, since the page was opened. */
+  const [newCreation, setNewCreation] = useState<string | null>(null);
+  const [livePreviews] = useState(() => createLivePreviews());
+  const livePreview = useSyncExternalStore(livePreviews.subscribe, livePreviews.get, livePreviews.get);
   useEffect(() => {
     if (!answerArrived) return;
     const timer = setTimeout(() => setAnswerArrived(false), 3000);
@@ -636,7 +643,9 @@ export default function AgentPage() {
     // (network, server time limit): what was received must not look like a whole answer. An
     // error the server sent itself came with its own text.
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
-      setAnswerArrived(isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message));
+      const isWhole = isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message);
+      setAnswerArrived(isWhole);
+      setNewCreation(creationToStart(extractMessageText(message), isWhole));
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
@@ -690,6 +699,13 @@ export default function AgentPage() {
     messages[messages.length - 1] && messages[messages.length - 1]?.role === "assistant",
   );
   const isLoading = status === "streaming" || status === "submitted";
+  const repairs = useMemo(
+    () => repairsInARow((settledMessages ?? []).map((message) => ({ role: message.role, content: extractMessageText(message) }))),
+    [settledMessages],
+  );
+  // Only what was just written: an older chat, opened again, starts nothing.
+  const canAutoRun =
+    AUTO_RUN_ENABLED && canUsePaidModes && isLastCreationOpen && !isLoading && !isGeneratingImage && newCreation === canvasContent && repairs <= AUTO_REPAIRS_MAX;
   const activeToolNames = useMemo(() => {
     const latestAssistant = [...displayMessages].reverse().find((message) => message.role === "assistant");
     if (!latestAssistant) return [] as string[];
@@ -733,18 +749,23 @@ export default function AgentPage() {
   }, [visibleMessages]);
 
   const sendMessageTracked = useCallback(
-    (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean }) => {
+    (payload: { text: string; files?: FileList | FileUIPart[] }, options?: { webSearch?: boolean; autoRepair?: boolean }) => {
       setPageError(null);
       setAnswerArrived(false);
+      livePreviews.stop();
       answerTurnRef.current = questionSent(Date.now());
       streamTelemetryRef.current = {
         startedAt: performance.now(),
         firstAssistantAt: null,
         firstRenderableAt: null,
       };
-      sendMessage(payload, options?.webSearch ? { body: { webSearch: true } } : undefined);
+      const body = {
+        ...(options?.webSearch ? { webSearch: true } : {}),
+        ...(options?.autoRepair ? { autoRepair: true } : {}),
+      };
+      sendMessage(payload, Object.keys(body).length > 0 ? { body } : undefined);
     },
-    [sendMessage],
+    [sendMessage, livePreviews],
   );
 
   useEffect(() => {
@@ -1277,12 +1298,14 @@ export default function AgentPage() {
   // One path for every message the composer sends, including the one held by the
   // "Search the web?" card: draft review, canvas mode and composer_send stay in step.
   const dispatchSend = useCallback(
-    (text: string, files?: FileList, options?: { webSearch?: boolean }) => {
-      trackUiEvent("composer_send", {
-        hasFiles: Boolean(files && files.length > 0),
-        mode: selectedMode,
-        builderTarget,
-      });
+    (text: string, files?: FileList, options?: { webSearch?: boolean; autoRepair?: boolean }) => {
+      if (!options?.autoRepair) {
+        trackUiEvent("composer_send", {
+          hasFiles: Boolean(files && files.length > 0),
+          mode: selectedMode,
+          builderTarget,
+        });
+      }
       // Any message sent closes the card, so it never holds a question the chat has moved past.
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
       // The answer must be seen.
@@ -1316,6 +1339,24 @@ export default function AgentPage() {
     (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error)),
     [dispatchSend, t],
   );
+
+  const handleAutoRepair = useCallback(
+    (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error), undefined, { autoRepair: true }),
+    [dispatchSend, t],
+  );
+
+  useEffect(() => {
+    livePreviews.update({
+      content: canvasContent,
+      chatId,
+      files: artifact?.type === "nextjs-bundle" ? artifact.payload.files : null,
+      isCanvasOpen: canvasMode,
+      isWorking: isLoading || isGeneratingImage,
+      canAutoRun,
+      repair: repairs < AUTO_REPAIRS_MAX ? handleAutoRepair : undefined,
+    });
+  }, [livePreviews, canvasContent, chatId, artifact, canvasMode, isLoading, isGeneratingImage, canAutoRun, repairs, handleAutoRepair]);
+  useEffect(() => () => livePreviews.drop(), [livePreviews]);
 
   const answerSearchOffer = useCallback(
     (search: boolean) => {
@@ -1424,6 +1465,7 @@ export default function AgentPage() {
       setPageError(null);
       setAnswerArrived(false);
       setIsGeneratingImage(true);
+      livePreviews.stop();
       setActiveTaskTitle(prompt.trim().slice(0, 80) || t("Generate image"));
       setStatusStepCount(1);
       setAgentStatus("thinking");
@@ -1473,7 +1515,7 @@ export default function AgentPage() {
         setIsGeneratingImage(false);
       }
     },
-    [chatId, setMessages, showSavedChat, t],
+    [chatId, livePreviews, setMessages, showSavedChat, t],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
@@ -1967,6 +2009,9 @@ export default function AgentPage() {
                 onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
                 onFixError={isLastCreationOpen && !isLoading ? handleFixPreviewError : undefined}
+                livePreview={livePreview}
+                onStartLivePreview={() => void livePreviews.start()}
+                onDismissLivePreview={livePreviews.dismiss}
               />
             ) : null
           }

@@ -1,3 +1,4 @@
+import { AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { translate, type Message, type Messages } from "@/lib/i18n/translate";
@@ -93,6 +94,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Preview unavailable.",
   "Preview unavailable right now.",
   "Preview sandbox failed.",
+  AUTO_RUN_REFUSED_TEXT,
   "Preview sandbox request failed.",
   "Live preview sandboxes are not enabled on this server.",
   "Something went wrong. Please try again.",

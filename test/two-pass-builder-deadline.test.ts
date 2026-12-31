@@ -14,6 +14,7 @@ import { EXPECTED_OUTPUT_TOKENS } from "@/lib/chat/budget-reservations";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { endlessOutputCheck } from "@/lib/chat/endless-output";
 import { validateGeneratedModule } from "@/lib/tools/validator";
+import { estimateTextCostUsd } from "@/lib/observability/model-prices";
 import { buildTwoPassBuilderStream } from "@/lib/chat/two-pass-builder";
 
 const page = (title: string) =>
@@ -25,7 +26,7 @@ const usage = {
 };
 
 /** The real SDK with a scripted model: each call writes its text, then ends after `ms`. */
-function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number) {
+function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number) {
   let n = 0;
   const model = new MockLanguageModelV4({
     doStream: async ({ abortSignal }) => {
@@ -64,6 +65,7 @@ function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, 
     userId: "u",
     chatId: "c",
     selectedMode: "fast",
+    maxCostUsd,
     ...(deadlineMs === undefined ? {} : { deadlineAt: Date.now() + deadlineMs }),
     ...(improveMs === undefined ? {} : { improveUntil: Date.now() + improveMs }),
   });
@@ -215,6 +217,19 @@ describe("a first version that does not end", () => {
     const run = build([{ text: "<quill-artifact>", ms: 60_000 }, { text: page("Second"), ms: 1 }], 270_000, 0);
     expect(await finish(run)).toContain("Second");
     expect(timeout.mock.calls[0][0]).toBeLessThanOrEqual(85_000);
+  });
+
+  it("is not started again when the first one used most of the cost limit", async () => {
+    const calls = () => [{ text: endless, ms: 60_000 }, { text: page("Second"), ms: 1 }];
+    await finish(build(calls(), 60_000, 0));
+    const counted = mocks.recordModelUsage.mock.calls[0][0].usage;
+    const both = estimateTextCostUsd({ provider: "google", model: "fake", ...counted });
+    const small = build(calls(), 60_000, 0, both * 1.2);
+    await finish(small);
+    expect(small.calls()).toBe(1);
+    const enough = build(calls(), 60_000, 0, both * 3);
+    await finish(enough);
+    expect(enough.calls()).toBe(2);
   });
 
   it("gives up after the second one", async () => {

@@ -55,7 +55,13 @@ interface CanvasPanelProps {
   isWorking?: boolean;
   /** Asks the builder to correct an error of this creation. Absent when it would work on another one. */
   onFixError?: (error: string) => void;
+  /** The Live Preview of a Next.js project: the page keeps it while the Canvas is closed. */
+  livePreview?: LivePreview;
+  onStartLivePreview?: () => void;
+  onDismissLivePreview?: () => void;
 }
+
+const NO_LIVE_PREVIEW: LivePreview = { status: "idle" };
 
 type Tab = "preview" | "code";
 
@@ -234,6 +240,9 @@ export function CanvasPanel({
   onToggleExpanded,
   isWorking = false,
   onFixError,
+  livePreview: lastLivePreview = NO_LIVE_PREVIEW,
+  onStartLivePreview,
+  onDismissLivePreview,
 }: CanvasPanelProps) {
   const t = useT();
   const systemText = useSystemText();
@@ -241,8 +250,7 @@ export function CanvasPanel({
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [lastLivePreview, setLivePreview] = useState<LivePreview>({ status: "idle" });
-  const livePreview = livePreviewFor(lastLivePreview, content);
+  const livePreview = livePreviewFor(lastLivePreview, content, isWorking);
   const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -376,39 +384,6 @@ export function CanvasPanel({
   };
 
   const handleDownload = () => (savedFile ? saveFile(savedFile) : handleExportAsZip());
-
-  const handleLivePreview = async () => {
-    if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
-    if (livePreview.status === "booting") return;
-    setLivePreview({ status: "booting" });
-    try {
-      const response = await fetch("/api/sandbox/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          artifactType: "nextjs-bundle",
-          files: fileBundle.payload.files,
-          chatId,
-        }),
-      });
-      const data = (await response.json().catch(() => null)) as {
-        previewUrl?: string;
-        error?: string;
-        codeError?: string;
-      } | null;
-      if (!response.ok || !data?.previewUrl) {
-        setLivePreview({ status: "error", error: data?.error ?? "Preview sandbox failed.", codeError: data?.codeError, content });
-        return;
-      }
-      setLivePreview({ status: "ready", url: data.previewUrl });
-    } catch (err) {
-      setLivePreview({
-        status: "error",
-        error: err instanceof Error ? err.message : "Preview sandbox request failed.",
-        content,
-      });
-    }
-  };
 
   const handleDownloadSetupScript = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
@@ -599,7 +574,7 @@ export function CanvasPanel({
 
             {fileBundle?.type === "nextjs-bundle" && (
               <Button
-                onClick={handleLivePreview}
+                onClick={onStartLivePreview}
                 type="button"
                 variant="ghost"
                 disabled={livePreview.status === "booting"}
@@ -805,17 +780,14 @@ export function CanvasPanel({
                     </pre>
                     <FixErrorButton
                       error={livePreview.codeError}
-                      onFix={(error) => {
-                        setLivePreview({ status: "idle" });
-                        onFixError(error);
-                      }}
+                      onFix={onFixError}
                     />
                   </>
                 )}
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => setLivePreview({ status: "idle" })}
+                  onClick={onDismissLivePreview}
                   className="text-xs px-3 py-1.5 rounded-lg border border-quill-border text-quill-muted hover:text-quill-text"
                 >
                   {t("Dismiss")}
