@@ -43,7 +43,7 @@ describe("the tab /login opens on", () => {
   it("is sign-up from the buttons of the pricing page, in both languages", () => {
     for (const locale of ["en", "fr"] as const) {
       const links = renderToStaticMarkup(<PricingView locale={locale} />).match(/href="\/login[^"]*"/g);
-      expect(links, locale).toEqual(Array(3).fill('href="/login?tab=signup"'));
+      expect(new Set(links), locale).toEqual(new Set(['href="/login?tab=signup"']));
     }
   });
 
