@@ -1419,12 +1419,22 @@ export default function AgentPage() {
   useEffect(() => {
     creationsRef.current = creations;
   }, [creations]);
-  const handleOpenCanvasFromMessage = useCallback((content: string, messageId: string) => {
-    const place = versionOfMessage(creationsRef.current, messageId);
-    // The whole answer, as when the Canvas opens by itself: the version is found by its text.
-    setCanvasContent(place?.creation.versions[place.number - 1].text ?? content);
-    setCanvasMode(true);
-  }, []);
+  const openCreation = useCallback(
+    (content: string) => {
+      livePreviews.open(content);
+      setCanvasContent(content);
+    },
+    [livePreviews],
+  );
+  const handleOpenCanvasFromMessage = useCallback(
+    (content: string, messageId: string) => {
+      const place = versionOfMessage(creationsRef.current, messageId);
+      // The whole answer, as when the Canvas opens by itself: the version is found by its text.
+      openCreation(place?.creation.versions[place.number - 1].text ?? content);
+      setCanvasMode(true);
+    },
+    [openCreation],
+  );
 
   const pageRefineActions = [
     {
@@ -2024,8 +2034,8 @@ export default function AgentPage() {
               <CanvasPanel
                 content={canvasContent}
                 chatId={chatId}
-                versionMenu={openVersion && <CanvasVersionMenu creations={creations} open={openVersion} onOpen={setCanvasContent} />}
-                versionNotice={openVersion && <OldVersionNotice open={openVersion} onOpen={setCanvasContent} />}
+                versionMenu={openVersion && <CanvasVersionMenu creations={creations} open={openVersion} onOpen={openCreation} />}
+                versionNotice={openVersion && <OldVersionNotice open={openVersion} onOpen={openCreation} />}
                 onClose={() => {
                   setCanvasMode(false);
                   setCanvasExpanded(false);

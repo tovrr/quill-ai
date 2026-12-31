@@ -162,6 +162,12 @@ export function createLivePreviews(now: () => number = Date.now) {
     stop,
     close,
     dismiss: () => set(IDLE),
+    /** The user opens a creation or a version: a preview of another one is not shown beside it. */
+    open: (content: string) => {
+      if (started.content === content) return;
+      if (state.status === "ready") set(IDLE);
+      drop();
+    },
     /** The button. */
     start: () => (state.status === "booting" ? undefined : run(false)),
     /** Called after each render of the page. */

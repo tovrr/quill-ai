@@ -375,6 +375,40 @@ describe("the machine of a preview that is closed", () => {
     expect(previews.get()).toEqual({ status: "ready", url: "https://c" });
   });
 
+  it("stops when an older version is opened, and starts and repairs nothing by itself on the way back", async () => {
+    const { previews, show, repair } = openPage();
+    await end(0, READY);
+    previews.open("older");
+    show({ content: "older", canAutoRun: false });
+    expect(previews.get()).toEqual({ status: "idle" });
+    expect(stopped).toEqual([A]);
+    previews.open("v1");
+    show({ content: "v1", canAutoRun: true });
+    await pass(CLOSED_CANVAS_SECONDS * 2);
+    expect(answers).toHaveLength(1);
+    expect(stopped).toHaveLength(1);
+    expect(repair).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("stops one that was starting when an older version is opened (automatic: %s)", async (isAuto) => {
+    const { previews, show, repair } = openPage({ canAutoRun: isAuto });
+    if (!isAuto) void previews.start();
+    previews.open("older");
+    show({ content: "older", canAutoRun: false });
+    await end(0, READY);
+    expect(previews.get()).toEqual({ status: "idle" });
+    expect(stopped).toEqual([A]);
+    expect(repair).not.toHaveBeenCalled();
+  });
+
+  it("goes on when what it shows is opened again from the chat", async () => {
+    const { previews } = openPage({ content: "same" });
+    await end(0, READY);
+    previews.open("same");
+    expect(previews.get()).toEqual({ status: "ready", url: "https://a" });
+    expect(stopped).toEqual([]);
+  });
+
   it("asks nothing for a machine that has ended, or that has no chat", async () => {
     const first = openPage();
     await end(0, READY);
