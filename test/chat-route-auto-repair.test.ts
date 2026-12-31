@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   build: vi.fn(),
   resolveModel: vi.fn(),
   checkedMode: vi.fn(),
+  checkedSearch: vi.fn(),
+  searchWeb: vi.fn(),
   hasPaidAccess: true,
 }));
 
@@ -26,8 +28,9 @@ vi.mock("@/lib/observability/rate-limit", () => ({
   checkRateLimit: async () => ({ allowed: true, limit: 20, remaining: 19, retryAfterSeconds: 0 }),
 }));
 vi.mock("@/lib/chat/access-gates", () => ({
-  evaluateChatAccess: async ({ selectedMode }: { selectedMode: string }) => {
-    mocks.checkedMode(selectedMode);
+  evaluateChatAccess: async (input: { selectedMode: string; effectiveWebSearchRequested: boolean }) => {
+    mocks.checkedMode(input.selectedMode);
+    mocks.checkedSearch(input.effectiveWebSearchRequested);
     return { userTier: mocks.hasPaidAccess ? "pro" : "free", hasPaidAccess: mocks.hasPaidAccess };
   },
 }));
@@ -43,6 +46,10 @@ vi.mock("@/lib/chat/budget-reservations", () => ({
 }));
 vi.mock("@/lib/chat/model-selection", () => ({ resolveModelForMode: mocks.resolveModel }));
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.build }));
+vi.mock("@/lib/integrations/web-search", async (original) => ({
+  ...(await original<typeof import("@/lib/integrations/web-search")>()),
+  searchWeb: mocks.searchWeb,
+}));
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
 
 import { POST } from "@/app/api/chat/route";
@@ -64,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.hasPaidAccess = true;
   for (const level of ["info", "log", "warn"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+  mocks.searchWeb.mockResolvedValue([]);
   mocks.resolveModel.mockResolvedValue({ model: {}, modelId: "fake-model", provider: "google" });
   mocks.build.mockImplementation(() => new ReadableStream({ start: (controller) => controller.close() }));
 });
@@ -79,6 +87,18 @@ describe("chat route: a repair no one asked for", () => {
   it("keeps the fast model when it is the one chosen", async () => {
     await send(["a shop", "project", FIX], { autoRepair: true, mode: "fast" });
     expect(mocks.build.mock.calls[0][0].selectedMode).toBe("fast");
+  });
+
+  it("searches nothing when the Web search button is on, refused or not", async () => {
+    await send(["a shop", "project", FIX], { autoRepair: true, webSearch: true });
+    mocks.hasPaidAccess = false;
+    expect((await send(["a shop", "project", FIX], { autoRepair: true, webSearch: true })).status).toBe(403);
+    expect(mocks.checkedSearch.mock.calls).toEqual([[false], [false]]);
+    expect(mocks.searchWeb).not.toHaveBeenCalled();
+    mocks.hasPaidAccess = true;
+    await send(["a shop", "project", FIX], { webSearch: true });
+    expect(mocks.checkedSearch).toHaveBeenLastCalledWith(true);
+    expect(mocks.searchWeb).toHaveBeenCalledTimes(1);
   });
 
   it("changes nothing for the button", async () => {

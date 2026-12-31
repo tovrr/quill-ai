@@ -27,6 +27,11 @@ describe("buildAgentChatRequestBody", () => {
     );
   });
 
+  it("tells the server that no one asked for a repair", () => {
+    expect(buildAgentChatRequestBody({ body: { autoRepair: true }, id: "c1", messages: [] }, state()).autoRepair).toBe(true);
+    expect(buildAgentChatRequestBody({ id: "c1", messages: [] }, state()).autoRepair).toBeUndefined();
+  });
+
   it("searches when the button is on", () => {
     expect(buildAgentChatRequestBody({ id: "c1", messages: [] }, state({ webSearchButtonOn: true })).webSearch).toBe(
       true,

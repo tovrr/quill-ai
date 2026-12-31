@@ -12,7 +12,7 @@ import { CHAT_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { FR } from "@/lib/i18n/fr";
 import { systemText } from "@/lib/i18n/system-texts";
-import { isCreationUnfinished, isPageUnfinished, splitPage, unfinishedTitle } from "@/lib/builder/creation-stream";
+import { creationToStart, isCreationUnfinished, isPageUnfinished, splitPage, unfinishedTitle } from "@/lib/builder/creation-stream";
 
 const page = "<!DOCTYPE html><html><head><title>Café</title></head><body><h1>Café</h1></body></html>";
 const envelope = (artifact: object) => `<quill-artifact>\n${JSON.stringify({ artifactVersion: 1, artifact })}\n</quill-artifact>`;
@@ -38,6 +38,16 @@ function states(text: string): boolean[] {
   const all = Array.from({ length: text.length }, (_, index) => isCreationUnfinished(text.slice(0, index + 1)));
   return all.filter((state, index) => index === 0 || state !== all[index - 1]);
 }
+
+describe("creationToStart", () => {
+  it.each(Object.entries(cases))("waits for the last letter of the creation: %s", (_, text) => {
+    const cut = text.lastIndexOf("</quill-artifact>") + "</quill-artifact>".length - 1;
+    // Before its first letter there is no creation at all.
+    for (let end = text.indexOf("<quill-artifact>") + 1; end <= cut; end++) expect(creationToStart(text.slice(0, end), true)).toBeNull();
+    expect(creationToStart(text, true)).toBe(text);
+    expect(creationToStart(text, false)).toBeNull();
+  });
+});
 
 describe("isCreationUnfinished", () => {
   it.each(Object.entries(cases))("changes once to unfinished and once to whole: %s", (_, text) => {

@@ -31,7 +31,7 @@ All endpoints are rate-limited. Headers included in every response:
 | `/api/image` | 6 req/min | 60 seconds |
 | Daily chat (guest, per IP address) | 10 messages (`GUEST_DAILY_MESSAGES`) | 24 hours |
 | Code execution (per user, chat and `/api/sandbox`) | 50 (`SANDBOX_DAILY_EXECUTIONS`), one at a time | 24 hours |
-| Live preview (per user, `/api/sandbox/preview`) | 20 (`SANDBOX_DAILY_PREVIEWS`), one start at a time | 24 hours |
+| Live preview (per user, `/api/sandbox/preview`) | 20 (`SANDBOX_DAILY_PREVIEWS`), one start at a time. Starts the app makes by itself (`auto: true`, paid accounts only) count too | 24 hours |
 | Daily chat (fast) | 80 messages | 24 hours |
 | Daily chat (think) | 40 messages | 24 hours |
 | Daily chat (pro) | 120 messages | 24 hours |
@@ -80,6 +80,7 @@ Send a message to the AI chat and receive a streaming response.
 | `builderTarget` | `string` | No | Artifact type: `"auto"`, `"page"`, `"react-app"`, `"nextjs-bundle"` |
 | `builderLocks` | `object` | No | Iteration locks to preserve elements during refinements |
 | `webSearch` | `boolean` | No | Enable web search for real-time information |
+| `autoRepair` | `boolean` | No | Set by the app when it sends a preview error by itself. Paid accounts only, twice in a row at most, with a cost limit and without web search. Refused with 403 otherwise |
 | `killerId` | `string` | No | Execution policy ID for autonomy control |
 | `userCustomization` | `object` | No | User preferences and profile customization |
 

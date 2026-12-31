@@ -18,6 +18,11 @@ export function isCreationUnfinished(text: string): boolean {
   return parseBuilderArtifact(text) === null;
 }
 
+/** The answer to start by itself in Live Preview: nothing when it was cut, or its creation was. */
+export function creationToStart(text: string, isWholeAnswer: boolean): string | null {
+  return isWholeAnswer && !isCreationUnfinished(text) ? text : null;
+}
+
 /** A page written without the envelope: half of it would be drawn again at each piece. */
 export function isPageUnfinished(text: string): boolean {
   return /<!doctype html|<html[\s>]/i.test(text) && !/<\/html>/i.test(text);

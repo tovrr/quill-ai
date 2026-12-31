@@ -43,7 +43,7 @@ import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { AUTO_REPAIRS_MAX, AUTO_RUN_ENABLED, repairsInARow } from "@/lib/builder/auto-run";
-import { isCreationUnfinished } from "@/lib/builder/creation-stream";
+import { creationToStart } from "@/lib/builder/creation-stream";
 import { createLivePreviews } from "@/lib/builder/live-preview";
 import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
@@ -645,8 +645,7 @@ export default function AgentPage() {
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
       const isWhole = isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message);
       setAnswerArrived(isWhole);
-      const text = extractMessageText(message);
-      setNewCreation(isWhole && !isCreationUnfinished(text) ? text : null);
+      setNewCreation(creationToStart(extractMessageText(message), isWhole));
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
@@ -1300,11 +1299,13 @@ export default function AgentPage() {
   // "Search the web?" card: draft review, canvas mode and composer_send stay in step.
   const dispatchSend = useCallback(
     (text: string, files?: FileList, options?: { webSearch?: boolean; autoRepair?: boolean }) => {
-      trackUiEvent("composer_send", {
-        hasFiles: Boolean(files && files.length > 0),
-        mode: selectedMode,
-        builderTarget,
-      });
+      if (!options?.autoRepair) {
+        trackUiEvent("composer_send", {
+          hasFiles: Boolean(files && files.length > 0),
+          mode: selectedMode,
+          builderTarget,
+        });
+      }
       // Any message sent closes the card, so it never holds a question the chat has moved past.
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
       // The answer must be seen.

@@ -486,7 +486,9 @@ export async function POST(req: Request) {
     const isFailedText = typeRequest?.isAfterFailure === true && asksForTextInCanvas(typeRequest.text);
     const isNewBuild = !builderSession.lastArtifactType && openArtifact !== "document" && openArtifact !== "nextjs-bundle";
     const userCustomization = normalizeUserProfile(body.userCustomization);
-    const webSearchRequested = body.webSearch === true;
+    // A repair that no one asked for searches nothing: the button was turned on for the user's messages.
+    const isAutoRepair = body.autoRepair === true;
+    const webSearchRequested = body.webSearch === true && !isAutoRepair;
     const killerId = body.killerId as string | undefined;
     const requestedCanvasBuildIntent = requestedBuilderTarget !== "auto";
     const canvasIntent = await decideCanvasIntent({
@@ -572,7 +574,6 @@ export async function POST(req: Request) {
     const userTier = access.userTier;
 
     // The two-pass builder holds the cost limit of an automatic repair.
-    const isAutoRepair = body.autoRepair === true;
     if (isAutoRepair) {
       const allowed =
         canvasBuildIntent && TWO_PASS_BUILDER_ENABLED && allowsAutoRepair({ messages: textMsgs, hasPaidAccess: access.hasPaidAccess });
