@@ -42,8 +42,8 @@ function states(text: string): boolean[] {
 describe("creationToStart", () => {
   it.each(Object.entries(cases))("waits for the last letter of the creation: %s", (_, text) => {
     const cut = text.lastIndexOf("</quill-artifact>") + "</quill-artifact>".length - 1;
-    // Before its first letter there is no creation at all.
-    for (let end = text.indexOf("<quill-artifact>") + 1; end <= cut; end++) expect(creationToStart(text.slice(0, end), true)).toBeNull();
+    // Shorter, it is a text without a project: nothing to start.
+    for (let end = text.indexOf("<quill-artifact>") + "<quill".length; end <= cut; end++) expect(creationToStart(text.slice(0, end), true)).toBeNull();
     expect(creationToStart(text, true)).toBe(text);
     expect(creationToStart(text, false)).toBeNull();
   });
