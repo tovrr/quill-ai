@@ -200,12 +200,14 @@ describe("chat route: chat or Canvas", () => {
       expect(await allowed([["user", "Build an app"]], { userCustomization: { additionalInstructions: "I work with Next.js" } })).toBe(true);
       // Named earlier, or without its suffix: the model reads the rule.
       const earlier: Turn[] = [["user", "I like Next.js"], ["assistant", "Good choice."], ["user", "Build a to-do app"]];
-      for (const turns of [earlier, [["user", "Build a to-do app with Next 16"]] as Turn[]]) {
+      for (const turns of [earlier, [["user", "Build a to-do app with Next 16"]] as Turn[], [["user", "Build my next JS game"]] as Turn[]]) {
+        expect(await rulesOf(turns)).not.toContain(NEXT);
         expect(await allowed(turns)).toBe(true);
         expect(mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt).toContain("only when the user asks for Next.js");
       }
-      for (const text of ["Build a Next JS to-do app", "Crée une appli NextJS", "Build a next-js to-do app"]) {
+      for (const text of ["Crée une appli NextJS", "Build a next-js to-do app", "Build a nextjs14 app", "Next.js15 dashboard"]) {
         expect(await rulesOf([["user", text]]), text).toEqual([NEXT]);
+        expect(await rulesOf(retry(text, "Build it again")), text).toEqual([NEXT]);
       }
     });
 

@@ -31,7 +31,7 @@ All endpoints are rate-limited. Headers included in every response:
 | `/api/image` | 6 req/min | 60 seconds |
 | Daily chat (guest, per IP address) | 10 messages (`GUEST_DAILY_MESSAGES`) | 24 hours |
 | Code execution (per user, chat and `/api/sandbox`) | 50 (`SANDBOX_DAILY_EXECUTIONS`), one at a time | 24 hours |
-| Live preview (per user, `/api/sandbox/preview`) | 20 (`SANDBOX_DAILY_PREVIEWS`), 5 for a free account (`SANDBOX_DAILY_PREVIEWS_FREE`), one start at a time. Starts the app makes by itself (`auto: true`, paid accounts only) count too. A start refused because E2B has no machine left answers 503 and does not count. 4 starts a minute at most. Once a preview is ready, the older one of the same chat is stopped. `DELETE` on the same route, with `sbxId` and `chatId`, stops a preview: the app sends it when the page is closed, or a minute after the Canvas is | 24 hours |
+| Live preview (per user, `/api/sandbox/preview`) | 20 (`SANDBOX_DAILY_PREVIEWS`), 5 for a free account (`SANDBOX_DAILY_PREVIEWS_FREE`), one start at a time. Starts the app makes by itself (`auto: true`, paid accounts only) count too. A start refused because E2B has no machine left answers 503 and does not count. 4 starts a minute at most. Once a preview is ready, the older one of the same chat is stopped. `DELETE` on the same route, with `sbxId` and `chatId`, stops a preview: the app sends it when the page is closed, or two minutes after the Canvas is | 24 hours |
 | Daily chat (fast) | 80 messages | 24 hours |
 | Daily chat (think) | 40 messages | 24 hours |
 | Daily chat (pro) | 120 messages | 24 hours |

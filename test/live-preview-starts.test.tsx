@@ -325,7 +325,7 @@ describe("the machine of a preview that is closed", () => {
     expect(previews.get()).toEqual({ status: "idle" });
   });
 
-  it("stops a minute after the Canvas is closed, and starts nothing by itself afterwards", async () => {
+  it("stops two minutes after the Canvas is closed, and starts nothing by itself afterwards", async () => {
     const { previews, show } = openPage();
     await end(0, READY);
     show({ isCanvasOpen: false });
@@ -351,7 +351,7 @@ describe("the machine of a preview that is closed", () => {
     expect(previews.get()).toEqual({ status: "ready", url: "https://a" });
   });
 
-  it("counts the minute from the answer when the Canvas was closed during the start", async () => {
+  it("counts the time from the answer when the Canvas was closed during the start", async () => {
     const { show } = openPage();
     show({ isCanvasOpen: false });
     await pass(CLOSED_CANVAS_SECONDS * 2);
