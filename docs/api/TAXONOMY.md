@@ -16,6 +16,7 @@
 - `/api/me/agent-actions`
 - `/api/me/entitlements`
 - `/api/me/export`
+- `/api/me/pro-notice`
 - `/api/me/usage`
 
 ### Artifacts

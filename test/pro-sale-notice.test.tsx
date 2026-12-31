@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/pg-proxy";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,9 +17,10 @@ vi.mock("@/db", () => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => (state.userId ? { user: { id: state.userId } } : null) } } }));
 vi.mock("@/lib/i18n/server", () => ({ getLocaleMessages: async () => ({ locale: "fr" }) }));
-vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: async () => ({ allowed: state.allowed }) }));
+vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit: async () => ({ allowed: state.allowed, retryAfterSeconds: 60 }) }));
 
 import { DELETE, GET, POST } from "@/app/api/me/pro-notice/route";
+import { proSaleNotices } from "@/db/schema";
 import { ProSaleNoticeView } from "@/components/pricing/ProSaleNotice";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FR } from "@/lib/i18n/fr";
@@ -62,13 +65,24 @@ describe("the request to be told", () => {
 
   it("is limited, but can always be taken back", async () => {
     state.allowed = false;
-    expect((await POST()).status).toBe(429);
+    const refused = await POST();
+    expect([refused.status, refused.headers.get("Retry-After")]).toEqual([429, "60"]);
     expect((await DELETE()).status).toBe(200);
   });
 
   it("answers 503 while the table is missing", async () => {
     state.broken = true;
     for (const call of [GET, POST, DELETE]) expect((await call()).status).toBe(503);
+  });
+});
+
+describe("the table", () => {
+  it("has a script that creates the columns of the schema, and goes with the account", () => {
+    const script = readFileSync("src/db/migrations/2026-12-31-pro-sale-notice.sql", "utf8");
+    const { columns, foreignKeys } = getTableConfig(proSaleNotices);
+    for (const column of columns) expect(script).toContain(`"${column.name}" ${column.getSQLType()}`);
+    expect(foreignKeys.map((key) => key.onDelete)).toEqual(["cascade"]);
+    expect(script).toContain('REFERENCES "user" ("id") ON DELETE CASCADE');
   });
 });
 

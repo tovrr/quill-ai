@@ -16,6 +16,7 @@ export async function saveProSaleNotice(userId: string, locale: Locale): Promise
     .onConflictDoUpdate({ target: proSaleNotices.userId, set: { locale } });
 }
 
+/** Also to be called once the email is sent: the privacy page says that the request is then deleted. */
 export async function deleteProSaleNotice(userId: string): Promise<void> {
   await db.delete(proSaleNotices).where(eq(proSaleNotices.userId, userId));
 }

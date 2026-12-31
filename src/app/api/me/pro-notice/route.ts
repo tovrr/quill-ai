@@ -30,7 +30,12 @@ export function GET() {
 export function POST() {
   return answer(async (userId) => {
     const limit = await checkRateLimit({ key: `pro-notice:${userId}`, max: REQUESTS_PER_DAY, windowMs: DAY_MS });
-    if (!limit.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+      );
+    }
     await saveProSaleNotice(userId, (await getLocaleMessages()).locale);
     return NextResponse.json({ on: true });
   });
