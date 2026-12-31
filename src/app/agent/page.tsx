@@ -43,6 +43,7 @@ import { PixelSnow } from "@/components/agent/PixelSnow";
 import { TaskInput, type Mode } from "@/components/agent/TaskInput";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { AUTO_REPAIRS_MAX, AUTO_RUN_ENABLED, repairsInARow } from "@/lib/builder/auto-run";
+import { isCreationUnfinished } from "@/lib/builder/creation-stream";
 import { createLivePreviews } from "@/lib/builder/live-preview";
 import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
@@ -312,7 +313,7 @@ export default function AgentPage() {
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
   /** A whole answer or an image just arrived: the bee may show itself. Never for a saved one. */
   const [answerArrived, setAnswerArrived] = useState(false);
-  /** The text of the last answer that arrived whole since the page was opened. */
+  /** The text of the last answer that arrived whole, its creation too, since the page was opened. */
   const [newCreation, setNewCreation] = useState<string | null>(null);
   const [livePreviews] = useState(() => createLivePreviews());
   const livePreview = useSyncExternalStore(livePreviews.subscribe, livePreviews.get, livePreviews.get);
@@ -644,7 +645,8 @@ export default function AgentPage() {
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
       const isWhole = isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message);
       setAnswerArrived(isWhole);
-      setNewCreation(isWhole ? extractMessageText(message) : null);
+      const text = extractMessageText(message);
+      setNewCreation(isWhole && !isCreationUnfinished(text) ? text : null);
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
       if (!hasRenderableAssistantContent(message)) return;
       setMessages((prev: UIMessage[]) => markInterrupted(prev, message.id));
