@@ -135,7 +135,7 @@ export function AboutView({ locale }: { locale: Locale }) {
               {t("Sign in")}
             </Link>
             <Link
-              href="/login"
+              href="/login?tab=signup"
               className="flex items-center h-9 px-4 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all shadow-lg shadow-[var(--color-quill-glow-22)] active:scale-95"
             >
               {t("Try Free")}
@@ -166,7 +166,7 @@ export function AboutView({ locale }: { locale: Locale }) {
 
         <div className="relative flex items-center gap-3 mt-6 sm:mt-10">
           <Link
-            href="/login"
+            href="/login?tab=signup"
             className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-quill-accent hover:bg-quill-accent-2 text-white font-semibold text-base transition-all shadow-2xl shadow-[rgba(239,68,68,0.4)] active:scale-95"
           >
             {t("Start Free")}
@@ -322,7 +322,7 @@ export function AboutView({ locale }: { locale: Locale }) {
             </p>
           </WebsiteOnly>
           <Link
-            href="/login"
+            href="/login?tab=signup"
             className="inline-flex items-center gap-2.5 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-quill-accent hover:bg-quill-accent-2 text-white font-semibold text-base sm:text-lg transition-all shadow-2xl shadow-[rgba(239,68,68,0.4)] active:scale-95"
           >
             {t("Start Free")}

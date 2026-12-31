@@ -2063,7 +2063,7 @@ export default function AgentPage() {
                 onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
                 onFixError={isLastCreationOpen && !isLoading ? handleFixPreviewError : undefined}
-                canPublish={canPublish}
+                canPublish={isAuthenticated && canPublish}
                 livePreview={livePreview}
                 onStartLivePreview={() => void livePreviews.start()}
                 onDismissLivePreview={livePreviews.dismiss}

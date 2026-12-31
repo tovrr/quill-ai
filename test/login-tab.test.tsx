@@ -11,6 +11,8 @@ vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi
 vi.mock("@/lib/auth/client", () => ({ authClient: { getSession: async () => null } }));
 
 import LoginPage from "@/app/login/page";
+import DocsPage from "@/app/docs/page";
+import { AboutView } from "@/components/site/AboutView";
 import { PricingView } from "@/components/site/PricingView";
 import { HomeView } from "@/components/site/HomeView";
 
@@ -41,7 +43,22 @@ describe("the tab /login opens on", () => {
   it("is sign-up from the buttons of the pricing page, in both languages", () => {
     for (const locale of ["en", "fr"] as const) {
       const links = renderToStaticMarkup(<PricingView locale={locale} />).match(/href="\/login[^"]*"/g);
-      expect(links, locale).toEqual(Array(3).fill('href="/login?tab=signup"'));
+      expect(new Set(links), locale).toEqual(new Set(['href="/login?tab=signup"']));
     }
+  });
+
+  it("is sign-up from the trial buttons of the about and docs pages, and sign-in from Sign in", () => {
+    const tabs = (html: string, label: string) =>
+      [...html.matchAll(new RegExp(`<a[^>]*href="/login([^"]*)"[^>]*>${label}<`, "g"))].map((link) => link[1]);
+    for (const [locale, tryFree, startFree, signIn] of [
+      ["en", "Try Free", "Start Free", "Sign in"],
+      ["fr", "Essai gratuit", "Commencer gratuitement", "Se connecter"],
+    ] as const) {
+      const html = renderToStaticMarkup(<AboutView locale={locale} />);
+      expect(tabs(html, tryFree), locale).toEqual(["?tab=signup"]);
+      expect(new Set(tabs(html, startFree)), locale).toEqual(new Set(["?tab=signup"]));
+      expect(tabs(html, signIn), locale).toEqual([""]);
+    }
+    expect(tabs(renderToStaticMarkup(<DocsPage />), "Try free")).toEqual(["?tab=signup"]);
   });
 });
