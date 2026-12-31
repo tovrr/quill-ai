@@ -75,9 +75,10 @@ describe("CanvasDocument", () => {
 });
 
 describe("CanvasPanel actions", () => {
-  const panel = (artifact: object) =>
+  const panel = (artifact: object, props: { canPublish?: boolean } = {}) =>
     renderToStaticMarkup(
       <CanvasPanel
+        {...props}
         content={`<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact })}</quill-artifact>`}
         onClose={() => {}}
       />,
@@ -86,6 +87,15 @@ describe("CanvasPanel actions", () => {
   it("saves a document as Markdown and a page as HTML, not as JSON", () => {
     expect(panel({ type: "document", payload: { markdown: "# A" } })).toContain('aria-label="Download .md"');
     expect(panel({ type: "page", payload: { html: "<!doctype html><html></html>" } })).toContain('aria-label="Download .html"');
+  });
+
+  it("offers Publish only for files, where GitHub is set up", () => {
+    const app = { type: "react-app", payload: { entry: "src/App.jsx", files: { "src/App.jsx": "export default () => null" } } };
+    expect(panel(app)).toContain('aria-label="Export files as ZIP"');
+    expect(panel(app)).not.toContain('aria-label="Publish to GitHub"');
+    expect(panel(app, { canPublish: true })).toContain('aria-label="Publish to GitHub"');
+    const page = { type: "page", payload: { html: "<!doctype html><html></html>" } };
+    expect(panel(page, { canPublish: true })).not.toContain('aria-label="Publish to GitHub"');
   });
 
   it("offers Code only where there is something else to see", () => {

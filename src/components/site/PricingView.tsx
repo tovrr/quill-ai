@@ -64,7 +64,7 @@ export function PricingView({ locale }: { locale: Locale }) {
             {t("Home")}
           </Link>
           <Link
-            href="/login"
+            href="/login?tab=signup"
             className="flex items-center h-9 px-4 rounded-xl bg-quill-accent hover:bg-quill-accent-2 text-white text-sm font-medium transition-all shadow-lg shadow-[var(--color-quill-glow-22)] active:scale-95"
           >
             {t("Try Free")}
@@ -98,7 +98,7 @@ export function PricingView({ locale }: { locale: Locale }) {
             </div>
             <p className="text-xs text-quill-muted mb-6">{t("No credit card required")}</p>
             <Link
-              href="/login"
+              href="/login?tab=signup"
               className="flex items-center justify-center h-10 rounded-xl border border-quill-border text-sm font-medium text-quill-muted hover:border-quill-border-2 hover:text-quill-text transition-all mb-6"
             >
               {t("Get started")}
