@@ -7,7 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
-import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { KEEP_FACTS_RULE, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
@@ -105,6 +105,7 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
     "First compare the draft with the user request: list what it names and the draft lacks or does not make work, then what the draft adds without being asked.",
     "Then check: artifact validity, mobile responsiveness, accessibility basics, visual hierarchy, and implementation completeness.",
     "Never suggest a section or feature the request does not call for. Parts kept from earlier turns of an edited artifact are fine. Never suggest removing a file.",
+    KEEP_FACTS_RULE,
     "Return max 10 bullets, ordered by impact.",
     "",
     "User request:",
@@ -123,6 +124,7 @@ function buildBuilderRewritePrompt(input: string | null, critic: string, draft: 
     "Ensure the artifact is internally consistent and renderable.",
     "The user request wins over the critic feedback.",
     REQUEST_FIDELITY_RULES,
+    KEEP_FACTS_RULE,
     "",
     "User request:",
     input ?? "(not provided)",
@@ -150,6 +152,7 @@ function buildArtifactRepairPrompt(
     "Do not include analysis, preface text, markdown fences, or commentary.",
     "If the candidate already contains useful content, convert it into the best valid artifact envelope.",
     REQUEST_FIDELITY_RULES,
+    KEEP_FACTS_RULE,
     "",
     "User request:",
     input ?? "(not provided)",
@@ -211,6 +214,7 @@ export function buildValidationRepairPrompt(
     CHANGES_ONLY,
     "Do not include commentary.",
     REQUEST_FIDELITY_RULES,
+    KEEP_FACTS_RULE,
     `Requested target: ${requestedTarget}`,
     "",
     "Errors (file:line:column message):",
@@ -700,6 +704,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             isProject(artifact) ? CHANGES_ONLY : `Return only one corrected artifact block${BLOCK_FORMAT}`,
             "Do not include commentary.",
             REQUEST_FIDELITY_RULES,
+            KEEP_FACTS_RULE,
             "",
             "User request:",
             safeUserInput ?? "(not provided)",

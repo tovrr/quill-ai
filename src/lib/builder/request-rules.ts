@@ -7,6 +7,20 @@ export const REQUEST_FIDELITY_RULES = [
   "- When the request changes an existing artifact, keep the parts it does not mention.",
 ].join("\n");
 
+/** For the calls that read the chat: the client publishes the creation, so a made-up figure or review is a false claim. */
+export const FACT_RULES = [
+  "Facts about the user's business, product or person:",
+  "- Use every fact the user gives, in the chat, in a file or in the creation being changed, exactly as given.",
+  "- A fact the user did not give is unknown: figures, ratings, reviews, quotes, names of customers, partners or staff, awards, years, prices, guarantees, delivery times, addresses, phone numbers, e-mails, opening hours.",
+  "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Phone number], [Price], [Customer quote], [Customer name]. Keep it visible, never in a comment, and never a sample value beside it.",
+  "- When the user leaves the content open, prefer sections that need no unknown fact: the services, how it works, answers to common questions, contact. Describe them in plain words, without a promise or a figure.",
+  "- Made-up content is fine in three cases: the sample rows of an app or a dashboard, a business the user calls fictional or a demo, and content the user asks you to invent.",
+].join("\n");
+
+/** For the calls that see only the last message: a fact of the draft may come from an earlier one, or from a file. */
+export const KEEP_FACTS_RULE =
+  "The draft was written from the whole chat, and you see only its last message. Keep the facts of the draft as they are, and its labels in square brackets, such as [Phone number]: the user fills them in. Add no figure, review, quote, name or contact detail of your own.";
+
 /** "Next.js", "nextjs14", "next-js". Not "Next JS": "my next JS game" is written the same, so the model decides. */
 export const namesNextJs = (text: string) => /next[.-]?js/i.test(text);
 
@@ -33,10 +47,10 @@ export const PAGE_QUALITY_RULES = [
   "- Ensure tap targets are mobile-friendly and actions remain usable at 320px width.",
   "- Include clear visual hierarchy, meaningful typography scale, and strong spacing rhythm.",
   "- Use at least one intentional motion effect (subtle reveal, hover, or transition) without over-animating.",
-  "- For a landing page whose content is left open, use practical sections: hero, social proof, features, CTA.",
+  "- For a landing page whose content is left open, use practical sections: hero, services or features, how it works, CTA.",
   "- Give each section the page has a stable id and a matching data-quill-section attribute (e.g. id='hero' data-quill-section='hero') for targeted edits.",
   "- Preserve existing section ids/data-quill-section markers across refinements unless explicitly asked to restructure.",
   "- Light text needs a dark background colour set on the same element or on its section: a decorative image, an SVG or a gradient of light tones behind it is not enough.",
   "- Ensure accessible contrast, semantic HTML landmarks, and visible focus styles.",
-  "- Avoid placeholder copy like lorem ipsum unless explicitly requested.",
+  "- Write real copy, never lorem ipsum. Only an unknown fact gets a label in square brackets.",
 ];

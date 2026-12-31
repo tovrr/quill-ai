@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { templateChatPath, templateRequest, templates } from "@/lib/builder/templates";
+import { generateBuilderPrompt, templateChatPath, templateRequest, templates } from "@/lib/builder/templates";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { FR } from "@/lib/i18n/fr";
 import { translate, type Translate } from "@/lib/i18n/translate";
@@ -35,5 +35,13 @@ describe("the page templates", () => {
   it("claim no rating and no popularity: nobody has rated them", () => {
     const shown = ["src/components/templates/TemplateGallery.tsx", "src/lib/builder/templates.ts", "src/app/api/templates/route.ts"];
     for (const file of shown) expect(readFileSync(file, "utf8")).not.toMatch(/popularity|popular templates|StarIcon/i);
+  });
+
+  it("ask for no made-up figure, review or price", () => {
+    const [saas, , , shop] = templates.map((template) => generateBuilderPrompt(template));
+    expect(saas).toContain("[Customer quote]");
+    expect(saas).toContain("[Price]");
+    expect(shop).toContain("[Customer review]");
+    expect(saas + shop).not.toMatch(/impressive|most popular|social proof/i);
   });
 });

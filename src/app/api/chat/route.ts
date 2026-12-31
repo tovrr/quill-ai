@@ -26,7 +26,7 @@ import {
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
-import { namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
+import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -315,7 +315,7 @@ function buildCanvasArtifactPrompt(
           "- Include package.json with scripts: dev, build, start and dependencies for next (^16), react (^19), react-dom (^19).",
           "- Use App Router only (no pages/api). Include app/layout.tsx and app/page.tsx (or src/app equivalents).",
           "- Include tsconfig.json and next.config.ts (or next.config.js/mjs).",
-          "- Keep imports local and deterministic; avoid placeholders and TODO stubs.",
+          "- Keep imports local and deterministic; avoid placeholder code and TODO stubs.",
           "- Prefer minimal external packages; only include dependencies actually used by the files.",
         ]
       : [];
@@ -335,6 +335,7 @@ function buildCanvasArtifactPrompt(
   return [
     "The user is asking for something that should render in the app canvas.",
     REQUEST_FIDELITY_RULES,
+    FACT_RULES,
     targetHint,
     `Return a typed builder artifact wrapped in <quill-artifact>...</quill-artifact>, as valid JSON${isNext ? ", except the files of a nextjs-bundle, which go in tags (see below)" : ""}.`,
     `Only allowed artifact.type values are: ${types.join(", ")}. Do not invent custom type names.`,

@@ -22,7 +22,7 @@ vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuild
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validateGeneratedModule }));
 
 import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/two-pass-builder";
-import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { KEEP_FACTS_RULE, PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
 // Unstyled (class names without CSS): capped at 40.
@@ -236,5 +236,30 @@ describe("two-pass builder: the page follows the request", () => {
     expect(promptOfCall(3)).toContain("Candidate output to repair:");
     expect(promptOfCall(3)).toContain(COUNTER_REQUEST);
     expect(promptOfCall(3)).toContain(REQUEST_FIDELITY_RULES);
+  });
+});
+
+describe("two-pass builder: facts the user did not give", () => {
+  const LABELLED_HTML =
+    '<html><head><meta name="viewport" content="width=device-width"><style>@media (max-width: 640px){h1{font-size:2rem}}</style></head>' +
+    "<body><h1>Bike repairs</h1><p>[Phone number]</p></body></html>";
+  const promptOfCall = (index: number) => String(mocks.streamText.mock.calls[index]?.[0]?.prompt ?? "");
+
+  it("tells every pass that sees only the last message to keep the facts and the labels of the draft", async () => {
+    // Draft, critic, a rewrite that cannot be read, its repair below target, the quality retry.
+    modelSays("A draft", "- fine", "Sorry, no artifact here.", envelope(STYLED_BELOW_TARGET_HTML), envelope(LABELLED_HTML));
+
+    await run("Make the title bigger");
+
+    expect(mocks.streamText).toHaveBeenCalledTimes(5);
+    for (const index of [1, 2, 3, 4]) expect(promptOfCall(index)).toContain(KEEP_FACTS_RULE);
+  });
+
+  it("does not send a page back for its labels to fill in", () => {
+    expect(analyzeArtifactQuality(page(LABELLED_HTML))).toMatchObject({ score: 100, issues: [], recommendations: [] });
+  });
+
+  it("never orders social proof", () => {
+    expect(PAGE_QUALITY_RULES.join("\n")).not.toMatch(/social proof/i);
   });
 });
