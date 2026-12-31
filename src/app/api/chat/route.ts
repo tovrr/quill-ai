@@ -26,7 +26,7 @@ import {
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
-import { PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
+import { namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -242,7 +242,6 @@ const OWN_NAME_RULE =
 
 const PAGE_REQUEST_WORDS = ["landing page", "website", "hero", "marketing", "tailwind"];
 const namesPage = (lower: string) => PAGE_REQUEST_WORDS.some((word) => lower.includes(word));
-const namesNextJs = (lower: string) => lower.includes("next.js") || lower.includes("nextjs");
 
 /**
  * Whether to tell the model how to choose between a page and a React app. The rule leaves the choice
@@ -258,8 +257,9 @@ const PROJECT_TYPE_RULES = [
   "How to choose the type:",
   "- A site or a page is type=page. If the user asks to build it with React, it is type=react-app, a landing page too.",
   "- An app (a tool, a dashboard, a tracker) is type=react-app, unless the user wants plain HTML, no React, or another technology.",
-  "- Use type=nextjs-bundle only when the user asks for Next.js.",
 ];
+
+const NEXT_ON_REQUEST_RULE = "Use type=nextjs-bundle only when the user asks for Next.js.";
 
 function buildCanvasArtifactPrompt(
   input: string | null,
@@ -268,12 +268,13 @@ function buildCanvasArtifactPrompt(
   openArtifact?: BuilderSessionContext["lastArtifactType"],
   /** What to build from nothing: the message, or the request that failed before it. */
   newRequest: string | null = null,
+  /** False when nothing the user wrote can be about Next.js: its preview needs a paid machine. */
+  mayAskForNext = true,
 ): string {
   const lower = (input ?? "").toLowerCase();
   // A text goes to the Canvas only when the user asks for it there, or changes one that is there.
   const mayBeDocument = requestedTarget === "auto" && (textInCanvas || openArtifact === "document");
-  const wantsFrameworkCode =
-    lower.includes("next.js") || lower.includes("nextjs") || lower.includes("react") || lower.includes("tsx");
+  const wantsFrameworkCode = namesNextJs(lower) || lower.includes("react") || lower.includes("tsx");
 
   const targetHint =
     requestedTarget === "auto"
@@ -330,15 +331,17 @@ function buildCanvasArtifactPrompt(
     : [];
 
   const isNext = nextBundleRules.length > 0;
+  const types = ["page", "document", "react-app", ...(isNext || mayAskForNext ? ["nextjs-bundle"] : [])];
   return [
     "The user is asking for something that should render in the app canvas.",
     REQUEST_FIDELITY_RULES,
     targetHint,
     `Return a typed builder artifact wrapped in <quill-artifact>...</quill-artifact>, as valid JSON${isNext ? ", except the files of a nextjs-bundle, which go in tags (see below)" : ""}.`,
-    "Only allowed artifact.type values are: page, document, react-app, nextjs-bundle. Do not invent custom type names.",
+    `Only allowed artifact.type values are: ${types.join(", ")}. Do not invent custom type names.`,
+    ...(!isNext && mayAskForNext ? [NEXT_ON_REQUEST_RULE] : []),
     "Output the artifact block first, then optional explanation after it.",
     isNext ? "Use this shape for every type but nextjs-bundle:" : "Use this shape:",
-    '{ "artifactVersion": 1, "artifact": { "type": "page|document|react-app|nextjs-bundle", "title": "...", "payload": { ... } } }',
+    `{ "artifactVersion": 1, "artifact": { "type": "${types.join("|")}", "title": "...", "payload": { ... } } }`,
     "For landing pages and visual previews, choose type=page and payload.html as a complete self-contained HTML document.",
     "Page HTML must run in a sandboxed iframe with no local imports or build step.",
     "Scripts run there, but cookies, fetch and pop-ups are blocked, and localStorage and sessionStorage are emptied each time the page opens: keep state in memory.",
@@ -346,10 +349,10 @@ function buildCanvasArtifactPrompt(
     "Do not rely on external CSS/JS CDNs for core styling (they may be blocked in some environments).",
     "Prefer complete inline <style> CSS so the page looks correct even without external network access.",
     // A request can name both: each type keeps its own way to write files.
-    ...(isNext && reactRuntimeRules.length === 0 ? [] : [`For react-app${isNext ? "" : " or nextjs-bundle"}: ${PROJECT_FILES_RULE}`]),
+    ...(isNext && reactRuntimeRules.length === 0 ? [] : [`For react-app${!isNext && mayAskForNext ? " or nextjs-bundle" : ""}: ${PROJECT_FILES_RULE}`]),
     ...(isNext ? [NEXT_FILES_RULE] : []),
     wantsFrameworkCode
-      ? "If the user asks for Next.js or React, prefer type=react-app or type=nextjs-bundle with realistic file paths and runnable file contents."
+      ? `If the user asks for ${isNext ? "Next.js or React, prefer type=react-app or type=nextjs-bundle" : "React, prefer type=react-app"} with realistic file paths and runnable file contents.`
       : "After the HTML artifact, you may include brief implementation notes only if they add clear value.",
     ...projectTypeRules,
     ...documentRules,
@@ -737,6 +740,8 @@ export async function POST(req: Request) {
           requestedBuilderTarget,
           openArtifact,
           isNewBuild ? (typeRequest?.text ?? null) : null,
+          attachments.newFiles.length + attachments.olderFiles.length > 0 ||
+            [...textMsgs.map((message) => message.content), userCustomization.additionalInstructions].some((text) => /\bnext/i.test(text)),
         ),
       );
 

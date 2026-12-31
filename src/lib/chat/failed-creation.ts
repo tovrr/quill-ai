@@ -1,6 +1,7 @@
 import type { ModelMessage } from "ai";
 import { isUnreadableCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { asksForNewThing, asksForOne, detectBuildIntent, isAboutLastBuild, isRefineRequest } from "@/lib/chat/build-intent";
+import { namesNextJs } from "@/lib/builder/request-rules";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
 import { BUILDER_INCOMPLETE_TEXT } from "@/lib/agent/incomplete-answer";
 import { withoutFilesNote } from "@/lib/chat/saved-files";
@@ -101,7 +102,7 @@ function requestBefore(messages: Messages): { type: BuilderArtifactType; asks: s
   const asks: string[] = [];
   let brokenType: BuilderArtifactType | undefined;
   let hasOnlyFailed = true;
-  const found = () => ({ type: brokenType ?? (/next\.?js/i.test(asks.join("\n")) ? "nextjs-bundle" : "page"), asks }) as const;
+  const found = () => ({ type: brokenType ?? (namesNextJs(asks.join("\n")) ? "nextjs-bundle" : "page"), asks }) as const;
   for (const { role, content } of messages.toReversed()) {
     if (role === "assistant") {
       if (builderNotice(content)) continue;

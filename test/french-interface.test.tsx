@@ -136,6 +136,7 @@ const STILL_ENGLISH = new Set([
   "File keys and values must be strings",
   "File value for '0' must be a string.",
   "Missing 'artifactType' field.",
+  "Missing 'sbxId' or 'chatId' field.",
   "Missing or empty 'files' field.",
   "Unsupported artifactType '0'. Supported: 0",
   "Another code execution is still running. Please retry when it finishes.",

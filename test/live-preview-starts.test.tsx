@@ -1,23 +1,31 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasPanel } from "@/components/agent/CanvasPanel";
-import { PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
+import { CLOSED_CANVAS_SECONDS, PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
 import { createLivePreviews, type LivePreviewView } from "@/lib/builder/live-preview";
 
-type Answer = { previewUrl?: string; error?: string; codeError?: string };
+type Answer = { sbxId?: string; previewUrl?: string; error?: string; codeError?: string };
 
 const BROKEN: Answer = { error: "Preview sandbox failed.", codeError: "Module not found: uuid" };
 /** The server keeps one place for each user until a start ends. */
 let running = 0;
 let refused = 0;
+const stopped: unknown[] = [];
 const answers: { end: (answer: Answer | Error) => Promise<void>; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
   answers.length = 0;
+  stopped.length = 0;
   running = 0;
   refused = 0;
-  vi.stubGlobal("fetch", (_url: string, init: { body: string }) =>
+  vi.stubGlobal("fetch", (_url: string, init: { method: string; body: string; keepalive?: boolean }) =>
     new Promise((resolve, reject) => {
+      if (init.method === "DELETE") {
+        expect(init.keepalive).toBe(true);
+        stopped.push(JSON.parse(init.body));
+        resolve({ ok: true });
+        return;
+      }
       if (running > 0) {
         refused += 1;
         resolve({ ok: false, json: async () => ({ error: "Another live preview is still starting." }) });
@@ -291,5 +299,90 @@ describe("the error in the Canvas", () => {
     await answers[0].end(BROKEN);
     show({ content: project("Shop 2"), canAutoRun: false });
     expect(canvas(previews, project("Shop 2"), false)).not.toContain("Module not found: uuid");
+  });
+});
+
+describe("the machine of a preview that is closed", () => {
+  const READY = { sbxId: "a", previewUrl: "https://a" };
+  const A = { sbxId: "a", chatId: "chat-1" };
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => void vi.useRealTimers());
+  const end = async (index: number, answer: Answer) => {
+    const done = answers[index].end(answer);
+    await vi.advanceTimersByTimeAsync(0);
+    await done;
+  };
+  const pass = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+
+  it("stops once when the page is closed, reloaded or left", async () => {
+    const { previews } = openPage();
+    await end(0, READY);
+    expect(stopped).toEqual([]);
+    previews.close();
+    previews.close();
+    expect(stopped).toEqual([A]);
+    // The browser may show the same page again.
+    expect(previews.get()).toEqual({ status: "idle" });
+  });
+
+  it("stops a minute after the Canvas is closed, and starts nothing by itself afterwards", async () => {
+    const { previews, show } = openPage();
+    await end(0, READY);
+    show({ isCanvasOpen: false });
+    await pass(CLOSED_CANVAS_SECONDS - 1);
+    expect(stopped).toEqual([]);
+    await pass(1);
+    expect(stopped).toEqual([A]);
+    show({ isCanvasOpen: true });
+    expect(previews.get()).toEqual({ status: "idle" });
+    expect(answers).toHaveLength(1);
+  });
+
+  it("goes on when the Canvas opens again in time", async () => {
+    const { previews, show } = openPage();
+    await end(0, READY);
+    for (let i = 0; i < 3; i++) {
+      show({ isCanvasOpen: false });
+      await pass(CLOSED_CANVAS_SECONDS - 1);
+      show({ isCanvasOpen: true });
+    }
+    await pass(CLOSED_CANVAS_SECONDS * 2);
+    expect(stopped).toEqual([]);
+    expect(previews.get()).toEqual({ status: "ready", url: "https://a" });
+  });
+
+  it("counts the minute from the answer when the Canvas was closed during the start", async () => {
+    const { show } = openPage();
+    show({ isCanvasOpen: false });
+    await pass(CLOSED_CANVAS_SECONDS * 2);
+    await end(0, READY);
+    await pass(CLOSED_CANVAS_SECONDS - 1);
+    expect(stopped).toEqual([]);
+    await pass(1);
+    expect(stopped).toEqual([A]);
+  });
+
+  it("stops the one that a new start replaces, and one that came too late", async () => {
+    const { previews, show } = openPage();
+    await end(0, READY);
+    show({ content: "v2" });
+    expect(stopped).toEqual([A]);
+    show({ content: "v3" });
+    await end(1, { sbxId: "b", previewUrl: "https://b" });
+    expect(stopped).toEqual([A, { sbxId: "b", chatId: "chat-1" }]);
+    await end(2, { sbxId: "c", previewUrl: "https://c" });
+    expect(stopped).toHaveLength(2);
+    expect(previews.get()).toEqual({ status: "ready", url: "https://c" });
+  });
+
+  it("asks nothing for a machine that has ended, or that has no chat", async () => {
+    const first = openPage();
+    await end(0, READY);
+    first.wait(PREVIEW_LIFETIME_SECONDS);
+    first.previews.close();
+    const second = openPage({ chatId: undefined });
+    await end(1, READY);
+    second.previews.close();
+    expect(stopped).toEqual([]);
   });
 });

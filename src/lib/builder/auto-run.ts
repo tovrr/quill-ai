@@ -20,6 +20,8 @@ export const AUTO_RUN_MAX_USD = 0.11;
 export const PREVIEW_USD_PER_SECOND = 0.000037;
 /** How long a preview stays open. */
 export const PREVIEW_LIFETIME_SECONDS = 300;
+/** How long a preview waits once its Canvas is closed: on a phone, reading the chat closes the Canvas. */
+export const CLOSED_CANVAS_SECONDS = 60;
 /** A start that failed: the time limit of the preview route (maxDuration). */
 export const FAILED_START_SECONDS = 90;
 
