@@ -249,7 +249,6 @@ export function CanvasPanel({
   const [preferredTab, setPreferredTab] = useState<Tab>("preview");
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
-  const streamContainerRef = useRef<HTMLDivElement>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const livePreview = livePreviewFor(lastLivePreview, content, isWorking);
   const previewHtmlRef = useRef<string | null>(null);
@@ -344,7 +343,7 @@ export function CanvasPanel({
 
   const artifact = parseBuilderArtifact(content);
   const hasArtifactEnvelope = /<quill-artifact>/i.test(content) || /```json\n[\s\S]*artifactVersion/i.test(content);
-  const artifactParseFailed = !isWorking && hasArtifactEnvelope && !artifact;
+  const artifactParseFailed = hasArtifactEnvelope && !artifact;
   const { type: artifactType, html: htmlSrc, markdown: markdownSrc, copy: sourceText, save: savedFile } = canvasSource(content);
   const isHTML = artifactType === "page";
   const htmlPreviewSrc = isHTML ? applyMobilePreviewGuardrails(withPreviewBaseline(htmlSrc)) : "";
@@ -357,16 +356,8 @@ export function CanvasPanel({
     : null;
   const isReactApp = fileBundle?.type === "react-app";
   const hasPreview = isHTML || fileBundle?.type === "react-app";
-  const effectiveTab: Tab = isWorking || !hasPreview ? "code" : preferredTab;
-  const showRawStream = isWorking && !isHTML && !fileBundle;
-
-  useEffect(() => {
-    if (!isWorking || effectiveTab !== "code") return;
-    const el = streamContainerRef.current;
-    if (!el) return;
-
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [content, isWorking, effectiveTab]);
+  // The same tab while Nirlo works: a change does not take the preview away.
+  const effectiveTab: Tab = hasPreview ? preferredTab : "code";
 
   const qualityTone: { label: Message; className: string } | null = artifactQuality
     ? artifactQuality.score >= 80
@@ -715,7 +706,7 @@ export function CanvasPanel({
               />
             ) : (
               /* Code view */
-              <div ref={streamContainerRef} className="h-full overflow-auto bg-quill-surface-2">
+              <div className="h-full overflow-auto bg-quill-surface-2">
                 <pre className="p-6 text-[12px] font-mono text-quill-muted leading-relaxed whitespace-pre-wrap break-all">
                   {htmlSrc}
                 </pre>
@@ -838,12 +829,6 @@ export function CanvasPanel({
                   type={fileBundle.type}
                 />
               </div>
-            </div>
-          ) : showRawStream ? (
-            <div ref={streamContainerRef} className="h-full overflow-auto bg-quill-surface-2">
-              <pre className="p-6 text-[12px] font-mono text-quill-muted leading-relaxed whitespace-pre-wrap break-all">
-                {content}
-              </pre>
             </div>
           ) : (
             /* Markdown document */
