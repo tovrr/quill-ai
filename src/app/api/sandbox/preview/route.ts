@@ -5,7 +5,12 @@ import { AUTO_RUN_ENABLED, AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run"
 import { extractPageImages } from "@/lib/builder/page-images-server";
 import { runWithPreviewLimits } from "@/lib/execution/limits";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
-import { createPreviewSandbox, isPreviewSandboxAvailable, E2B_PREVIEW_TEMPLATES } from "@/lib/execution/service";
+import {
+  createPreviewSandbox,
+  isPreviewSandboxAvailable,
+  previewProjectKey,
+  E2B_PREVIEW_TEMPLATES,
+} from "@/lib/execution/service";
 
 // Preview sandbox boot can take 30–60 s (npm install + dev server start)
 export const maxDuration = 90;
@@ -31,6 +36,7 @@ function jsonResponse(payload: Record<string, unknown>, status: number, headers?
  * Body:
  *   artifactType  "nextjs-bundle" | "node"
  *   files         Record<string, string>  — path → file content
+ *   chatId        the chat of the project: its older preview is stopped once this one is ready
  *   auto          true when the screen starts it by itself: paid accounts only
  *
  * The start command and the port are fixed by the server.
@@ -112,7 +118,7 @@ export async function POST(req: Request) {
 
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
-  const limited = await runWithPreviewLimits(userId, async () => {
+  const limited = await runWithPreviewLimits(userId, async (useQuota) => {
     const page = await extractPageImages(files, { userId, chatId: body.chatId, isApp: true });
     return createPreviewSandbox({
       template,
@@ -122,6 +128,8 @@ export async function POST(req: Request) {
       startCommand: START_COMMAND,
       port: PORT,
       readyTimeoutMs: READY_TIMEOUT_MS,
+      projectKey: previewProjectKey(userId, body.chatId),
+      onMachine: useQuota,
     });
   });
   if (!limited.ok) {
@@ -138,6 +146,7 @@ export async function POST(req: Request) {
     error: result.error ?? null,
   });
 
+  if (result.isBusy) return jsonResponse({ error: result.error }, 503, { "retry-after": "60" });
   if (!result.ok) {
     return jsonResponse({ error: result.error ?? "Preview sandbox failed.", codeError: result.codeError }, 502);
   }

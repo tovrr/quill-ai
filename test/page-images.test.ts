@@ -22,6 +22,7 @@ vi.mock("@/lib/data/db-helpers", () => ({
 vi.mock("@/lib/integrations/github-app", () => ({ publishFilesAsPullRequest: mocks.publish }));
 vi.mock("@/lib/data/audit-log", () => ({ logAuditEvent: vi.fn() }));
 vi.mock("@/lib/execution/service", () => ({
+  previewProjectKey: () => undefined,
   createPreviewSandbox: mocks.sandbox,
   isPreviewSandboxAvailable: () => true,
   E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "next" },

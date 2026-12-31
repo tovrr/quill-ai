@@ -13,11 +13,16 @@ const sandbox = vi.hoisted(() => ({
   kill: vi.fn(async () => undefined),
 }));
 const create = vi.hoisted(() => vi.fn());
-vi.mock("@e2b/code-interpreter", () => ({ Sandbox: { create } }));
+const list = vi.hoisted(() => vi.fn());
+const killOne = vi.hoisted(() => vi.fn());
+vi.mock("@e2b/code-interpreter", () => ({ Sandbox: { create, list, kill: killOne } }));
 
 import nextConfig from "../next.config";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
-import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES } from "@/lib/execution/service";
+import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, previewProjectKey } from "@/lib/execution/service";
+import { RateLimitError, ServiceBusyError } from "e2b";
+import { systemText } from "@/lib/i18n/system-texts";
+import { FR } from "@/lib/i18n/fr";
 import { proxy } from "@/proxy";
 
 const HOST = "3000-abc.e2b.app";
@@ -81,6 +86,89 @@ describe("a start that E2B refuses (too many at once, or no credit left)", () =>
     expect(result.ok).toBe(false);
     expect(result.codeError).toBeUndefined();
     vi.unstubAllEnvs();
+  });
+});
+
+describe("the machines of a project", () => {
+  const key = previewProjectKey("user-1", "chat-1")!;
+  const start = (extra: object = {}) =>
+    createPreviewSandbox({ template: "t", files: {}, startCommand: "start", projectKey: key, ...extra });
+  const machine = (sandboxId: string, project?: string) => ({
+    sandboxId,
+    metadata: project ? { nirloProject: project } : {},
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    create.mockResolvedValue(sandbox);
+    killOne.mockResolvedValue(true);
+    list.mockReturnValue({ nextItems: async () => [] });
+    vi.stubEnv("EXECUTION_SERVICE_PROVIDER", "e2b");
+    vi.stubEnv("E2B_API_KEY", "test");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ok")));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("stops the older previews of the same user and chat only, even if E2B lists them all", async () => {
+    list.mockReturnValue({
+      nextItems: async () => [
+        machine("abc", key),
+        machine("older", key),
+        machine("other-chat", previewProjectKey("user-1", "chat-2")),
+        machine("other-user", previewProjectKey("user-2", "chat-1")),
+        machine("code-execution"),
+        { sandboxId: "no-metadata" },
+      ],
+    });
+    expect((await start()).ok).toBe(true);
+    expect(create.mock.calls[0][1]).toMatchObject({ metadata: { nirloProject: key } });
+    expect(list.mock.calls[0][0]).toMatchObject({ query: { metadata: { nirloProject: key }, state: ["running"] } });
+    expect(killOne.mock.calls.map(([id]) => id)).toEqual(["older"]);
+  });
+
+  it("keeps the older preview when the new one does not start", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    expect((await start({ readyTimeoutMs: 1 })).ok).toBe(false);
+    create.mockRejectedValueOnce(new RateLimitError("too many"));
+    expect((await start()).ok).toBe(false);
+    expect(list).not.toHaveBeenCalled();
+    expect(killOne).not.toHaveBeenCalled();
+  });
+
+  it("stops nothing without a chat", async () => {
+    expect((await start({ projectKey: undefined })).ok).toBe(true);
+    expect(list).not.toHaveBeenCalled();
+    expect(create.mock.calls[0][1]).not.toHaveProperty("metadata");
+  });
+
+  it("shows the new preview even if the older one cannot be stopped", async () => {
+    list.mockReturnValue({ nextItems: async () => [machine("older", key)] });
+    killOne.mockRejectedValue(new Error("no"));
+    expect((await start()).ok).toBe(true);
+    list.mockReturnValue({ nextItems: async () => Promise.reject(new Error("no")) });
+    expect((await start()).ok).toBe(true);
+  });
+
+  it.each([new RateLimitError("429: 10 sandboxes, team x"), new ServiceBusyError("no capacity")])(
+    "says that the service is busy, in our words, and counts nothing: %s",
+    async (error) => {
+      create.mockRejectedValueOnce(error);
+      const onMachine = vi.fn(async () => true);
+      expect(await start({ onMachine })).toEqual({ ok: false, isBusy: true, error: PREVIEW_BUSY_TEXT });
+      expect(onMachine).not.toHaveBeenCalled();
+      expect(systemText(FR, PREVIEW_BUSY_TEXT)).toMatch(/^L’aperçu en direct est très demandé/);
+    },
+  );
+
+  it("counts once a machine is there, and stops it when the count is refused", async () => {
+    expect((await start({ onMachine: async () => false })).ok).toBe(false);
+    expect(sandbox.kill).toHaveBeenCalledTimes(1);
+    expect(sandbox.files.write).not.toHaveBeenCalled();
   });
 });
 
