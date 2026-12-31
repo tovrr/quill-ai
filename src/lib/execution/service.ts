@@ -10,6 +10,7 @@
  *   // Works the same whether local or remote
  */
 
+import { createHash } from "node:crypto";
 import { PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
 import { readServerError } from "@/lib/builder/preview-error";
 import { isSandboxEnabled, executeCode as executeLocal } from "./docker";
@@ -380,6 +381,13 @@ export type PreviewSandboxRequest = {
   port?: number;
   /** How long to wait (ms) for the preview URL to become reachable (default 30_000) */
   readyTimeoutMs?: number;
+  /**
+   * The project shown, from previewProjectKey. Once this preview is ready, the older ones with the
+   * same key are stopped. Without it, none is.
+   */
+  projectKey?: string;
+  /** Called once E2B gave a machine, before any work. False stops the machine. */
+  onMachine?: () => Promise<boolean>;
 };
 
 export type PreviewSandboxResult = {
@@ -389,7 +397,49 @@ export type PreviewSandboxResult = {
   error?: string;
   /** The error of the project itself, when its server showed one: the builder can correct it. */
   codeError?: string;
+  /** E2B gave no machine: too many run at once, or too many were asked. */
+  isBusy?: boolean;
 };
+
+export const PREVIEW_BUSY_TEXT =
+  "Live preview is busy right now. Your project is unchanged. Please try again in a few minutes." as const;
+
+/** The label of a preview machine. E2B sees this hash only, not the ids. */
+const PROJECT_LABEL = "nirloProject";
+
+/**
+ * One key for a user and a chat. The user id comes from the session, so a chat id made up by the
+ * browser can only point to the previews of the same user.
+ */
+export function previewProjectKey(userId: string, chatId: unknown): string | undefined {
+  if (!userId || typeof chatId !== "string" || !chatId) return undefined;
+  return createHash("sha256").update(JSON.stringify([userId, chatId])).digest("hex");
+}
+
+/** Errors of the e2b package: 429 and 503. */
+const isBusyError = (error: unknown) =>
+  error instanceof Error && (error.name === "RateLimitError" || error.name === "ServiceBusyError");
+
+/** Stops the older previews of the same project. Never throws: a preview left open ends by itself. */
+async function stopOlderPreviews(
+  Sandbox: typeof import("@e2b/code-interpreter").Sandbox,
+  apiKey: string,
+  projectKey: string,
+  sbxId: string,
+) {
+  const options = { apiKey, requestTimeoutMs: 2_000, retries: 0 };
+  try {
+    const running = await Sandbox.list({
+      ...options,
+      query: { metadata: { [PROJECT_LABEL]: projectKey }, state: ["running"] },
+    }).nextItems();
+    // The label is checked again here, so that a filter that E2B ignored stops no one else's preview.
+    const older = running.filter((one) => one.metadata?.[PROJECT_LABEL] === projectKey && one.sandboxId !== sbxId);
+    await Promise.allSettled(older.map((one) => Sandbox.kill(one.sandboxId, options)));
+  } catch (error) {
+    console.warn("[sandbox/preview] older previews not stopped:", error instanceof Error ? error.name : "unknown");
+  }
+}
 
 /**
  * Spin up a long-lived E2B sandbox, write files, start the dev server,
@@ -414,7 +464,12 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     const sandbox = await Sandbox.create(request.template, {
       apiKey: remoteConfig.apiKey,
       timeoutMs: PREVIEW_LIFETIME_SECONDS * 1000,
+      ...(request.projectKey ? { metadata: { [PROJECT_LABEL]: request.projectKey } } : {}),
     });
+    if (request.onMachine && !(await request.onMachine().catch(() => false))) {
+      await sandbox.kill().catch(() => undefined);
+      return { ok: false, error: "Preview refused." };
+    }
 
     const sbxId = sandbox.sandboxId;
     const host = sandbox.getHost(port);
@@ -492,8 +547,10 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       };
     }
 
+    if (request.projectKey) await stopOlderPreviews(Sandbox, remoteConfig.apiKey, request.projectKey, sbxId);
     return { ok: true, sbxId, previewUrl };
   } catch (err) {
+    if (isBusyError(err)) return { ok: false, error: PREVIEW_BUSY_TEXT, isBusy: true };
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Failed to create preview sandbox.",

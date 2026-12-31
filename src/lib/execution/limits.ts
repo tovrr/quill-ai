@@ -1,4 +1,4 @@
-import { checkRateLimit, releaseRateLimit } from "@/lib/observability/rate-limit";
+import { checkRateLimit, peekRateLimit, releaseRateLimit } from "@/lib/observability/rate-limit";
 
 // Per-user limits of the sandboxes: one at a time and a daily quota, counted apart for code
 // execution (sandbox routes and the run_code tool) and for live previews.
@@ -64,18 +64,42 @@ export function runWithExecutionLimits<T>(userId: string, run: () => Promise<T>)
   );
 }
 
-/** The slot covers the start of a preview (route maxDuration 90 s), not the time it stays open. */
-export function runWithPreviewLimits<T>(userId: string, run: () => Promise<T>): Promise<LimitedExecution<T>> {
-  const limit = getDailyPreviewLimit();
-  return runWithLimits(
-    {
-      slotKey: `sandbox:preview:running:user:${userId}`,
-      slotMs: 120_000,
-      busyMessage: "Another live preview is still starting. Please retry in a moment.",
-      quotaKey: `sandbox:preview:daily:user:${userId}`,
-      limit,
-      quotaMessage: `Daily live preview limit reached (${limit}/day).`,
-    },
-    run,
-  );
+/**
+ * The slot covers the start of a preview (route maxDuration 90 s), not the time it stays open.
+ *
+ * The work calls `useQuota` once it has a machine, and stops when it answers false: a start that
+ * E2B refuses is not counted. The count is read first, so that no machine is asked past the limit.
+ */
+export async function runWithPreviewLimits<T>(
+  userId: string,
+  run: (useQuota: () => Promise<boolean>) => Promise<T>,
+): Promise<LimitedExecution<T>> {
+  const max = getDailyPreviewLimit();
+  const quota = { key: `sandbox:preview:daily:user:${userId}`, max, windowMs: DAY_MS };
+  const refused = (retryAfterSeconds: number) =>
+    ({ ok: false, message: `Daily live preview limit reached (${max}/day).`, retryAfterSeconds }) as const;
+
+  const slotKey = `sandbox:preview:running:user:${userId}`;
+  const slot = await checkRateLimit({ key: slotKey, max: 1, windowMs: 120_000 });
+  if (!slot.allowed) {
+    return {
+      ok: false,
+      message: "Another live preview is still starting. Please retry in a moment.",
+      retryAfterSeconds: slot.retryAfterSeconds,
+    };
+  }
+
+  try {
+    const usage = await peekRateLimit(quota);
+    if (usage?.remaining === 0) return refused(Math.max(1, usage.resetsInSeconds));
+    let retryAfterSeconds: number | null = null;
+    const result = await run(async () => {
+      const counted = await checkRateLimit(quota);
+      if (!counted.allowed) retryAfterSeconds = counted.retryAfterSeconds;
+      return counted.allowed;
+    });
+    return retryAfterSeconds === null ? { ok: true, result } : refused(retryAfterSeconds);
+  } finally {
+    await releaseRateLimit(slotKey);
+  }
 }

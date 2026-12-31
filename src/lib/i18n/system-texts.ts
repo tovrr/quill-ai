@@ -94,6 +94,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Preview unavailable.",
   "Preview unavailable right now.",
   "Preview sandbox failed.",
+  "Live preview is busy right now. Your project is unchanged. Please try again in a few minutes.",
   AUTO_RUN_REFUSED_TEXT,
   "Preview sandbox request failed.",
   "Live preview sandboxes are not enabled on this server.",

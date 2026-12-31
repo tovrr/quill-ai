@@ -11,7 +11,8 @@ vi.mock("@/lib/auth/entitlements", () => ({
   resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.canUsePaidModes }),
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("@/lib/execution/service", () => ({
+vi.mock("@/lib/execution/service", async (importOriginal) => ({
+  previewProjectKey: (await importOriginal<typeof import("@/lib/execution/service")>()).previewProjectKey,
   createPreviewSandbox: mocks.createPreviewSandbox,
   isPreviewSandboxAvailable: () => true,
   E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "code-interpreter-v1", node: "base" },
@@ -21,6 +22,7 @@ import { allowPreviewHost } from "@/lib/execution/next-preview";
 import { FAILED_START_SECONDS } from "@/lib/builder/auto-run";
 import { maxDuration, POST } from "@/app/api/sandbox/preview/route";
 
+type StartRequest = { projectKey?: string; onMachine: () => Promise<boolean> };
 const RESULT = { ok: true, sbxId: "sbx", previewUrl: "https://preview.example.test" };
 const FILES = { "package.json": "{}" };
 const send = (extra: object = {}) =>
@@ -36,7 +38,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   // A new user per test: the counters live in memory for the whole file.
   mocks.session = { user: { id: `preview-user-${++user}` } };
-  mocks.createPreviewSandbox.mockResolvedValue(RESULT);
+  // As the service does: the machine first, then the count.
+  mocks.createPreviewSandbox.mockImplementation(async (request: StartRequest) =>
+    (await request.onMachine()) ? RESULT : { ok: false, error: "refused" },
+  );
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -57,6 +62,8 @@ it("starts with the command and port of the server, whatever the request says", 
     startCommand: "npm install --legacy-peer-deps && npm run dev",
     port: 3000,
     readyTimeoutMs: 70_000,
+    projectKey: undefined,
+    onMachine: expect.any(Function),
   });
 });
 
@@ -103,4 +110,43 @@ it("starts by itself for a paid account only; the button stays for everyone", as
 
 it("counts a failed start for as long as the route may last", () => {
   expect(FAILED_START_SECONDS).toBe(maxDuration);
+});
+
+const BUSY = { ok: false, error: "busy", isBusy: true };
+
+it("does not count a start that E2B refuses", async () => {
+  vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "1");
+  for (let i = 0; i < 3; i++) {
+    mocks.createPreviewSandbox.mockResolvedValueOnce(BUSY);
+    const busy = await send();
+    expect(busy.status).toBe(503);
+    expect(await busy.json()).toEqual({ error: "busy" });
+  }
+  expect((await send()).status).toBe(200);
+  expect((await send()).status).toBe(429);
+});
+
+it("counts a start whose project fails", async () => {
+  vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "1");
+  mocks.createPreviewSandbox.mockImplementationOnce(async (request: StartRequest) => {
+    await request.onMachine();
+    return { ok: false, error: "failed", codeError: "Error: x" };
+  });
+  expect((await send()).status).toBe(502);
+  expect((await send()).status).toBe(429);
+});
+
+it("names the project by the user of the session and the chat", async () => {
+  const keyOf = async (extra: object) => {
+    mocks.createPreviewSandbox.mockClear();
+    await send(extra);
+    return (mocks.createPreviewSandbox.mock.calls[0][0] as StartRequest).projectKey;
+  };
+  const mine = await keyOf({ chatId: "chat-1" });
+  expect(mine).toMatch(/^[0-9a-f]{64}$/);
+  expect(await keyOf({ chatId: "chat-1", userId: "someone-else" })).toBe(mine);
+  expect(await keyOf({ chatId: "chat-2" })).not.toBe(mine);
+  for (const chatId of [undefined, "", 3, { a: 1 }]) expect(await keyOf({ chatId })).toBeUndefined();
+  mocks.session = { user: { id: `preview-user-${++user}` } };
+  expect(await keyOf({ chatId: "chat-1" })).not.toBe(mine);
 });
