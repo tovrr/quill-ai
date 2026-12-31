@@ -855,7 +855,12 @@ export function CanvasPanel({
 
         {content && (
           <div className="md:hidden shrink-0 border-t border-quill-border bg-quill-surface-2 px-3 py-2 pb-safe">
-            <div className="grid auto-cols-fr grid-flow-col gap-1.5 text-[11px]">
+            {/* The longer label of a Next.js project stays on one line. */}
+            <div
+              className={`grid gap-1.5 text-[11px] ${
+                fileBundle?.type === "nextjs-bundle" ? "grid-cols-[auto_1fr_1fr] [&>button]:px-2.5" : "auto-cols-fr grid-flow-col"
+              }`}
+            >
               {(isHTML || fileBundle?.type === "react-app") && (
                 <Button
                   onClick={() => setPreferredTab("preview")}
@@ -874,6 +879,18 @@ export function CanvasPanel({
                   className={`h-9 rounded-lg ${effectiveTab === "code" ? "border-quill-glow-border text-quill-accent-2 bg-quill-glow-10" : "border-quill-border text-quill-muted"}`}
                 >
                   {t("Code")}
+                </Button>
+              )}
+              {fileBundle?.type === "nextjs-bundle" && (
+                <Button
+                  onClick={onStartLivePreview}
+                  type="button"
+                  variant="outline"
+                  disabled={livePreview.status === "booting"}
+                  aria-label={t("Launch live preview sandbox")}
+                  className="h-9 rounded-lg border-quill-border text-quill-text"
+                >
+                  {livePreview.status === "booting" ? t("Booting…") : livePreview.status === "ready" ? t("Reload Preview") : t("Live Preview")}
                 </Button>
               )}
               <Button
