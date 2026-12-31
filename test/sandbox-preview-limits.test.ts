@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   session: null as null | { user: { id: string } },
   createPreviewSandbox: vi.fn(),
   stopOlderPreviews: vi.fn(),
+  stopPreview: vi.fn(),
   after: vi.fn(),
   canUsePaidModes: true,
 }));
@@ -21,13 +22,14 @@ vi.mock("@/lib/execution/service", async (importOriginal) => ({
   previewProjectKey: (await importOriginal<typeof import("@/lib/execution/service")>()).previewProjectKey,
   createPreviewSandbox: mocks.createPreviewSandbox,
   stopOlderPreviews: mocks.stopOlderPreviews,
+  stopPreview: mocks.stopPreview,
   isPreviewSandboxAvailable: () => true,
   E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "code-interpreter-v1", node: "base" },
 }));
 
 import { allowPreviewHost } from "@/lib/execution/next-preview";
 import { FAILED_START_SECONDS } from "@/lib/builder/auto-run";
-import { maxDuration, POST } from "@/app/api/sandbox/preview/route";
+import { DELETE, maxDuration, POST } from "@/app/api/sandbox/preview/route";
 
 type StartRequest = { projectKey?: string; onMachine: () => Promise<boolean> };
 const RESULT = { ok: true, sbxId: "sbx", previewUrl: "https://preview.example.test" };
@@ -43,6 +45,7 @@ const send = (extra: object = {}) =>
 let user = 0;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.canUsePaidModes = true;
   // A new user per test: the counters live in memory for the whole file.
   mocks.session = { user: { id: `preview-user-${++user}` } };
   // As the service does: the machine first, then the count.
@@ -220,4 +223,54 @@ it("keeps the words of E2B out of the answer", async () => {
   mocks.createPreviewSandbox.mockResolvedValueOnce({ ok: false, error: "ours", detail: "402: team-secret" });
   const response = await send();
   expect(await response.text()).toBe('{"error":"ours"}');
+});
+
+it("gives a free account five previews a day, and never more than the others", async () => {
+  vi.useFakeTimers();
+  try {
+    const startsOf = async (canUsePaidModes: boolean) => {
+      mocks.session = { user: { id: `preview-user-${++user}` } };
+      mocks.canUsePaidModes = canUsePaidModes;
+      let started = 0;
+      while ((await send()).status === 200) {
+        started += 1;
+        vi.advanceTimersByTime(20_000);
+      }
+      return started;
+    };
+    expect(await startsOf(false)).toBe(5);
+    expect(await startsOf(true)).toBe(20);
+    vi.stubEnv("SANDBOX_DAILY_PREVIEWS_FREE", "2");
+    expect(await startsOf(false)).toBe(2);
+    vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "1");
+    expect(await startsOf(false)).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe("a preview that its user closes", () => {
+  const stop = (body: unknown) =>
+    DELETE(new Request("http://localhost/api/sandbox/preview", { method: "DELETE", body: JSON.stringify(body) }));
+
+  it("is stopped under the key of the session, whatever user the request names", async () => {
+    await send({ chatId: "chat-1" });
+    const { projectKey } = mocks.createPreviewSandbox.mock.calls[0][0] as StartRequest;
+    expect((await stop({ sbxId: "sbx-1", chatId: "chat-1", userId: "other" })).status).toBe(204);
+    expect(mocks.stopPreview).toHaveBeenCalledWith(projectKey, "sbx-1");
+  });
+
+  it("needs a session, a chat and a plain id", async () => {
+    for (const body of [null, {}, { sbxId: "sbx" }, { chatId: "chat-1" }, { sbxId: "../x", chatId: "c" }, { sbxId: 3, chatId: "c" }]) {
+      expect((await stop(body)).status).toBe(400);
+    }
+    mocks.session = null;
+    expect((await stop({ sbxId: "sbx", chatId: "chat-1" })).status).toBe(401);
+    expect(mocks.stopPreview).not.toHaveBeenCalled();
+  });
+
+  it("is asked thirty times a minute at most", async () => {
+    for (let i = 0; i < 30; i++) expect((await stop({ sbxId: "sbx", chatId: "c" })).status).toBe(204);
+    expect((await stop({ sbxId: "sbx", chatId: "c" })).status).toBe(429);
+  });
 });

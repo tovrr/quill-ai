@@ -5,12 +5,14 @@ import { resolveUserEntitlements } from "@/lib/auth/entitlements";
 import { AUTO_RUN_ENABLED, AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run";
 import { extractPageImages } from "@/lib/builder/page-images-server";
 import { runWithPreviewLimits } from "@/lib/execution/limits";
+import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
 import {
   createPreviewSandbox,
   isPreviewSandboxAvailable,
   previewProjectKey,
   stopOlderPreviews,
+  stopPreview,
   E2B_PREVIEW_TEMPLATES,
 } from "@/lib/execution/service";
 
@@ -113,15 +115,15 @@ export async function POST(req: Request) {
     return jsonResponse({ error: "Files are too large (max 4 MB in total)." }, 400);
   }
 
-  if (body.auto === true) {
-    const allowed = AUTO_RUN_ENABLED && (await resolveUserEntitlements({ userId, email })).canUsePaidModes;
-    if (!allowed) return jsonResponse({ error: AUTO_RUN_REFUSED_TEXT }, 403);
+  const { canUsePaidModes } = await resolveUserEntitlements({ userId, email });
+  if (body.auto === true && !(AUTO_RUN_ENABLED && canUsePaidModes)) {
+    return jsonResponse({ error: AUTO_RUN_REFUSED_TEXT }, 403);
   }
 
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
   const projectKey = previewProjectKey(userId, body.chatId);
-  const limited = await runWithPreviewLimits(userId, async (useQuota) => {
+  const limited = await runWithPreviewLimits(userId, canUsePaidModes, async (useQuota) => {
     const page = await extractPageImages(files, { userId, chatId: body.chatId, isApp: true });
     return createPreviewSandbox({
       template,
@@ -158,4 +160,33 @@ export async function POST(req: Request) {
   const { sbxId } = result;
   if (projectKey && sbxId) after(() => stopOlderPreviews(projectKey, sbxId));
   return jsonResponse({ sbxId, previewUrl: result.previewUrl }, 200);
+}
+
+/**
+ * DELETE /api/sandbox/preview
+ *
+ * Stops a preview that its user closed. Body: `sbxId`, from the answer of POST, and `chatId`.
+ * Answers 204 whether it still ran or not, and for the preview of someone else, which goes on.
+ */
+export async function DELETE(req: Request) {
+  const session = await auth.api.getSession({ headers: await nextHeaders() }).catch(() => null);
+  const userId = session?.user?.id;
+  if (!userId) return jsonResponse({ error: "Authentication required." }, 401);
+
+  const body = (await req.json().catch(() => null)) as { sbxId?: unknown; chatId?: unknown } | null;
+  const projectKey = previewProjectKey(userId, body?.chatId);
+  const sbxId = body?.sbxId;
+  if (!projectKey || typeof sbxId !== "string" || !/^[\w-]{1,100}$/.test(sbxId)) {
+    return jsonResponse({ error: "Missing 'sbxId' or 'chatId' field." }, 400);
+  }
+
+  const pace = await checkRateLimit({ key: `sandbox:preview:stop:user:${userId}`, max: 30, windowMs: 60_000 });
+  if (!pace.allowed) {
+    return jsonResponse({ error: "Too many requests. Please retry shortly." }, 429, {
+      "retry-after": String(pace.retryAfterSeconds),
+    });
+  }
+
+  await stopPreview(projectKey, sbxId);
+  return new Response(null, { status: 204 });
 }

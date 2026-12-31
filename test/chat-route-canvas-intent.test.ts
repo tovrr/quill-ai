@@ -183,6 +183,34 @@ describe("chat route: chat or Canvas", () => {
       }
     });
 
+    it("offers Next.js only to someone who may have asked for it", async () => {
+      const allowed = async (turns: Turn[], body = {}) => {
+        await rulesOf(turns, body);
+        const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0];
+        return /Only allowed artifact.type values are: [^.]*nextjs-bundle/.test(systemPrompt);
+      };
+      for (const text of ["Build an expense tracker app", "Build a React app", "Build a landing page for a dentist", "Crée un site pour mon club"]) {
+        expect(await allowed([["user", text]]), text).toBe(false);
+        expect(mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt, text).not.toContain("nextjs-bundle");
+      }
+      const open = { builderSession: { lastArtifactType: "nextjs-bundle" } };
+      expect(await allowed([["user", "Make the title bigger"]], open)).toBe(true);
+      expect(await allowed(retry("Build a Next.js to-do app", "Build it again"))).toBe(true);
+      expect(await allowed([["user", "Build an app"]], { builderTarget: "nextjs-bundle" })).toBe(true);
+      expect(await allowed([["user", "Build an app"]], { userCustomization: { additionalInstructions: "I work with Next.js" } })).toBe(true);
+      // Named earlier, or without its suffix: the model reads the rule.
+      const earlier: Turn[] = [["user", "I like Next.js"], ["assistant", "Good choice."], ["user", "Build a to-do app"]];
+      for (const turns of [earlier, [["user", "Build a to-do app with Next 16"]] as Turn[], [["user", "Build my next JS game"]] as Turn[]]) {
+        expect(await rulesOf(turns)).not.toContain(NEXT);
+        expect(await allowed(turns)).toBe(true);
+        expect(mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt).toContain("only when the user asks for Next.js");
+      }
+      for (const text of ["Crée une appli NextJS", "Build a next-js to-do app", "Build a nextjs14 app", "Next.js15 dashboard"]) {
+        expect(await rulesOf([["user", text]]), text).toEqual([NEXT]);
+        expect(await rulesOf(retry(text, "Build it again")), text).toEqual([NEXT]);
+      }
+    });
+
     it("asks for a name of its own for a new creation, not when one is open", async () => {
       const rule = "invent a short fictional one that fits the subject";
       const asks = async (turns: Turn[], body = {}) => {
