@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
@@ -45,6 +45,10 @@ import type { Message } from "@/lib/i18n/translate";
 // ---------------------------------------------------------------------------
 
 interface CanvasPanelProps {
+  /** Beside the title: the versions of what is open. */
+  versionMenu?: ReactNode;
+  /** Above the content. */
+  versionNotice?: ReactNode;
   content: string;
   /** The conversation whose images the page may show. */
   chatId?: string;
@@ -243,6 +247,8 @@ export function CanvasPanel({
   livePreview: lastLivePreview = NO_LIVE_PREVIEW,
   onStartLivePreview,
   onDismissLivePreview,
+  versionMenu,
+  versionNotice,
 }: CanvasPanelProps) {
   const t = useT();
   const systemText = useSystemText();
@@ -450,6 +456,8 @@ export function CanvasPanel({
               )}
             </div>
 
+            {versionMenu}
+
             {/* Preview / Code tabs: on a phone, in the bar below */}
             {(isHTML || fileBundle?.type === "react-app") && content && (
               <Tabs
@@ -655,6 +663,8 @@ export function CanvasPanel({
             </Tooltip>
           </div>
         </div>
+
+        {versionNotice}
 
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-hidden">

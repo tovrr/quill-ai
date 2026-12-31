@@ -505,18 +505,58 @@ export function answerToCopy(text: string): string {
   return [around[0].trim(), canvasSource(text).copy, around[1].trim()].filter(Boolean).join("\n\n");
 }
 
-function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (content: string) => void }) {
+function ArtifactSummary({
+  text,
+  version,
+  isOldVersion,
+  onOpenCanvas,
+}: {
+  text: string;
+  version?: number;
+  isOldVersion?: boolean;
+  onOpenCanvas?: (content: string) => void;
+}) {
   const t = useT();
   const artifact = parseBuilderArtifact(text);
   if (!artifact) return null;
 
   const kind = t(ARTIFACT_KIND_LABELS[artifact.type]);
+  const title = artifact.title?.trim() || kind;
+
+  if (version !== undefined && isOldVersion && onOpenCanvas) {
+    const name = t("Version {n}", { n: version });
+    return (
+      <div className="flex w-full items-center gap-3 px-4 text-xs text-quill-muted">
+        <span className="min-w-0 truncate">{title}</span>
+        <span className="shrink-0">{name}</span>
+        <Button
+          onClick={() => onOpenCanvas(text)}
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto shrink-0 rounded-lg text-xs underline underline-offset-2"
+          aria-label={t("View {name}", { name: `${title}, ${name}` })}
+        >
+          {t("View")}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex w-full items-center gap-3 rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
       <DocumentTextIcon className="h-4.5 w-4.5 shrink-0 text-quill-muted" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-quill-text">{artifact.title?.trim() || kind}</span>
-      <span className="shrink-0 text-xs text-quill-muted">{kind}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-quill-text">{title}</span>
+      <span className="shrink-0 text-xs text-quill-muted">
+        {version === undefined ? (
+          kind
+        ) : (
+          <>
+            <span className="max-md:hidden">{kind} · </span>
+            {t("Version {n}", { n: version })}
+          </>
+        )}
+      </span>
       {onOpenCanvas && (
         <Button
           onClick={() => onOpenCanvas(text)}
@@ -581,6 +621,8 @@ function SpeakerLabel({ isUser }: { isUser: boolean }) {
 export const RealMessageBubble = memo(function RealMessageBubble({
   message,
   onOpenCanvasFromMessage,
+  version,
+  isOldVersion,
   onRegenerate,
   onContinue,
   layoutMode = "workspace",
@@ -594,7 +636,11 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   signedIn = false,
 }: {
   message: UIMessage;
-  onOpenCanvasFromMessage?: (content: string) => void;
+  onOpenCanvasFromMessage?: (content: string, messageId: string) => void;
+  /** The version its creation is at in this answer, from 1. Not set for a creation with one version. */
+  version?: number;
+  /** A newer version follows: the card gives way to one line. */
+  isOldVersion?: boolean;
   onRegenerate?: () => void;
   /** Set on the latest assistant message only: asks for the rest of a cut answer. */
   onContinue?: () => void;
@@ -682,7 +728,12 @@ export const RealMessageBubble = memo(function RealMessageBubble({
           {isUnfinished ? (
             <UnfinishedCreation text={text} />
           ) : hasArtifact ? (
-            <ArtifactSummary text={text} onOpenCanvas={onOpenCanvasFromMessage} />
+            <ArtifactSummary
+              text={text}
+              version={version}
+              isOldVersion={isOldVersion}
+              onOpenCanvas={onOpenCanvasFromMessage && ((content) => onOpenCanvasFromMessage(content, message.id))}
+            />
           ) : !isStreaming && isUnreadableCreation(text) ? (
             <div className="w-full rounded-xl border border-quill-border-2 bg-quill-surface px-4 py-3">
               <p className="text-sm font-semibold text-quill-text">{t("Builder artifact could not be parsed")}</p>

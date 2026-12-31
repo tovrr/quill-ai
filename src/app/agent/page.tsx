@@ -61,6 +61,7 @@ import {
 import { getKillerById, type Killer } from "@/lib/ai/killers";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS, parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { chatCreations, versionOfMessage, versionOfText } from "@/lib/builder/creation-versions";
 import {
   DEFAULT_USER_PROFILE,
   normalizeUserProfile,
@@ -106,6 +107,8 @@ function CanvasLoading() {
   );
 }
 
+const CanvasVersionMenu = dynamicImport(() => import("@/components/agent/CanvasVersions").then((mod) => mod.CanvasVersionMenu));
+const OldVersionNotice = dynamicImport(() => import("@/components/agent/CanvasVersions").then((mod) => mod.OldVersionNotice));
 const CanvasPanel = dynamicImport(() => import("@/components/agent/CanvasPanel").then((mod) => mod.CanvasPanel), {
   loading: CanvasLoading,
 });
@@ -669,6 +672,11 @@ export default function AgentPage() {
     const last = settledMessages.findLast((message) => message.role === "assistant" && isCanvasRenderableContent(extractMessageText(message)));
     return last !== undefined && extractMessageText(last) === canvasContent;
   }, [settledMessages, canvasContent]);
+  const creations = useMemo(
+    () => chatCreations(status === "streaming" ? messages.slice(0, -1) : messages, extractMessageText),
+    [messages, status],
+  );
+  const openVersion = useMemo(() => versionOfText(creations, canvasContent), [creations, canvasContent]);
   const displayMessages = useMemo(
     () =>
       messages
@@ -1195,6 +1203,8 @@ export default function AgentPage() {
     }
   }, [displayMessages]);
 
+  /** The user picked what the Canvas shows. */
+  const isPickedRef = useRef(false);
   // Update canvas content; auto-open for renderable artifacts/pages. Any other answer stays in the chat.
   useEffect(() => {
     const lastAssistantWithText = [...messages]
@@ -1206,11 +1216,14 @@ export default function AgentPage() {
     const text = extractMessageText(lastAssistantWithText);
     // The Canvas changes once, when the creation is whole: until then it keeps what it shows.
     if (isReadyForCanvas(text, isLoading)) {
+      // Back from a version that the user had opened: its preview leaves with it.
+      if (isPickedRef.current) livePreviews.open(text);
+      isPickedRef.current = false;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the streamed assistant text into the canvas panel
       setCanvasContent(text);
       if (uiSettings.autoOpenCanvas) setCanvasMode(true);
     }
-  }, [messages, isLoading, uiSettings.autoOpenCanvas]);
+  }, [messages, isLoading, uiSettings.autoOpenCanvas, livePreviews]);
 
   const handleMessagesScroll = useCallback(() => {
     const el = messagesContainerRef.current;
@@ -1407,10 +1420,27 @@ export default function AgentPage() {
     }));
   }, []);
 
-  const handleOpenCanvasFromMessage = useCallback((content: string) => {
-    setCanvasContent(content);
-    setCanvasMode(true);
-  }, []);
+  const creationsRef = useRef(creations);
+  useEffect(() => {
+    creationsRef.current = creations;
+  }, [creations]);
+  const openCreation = useCallback(
+    (content: string) => {
+      isPickedRef.current = true;
+      livePreviews.open(content);
+      setCanvasContent(content);
+    },
+    [livePreviews],
+  );
+  const handleOpenCanvasFromMessage = useCallback(
+    (content: string, messageId: string) => {
+      const place = versionOfMessage(creationsRef.current, messageId);
+      // The whole answer, as when the Canvas opens by itself: the version is found by its text.
+      openCreation(place?.creation.versions[place.number - 1].text ?? content);
+      setCanvasMode(true);
+    },
+    [openCreation],
+  );
 
   const pageRefineActions = [
     {
@@ -1832,11 +1862,14 @@ export default function AgentPage() {
 
                 {visibleMessages.map((msg: UIMessage) => {
                   const isLastAssistant = msg.role === "assistant" && msg.id === lastAssistantMessageId;
+                  const place = msg.role === "assistant" ? versionOfMessage(creations, msg.id) : null;
                   return (
                     <RealMessageBubble
                       key={msg.id}
                       message={msg}
                       onOpenCanvasFromMessage={handleOpenCanvasFromMessage}
+                      version={place && place.creation.versions.length > 1 ? place.number : undefined}
+                      isOldVersion={place ? !place.isLatest : undefined}
                       onRegenerate={isLastAssistant && !isLoading ? handleRegenerate : undefined}
                       onContinue={isLastAssistant && !isLoading ? handleContinue : undefined}
                       layoutMode={uiSettings.conversationLayout}
@@ -2007,6 +2040,8 @@ export default function AgentPage() {
               <CanvasPanel
                 content={canvasContent}
                 chatId={chatId}
+                versionMenu={openVersion && <CanvasVersionMenu creations={creations} open={openVersion} onOpen={openCreation} />}
+                versionNotice={openVersion && <OldVersionNotice creations={creations} open={openVersion} onOpen={openCreation} />}
                 onClose={() => {
                   setCanvasMode(false);
                   setCanvasExpanded(false);
