@@ -11,6 +11,7 @@ vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi
 vi.mock("@/lib/auth/client", () => ({ authClient: { getSession: async () => null } }));
 
 import LoginPage from "@/app/login/page";
+import { PricingView } from "@/components/site/PricingView";
 import { HomeView } from "@/components/site/HomeView";
 
 /** The submit button names the open tab. */
@@ -34,6 +35,13 @@ describe("the tab /login opens on", () => {
     for (const [locale, label] of [["en", "Try Free"], ["fr", "Essai gratuit"]] as const) {
       const link = renderToStaticMarkup(<HomeView locale={locale} />).match(new RegExp(`<a[^>]*href="/login([^"]*)"[^>]*>${label}<`));
       expect(link?.[1], label).toBe("?tab=signup");
+    }
+  });
+
+  it("is sign-up from the buttons of the pricing page, in both languages", () => {
+    for (const locale of ["en", "fr"] as const) {
+      const links = renderToStaticMarkup(<PricingView locale={locale} />).match(/href="\/login[^"]*"/g);
+      expect(links, locale).toEqual(Array(3).fill('href="/login?tab=signup"'));
     }
   });
 });

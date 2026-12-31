@@ -59,6 +59,8 @@ interface CanvasPanelProps {
   isWorking?: boolean;
   /** Asks the builder to correct an error of this creation. Absent when it would work on another one. */
   onFixError?: (error: string) => void;
+  /** GitHub is set up on this site: without it, "Publish" would lead nowhere. */
+  canPublish?: boolean;
   /** The Live Preview of a Next.js project: the page keeps it while the Canvas is closed. */
   livePreview?: LivePreview;
   onStartLivePreview?: () => void;
@@ -244,6 +246,7 @@ export function CanvasPanel({
   onToggleExpanded,
   isWorking = false,
   onFixError,
+  canPublish = false,
   livePreview: lastLivePreview = NO_LIVE_PREVIEW,
   onStartLivePreview,
   onDismissLivePreview,
@@ -562,7 +565,7 @@ export function CanvasPanel({
             )}
 
             {/* Publish to GitHub — For bundled artifacts (Track C.3 PR 4/4) */}
-            {fileBundle && (
+            {canPublish && fileBundle && (
               <Button
                 onClick={() => setPublishDialogOpen(true)}
                 type="button"
@@ -894,7 +897,7 @@ export function CanvasPanel({
         )}
       </div>
 
-      {fileBundle && (
+      {canPublish && fileBundle && (
         <GithubPublishDialog
           open={publishDialogOpen}
           onClose={() => setPublishDialogOpen(false)}

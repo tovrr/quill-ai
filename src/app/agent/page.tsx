@@ -46,6 +46,7 @@ import { AUTO_REPAIRS_MAX, AUTO_RUN_ENABLED, repairsInARow } from "@/lib/builder
 import { creationToStart } from "@/lib/builder/creation-stream";
 import { createLivePreviews } from "@/lib/builder/live-preview";
 import { previewErrorRequest } from "@/lib/builder/preview-error";
+import { isGithubPublishingOn } from "@/lib/export/github-publishing";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { failedCreationType } from "@/lib/chat/failed-creation";
@@ -333,6 +334,7 @@ export default function AgentPage() {
   const [recentRefinements, setRecentRefinements] = useState<string[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
+  const [canPublish, setCanPublish] = useState(false);
   const [canUsePaidModes, setCanUsePaidModes] = useState(false);
   const [planLabel, setPlanLabel] = useState("Free");
   const [emailToConfirm, setEmailToConfirm] = useState<string | null>(null);
@@ -376,6 +378,17 @@ export default function AgentPage() {
   const activeKiller = isMounted ? killer : null;
 
   const artifact = useMemo(() => parseBuilderArtifact(canvasContent), [canvasContent]);
+  const hasFiles = artifact?.type === "react-app" || artifact?.type === "nextjs-bundle";
+  useEffect(() => {
+    if (!isAuthenticated || !hasFiles) return;
+    let cancelled = false;
+    void isGithubPublishingOn().then((isOn) => {
+      if (!cancelled) setCanPublish(isOn);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, hasFiles]);
   // builderTarget is always 'auto', so only check for HTML content
   const canUsePageRefineActions = isHTMLContent(canvasContent);
 
@@ -2050,6 +2063,7 @@ export default function AgentPage() {
                 onToggleExpanded={() => setCanvasExpanded((value) => !value)}
                 isWorking={isLoading}
                 onFixError={isLastCreationOpen && !isLoading ? handleFixPreviewError : undefined}
+                canPublish={canPublish}
                 livePreview={livePreview}
                 onStartLivePreview={() => void livePreviews.start()}
                 onDismissLivePreview={livePreviews.dismiss}
