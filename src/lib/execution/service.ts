@@ -394,7 +394,10 @@ export type PreviewSandboxResult = {
   ok: boolean;
   sbxId?: string;
   previewUrl?: string;
+  /** One of our texts, shown to the user */
   error?: string;
+  /** What E2B or the server said, for the log only */
+  detail?: string;
   /** The error of the project itself, when its server showed one: the builder can correct it. */
   codeError?: string;
   /** E2B gave no machine: too many run at once, or too many were asked. */
@@ -403,6 +406,14 @@ export type PreviewSandboxResult = {
 
 export const PREVIEW_BUSY_TEXT =
   "Live preview is busy right now. Your project is unchanged. Please try again in a few minutes." as const;
+
+/** E2B refused for another reason: key, plan, credit, or a fault on its side. */
+export const PREVIEW_UNAVAILABLE_TEXT =
+  "Live preview is not available right now. Your project is unchanged. Please try again later." as const;
+
+const PREVIEW_FAILED_TEXT = "Preview sandbox failed.";
+
+const detailOf = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : "unknown").slice(0, 300);
 
 /** The label of a preview machine. E2B sees this hash only, not the ids. */
 const PROJECT_LABEL = "nirloProject";
@@ -464,6 +475,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     const sandbox = await Sandbox.create(request.template, {
       apiKey: remoteConfig.apiKey,
       timeoutMs: PREVIEW_LIFETIME_SECONDS * 1000,
+      // The library asks three times more by default, and all users share the pace of one E2B account.
+      retries: 1,
       ...(request.projectKey ? { metadata: { [PROJECT_LABEL]: request.projectKey } } : {}),
     });
     if (request.onMachine && !(await request.onMachine().catch(() => false))) {
@@ -487,9 +500,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       await sandbox.kill().catch(() => undefined);
       return {
         ok: false,
-        error: `Failed to write files to sandbox: ${
-          writeErr instanceof Error ? writeErr.message : String(writeErr)
-        }`,
+        error: PREVIEW_FAILED_TEXT,
+        detail: `files not written: ${detailOf(writeErr)}`,
       };
     }
 
@@ -513,9 +525,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       await sandbox.kill().catch(() => undefined);
       return {
         ok: false,
-        error: `Failed to start preview server: ${
-          startErr instanceof Error ? startErr.message : String(startErr)
-        }`,
+        error: PREVIEW_UNAVAILABLE_TEXT,
+        detail: `command not started: ${detailOf(startErr)}`,
       };
     }
 
@@ -542,7 +553,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       await sandbox.kill().catch(() => undefined);
       return {
         ok: false,
-        error: `Preview server did not become reachable within ${readyTimeoutMs}ms.`,
+        error: PREVIEW_FAILED_TEXT,
+        detail: `not reachable within ${readyTimeoutMs}ms`,
         codeError: readServerError(output) ?? undefined,
       };
     }
@@ -550,11 +562,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     if (request.projectKey) await stopOlderPreviews(Sandbox, remoteConfig.apiKey, request.projectKey, sbxId);
     return { ok: true, sbxId, previewUrl };
   } catch (err) {
-    if (isBusyError(err)) return { ok: false, error: PREVIEW_BUSY_TEXT, isBusy: true };
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Failed to create preview sandbox.",
-    };
+    if (isBusyError(err)) return { ok: false, error: PREVIEW_BUSY_TEXT, isBusy: true, detail: detailOf(err) };
+    return { ok: false, error: PREVIEW_UNAVAILABLE_TEXT, detail: detailOf(err) };
   }
 }
 

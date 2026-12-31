@@ -146,7 +146,38 @@ it("names the project by the user of the session and the chat", async () => {
   expect(mine).toMatch(/^[0-9a-f]{64}$/);
   expect(await keyOf({ chatId: "chat-1", userId: "someone-else" })).toBe(mine);
   expect(await keyOf({ chatId: "chat-2" })).not.toBe(mine);
-  for (const chatId of [undefined, "", 3, { a: 1 }]) expect(await keyOf({ chatId })).toBeUndefined();
+  // Another user for each: four starts a minute.
   mocks.session = { user: { id: `preview-user-${++user}` } };
   expect(await keyOf({ chatId: "chat-1" })).not.toBe(mine);
+  for (const chatId of [undefined, "", 3, { a: 1 }]) {
+    mocks.session = { user: { id: `preview-user-${++user}` } };
+    expect(await keyOf({ chatId })).toBeUndefined();
+  }
+});
+
+it("asks E2B four times a minute at most for one user, and starts again the next minute", async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.createPreviewSandbox.mockResolvedValue(BUSY);
+    for (let i = 0; i < 4; i++) expect((await send()).status).toBe(503);
+    const refused = await send();
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "Too many requests. Please retry shortly." });
+    expect(mocks.createPreviewSandbox).toHaveBeenCalledTimes(4);
+
+    const first = mocks.session;
+    mocks.session = { user: { id: `preview-user-${++user}` } };
+    expect((await send()).status).toBe(503);
+    mocks.session = first;
+    vi.advanceTimersByTime(60_001);
+    expect((await send()).status).toBe(503);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the words of E2B out of the answer", async () => {
+  mocks.createPreviewSandbox.mockResolvedValueOnce({ ok: false, error: "ours", detail: "402: team-secret" });
+  const response = await send();
+  expect(await response.text()).toBe('{"error":"ours"}');
 });

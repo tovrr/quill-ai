@@ -143,7 +143,8 @@ export async function POST(req: Request) {
     template,
     ok: result.ok,
     sbxId: result.sbxId ?? null,
-    error: result.error ?? null,
+    isBusy: result.isBusy === true,
+    error: result.detail ?? result.error ?? null,
   });
 
   if (result.isBusy) return jsonResponse({ error: result.error }, 503, { "retry-after": "60" });
