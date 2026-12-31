@@ -41,7 +41,7 @@ export default function DocsPage() {
         <div className="flex items-center gap-4">
           <Link href="/" className="text-xs text-quill-muted hover:text-quill-text transition-colors hidden sm:block">← Home</Link>
           <Link
-            href="/login"
+            href="/login?tab=signup"
             className="flex items-center h-8 px-3 rounded-lg bg-quill-accent hover:bg-quill-accent-2 text-white text-xs font-medium transition-all"
           >
             Try free
