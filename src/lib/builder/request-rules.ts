@@ -7,6 +7,9 @@ export const REQUEST_FIDELITY_RULES = [
   "- When the request changes an existing artifact, keep the parts it does not mention.",
 ].join("\n");
 
+/** "Next.js", "nextjs14", "next-js". Not "Next JS": "my next JS game" is written the same, so the model decides. */
+export const namesNextJs = (text: string) => /next[.-]?js/i.test(text);
+
 /** The project answers of the model that could not be read had objects where the text of a file goes. */
 export const PROJECT_FILES_RULE =
   "In payload.files, every key is a file path and every value is one JSON string with the full text of that file. package.json and tsconfig.json too: write their text as an escaped string, never as an object, and never wrap a file in an object.";

@@ -12,7 +12,11 @@ function dailyLimit(value: string | undefined, fallback: number): number {
 }
 
 export const getDailyExecutionLimit = () => dailyLimit(process.env.SANDBOX_DAILY_EXECUTIONS, 50);
-export const getDailyPreviewLimit = () => dailyLimit(process.env.SANDBOX_DAILY_PREVIEWS, 20);
+/** Free accounts have fewer previews, never more than the others. */
+export function getDailyPreviewLimit(hasPaidAccess: boolean): number {
+  const all = dailyLimit(process.env.SANDBOX_DAILY_PREVIEWS, 20);
+  return hasPaidAccess ? all : Math.min(all, dailyLimit(process.env.SANDBOX_DAILY_PREVIEWS_FREE, 5));
+}
 
 export type LimitedExecution<T> =
   | { ok: true; result: T }
@@ -75,9 +79,10 @@ export const PREVIEW_STARTS_PER_MINUTE = 4;
  */
 export async function runWithPreviewLimits<T>(
   userId: string,
+  hasPaidAccess: boolean,
   run: (useQuota: () => Promise<boolean>) => Promise<T>,
 ): Promise<LimitedExecution<T>> {
-  const max = getDailyPreviewLimit();
+  const max = getDailyPreviewLimit(hasPaidAccess);
   const quota = { key: `sandbox:preview:daily:user:${userId}`, max, windowMs: DAY_MS };
   const refused = (retryAfterSeconds: number) =>
     ({ ok: false, message: `Daily live preview limit reached (${max}/day).`, retryAfterSeconds }) as const;

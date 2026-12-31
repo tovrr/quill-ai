@@ -29,6 +29,7 @@ Optional (feature flags/cost control):
 - `GUEST_DAILY_MESSAGES` (default: `10`; per IP address, for visitors who are not signed in)
 - `SANDBOX_DAILY_EXECUTIONS` (default: `50`; code executions per user and per day, in the chat and on the sandbox routes)
 - `SANDBOX_DAILY_PREVIEWS` (default: `20`; live previews per user and per day)
+- `SANDBOX_DAILY_PREVIEWS_FREE` (default: `5`; the same for free accounts)
 - `FREE_DAILY_MESSAGES` (default: `60`)
 - `THINK_DAILY_MESSAGES` (default: `30`)
 - `PRO_DAILY_MESSAGES` (default: `100`)

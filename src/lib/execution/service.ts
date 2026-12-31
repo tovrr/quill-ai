@@ -454,6 +454,24 @@ export async function stopOlderPreviews(projectKey: string, sbxId: string): Prom
 }
 
 /**
+ * Stops one preview, which the browser names when its user closes it. The machine must carry the
+ * label of this user and chat, so no one stops the preview of someone else. Never throws.
+ */
+export async function stopPreview(projectKey: string, sbxId: string): Promise<void> {
+  const apiKey = getRemoteExecutionConfig()?.apiKey;
+  if (!apiKey) return;
+  const options = { apiKey, requestTimeoutMs: 5_000, retries: 0 };
+  try {
+    const { Sandbox } = await import("@e2b/code-interpreter");
+    const { metadata } = await Sandbox.getInfo(sbxId, options);
+    if (metadata?.[PROJECT_LABEL] === projectKey) await Sandbox.kill(sbxId, options);
+  } catch (error) {
+    // Also when it has already ended.
+    console.warn("[sandbox/preview] preview not stopped:", error instanceof Error ? error.name : "unknown");
+  }
+}
+
+/**
  * Spin up a long-lived E2B sandbox, write files, start the dev server,
  * and return a public preview URL.
  *

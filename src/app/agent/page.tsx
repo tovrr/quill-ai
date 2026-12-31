@@ -1364,7 +1364,13 @@ export default function AgentPage() {
       repair: repairs < AUTO_REPAIRS_MAX ? handleAutoRepair : undefined,
     });
   }, [livePreviews, canvasContent, chatId, artifact, canvasMode, isLoading, isGeneratingImage, canAutoRun, repairs, handleAutoRepair]);
-  useEffect(() => () => livePreviews.drop(), [livePreviews]);
+  useEffect(() => {
+    window.addEventListener("pagehide", livePreviews.close);
+    return () => {
+      window.removeEventListener("pagehide", livePreviews.close);
+      livePreviews.close();
+    };
+  }, [livePreviews]);
 
   const answerSearchOffer = useCallback(
     (search: boolean) => {

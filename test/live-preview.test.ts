@@ -15,11 +15,12 @@ const sandbox = vi.hoisted(() => ({
 const create = vi.hoisted(() => vi.fn());
 const list = vi.hoisted(() => vi.fn());
 const killOne = vi.hoisted(() => vi.fn());
-vi.mock("@e2b/code-interpreter", () => ({ Sandbox: { create, list, kill: killOne } }));
+const getInfo = vi.hoisted(() => vi.fn());
+vi.mock("@e2b/code-interpreter", () => ({ Sandbox: { create, list, kill: killOne, getInfo } }));
 
 import nextConfig from "../next.config";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
-import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, PREVIEW_UNAVAILABLE_TEXT, previewProjectKey, stopOlderPreviews } from "@/lib/execution/service";
+import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, PREVIEW_UNAVAILABLE_TEXT, previewProjectKey, stopOlderPreviews, stopPreview } from "@/lib/execution/service";
 import { RateLimitError, ServiceBusyError } from "e2b";
 import { systemText } from "@/lib/i18n/system-texts";
 import { FR } from "@/lib/i18n/fr";
@@ -141,6 +142,19 @@ describe("the machines of a project", () => {
     list.mockReturnValue({ nextItems: async () => [machine("older", key), machine("newer", key, 6)] });
     await stopOlderPreviews(key, "abc");
     expect(killOne).not.toHaveBeenCalled();
+  });
+
+  it("stops the preview its user closed, never the machine of someone else", async () => {
+    getInfo.mockResolvedValueOnce(machine("abc", key));
+    await stopPreview(key, "abc");
+    expect(killOne.mock.calls.map(([id]) => id)).toEqual(["abc"]);
+    for (const other of [machine("x", previewProjectKey("user-2", "chat-1")), machine("x", previewProjectKey("user-1", "chat-2")), machine("x"), {}]) {
+      getInfo.mockResolvedValueOnce(other);
+      await stopPreview(key, "x");
+    }
+    getInfo.mockRejectedValueOnce(new Error("ended"));
+    await expect(stopPreview(key, "abc")).resolves.toBeUndefined();
+    expect(killOne).toHaveBeenCalledTimes(1);
   });
 
   it("gives no label without a chat", async () => {

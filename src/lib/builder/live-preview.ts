@@ -1,4 +1,4 @@
-import { PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
+import { CLOSED_CANVAS_SECONDS, PREVIEW_LIFETIME_SECONDS } from "@/lib/builder/auto-run";
 
 /** The Live Preview of a Next.js project, as the Canvas shows it. */
 export type LivePreview =
@@ -47,9 +47,29 @@ export function createLivePreviews(now: () => number = Date.now) {
   /** The request in progress, its answer awaited or not: the server refuses a second one meanwhile. */
   let request: Promise<unknown> | null = null;
   const listeners = new Set<() => void>();
+  /** The machine of the preview on screen. */
+  let machine: { sbxId?: string; chatId?: string; endsAt: number } | null = null;
+  let closedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Only this machine is stopped, so a preview open in another tab stays. */
+  const stopMachine = (sbxId?: string, chatId?: string) => {
+    if (!sbxId || !chatId) return;
+    // keepalive: the request goes on when the page is closed.
+    void fetch("/api/sandbox/preview", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sbxId, chatId }),
+      keepalive: true,
+    }).catch(() => {});
+  };
 
   const set = (next: LivePreview) => {
     if (next === state) return;
+    // Nothing leads back to a preview that left the screen.
+    if (state.status === "ready" && machine) {
+      if (now() < machine.endsAt) stopMachine(machine.sbxId, machine.chatId);
+      machine = null;
+    }
     state = next;
     for (const listener of listeners) listener();
   };
@@ -58,6 +78,18 @@ export function createLivePreviews(now: () => number = Date.now) {
   const drop = () => {
     current += 1;
     if (state.status === "booting") set(IDLE);
+  };
+  /** The page is closed, reloaded or left: it comes back without its preview. */
+  const close = () => {
+    clearTimeout(closedTimer);
+    if (state.status === "ready") set(IDLE);
+    drop();
+  };
+  const stopIfStillClosed = () => {
+    clearTimeout(closedTimer);
+    closedTimer = setTimeout(() => {
+      if (state.status === "ready") set(IDLE);
+    }, CLOSED_CANVAS_SECONDS * 1000);
   };
   /** Something else was asked. A start that the user asked for goes on, and shows its result. */
   const stop = () => {
@@ -88,13 +120,19 @@ export function createLivePreviews(now: () => number = Date.now) {
       request = settled;
       const response = await sent;
       const data = (await response.json().catch(() => null)) as {
+        sbxId?: string;
         previewUrl?: string;
         error?: string;
         codeError?: string;
       } | null;
-      if (isOutdated()) return;
+      if (isOutdated()) {
+        if (response.ok) stopMachine(data?.sbxId, chatId);
+        return;
+      }
       if (response.ok && data?.previewUrl) {
+        machine = { sbxId: data.sbxId, chatId, endsAt: started.at + PREVIEW_LIFETIME_SECONDS * 1000 };
         set({ status: "ready", url: data.previewUrl });
+        if (!view.isCanvasOpen) stopIfStillClosed();
         return;
       }
       // No one asked for this start: without an error of the code, the files stay on screen.
@@ -122,8 +160,7 @@ export function createLivePreviews(now: () => number = Date.now) {
     },
     get: () => state,
     stop,
-    /** The page is closed. */
-    drop,
+    close,
     dismiss: () => set(IDLE),
     /** The button. */
     start: () => (state.status === "booting" ? undefined : run(false)),
@@ -138,6 +175,8 @@ export function createLivePreviews(now: () => number = Date.now) {
         if (started.content !== next.content) drop();
         const isOver = started.content !== next.content || now() - started.at >= PREVIEW_LIFETIME_SECONDS * 1000;
         if (isOver && state.status === "ready") set(IDLE);
+        clearTimeout(closedTimer);
+        if (!next.isCanvasOpen && state.status === "ready") stopIfStillClosed();
       }
       if (!next.isCanvasOpen || !next.canAutoRun || !next.files || autoStarted === next.content) return;
       autoStarted = next.content;
