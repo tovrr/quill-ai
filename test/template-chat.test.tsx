@@ -42,6 +42,7 @@ describe("the page templates", () => {
     expect(saas).toContain("[Customer quote]");
     expect(saas).toContain("[Price]");
     expect(shop).toContain("[Customer review]");
+    expect(shop).toContain("[Price]");
     expect(saas + shop).not.toMatch(/impressive|most popular|social proof/i);
   });
 });

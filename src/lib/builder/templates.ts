@@ -269,7 +269,7 @@ export const templates: Template[] = [
         type: "content",
         title: "Product Details",
         description: "Title, price, description, and options",
-        prompt: "Create a product details section with title, price, description, size/color selectors, quantity, and add to cart button.",
+        prompt: "Create a product details section with title, the price the user gave, or [Price], description, size/color selectors, quantity, and add to cart button.",
       },
       {
         id: "features",
