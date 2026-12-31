@@ -44,6 +44,7 @@ export default function PrivacyPage() {
             "Signed-in users can manage and delete conversation history directly in the app.",
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
             "When you report an AI answer, we keep that answer, your choice and, if you are signed in, your account ID, so that we can review it. Reports are deleted with your account, and after 90 days at most.",
+            "When you send us a bug, feedback or an idea from the app, we receive it by email, with your email address, your account ID, the page you were on and your browser version. We keep that email only as long as we need it to handle your message. To have it deleted sooner, write to support@nirlo.app.",
             "If you ask to be told when Pro goes on sale, we keep that request with your account until the email is sent, you change your mind or you delete your account.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account at any time from Settings → Account.",
