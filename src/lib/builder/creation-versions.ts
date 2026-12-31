@@ -6,6 +6,8 @@ export interface CreationVersion {
   messageId: string;
   /** The whole answer, as the Canvas takes it. */
   text: string;
+  /** The place of the answer in the chat. */
+  at: number;
 }
 
 /** What the chat made, with its versions from the first to the latest. */
@@ -45,17 +47,23 @@ function headOf(message: UIMessage, text: string): Head | null {
  */
 export function chatCreations(messages: readonly UIMessage[], textOf: (message: UIMessage) => string): ChatCreation[] {
   const creations: ChatCreation[] = [];
-  for (const message of messages) {
+  for (const [at, message] of messages.entries()) {
     if (message.role !== "assistant") continue;
     const text = textOf(message);
     const head = headOf(message, text);
     if (!head) continue;
-    const version = { messageId: message.id, text };
+    const version = { messageId: message.id, text, at };
     const same = head.title ? creations.find(({ type, title }) => type === head.type && title === head.title) : undefined;
     if (same) same.versions.push(version);
     else creations.push({ ...head, versions: [version] });
   }
   return creations;
+}
+
+/** The creation written last. */
+export function lastCreation(creations: readonly ChatCreation[]): ChatCreation | undefined {
+  const writtenAt = ({ versions }: ChatCreation) => versions[versions.length - 1].at;
+  return creations.reduce<ChatCreation | undefined>((last, one) => (last && writtenAt(last) > writtenAt(one) ? last : one), undefined);
 }
 
 function findPlace(creations: readonly ChatCreation[], isIt: (version: CreationVersion) => boolean): VersionPlace | null {

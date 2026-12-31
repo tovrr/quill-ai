@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { ChatCreation, VersionPlace } from "@/lib/builder/creation-versions";
+import { lastCreation, type ChatCreation, type VersionPlace } from "@/lib/builder/creation-versions";
 
 /** The creations of the chat and their versions, the latest first. Nothing when there is no choice. */
 export function CanvasVersionMenu({
@@ -78,21 +78,43 @@ export function CanvasVersionMenu({
   );
 }
 
-/** Says that a change does not start from the version on screen. */
-export function OldVersionNotice({ open, onOpen }: { open: VersionPlace; onOpen: (text: string) => void }) {
+/**
+ * Says what a change is about when the last creation of the chat is not on screen. With another
+ * creation open, the builder gets both its title and the whole chat: only the user can settle it.
+ */
+export function OldVersionNotice({
+  creations,
+  open,
+  onOpen,
+}: {
+  creations: readonly ChatCreation[];
+  open: VersionPlace;
+  onOpen: (text: string) => void;
+}) {
   const t = useT();
-  const latest = open.creation.versions.at(-1);
-  if (open.isLatest || !latest) return null;
+  const last = lastCreation(creations);
+  const isLastCreation = last === open.creation;
+  if (!last || (isLastCreation && open.isLatest)) return null;
   return (
     <div
       role="status"
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-quill-border bg-quill-honey-soft px-4 py-2 text-xs text-quill-honey-text"
     >
-      <span className="min-w-0 flex-1 basis-48">
-        {t("This is an older version. The changes you ask for start from version {n}.", { n: open.creation.versions.length })}
+      <span className="min-w-0 flex-1 basis-48 wrap-anywhere">
+        {isLastCreation
+          ? t("This is an older version. The changes you ask for start from version {n}.", { n: last.versions.length })
+          : t("The latest creation in this chat is “{title}”. In your message, say which one to change.", {
+              title: last.title || t(ARTIFACT_KIND_LABELS[last.type]),
+            })}
       </span>
-      <Button type="button" variant="outline" size="sm" onClick={() => onOpen(latest.text)} className="shrink-0 rounded-lg max-md:min-h-11">
-        {t("Back to the latest version")}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onOpen(last.versions[last.versions.length - 1].text)}
+        className="shrink-0 rounded-lg max-md:min-h-11"
+      >
+        {isLastCreation ? t("Back to the latest version") : t("Open the latest creation")}
       </Button>
     </div>
   );

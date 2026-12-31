@@ -6,7 +6,7 @@ import { LocaleProvider } from "@/components/LocaleProvider";
 import { CanvasVersionMenu, OldVersionNotice } from "@/components/agent/CanvasVersions";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { FR } from "@/lib/i18n/fr";
-import { chatCreations, versionOfMessage, versionOfText } from "@/lib/builder/creation-versions";
+import { chatCreations, lastCreation, versionOfMessage, versionOfText } from "@/lib/builder/creation-versions";
 
 const creation = (type: string, title: string | undefined, body: string) =>
   `<quill-artifact>\n${JSON.stringify({
@@ -85,7 +85,26 @@ describe("the versions in the Canvas", () => {
   });
 
   it("warns on an older version only", () => {
-    expect(render(<OldVersionNotice open={place("a1")} onOpen={() => {}} />)).toContain("partent de la version 3");
-    expect(render(<OldVersionNotice open={place("a3")} onOpen={() => {}} />)).toBe("");
+    expect(render(<OldVersionNotice creations={creations} open={place("a1")} onOpen={() => {}} />)).toContain("partent de la version 3");
+    expect(render(<OldVersionNotice creations={creations} open={place("a3")} onOpen={() => {}} />)).toBe("");
+  });
+
+  const form = message("b1", creation("page", "Order form", "x"));
+
+  it.each(["a1", "a2"])("names the last creation when another one is open, whatever its version: %s", (id) => {
+    const all = read(v1, v2, form);
+    const html = render(<OldVersionNotice creations={all} open={place(id, all)} onOpen={() => {}} />);
+    expect(html).toContain("«\u00a0Order form\u00a0»");
+    expect(html).toContain("Ouvrir la dernière création");
+    expect(html).not.toContain("partent de la version");
+    expect(render(<OldVersionNotice creations={all} open={place("b1", all)} onOpen={() => {}} />)).toBe("");
+  });
+
+  it("takes the creation written last, not the one that began last", () => {
+    const all = read(v1, form, v2);
+    expect(lastCreation(all)?.title).toBe("Bakery");
+    expect(render(<OldVersionNotice creations={all} open={place("a2", all)} onOpen={() => {}} />)).toBe("");
+    expect(render(<OldVersionNotice creations={all} open={place("a1", all)} onOpen={() => {}} />)).toContain("partent de la version 2");
+    expect(render(<OldVersionNotice creations={all} open={place("b1", all)} onOpen={() => {}} />)).toContain("«\u00a0Bakery\u00a0»");
   });
 });

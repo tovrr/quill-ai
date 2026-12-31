@@ -1203,6 +1203,8 @@ export default function AgentPage() {
     }
   }, [displayMessages]);
 
+  /** The user picked what the Canvas shows. */
+  const isPickedRef = useRef(false);
   // Update canvas content; auto-open for renderable artifacts/pages. Any other answer stays in the chat.
   useEffect(() => {
     const lastAssistantWithText = [...messages]
@@ -1214,11 +1216,14 @@ export default function AgentPage() {
     const text = extractMessageText(lastAssistantWithText);
     // The Canvas changes once, when the creation is whole: until then it keeps what it shows.
     if (isReadyForCanvas(text, isLoading)) {
+      // Back from a version that the user had opened: its preview leaves with it.
+      if (isPickedRef.current) livePreviews.open(text);
+      isPickedRef.current = false;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the streamed assistant text into the canvas panel
       setCanvasContent(text);
       if (uiSettings.autoOpenCanvas) setCanvasMode(true);
     }
-  }, [messages, isLoading, uiSettings.autoOpenCanvas]);
+  }, [messages, isLoading, uiSettings.autoOpenCanvas, livePreviews]);
 
   const handleMessagesScroll = useCallback(() => {
     const el = messagesContainerRef.current;
@@ -1421,6 +1426,7 @@ export default function AgentPage() {
   }, [creations]);
   const openCreation = useCallback(
     (content: string) => {
+      isPickedRef.current = true;
       livePreviews.open(content);
       setCanvasContent(content);
     },
@@ -2035,7 +2041,7 @@ export default function AgentPage() {
                 content={canvasContent}
                 chatId={chatId}
                 versionMenu={openVersion && <CanvasVersionMenu creations={creations} open={openVersion} onOpen={openCreation} />}
-                versionNotice={openVersion && <OldVersionNotice open={openVersion} onOpen={openCreation} />}
+                versionNotice={openVersion && <OldVersionNotice creations={creations} open={openVersion} onOpen={openCreation} />}
                 onClose={() => {
                   setCanvasMode(false);
                   setCanvasExpanded(false);

@@ -513,6 +513,8 @@ export const FR = {
   "View {name}": "Voir {name}",
   "This is an older version. The changes you ask for start from version {n}.": "C’est une ancienne version. Vos modifications partent de la version {n}.",
   "Back to the latest version": "Revenir à la dernière version",
+  "The latest creation in this chat is “{title}”. In your message, say which one to change.": "La dernière création de cette conversation est «\u00a0{title}\u00a0». Précisez dans votre message laquelle modifier.",
+  "Open the latest creation": "Ouvrir la dernière création",
   "Open in new tab": "Ouvrir dans un nouvel onglet",
   "Open preview in new tab": "Ouvrir l’aperçu dans un nouvel onglet",
   "Copy source": "Copier la source",
