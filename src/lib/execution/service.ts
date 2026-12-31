@@ -381,10 +381,7 @@ export type PreviewSandboxRequest = {
   port?: number;
   /** How long to wait (ms) for the preview URL to become reachable (default 30_000) */
   readyTimeoutMs?: number;
-  /**
-   * The project shown, from previewProjectKey. Once this preview is ready, the older ones with the
-   * same key are stopped. Without it, none is.
-   */
+  /** The project shown, from previewProjectKey: stopOlderPreviews finds its older previews by it. */
   projectKey?: string;
   /** Called once E2B gave a machine, before any work. False stops the machine. */
   onMachine?: () => Promise<boolean>;
@@ -394,7 +391,10 @@ export type PreviewSandboxResult = {
   ok: boolean;
   sbxId?: string;
   previewUrl?: string;
+  /** One of our texts, shown to the user */
   error?: string;
+  /** What E2B or the server said, for the log only */
+  detail?: string;
   /** The error of the project itself, when its server showed one: the builder can correct it. */
   codeError?: string;
   /** E2B gave no machine: too many run at once, or too many were asked. */
@@ -403,6 +403,14 @@ export type PreviewSandboxResult = {
 
 export const PREVIEW_BUSY_TEXT =
   "Live preview is busy right now. Your project is unchanged. Please try again in a few minutes." as const;
+
+/** E2B refused for another reason: key, plan, credit, or a fault on its side. */
+export const PREVIEW_UNAVAILABLE_TEXT =
+  "Live preview is not available right now. Your project is unchanged. Please try again later." as const;
+
+const PREVIEW_FAILED_TEXT = "Preview sandbox failed.";
+
+const detailOf = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : "unknown").slice(0, 300);
 
 /** The label of a preview machine. E2B sees this hash only, not the ids. */
 const PROJECT_LABEL = "nirloProject";
@@ -420,21 +428,25 @@ export function previewProjectKey(userId: string, chatId: unknown): string | und
 const isBusyError = (error: unknown) =>
   error instanceof Error && (error.name === "RateLimitError" || error.name === "ServiceBusyError");
 
-/** Stops the older previews of the same project. Never throws: a preview left open ends by itself. */
-async function stopOlderPreviews(
-  Sandbox: typeof import("@e2b/code-interpreter").Sandbox,
-  apiKey: string,
-  projectKey: string,
-  sbxId: string,
-) {
-  const options = { apiKey, requestTimeoutMs: 2_000, retries: 0 };
+/**
+ * Stops the previews of the same project that started before this one. It runs after the answer,
+ * when a newer one may have started: that one stays. Never throws: a preview left open ends by itself.
+ */
+export async function stopOlderPreviews(projectKey: string, sbxId: string): Promise<void> {
+  const apiKey = getRemoteExecutionConfig()?.apiKey;
+  if (!apiKey) return;
+  const options = { apiKey, requestTimeoutMs: 5_000, retries: 0 };
   try {
+    const { Sandbox } = await import("@e2b/code-interpreter");
     const running = await Sandbox.list({
       ...options,
       query: { metadata: { [PROJECT_LABEL]: projectKey }, state: ["running"] },
     }).nextItems();
     // The label is checked again here, so that a filter that E2B ignored stops no one else's preview.
-    const older = running.filter((one) => one.metadata?.[PROJECT_LABEL] === projectKey && one.sandboxId !== sbxId);
+    const mine = running.filter((one) => one.metadata?.[PROJECT_LABEL] === projectKey);
+    const current = mine.find((one) => one.sandboxId === sbxId);
+    // Without it in the list, its start time is unknown and nothing is stopped.
+    const older = current ? mine.filter((one) => one.startedAt < current.startedAt) : [];
     await Promise.allSettled(older.map((one) => Sandbox.kill(one.sandboxId, options)));
   } catch (error) {
     console.warn("[sandbox/preview] older previews not stopped:", error instanceof Error ? error.name : "unknown");
@@ -464,6 +476,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
     const sandbox = await Sandbox.create(request.template, {
       apiKey: remoteConfig.apiKey,
       timeoutMs: PREVIEW_LIFETIME_SECONDS * 1000,
+      // The library asks three times more by default, and all users share the pace of one E2B account.
+      retries: 1,
       ...(request.projectKey ? { metadata: { [PROJECT_LABEL]: request.projectKey } } : {}),
     });
     if (request.onMachine && !(await request.onMachine().catch(() => false))) {
@@ -487,9 +501,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       await sandbox.kill().catch(() => undefined);
       return {
         ok: false,
-        error: `Failed to write files to sandbox: ${
-          writeErr instanceof Error ? writeErr.message : String(writeErr)
-        }`,
+        error: PREVIEW_FAILED_TEXT,
+        detail: `files not written: ${detailOf(writeErr)}`,
       };
     }
 
@@ -513,9 +526,8 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       await sandbox.kill().catch(() => undefined);
       return {
         ok: false,
-        error: `Failed to start preview server: ${
-          startErr instanceof Error ? startErr.message : String(startErr)
-        }`,
+        error: PREVIEW_UNAVAILABLE_TEXT,
+        detail: `command not started: ${detailOf(startErr)}`,
       };
     }
 
@@ -542,19 +554,16 @@ export async function createPreviewSandbox(request: PreviewSandboxRequest): Prom
       await sandbox.kill().catch(() => undefined);
       return {
         ok: false,
-        error: `Preview server did not become reachable within ${readyTimeoutMs}ms.`,
+        error: PREVIEW_FAILED_TEXT,
+        detail: `not reachable within ${readyTimeoutMs}ms`,
         codeError: readServerError(output) ?? undefined,
       };
     }
 
-    if (request.projectKey) await stopOlderPreviews(Sandbox, remoteConfig.apiKey, request.projectKey, sbxId);
     return { ok: true, sbxId, previewUrl };
   } catch (err) {
-    if (isBusyError(err)) return { ok: false, error: PREVIEW_BUSY_TEXT, isBusy: true };
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Failed to create preview sandbox.",
-    };
+    if (isBusyError(err)) return { ok: false, error: PREVIEW_BUSY_TEXT, isBusy: true, detail: detailOf(err) };
+    return { ok: false, error: PREVIEW_UNAVAILABLE_TEXT, detail: detailOf(err) };
   }
 }
 

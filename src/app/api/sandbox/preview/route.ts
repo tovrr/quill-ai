@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
@@ -9,6 +10,7 @@ import {
   createPreviewSandbox,
   isPreviewSandboxAvailable,
   previewProjectKey,
+  stopOlderPreviews,
   E2B_PREVIEW_TEMPLATES,
 } from "@/lib/execution/service";
 
@@ -118,6 +120,7 @@ export async function POST(req: Request) {
 
   const template = E2B_PREVIEW_TEMPLATES[artifactType as keyof typeof E2B_PREVIEW_TEMPLATES];
 
+  const projectKey = previewProjectKey(userId, body.chatId);
   const limited = await runWithPreviewLimits(userId, async (useQuota) => {
     const page = await extractPageImages(files, { userId, chatId: body.chatId, isApp: true });
     return createPreviewSandbox({
@@ -128,7 +131,7 @@ export async function POST(req: Request) {
       startCommand: START_COMMAND,
       port: PORT,
       readyTimeoutMs: READY_TIMEOUT_MS,
-      projectKey: previewProjectKey(userId, body.chatId),
+      projectKey,
       onMachine: useQuota,
     });
   });
@@ -143,7 +146,8 @@ export async function POST(req: Request) {
     template,
     ok: result.ok,
     sbxId: result.sbxId ?? null,
-    error: result.error ?? null,
+    isBusy: result.isBusy === true,
+    error: result.detail ?? result.error ?? null,
   });
 
   if (result.isBusy) return jsonResponse({ error: result.error }, 503, { "retry-after": "60" });
@@ -151,5 +155,7 @@ export async function POST(req: Request) {
     return jsonResponse({ error: result.error ?? "Preview sandbox failed.", codeError: result.codeError }, 502);
   }
 
-  return jsonResponse({ sbxId: result.sbxId, previewUrl: result.previewUrl }, 200);
+  const { sbxId } = result;
+  if (projectKey && sbxId) after(() => stopOlderPreviews(projectKey, sbxId));
+  return jsonResponse({ sbxId, previewUrl: result.previewUrl }, 200);
 }

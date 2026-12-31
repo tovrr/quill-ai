@@ -64,6 +64,9 @@ export function runWithExecutionLimits<T>(userId: string, run: () => Promise<T>)
   );
 }
 
+/** Starts asked by one user in a minute. A start that works takes 20 seconds or more, one at a time. */
+export const PREVIEW_STARTS_PER_MINUTE = 4;
+
 /**
  * The slot covers the start of a preview (route maxDuration 90 s), not the time it stays open.
  *
@@ -92,6 +95,15 @@ export async function runWithPreviewLimits<T>(
   try {
     const usage = await peekRateLimit(quota);
     if (usage?.remaining === 0) return refused(Math.max(1, usage.resetsInSeconds));
+    // A start that E2B refuses is quick and uses no quota: this bounds how often it is asked again.
+    const pace = await checkRateLimit({
+      key: `sandbox:preview:minute:user:${userId}`,
+      max: PREVIEW_STARTS_PER_MINUTE,
+      windowMs: 60_000,
+    });
+    if (!pace.allowed) {
+      return { ok: false, message: "Too many requests. Please retry shortly.", retryAfterSeconds: pace.retryAfterSeconds };
+    }
     let retryAfterSeconds: number | null = null;
     const result = await run(async () => {
       const counted = await checkRateLimit(quota);

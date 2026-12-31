@@ -646,6 +646,8 @@ export const FR = {
   "Preview sandbox failed.": "L’aperçu n’a pas pu démarrer.",
   "Live preview is busy right now. Your project is unchanged. Please try again in a few minutes.":
     "L’aperçu en direct est très demandé en ce moment. Votre projet n’a pas changé. Réessayez dans quelques minutes.",
+  "Live preview is not available right now. Your project is unchanged. Please try again later.":
+    "L’aperçu en direct n’est pas disponible pour le moment. Votre projet n’a pas changé. Réessayez plus tard.",
   "Preview sandbox request failed.": "La demande d’aperçu a échoué.",
   "Live preview sandboxes are not enabled on this server.": "L’aperçu en direct n’est pas activé sur ce serveur.",
   "Something went wrong. Please try again.": "Un problème est survenu. Veuillez réessayer.",

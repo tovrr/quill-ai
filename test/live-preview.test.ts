@@ -19,7 +19,7 @@ vi.mock("@e2b/code-interpreter", () => ({ Sandbox: { create, list, kill: killOne
 
 import nextConfig from "../next.config";
 import { allowPreviewHost } from "@/lib/execution/next-preview";
-import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, previewProjectKey } from "@/lib/execution/service";
+import { createPreviewSandbox, E2B_PREVIEW_TEMPLATES, PREVIEW_BUSY_TEXT, PREVIEW_UNAVAILABLE_TEXT, previewProjectKey, stopOlderPreviews } from "@/lib/execution/service";
 import { RateLimitError, ServiceBusyError } from "e2b";
 import { systemText } from "@/lib/i18n/system-texts";
 import { FR } from "@/lib/i18n/fr";
@@ -50,7 +50,7 @@ describe("createPreviewSandbox", () => {
     });
 
     expect(result).toEqual({ ok: true, sbxId: "abc", previewUrl: `https://${HOST}` });
-    expect(create).toHaveBeenCalledWith("code-interpreter-v1", { apiKey: "test", timeoutMs: 300_000 });
+    expect(create).toHaveBeenCalledWith("code-interpreter-v1", { apiKey: "test", timeoutMs: 300_000, retries: 1 });
     expect(sandbox.files.write).toHaveBeenCalledWith("app/page.tsx", "page");
     const image = sandbox.files.write.mock.calls.find(([path]) => path === "public/images/a.png")?.[1] as unknown as Blob;
     expect([...new Uint8Array(await image.arrayBuffer())]).toEqual([137, 80, 0, 255]);
@@ -93,8 +93,9 @@ describe("the machines of a project", () => {
   const key = previewProjectKey("user-1", "chat-1")!;
   const start = (extra: object = {}) =>
     createPreviewSandbox({ template: "t", files: {}, startCommand: "start", projectKey: key, ...extra });
-  const machine = (sandboxId: string, project?: string) => ({
+  const machine = (sandboxId: string, project?: string, minute = 0) => ({
     sandboxId,
+    startedAt: new Date(2026, 0, 1, 0, minute),
     metadata: project ? { nirloProject: project } : {},
   });
 
@@ -117,8 +118,10 @@ describe("the machines of a project", () => {
   it("stops the older previews of the same user and chat only, even if E2B lists them all", async () => {
     list.mockReturnValue({
       nextItems: async () => [
-        machine("abc", key),
+        machine("abc", key, 5),
         machine("older", key),
+        // Started while this answer was on its way: it is the one on screen.
+        machine("newer", key, 6),
         machine("other-chat", previewProjectKey("user-1", "chat-2")),
         machine("other-user", previewProjectKey("user-2", "chat-1")),
         machine("code-execution"),
@@ -127,31 +130,31 @@ describe("the machines of a project", () => {
     });
     expect((await start()).ok).toBe(true);
     expect(create.mock.calls[0][1]).toMatchObject({ metadata: { nirloProject: key } });
+    // The answer does not wait for it.
+    expect(list).not.toHaveBeenCalled();
+    await stopOlderPreviews(key, "abc");
     expect(list.mock.calls[0][0]).toMatchObject({ query: { metadata: { nirloProject: key }, state: ["running"] } });
     expect(killOne.mock.calls.map(([id]) => id)).toEqual(["older"]);
   });
 
-  it("keeps the older preview when the new one does not start", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
-    expect((await start({ readyTimeoutMs: 1 })).ok).toBe(false);
-    create.mockRejectedValueOnce(new RateLimitError("too many"));
-    expect((await start()).ok).toBe(false);
-    expect(list).not.toHaveBeenCalled();
+  it("stops nothing when its own preview is not in the list", async () => {
+    list.mockReturnValue({ nextItems: async () => [machine("older", key), machine("newer", key, 6)] });
+    await stopOlderPreviews(key, "abc");
     expect(killOne).not.toHaveBeenCalled();
   });
 
-  it("stops nothing without a chat", async () => {
+  it("gives no label without a chat", async () => {
     expect((await start({ projectKey: undefined })).ok).toBe(true);
-    expect(list).not.toHaveBeenCalled();
     expect(create.mock.calls[0][1]).not.toHaveProperty("metadata");
   });
 
-  it("shows the new preview even if the older one cannot be stopped", async () => {
-    list.mockReturnValue({ nextItems: async () => [machine("older", key)] });
+  it("never throws when an older preview cannot be stopped", async () => {
+    list.mockReturnValue({ nextItems: async () => [machine("abc", key, 5), machine("older", key)] });
     killOne.mockRejectedValue(new Error("no"));
-    expect((await start()).ok).toBe(true);
+    await expect(stopOlderPreviews(key, "abc")).resolves.toBeUndefined();
+    expect(killOne).toHaveBeenCalledTimes(1);
     list.mockReturnValue({ nextItems: async () => Promise.reject(new Error("no")) });
-    expect((await start()).ok).toBe(true);
+    await expect(stopOlderPreviews(key, "abc")).resolves.toBeUndefined();
   });
 
   it.each([new RateLimitError("429: 10 sandboxes, team x"), new ServiceBusyError("no capacity")])(
@@ -159,11 +162,35 @@ describe("the machines of a project", () => {
     async (error) => {
       create.mockRejectedValueOnce(error);
       const onMachine = vi.fn(async () => true);
-      expect(await start({ onMachine })).toEqual({ ok: false, isBusy: true, error: PREVIEW_BUSY_TEXT });
+      expect(await start({ onMachine })).toEqual({
+        ok: false,
+        isBusy: true,
+        error: PREVIEW_BUSY_TEXT,
+        detail: expect.any(String),
+      });
       expect(onMachine).not.toHaveBeenCalled();
       expect(systemText(FR, PREVIEW_BUSY_TEXT)).toMatch(/^L’aperçu en direct est très demandé/);
     },
   );
+
+  it("shows none of the words of E2B, whatever it refuses", async () => {
+    const raw = "402: team-secret has no credit left";
+    const refusals = [new Error(raw), Object.assign(new Error(raw), { name: "AuthenticationError" }), raw];
+    for (const refusal of refusals) {
+      create.mockRejectedValueOnce(refusal);
+      const result = await start();
+      expect(result).toMatchObject({ ok: false, error: PREVIEW_UNAVAILABLE_TEXT });
+      expect(result.codeError).toBeUndefined();
+      expect(result.isBusy).toBeUndefined();
+    }
+    sandbox.files.write.mockRejectedValueOnce(new Error(raw));
+    expect((await start({ files: { a: "a" } })).error).toBe("Preview sandbox failed.");
+    sandbox.commands.run.mockRejectedValueOnce(new Error(raw));
+    expect((await start()).error).toBe(PREVIEW_UNAVAILABLE_TEXT);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    expect((await start({ readyTimeoutMs: 1 })).error).toBe("Preview sandbox failed.");
+    for (const text of [PREVIEW_UNAVAILABLE_TEXT, "Preview sandbox failed."]) expect(systemText(FR, text)).toMatch(/^L’aperçu/);
+  });
 
   it("counts once a machine is there, and stops it when the count is refused", async () => {
     expect((await start({ onMachine: async () => false })).ok).toBe(false);

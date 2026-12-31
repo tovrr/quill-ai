@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: null as null | { user: { id: string } },
   createPreviewSandbox: vi.fn(),
+  stopOlderPreviews: vi.fn(),
+  after: vi.fn(),
   canUsePaidModes: true,
 }));
 
@@ -10,10 +12,15 @@ vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: async () => moc
 vi.mock("@/lib/auth/entitlements", () => ({
   resolveUserEntitlements: async () => ({ canUsePaidModes: mocks.canUsePaidModes }),
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: mocks.after,
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/execution/service", async (importOriginal) => ({
   previewProjectKey: (await importOriginal<typeof import("@/lib/execution/service")>()).previewProjectKey,
   createPreviewSandbox: mocks.createPreviewSandbox,
+  stopOlderPreviews: mocks.stopOlderPreviews,
   isPreviewSandboxAvailable: () => true,
   E2B_PREVIEW_TEMPLATES: { "nextjs-bundle": "code-interpreter-v1", node: "base" },
 }));
@@ -136,6 +143,39 @@ it("counts a start whose project fails", async () => {
   expect((await send()).status).toBe(429);
 });
 
+it("answers 429 when another start took the last one of the day after the first check", async () => {
+  vi.stubEnv("SANDBOX_DAILY_PREVIEWS", "1");
+  const { checkRateLimit } = await import("@/lib/observability/rate-limit");
+  mocks.createPreviewSandbox.mockImplementationOnce(async (request: StartRequest) => {
+    await checkRateLimit({
+      key: `sandbox:preview:daily:user:${mocks.session!.user.id}`,
+      max: 1,
+      windowMs: 24 * 60 * 60 * 1000,
+    });
+    return (await request.onMachine()) ? RESULT : { ok: false, error: "refused" };
+  });
+  const refused = await send({ chatId: "chat-1" });
+  expect(refused.status).toBe(429);
+  expect(await refused.json()).toEqual({ error: "Daily live preview limit reached (1/day)." });
+  expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(mocks.after).not.toHaveBeenCalled();
+});
+
+it("stops the older previews after the answer, and only when the new one is ready", async () => {
+  expect((await send({ chatId: "chat-1" })).status).toBe(200);
+  expect(mocks.stopOlderPreviews).not.toHaveBeenCalled();
+  mocks.after.mock.calls[0][0]();
+  expect(mocks.stopOlderPreviews).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/), "sbx");
+
+  mocks.after.mockClear();
+  await send();
+  mocks.createPreviewSandbox.mockResolvedValueOnce(BUSY);
+  await send({ chatId: "chat-1" });
+  mocks.createPreviewSandbox.mockResolvedValueOnce({ ok: false, error: "failed" });
+  await send({ chatId: "chat-1" });
+  expect(mocks.after).not.toHaveBeenCalled();
+});
+
 it("names the project by the user of the session and the chat", async () => {
   const keyOf = async (extra: object) => {
     mocks.createPreviewSandbox.mockClear();
@@ -146,7 +186,38 @@ it("names the project by the user of the session and the chat", async () => {
   expect(mine).toMatch(/^[0-9a-f]{64}$/);
   expect(await keyOf({ chatId: "chat-1", userId: "someone-else" })).toBe(mine);
   expect(await keyOf({ chatId: "chat-2" })).not.toBe(mine);
-  for (const chatId of [undefined, "", 3, { a: 1 }]) expect(await keyOf({ chatId })).toBeUndefined();
+  // Another user for each: four starts a minute.
   mocks.session = { user: { id: `preview-user-${++user}` } };
   expect(await keyOf({ chatId: "chat-1" })).not.toBe(mine);
+  for (const chatId of [undefined, "", 3, { a: 1 }]) {
+    mocks.session = { user: { id: `preview-user-${++user}` } };
+    expect(await keyOf({ chatId })).toBeUndefined();
+  }
+});
+
+it("asks E2B four times a minute at most for one user, and starts again the next minute", async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.createPreviewSandbox.mockResolvedValue(BUSY);
+    for (let i = 0; i < 4; i++) expect((await send()).status).toBe(503);
+    const refused = await send();
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "Too many requests. Please retry shortly." });
+    expect(mocks.createPreviewSandbox).toHaveBeenCalledTimes(4);
+
+    const first = mocks.session;
+    mocks.session = { user: { id: `preview-user-${++user}` } };
+    expect((await send()).status).toBe(503);
+    mocks.session = first;
+    vi.advanceTimersByTime(60_001);
+    expect((await send()).status).toBe(503);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the words of E2B out of the answer", async () => {
+  mocks.createPreviewSandbox.mockResolvedValueOnce({ ok: false, error: "ours", detail: "402: team-secret" });
+  const response = await send();
+  expect(await response.text()).toBe('{"error":"ours"}');
 });
