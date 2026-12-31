@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import type { LivePreview } from "@/lib/builder/live-preview";
 import { CanvasPanel } from "@/components/agent/CanvasPanel";
 import { TaskInput } from "@/components/agent/TaskInput";
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,19 @@ describe("Canvas on a phone", () => {
   it("has Preview and Code once, in the bar below", () => {
     expect(html).toMatch(/class="[^"]*hidden md:block[^"]*"[^>]*><div role="tablist"/);
     expect(bar).toMatch(/>Preview<.*>Code<.*>Copy<.*>Save</s);
+  });
+
+  it("starts the Live Preview of a Next.js project from the bar below, and of nothing else", () => {
+    const files = { "app/page.tsx": "export default () => null", "package.json": "{}" };
+    const project = `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type: "nextjs-bundle", payload: { files } } })}</quill-artifact>`;
+    const barOf = (livePreview: LivePreview) => {
+      const panel = renderToStaticMarkup(<CanvasPanel content={project} onClose={vi.fn()} livePreview={livePreview} />);
+      return panel.slice(panel.indexOf("md:hidden shrink-0 border-t"));
+    };
+    expect(barOf({ status: "idle" })).toMatch(/>Live Preview<.*>Copy<.*>Save</s);
+    expect(barOf({ status: "ready", url: "https://preview.example" })).toContain(">Reload Preview<");
+    expect(barOf({ status: "booting" })).toMatch(/<button[^>]* disabled=""[^>]*>Booting…</);
+    expect(bar).not.toContain("Live Preview");
   });
 
   it("closes from the header only", () => {
