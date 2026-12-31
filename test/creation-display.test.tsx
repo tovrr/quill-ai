@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 import { CanvasPanel } from "@/components/agent/CanvasPanel";
+import { isReadyForCanvas } from "@/components/agent/canvas-utils";
 import { RealMessageBubble } from "@/components/agent/RealMessageBubble";
 import { isCreationUnfinished, isPageUnfinished, unfinishedTitle } from "@/lib/builder/creation-stream";
 
@@ -53,6 +55,26 @@ describe("isCreationUnfinished", () => {
   });
 });
 
+describe("what the Canvas takes from an answer being written", () => {
+  const untagged = JSON.stringify({ artifactVersion: 1, artifact: { type: "page", title: "Café", payload: { html: page } } });
+  const answers = { ...cases, untagged, "page in a code block": `\`\`\`html\n${page}\n\`\`\``, "page alone": page };
+
+  it.each(Object.entries(answers))("takes it once, when it is whole: %s", (_, text) => {
+    const whole = `${text}\n\nTell me.`;
+    const taken = Array.from({ length: whole.length }, (_, index) => isReadyForCanvas(whole.slice(0, index + 1), true));
+    const first = taken.indexOf(true);
+    expect(taken.slice(first)).not.toContain(false);
+    // At the end of the creation: not at its first file, nor at the start of its page.
+    expect(first).toBeGreaterThan(text.length - 15);
+  });
+
+  it("is what the chat page asks before each change of the Canvas", () => {
+    const source = readFileSync("src/app/agent/page.tsx", "utf8");
+    expect(source).toMatch(/if \(isReadyForCanvas\(text, isLoading\)\) \{[^}]*setCanvasContent\(text\);/);
+    expect(source.match(/setCanvasContent\(text\)/g)).toHaveLength(1);
+  });
+});
+
 describe("isPageUnfinished", () => {
   it("waits for the end of the page", () => {
     expect(isPageUnfinished(`\`\`\`html\n${page.slice(0, -4)}`)).toBe(true);
@@ -99,6 +121,14 @@ describe("the chat while a creation is written", () => {
       expect(bubble(page, isStreaming)).toContain("max-h-80");
       expect(bubble("```js\nlet a = 1;\n```", isStreaming)).not.toContain("max-h-80");
     }
+  });
+});
+
+describe("the words after a page written without a code block", () => {
+  it("are text, outside the box", () => {
+    const html = bubble(`${page}\n\nChange the **title** if you like.`, false);
+    expect(html).toContain("title</strong>");
+    expect(html.indexOf("</pre>")).toBeLessThan(html.indexOf("if you like"));
   });
 });
 

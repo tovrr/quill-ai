@@ -26,7 +26,7 @@ import {
   resolveAssistantFallbackText,
   normalizeVisibleText,
 } from "@/lib/ai/assistant-message-utils";
-import { isCreationUnfinished, isPageCode, unfinishedTitle } from "@/lib/builder/creation-stream";
+import { isCreationUnfinished, isPageCode, splitPage, unfinishedTitle } from "@/lib/builder/creation-stream";
 import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
@@ -527,6 +527,17 @@ function ArtifactSummary({ text, onOpenCanvas }: { text: string; onOpenCanvas?: 
   );
 }
 
+/** An answer that starts with the code of a page, outside a code block. */
+function PageAnswer({ text }: { text: string }) {
+  const [page, after] = splitPage(text);
+  return (
+    <>
+      <CodeBlock lang="html" code={page} />
+      {after && <MarkdownText text={after} />}
+    </>
+  );
+}
+
 /** In place of the code of a creation while it is written: the same card, before it can be opened. */
 function UnfinishedCreation({ text }: { text: string }) {
   const t = useT();
@@ -662,7 +673,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               <p className="mt-1 text-xs text-quill-muted">{t("Ask Nirlo to build it again.")}</p>
             </div>
           ) : isPageCode(text) ? (
-            <CodeBlock lang="html" code={text} />
+            <PageAnswer text={text} />
           ) : hasMarkdownSyntax(text) ? (
             <MarkdownText text={answerText(text)} />
           ) : (

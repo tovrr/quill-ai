@@ -46,7 +46,7 @@ import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { failedCreationType } from "@/lib/chat/failed-creation";
-import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
+import { isCanvasRenderableContent, isHTMLContent, isReadyForCanvas } from "@/components/agent/canvas-utils";
 import {
   buildAssistantFallbackMessage,
   canonicalizeAssistantForDisplay,
@@ -58,7 +58,6 @@ import {
 import { getKillerById, type Killer } from "@/lib/ai/killers";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS, parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { isCreationUnfinished, isPageUnfinished } from "@/lib/builder/creation-stream";
 import {
   DEFAULT_USER_PROFILE,
   normalizeUserProfile,
@@ -1185,9 +1184,7 @@ export default function AgentPage() {
 
     const text = extractMessageText(lastAssistantWithText);
     // The Canvas changes once, when the creation is whole: until then it keeps what it shows.
-    if (isLoading && (isCreationUnfinished(text) || isPageUnfinished(text))) return;
-
-    if (isCanvasRenderableContent(text)) {
+    if (isReadyForCanvas(text, isLoading)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the streamed assistant text into the canvas panel
       setCanvasContent(text);
       if (uiSettings.autoOpenCanvas) setCanvasMode(true);

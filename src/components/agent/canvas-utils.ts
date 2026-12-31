@@ -1,5 +1,6 @@
 import { parseBuilderArtifact, type BuilderArtifactType } from "@/lib/builder/artifacts";
 import { documentFile, pageFile, projectText, type CanvasFile } from "@/lib/builder/canvas-files";
+import { isCreationUnfinished, isPageUnfinished } from "@/lib/builder/creation-stream";
 
 function extractHTML(content: string): string {
   const trimmed = content.trim();
@@ -33,6 +34,12 @@ export function isCanvasRenderableContent(content: string): boolean {
   const artifact = parseBuilderArtifact(content);
   if (artifact) return true;
   return isHTMLContent(content);
+}
+
+/** Whether the Canvas takes this answer. While it is being written, only once its creation is whole. */
+export function isReadyForCanvas(content: string, isWriting: boolean): boolean {
+  if (isWriting && (isCreationUnfinished(content) || isPageUnfinished(content))) return false;
+  return isCanvasRenderableContent(content);
 }
 
 export interface CanvasSource {

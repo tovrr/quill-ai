@@ -38,6 +38,12 @@ export function unfinishedTitle(text: string): string | null {
   }
 }
 
+/** A page written without a code block, and the words after it. */
+export function splitPage(text: string): [page: string, after: string] {
+  const end = text.toLowerCase().lastIndexOf("</html>");
+  return end < 0 ? [text, ""] : [text.slice(0, end + "</html>".length), text.slice(end + "</html>".length).trim()];
+}
+
 /** A whole HTML page, or the start of one: the Canvas shows it, so the chat keeps its code in a box. */
 export function isPageCode(code: string): boolean {
   return /^\s*(?:<!doctype html|<html[\s>])/i.test(code);
