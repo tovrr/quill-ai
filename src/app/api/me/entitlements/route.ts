@@ -48,6 +48,7 @@ export async function GET() {
       confirmEmail: entitlement.confirmEmail === true,
       trialEndsAt: entitlement.trialEndsAt,
       trialDaysLeft: entitlement.trialDaysLeft,
+      trialEnded: entitlement.trialEnded === true,
       entitlementsSource: entitlement.source,
       canUseWebSearch: webSearchConfigured,
       webSearchState: webSearchConfigured ? "available" : "coming-soon",

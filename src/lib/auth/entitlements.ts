@@ -10,6 +10,8 @@ type ResolvedEntitlement = {
   trialDaysLeft?: number;
   /** The free trial waits for the address to be confirmed. */
   confirmEmail?: true;
+  /** The free trial is over, and nothing was bought since. */
+  trialEnded?: true;
 };
 
 /** When no link can be sent, nobody could confirm: every address then counts as confirmed. */
@@ -119,6 +121,7 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
         canUsePaidModes: false,
         planLabel: downgraded?.status === "expired" ? "Free (trial ended)" : "Free",
         source: "db",
+        trialEnded: true,
       };
     }
 
@@ -127,6 +130,7 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
       planLabel: record.status === "expired" ? "Free (trial ended)" : "Free",
       source: "db",
       trialEndsAt: record.trialEndsAt?.toISOString(),
+      ...(record.plan === "free" && record.status === "expired" ? { trialEnded: true as const } : {}),
     };
   } catch (error) {
     console.warn(

@@ -296,7 +296,7 @@ export function AboutView({ locale }: { locale: Locale }) {
             {exampleTasks.map((task) => (
               <Link
                 key={task}
-                href="/login"
+                href="/login?tab=signup"
                 className="flex items-center gap-4 px-4 sm:px-5 py-4 rounded-2xl border border-quill-border bg-quill-bg hover:border-quill-border-2 hover:bg-quill-glow-10 transition-all duration-200 group text-left"
               >
                 <div className="w-8 h-8 rounded-xl bg-quill-glow-10 flex items-center justify-center shrink-0 text-quill-accent-2 group-hover:bg-quill-border transition-colors">

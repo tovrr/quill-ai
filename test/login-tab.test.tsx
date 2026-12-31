@@ -58,6 +58,8 @@ describe("the tab /login opens on", () => {
       expect(tabs(html, tryFree), locale).toEqual(["?tab=signup"]);
       expect(new Set(tabs(html, startFree)), locale).toEqual(new Set(["?tab=signup"]));
       expect(tabs(html, signIn), locale).toEqual([""]);
+      const examples = html.slice(html.indexOf('id="examples"')).split("</section>")[0];
+      expect(new Set(examples.match(/href="[^"]*"/g)), locale).toEqual(new Set(['href="/login?tab=signup"']));
     }
     expect(tabs(renderToStaticMarkup(<DocsPage />), "Try free")).toEqual(["?tab=signup"]);
   });

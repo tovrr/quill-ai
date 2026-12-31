@@ -818,6 +818,15 @@ export const answerReports = pgTable(
   ],
 );
 
+/** Accounts that asked to be told when Pro goes on sale (src/lib/data/pro-sale-notices.ts). The address stays in the account. */
+export const proSaleNotices = pgTable("pro_sale_notice", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  locale: varchar("locale", { enum: ["en", "fr"] }).notNull(),
+  createdAt: timestamp("createdAt").notNull(),
+});
+
 // ─── Metrics ──────────────────────────────────────────────────────────────────
 
 export const metrics = pgTable(
