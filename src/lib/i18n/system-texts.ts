@@ -184,20 +184,23 @@ export function systemText(messages: Messages | null, text: string, fallback?: M
 /** How the notices start that are saved after the text of an answer (`loop-guards.ts`, `incomplete-answer.ts`). */
 const NOTICE_START = /^(I stopped here because|This answer is incomplete:|Nothing was built:|This run is incomplete:|Your files were read for this answer but) /;
 
-/**
- * An answer of the model, shown. A saved answer that was cut can end with notices in the same text,
- * one paragraph each: only those are translated.
- */
-export function answerText(messages: Messages | null, text: string): string {
-  if (!messages) return text;
-  let notices = "";
+/** A saved answer that was cut can end with notices in the same text, one paragraph each. */
+export function splitNotices(text: string): [answer: string, notices: string[]] {
+  const notices: string[] = [];
   let end = text.lastIndexOf("\n\n");
   while (end >= 0 && NOTICE_START.test(text.slice(end + 2))) {
-    notices = `\n\n${systemText(messages, text.slice(end + 2))}${notices}`;
+    notices.unshift(text.slice(end + 2));
     text = text.slice(0, end);
     end = text.lastIndexOf("\n\n");
   }
-  return systemText(messages, text) + notices;
+  return [text, notices];
+}
+
+/** An answer of the model, shown: only the notices at its end are translated. */
+export function answerText(messages: Messages | null, text: string): string {
+  if (!messages) return text;
+  const [answer, notices] = splitNotices(text);
+  return [answer, ...notices].map((part) => systemText(messages, part)).join("\n\n");
 }
 
 /** The saved result of an Autopilot run, shown. The notice of a cut run comes first, before its text. */

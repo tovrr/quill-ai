@@ -46,7 +46,7 @@ import { previewErrorRequest } from "@/lib/builder/preview-error";
 import { sendAnswerReport } from "@/lib/chat/answer-report";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { failedCreationType } from "@/lib/chat/failed-creation";
-import { isCanvasRenderableContent, isHTMLContent } from "@/components/agent/canvas-utils";
+import { isCanvasRenderableContent, isHTMLContent, isReadyForCanvas } from "@/components/agent/canvas-utils";
 import {
   buildAssistantFallbackMessage,
   canonicalizeAssistantForDisplay,
@@ -1183,10 +1183,8 @@ export default function AgentPage() {
     if (!lastAssistantWithText) return;
 
     const text = extractMessageText(lastAssistantWithText);
-    // The envelope is only written for a build request, so it needs no check of the question.
-    const isArtifactStream = isLoading && /<quill-artifact>|"artifactVersion"/i.test(text);
-
-    if (isCanvasRenderableContent(text) || isArtifactStream) {
+    // The Canvas changes once, when the creation is whole: until then it keeps what it shows.
+    if (isReadyForCanvas(text, isLoading)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the streamed assistant text into the canvas panel
       setCanvasContent(text);
       if (uiSettings.autoOpenCanvas) setCanvasMode(true);
