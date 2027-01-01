@@ -26,7 +26,7 @@ import {
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
-import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
+import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -335,7 +335,6 @@ function buildCanvasArtifactPrompt(
   return [
     "The user is asking for something that should render in the app canvas.",
     REQUEST_FIDELITY_RULES,
-    FACT_RULES,
     targetHint,
     `Return a typed builder artifact wrapped in <quill-artifact>...</quill-artifact>, as valid JSON${isNext ? ", except the files of a nextjs-bundle, which go in tags (see below)" : ""}.`,
     `Only allowed artifact.type values are: ${types.join(", ")}. Do not invent custom type names.`,
@@ -756,6 +755,8 @@ export async function POST(req: Request) {
         const isReactApp = openArtifact === "react-app";
         systemPromptParts.push(fixPreviewErrorPrompt(lastText, isReactApp));
         contextMessages = withPreviewErrorAdvice(contextMessages, lastText, isReactApp);
+      } else {
+        contextMessages = withRules(contextMessages, FACT_RULES);
       }
 
       const iterationPrompt = buildIterationConstraintsPrompt(requestedBuilderLocks, builderSession);

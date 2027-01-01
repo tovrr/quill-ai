@@ -109,7 +109,10 @@ describe("chat route: chat or Canvas", () => {
   it.each(["auto", "page", "react-app", "nextjs-bundle"])("says what to do with a fact the user did not give (%s)", async (builderTarget) => {
     mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas: false });
     await POST(chatRequest("Build a landing page for a bike repair shop", { builderTarget }));
-    expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain(FACT_RULES);
+    const { systemPrompt, modelMessages, userInput } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
+    expect(modelMessages.at(-1).content.at(-1).text).toBe(`\n\n${FACT_RULES}`);
+    // The next passes get the instructions and the request alone: there a fact given earlier would look unknown.
+    expect(systemPrompt + userInput).not.toContain(FACT_RULES);
   });
 
   it.each([

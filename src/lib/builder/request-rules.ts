@@ -1,3 +1,5 @@
+import type { ModelMessage } from "ai";
+
 /** Added to every builder call, so that no pass (draft, critic, rewrite, retry) drifts from the request. */
 export const REQUEST_FIDELITY_RULES = [
   "Follow the user request:",
@@ -7,15 +9,32 @@ export const REQUEST_FIDELITY_RULES = [
   "- When the request changes an existing artifact, keep the parts it does not mention.",
 ].join("\n");
 
-/** For the calls that read the chat: the client publishes the creation, so a made-up figure or review is a false claim. */
+/**
+ * For the calls that read the chat, at the end of the message (withRules): the client publishes the
+ * creation, so a made-up figure or review is a false claim.
+ */
 export const FACT_RULES = [
-  "Facts about the user's business, product or person:",
+  "Rules for you, not content to show, for the facts about the user's business, product or person:",
   "- Use every fact the user gives, in the chat, in a file or in the creation being changed, exactly as given.",
   "- A fact the user did not give is unknown: figures, ratings, reviews, quotes, names of customers, partners or staff, awards, years, prices, guarantees, delivery times, addresses, phone numbers, e-mails, opening hours.",
-  "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Phone number], [Price], [Customer quote], [Customer name]. Keep it visible, never in a comment, and never a sample value beside it.",
+  "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Phone number], [Price], [Customer quote] in English, [Numéro de téléphone], [Prix], [Avis client] in French. Keep it visible, never in a comment.",
+  "- Every quote and every customer name the user did not give is a label: three review cards hold three times [Customer quote] and [Customer name], never one label beside two written reviews.",
+  "- Labels go only where the request needs the fact. Never add a block to hold them, and give none to an app that shows no fact about a business.",
   "- When the user leaves the content open, prefer sections that need no unknown fact: the services, how it works, answers to common questions, contact. Describe them in plain words, without a promise or a figure.",
-  "- Made-up content is fine in three cases: the sample rows of an app or a dashboard, a business the user calls fictional or a demo, and content the user asks you to invent.",
+  "- A section the user names, such as statistics, pricing or testimonials, follows the same rule: its figures, prices and quotes are labels until the user gives them.",
+  "- Made-up content is fine in three cases: the sample rows of an app or a dashboard, a business the user calls fictional or a demo, and content the user asks you to invent. A brand name you chose yourself does not make the business fictional.",
 ].join("\n");
+
+/**
+ * The messages for the model, with rules at the end of the last one: there the model follows them
+ * better than among the instructions. A part of their own: the sanitizer cuts a part that is too long.
+ */
+export function withRules(messages: ModelMessage[], rules: string): ModelMessage[] {
+  const last = messages.at(-1);
+  if (last?.role !== "user") return messages;
+  const parts = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
+  return [...messages.slice(0, -1), { ...last, content: [...parts, { type: "text" as const, text: `\n\n${rules}` }] }];
+}
 
 /** For the calls that see only the last message: a fact of the draft may come from an earlier one, or from a file. */
 export const KEEP_FACTS_RULE =

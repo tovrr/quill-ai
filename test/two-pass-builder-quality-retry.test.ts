@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -22,7 +23,7 @@ vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuild
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validateGeneratedModule }));
 
 import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/two-pass-builder";
-import { KEEP_FACTS_RULE, PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { FACT_RULES, KEEP_FACTS_RULE, PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES, withRules } from "@/lib/builder/request-rules";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
 // Unstyled (class names without CSS): capped at 40.
@@ -55,14 +56,14 @@ function modelSays(...texts: string[]) {
   }
 }
 
-async function run(userInput = "A landing page for my coffee subscription") {
+async function run(userInput = "A landing page for my coffee subscription", modelMessages: ModelMessage[] = []) {
   const stream = buildTwoPassBuilderStream({
     userInput,
     requestedBuilderTarget: "page",
     model: {} as never,
     modelId: "fake-model-id",
     provider: "google",
-    modelMessages: [],
+    modelMessages,
     systemPrompt: "system",
     qualityRetryThreshold: 70,
     shouldPersist: true,
@@ -257,6 +258,17 @@ describe("two-pass builder: facts the user did not give", () => {
 
   it("does not send a page back for its labels to fill in", () => {
     expect(analyzeArtifactQuality(page(LABELLED_HTML))).toMatchObject({ score: 100, issues: [], recommendations: [] });
+  });
+
+  it("gives the draft the whole brief and the whole rules, however long the brief is", async () => {
+    modelSays("A draft", "- fine", envelope(LABELLED_HTML));
+    const brief = `Build a page. ${"We repair bikes in Namur. ".repeat(110)}Call 081 00 00 00.`;
+
+    await run("Build a page", withRules([{ role: "user", content: brief }], FACT_RULES));
+
+    const sent = JSON.stringify(mocks.streamText.mock.calls[0][0].messages);
+    expect(sent).toContain(brief);
+    for (const rule of FACT_RULES.split("\n")) expect(sent).toContain(JSON.stringify(rule).slice(1, -1));
   });
 
   it("never orders social proof", () => {
