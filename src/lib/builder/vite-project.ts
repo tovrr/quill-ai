@@ -56,7 +56,7 @@ const SCRIPT = /\.[jt]sx?$/;
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 function indexHtml(files: Files, { title, styles }: Options, entry: string): string {
-  const own = files["index.html"] ?? files["public/index.html"] ?? files["src/index.html"] ?? "";
+  const own = (files["index.html"] ?? files["public/index.html"] ?? files["src/index.html"] ?? "").slice(0, 200_000);
   const lang = /<html\b[^>]{0,500}\blang=["']([\w-]{2,20})["']/i.exec(own)?.[1] ?? "en";
   const ownTitle = /<title>([^<]{1,300})<\/title>/i.exec(own)?.[1].trim();
   // What describes the page and its fonts. Not its scripts, nor files that may be missing.
@@ -135,6 +135,7 @@ function convertSource(ts: typeof tsModule, path: string, code: string, files: F
   const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, /\.ts$/.test(path) ? ts.ScriptKind.TS : ts.ScriptKind.TSX);
   const edits: { start: number; end: number; text: string }[] = [];
   const packages = new Set<string>();
+  const paths = Object.keys(files);
   const replace = (node: tsModule.Node, text: string) => edits.push({ start: node.getStart(source), end: node.getEnd(), text });
 
   const readImport = (specifier: tsModule.Expression, statement: tsModule.Node | null) => {
@@ -149,7 +150,7 @@ function convertSource(ts: typeof tsModule, path: string, code: string, files: F
     if (renamed.has(target)) return replace(specifier, JSON.stringify(relative(path, renamed.get(target)!)));
     if (!/\.s?css$/i.test(target) || files[target] !== undefined) return;
     const fileName = `/${target.split("/").pop()}`;
-    const other = Object.keys(files).find((file) => `/${file}`.endsWith(fileName));
+    const other = paths.find((file) => `/${file}`.endsWith(fileName));
     if (other) replace(specifier, JSON.stringify(relative(path, other)));
     else if (statement && ts.isImportDeclaration(statement) && !statement.importClause) replace(statement, "");
   };
@@ -168,11 +169,13 @@ function convertSource(ts: typeof tsModule, path: string, code: string, files: F
   };
   visit(source);
 
-  let text = code;
-  for (const { start, end, text: added } of edits.sort((a, b) => b.start - a.start)) {
-    text = text.slice(0, start) + added + text.slice(end);
+  const pieces: string[] = [];
+  let from = 0;
+  for (const { start, end, text } of edits.sort((a, b) => a.start - b.start)) {
+    pieces.push(code.slice(from, start), text);
+    from = end;
   }
-  return { text, packages };
+  return { text: pieces.join("") + code.slice(from), packages };
 }
 
 /**
@@ -224,7 +227,10 @@ createRoot(document.getElementById("root")).render(createElement(App));
     if (typeof version === "string") extra[name] = version;
   };
   packages.forEach(need);
-  if (kept.some(([path]) => /\.s[ac]ss$/i.test(path)) && !extra["sass-embedded"]) need("sass");
+  const hasFile = (ending: RegExp) => kept.some(([path]) => ending.test(path));
+  if (hasFile(/\.s[ac]ss$/i) && !extra["sass-embedded"]) need("sass");
+  if (hasFile(/\.less$/i)) need("less");
+  if (hasFile(/\.styl(?:us)?$/i)) need("stylus");
   // Material UI needs them and lets npm leave them out.
   if (extra["@mui/material"]) ["@emotion/react", "@emotion/styled"].forEach(need);
   const name = options.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);

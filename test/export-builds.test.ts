@@ -10,7 +10,7 @@ import { POST } from "@/app/api/export/zip/route";
 import { withInstallableNext } from "@/lib/builder/next-config";
 import { toViteProject } from "@/lib/builder/vite-project";
 import { exportArtifactAsZip } from "@/lib/export/client";
-import { generatePreviewHtml } from "@/lib/react-preview-html";
+import { defaultPageColours, generatePreviewHtml } from "@/lib/react-preview-html";
 
 const MAIN = `import { createRoot } from "react-dom/client";
 import App from "./App.js";
@@ -82,6 +82,11 @@ describe("a React app that leaves Nirlo", () => {
     expect((await packageOf(files, { devDependencies: { sass: "^1.70.0" } })).dependencies.sass).toBe("^1.70.0");
   });
 
+  it("keeps Less for a .less file", async () => {
+    const files = { ...app('import "./app.less";'), "app.less": "p { b { margin: 0 } }" };
+    expect((await packageOf(files, { devDependencies: { less: "^4.2.0" } })).dependencies.less).toBe("^4.2.0");
+  });
+
   it("never installs a name that the model may have invented", async () => {
     const pkg = await packageOf(app('import x from "client";\nimport y from "constructor";\nimport { motion } from "framer-motion";'));
     expect(pkg.dependencies).toEqual({ "framer-motion": "^12.0.0", react: "^19.0.0", "react-dom": "^19.0.0" });
@@ -119,10 +124,30 @@ describe("a React app that leaves Nirlo", () => {
     };
     expect(await page("h1 { color: #fff }")).toBe("#0b0b13");
     expect(await page(".card { color: rgb(240, 240, 250); background-color: #222 }")).toBe("#0b0b13");
+    for (const glass of ["rgba(255, 255, 255, 0.05)", "rgb(255 255 255 / 5%)", "#ffffff0d", "#fff1"]) {
+      expect(await page(`h1 { color: #fff } .card { background: ${glass} }`)).toBe("#0b0b13");
+    }
     expect(await page("h1 { color: white } .card { background: #fff }")).toBe("#fff");
+    expect(await page("h1 { color: white } .card { background: rgba(255, 255, 255, 0.9) }")).toBe("#fff");
     expect(await page("h1 { color: #333 } button { color: white }")).toBe("#fff");
     expect(await page("p { border-color: #fff }")).toBe("#fff");
   });
+
+  it("reads the colours of a long file quickly", () => {
+    const gap = " ".repeat(200_000);
+    const css = [`color:${gap}x`, `color${gap}x`, `background: rgb(${gap}x`, "color:".repeat(50_000), "background-color: ".repeat(20_000)].join("\n");
+    const start = performance.now();
+    defaultPageColours({ "a.css": css });
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("converts a long file quickly", async () => {
+    const code = `import "./x.css";\n`.repeat(20_000) + `export default () => <>${'<p style="a: b" />'.repeat(20_000)}</>;`;
+    const start = performance.now();
+    const files = await toViteProject({ "App.jsx": code }, { title: "x" });
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(files["App.jsx"]).toContain('<p style={{ "a": "b" }} /><p');
+  }, 20_000);
 
   it("stays as it is without a file to start", async () => {
     const files = { "README.md": "x" };

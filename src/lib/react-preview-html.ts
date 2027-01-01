@@ -56,15 +56,16 @@ export function getPreviewEntry(files: Record<string, string>, preferred?: strin
   return starter ? { entry: starter, mount: false } : { entry, mount: true };
 }
 
-const COLOURS = /(background(?:-?color)?|(?<![\w-])color)["']?\s*:\s*["'`]?\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]{1,60}\)|white|black)/gi;
+const COLOURS = /(background(?:-?color)?|(?<![\w-])color)["']?\s{0,9}:\s{0,9}(?:["'`]\s{0,9})?(#[0-9a-f]{3,8}\b|rgba?\([^)]{1,60}\)|white|black)/gi;
 
-function isLight(colour: string): boolean {
+/** Whether a colour is light, or null for one that is almost transparent: what is behind it shows. */
+function isLight(colour: string): boolean | null {
   if (colour === "white" || colour === "black") return colour === "white";
   const hex = colour.slice(1);
-  const parts = colour.startsWith("#")
-    ? (hex.length < 6 ? [...hex].map((digit) => digit + digit) : (hex.match(/../g) ?? [])).map((pair) => parseInt(pair, 16))
-    : (colour.match(/[\d.]+/g) ?? []).map(Number);
-  return 0.299 * parts[0] + 0.587 * parts[1] + 0.114 * parts[2] > 150;
+  const [red, green, blue, alpha = 1] = colour.startsWith("#")
+    ? (hex.length < 6 ? [...hex].map((digit) => digit + digit) : (hex.match(/../g) ?? [])).map((pair, at) => parseInt(pair, 16) / (at === 3 ? 255 : 1))
+    : (colour.match(/[\d.]+%?/g) ?? []).map((part, at) => parseFloat(part) * (part.endsWith("%") ? (at === 3 ? 0.01 : 2.55) : 1));
+  return alpha < 0.5 ? null : 0.299 * red + 0.587 * green + 0.114 * blue > 150;
 }
 
 /**
@@ -74,7 +75,7 @@ function isLight(colour: string): boolean {
 export function defaultPageColours(files: Record<string, string>): string {
   const found = Object.entries(files)
     .filter(([path]) => /\.(?:[jt]sx?|s?css)$/i.test(path))
-    .flatMap(([, code]) => [...code.matchAll(COLOURS)])
+    .flatMap(([, code]) => [...code.slice(0, 200_000).matchAll(COLOURS)])
     .map(([, property, colour]) => ({ isText: /^color$/i.test(property), light: isLight(colour.toLowerCase()) }));
   const has = (isText: boolean, light: boolean) => found.some((one) => one.isText === isText && one.light === light);
   return has(true, true) && !has(true, false) && !has(false, true)
