@@ -646,6 +646,7 @@ export const FR = {
   "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).": "Limite du mois atteinte. Passez à Pro pour une limite plus élevée, ou attendez le 1er du mois prochain (UTC).",
   "Monthly usage limit reached. It resets on the 1st of next month (UTC).": "Limite du mois atteinte. Elle repart à zéro le 1er du mois prochain (UTC).",
   "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).": "Nirlo a atteint sa limite du jour pour tous les comptes. Tout repart à minuit (UTC).",
+  "Nirlo has reached its daily limit for guests and free accounts. It starts again at midnight (UTC).": "Nirlo a atteint sa limite du jour pour les visiteurs et les comptes gratuits. Tout repart à minuit (UTC).",
   "Daily token limit reached ({used} / {limit}). Upgrade to Pro for higher limits.": "Limite de jetons du jour atteinte ({used} / {limit}). Passez à Pro pour des limites plus élevées.",
   "Daily token limit reached ({used} / {limit}). Try again tomorrow.": "Limite de jetons du jour atteinte ({used} / {limit}). Réessayez demain.",
   "Monthly token limit reached ({used} / {limit}).": "Limite de jetons du mois atteinte ({used} / {limit}).",

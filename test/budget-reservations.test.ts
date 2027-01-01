@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The SQL is built by the real drizzle; only db.batch, insert and delete are replaced. That
 // simultaneous reservations wait for each other can only be seen on a real Postgres.
@@ -32,14 +32,14 @@ import {
   reserveCliDollarBudget,
   reserveDollarBudget,
 } from "@/lib/chat/budget-reservations";
-import { CLI_MONTHLY_BUDGET_USD, CLI_ROUTE, MONTHLY_BUDGET_USD, SITE_DAILY_BUDGET_USD } from "@/lib/chat/cost-budgets";
+import { CLI_MONTHLY_BUDGET_USD, CLI_ROUTE, MONTHLY_BUDGET_USD, SITE_DAILY_BUDGET_USD, SITE_FREE_SHARE } from "@/lib/chat/cost-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
 
 const compiled = () => (mocks.batch.mock.calls[0][0] as SQL[]).map((query) => new PgDialect().sqlToQuery(query));
 
-/** What the database says of the two budgets: the owner's, and the day of the site. */
-const answer = (own_fits: boolean, site_fits: boolean) =>
-  mocks.batch.mockResolvedValue([{ rows: [{}] }, { rows: [{ own_fits, site_fits }] }]);
+/** What the database says of the budgets: the owner's, the day of the site, and its part for guests and Free accounts. */
+const answer = (own_fits: boolean, site_fits: boolean, free_fits = true) =>
+  mocks.batch.mockResolvedValue([{ rows: [{}] }, { rows: [{ own_fits, site_fits, free_fits }] }]);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -51,7 +51,7 @@ beforeEach(() => {
 describe("reserving the monthly budget", () => {
   it("locks all reservations first, then reserves only what fits with the spend and the other reservations", async () => {
     const result = await reserveDollarBudget("u1", "free", 0.0123456);
-    expect(result).toEqual({ allowed: true, reservation: { key: expect.stringMatching(/^budget:user:u1:.+/) } });
+    expect(result).toEqual({ allowed: true, reservation: { key: expect.stringMatching(/^budget:user:u1:.+:free$/) } });
 
     const [lock, insert] = compiled();
     expect(lock.sql).toContain("pg_advisory_xact_lock");
@@ -109,8 +109,63 @@ describe("reserving the monthly budget", () => {
 describe("the daily budget of the site", () => {
   const SITE_REASON = "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).";
 
-  it("is 20 dollars, and applies to accounts, guests and the CLI", async () => {
-    expect(SITE_DAILY_BUDGET_USD).toBe(20);
+  afterEach(() => vi.useRealTimers());
+
+  /** The condition of one budget in the compiled statement, its parameters written in place. */
+  async function conditions(...call: Parameters<typeof reserveDollarBudget>) {
+    vi.useFakeTimers({ now: new Date("2027-01-15T18:00:00Z"), toFake: ["Date"] });
+    await reserveDollarBudget(...call);
+    const { sql, params } = compiled()[1];
+    const text = sql.replace(/\$(\d+)/g, (_, n) => JSON.stringify(params[Number(n) - 1]));
+    const [, own, site, free, where] = /SELECT (.*) AS own_fits, (.*) AS site_fits, (.*) AS free_fits\).* FROM budget WHERE (.*?)\)/.exec(text)!;
+    return { own, site, free, where };
+  }
+  const DAY = "2027-01-15T00:00:00.000Z";
+  const HELD_BY_ALL = 'starts_with("rate_limit_counter"."key", "budget:") AND right("rate_limit_counter"."key", 0::integer) = ""';
+  const HELD_BY_FREE = 'starts_with("rate_limit_counter"."key", "budget:") AND right("rate_limit_counter"."key", 5::integer) = ":free"';
+
+  it("counts the spend of everyone since midnight UTC and every reservation", async () => {
+    const { own, site, where } = await conditions("u1", "pro", 0.01);
+    expect(own).toContain("2027-01-01T00:00:00.000Z");
+    expect(site).toContain(`where "model_usage_event"."createdAt" >= "${DAY}")`);
+    expect(site).not.toContain("userId");
+    expect(site).toContain(HELD_BY_ALL);
+    expect(site).toMatch(new RegExp(`<= ${SITE_DAILY_BUDGET_USD}::float8$`));
+    expect(where).toBe("own_fits AND site_fits AND free_fits");
+  });
+
+  it("keeps a part for the other accounts: guests and Free accounts share the rest", async () => {
+    expect(SITE_FREE_SHARE).toBe(0.6);
+    expect((await conditions("u1", "pro", 0.01)).free).toBe("true");
+
+    for (const who of ["u1", null]) {
+      mocks.batch.mockClear();
+      const { free } = await conditions(who, "free", 0.01);
+      expect(free).toContain(`"model_usage_event"."createdAt" >= "${DAY}"`);
+      expect(free).toContain(HELD_BY_FREE);
+      expect(free).toMatch(/<= 30::float8$/);
+      // Not the spend of the CLI, of a paid plan or of a running trial.
+      expect(free).toContain(`NOT (("model_usage_event"."route" = "${CLI_ROUTE}" and "model_usage_event"."userId" is null))`);
+      expect(free).toContain('"user_entitlement"."userId" = "model_usage_event"."userId"');
+      expect(free).toContain('"user_entitlement"."plan" in ("pro", "team")');
+      expect(free).toContain('"user_entitlement"."trialEndsAt" > "2027-01-15T18:00:00.000Z"');
+    }
+  });
+
+  it("tells a guest or a Free account that the others can go on", async () => {
+    answer(true, true, false);
+    const refused = {
+      allowed: false,
+      reason: "Nirlo has reached its daily limit for guests and free accounts. It starts again at midnight (UTC).",
+      reservation: null,
+      siteLimit: true,
+    };
+    expect(await reserveDollarBudget("u1", "free", 0.01)).toEqual(refused);
+    expect(await reserveDollarBudget(null, "free", 0.01)).toEqual(refused);
+  });
+
+  it("is 50 dollars, and applies to accounts, guests and the CLI", async () => {
+    expect(SITE_DAILY_BUDGET_USD).toBe(50);
     answer(true, false);
     const refused = { allowed: false, reason: SITE_REASON, reservation: null, siteLimit: true };
     expect(await reserveDollarBudget("u1", "pro", 0.01)).toEqual(refused);
@@ -128,7 +183,7 @@ describe("the daily budget of the site", () => {
   it("holds a guest to it alone, without reading a plan", async () => {
     expect(await reserveDollarBudget(null, "free", 0.01)).toEqual({
       allowed: true,
-      reservation: { key: expect.stringMatching(/^budget:guest:.+/) },
+      reservation: { key: expect.stringMatching(/^budget:guest:.+:free$/) },
     });
     expect(compiled()[1].params).toContain(SITE_DAILY_BUDGET_USD);
     expect(compiled()[1].params).not.toContain(MONTHLY_BUDGET_USD.free);

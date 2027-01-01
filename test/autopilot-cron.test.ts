@@ -807,6 +807,7 @@ describe("autopilot cron: a budget that cannot be checked", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
     expect(mocks.createAutopilotRun).not.toHaveBeenCalled();
     expect(mocks.unclaimAutopilotWorkflow).toHaveBeenCalledWith("wf-1", "owner-1", expect.anything(), workflow(1).nextRunAt);
+    expect(errors()).toContain('{"event":"autopilot.cron.site_budget_reached","workflowId":"wf-1"}');
   });
 
   it("carries on with the next workflow when the date cannot be given back", async () => {

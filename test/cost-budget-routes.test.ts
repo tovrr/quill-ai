@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   provider: "google",
   generateImage: vi.fn(),
   reserveDollarBudget: vi.fn(),
+  giveBackGuestMessage: vi.fn(),
   releaseBudget: vi.fn(),
   recordModelUsage: vi.fn(),
   getSession: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock("@/lib/integrations/web-search", () => ({
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: false }) }));
 vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ userTier: "free" }) }));
+vi.mock("@/lib/chat/guest-quota", () => ({ giveBackGuestMessage: mocks.giveBackGuestMessage }));
 vi.mock("@/lib/chat/policy-runtime", () => ({
   evaluatePolicyRuntime: async () => ({
     killer: null,
@@ -207,6 +209,7 @@ describe("/api/chat: monthly spending limit", () => {
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: SITE_REASON });
     expect(mocks.streamText).not.toHaveBeenCalled();
+    expect(mocks.giveBackGuestMessage).toHaveBeenCalledTimes(1);
   });
 });
 

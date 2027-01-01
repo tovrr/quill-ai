@@ -53,6 +53,7 @@ import { resolveModelForMode, type ChatMode } from "@/lib/chat/model-selection";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
 import { fileRefusalText, prepareAttachments, withoutModelFiles } from "@/lib/chat/attachments";
 import { evaluateChatAccess } from "@/lib/chat/access-gates";
+import { giveBackGuestMessage } from "@/lib/chat/guest-quota";
 import { evaluatePolicyRuntime } from "@/lib/chat/policy-runtime";
 import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budgets";
 import {
@@ -658,6 +659,7 @@ export async function POST(req: Request) {
       }),
     );
     if (!costCheck.allowed) {
+      if (!shouldPersist) await giveBackGuestMessage(requestContext.ip);
       logApiCompletion(requestContext, { status: 429, error: costCheck.siteLimit ? "site_daily_budget_reached" : "cost_budget_exceeded" });
       return jsonResponse(
         // No amounts: the caps are internal.

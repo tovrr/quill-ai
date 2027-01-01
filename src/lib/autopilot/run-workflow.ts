@@ -102,7 +102,7 @@ export type WorkflowRunResult = {
   chatId?: string;
   reasonCode?: RunReasonCode;
   /** Nothing was called, because of the budget check or the site's daily budget: the cron leaves the run due. */
-  deferred?: true;
+  deferred?: "site_budget_reached" | "budget_unavailable";
   /** The tool calls the model made; in observe mode, the ones it would make. */
   toolCalls?: RecordedToolCall[];
 };
@@ -216,12 +216,12 @@ export async function runWorkflow(
     const budget = await reserveBudgets(userId, tier, workflow.prompt, resolved);
     if (budget.refusal !== null) {
       // The limit of the whole site is not the owner's doing: a scheduled run waits for the next day.
-      return { ...failed(budget.refusal, mode), ...(unattended && budget.siteLimit ? { deferred: true as const } : {}) };
+      return { ...failed(budget.refusal, mode), ...(unattended && budget.siteLimit ? { deferred: "site_budget_reached" as const } : {}) };
     }
     reservation = budget.reservation;
     if (unattended && budget.unverified) {
       await releaseBudget(reservation);
-      return { ...failed("The budget could not be checked.", mode), deferred: true };
+      return { ...failed("The budget could not be checked.", mode), deferred: "budget_unavailable" };
     }
 
     const tools = buildAutopilotTools({ userId, tier, workflowId: workflow.id }, { observe, calls: toolCalls }, policy);

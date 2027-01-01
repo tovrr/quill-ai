@@ -65,6 +65,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
   "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
   "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).",
+  "Nirlo has reached its daily limit for guests and free accounts. It starts again at midnight (UTC).",
   "Daily token limit reached ({used} / {limit}). Upgrade to Pro for higher limits.",
   "Daily token limit reached ({used} / {limit}). Try again tomorrow.",
   "Monthly token limit reached ({used} / {limit}).",

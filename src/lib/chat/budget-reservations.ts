@@ -5,6 +5,7 @@ import { describeErrorForLog } from "@/lib/autopilot/errors";
 import {
   CLI_MONTHLY_BUDGET_USD,
   SITE_DAILY_BUDGET_USD,
+  SITE_FREE_SHARE,
   budgetRefusalMessage,
   cliMonthlySpendQuery,
   getMonthlyBudgetUsd,
@@ -12,6 +13,8 @@ import {
   resolveBudgetPlan,
   siteBudgetRefusalMessage,
   siteDailySpendQuery,
+  siteFreeDailySpendQuery,
+  siteFreeShareRefusalMessage,
 } from "@/lib/chat/cost-budgets";
 import type { ChatMode } from "@/lib/chat/model-selection";
 import type { UserTier } from "@/lib/chat/token-budgets";
@@ -37,7 +40,7 @@ export type BudgetReservationResult = {
   reason?: string;
   /** Null when refused, and when the database could not be used. */
   reservation: BudgetReservation | null;
-  /** True when refused by the daily budget of the site, not by the account's own. */
+  /** True when refused by the daily budget of the site, or by its part for guests and Free accounts, not by the account's own. */
   siteLimit?: true;
   /** True when allowed only because the database could not be used: nothing was checked. */
   unverified?: true;
@@ -77,6 +80,8 @@ const counters = rateLimitCounters;
 
 /** Every reservation has a key that starts with it, and no other counter does. */
 const ALL_RESERVATIONS = "budget:";
+/** The reservations of guests and Free accounts end with it: they also count in SITE_FREE_SHARE. */
+const FREE_SUFFIX = ":free";
 
 /** What the owner of a call may spend. Null for a guest: only the daily budget of the site applies. */
 type OwnBudget = { spend: { getSQL(): SQL }; limitUsd: number } | null;
@@ -87,25 +92,30 @@ type OwnBudget = { spend: { getSQL(): SQL }; limitUsd: number } | null;
  * then reads the spend and the reservations as the previous one left them. It must be a separate
  * statement: a statement reads the data as it was when it started.
  *
- * The second one inserts the reservation when the call fits in both budgets, and says which fits.
+ * The second one inserts the reservation when the call fits in every budget, and says which fits.
  */
 export function reserveBudgetQueries(input: {
   owner: string;
   key: string;
   own: OwnBudget;
+  /** A guest or a Free account. */
+  free: boolean;
   estimatedCostUsd: number;
 }): [SQL, SQL] {
   const { own } = input;
   const micros = Math.ceil(Math.max(0, input.estimatedCostUsd) * 1_000_000);
-  const fits = (spend: { getSQL(): SQL }, prefix: string, limitUsd: number) => {
-    const held = sql`(SELECT COALESCE(SUM(${counters.count}), 0) FROM ${counters} WHERE starts_with(${counters.key}, ${prefix}) AND ${counters.resetAt} > now())`;
+  const fits = (spend: { getSQL(): SQL }, prefix: string, limitUsd: number, suffix = "") => {
+    const held = sql`(SELECT COALESCE(SUM(${counters.count}), 0) FROM ${counters} WHERE starts_with(${counters.key}, ${prefix}) AND right(${counters.key}, ${suffix.length}::integer) = ${suffix} AND ${counters.resetAt} > now())`;
     return sql`(${spend.getSQL()})::float8 + (${held} + ${micros}::integer)::float8 / 1000000 <= ${limitUsd}::float8`;
   };
   const ownFits = own ? fits(own.spend, ownerPrefix(input.owner), own.limitUsd) : sql`true`;
   const siteFits = fits(siteDailySpendQuery(), ALL_RESERVATIONS, SITE_DAILY_BUDGET_USD);
+  const freeFits = input.free
+    ? fits(siteFreeDailySpendQuery(), ALL_RESERVATIONS, SITE_DAILY_BUDGET_USD * SITE_FREE_SHARE, FREE_SUFFIX)
+    : sql`true`;
   return [
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${ALL_RESERVATIONS}, 0))`,
-    sql`WITH budget AS MATERIALIZED (SELECT ${ownFits} AS own_fits, ${siteFits} AS site_fits), held AS (INSERT INTO ${counters} ("key", "count", "resetAt") SELECT ${input.key}::text, ${micros}::integer, now() + ${RESERVATION_TTL_MS}::integer * interval '1 millisecond' FROM budget WHERE own_fits AND site_fits) SELECT own_fits, site_fits FROM budget`,
+    sql`WITH budget AS MATERIALIZED (SELECT ${ownFits} AS own_fits, ${siteFits} AS site_fits, ${freeFits} AS free_fits), held AS (INSERT INTO ${counters} ("key", "count", "resetAt") SELECT ${input.key}::text, ${micros}::integer, now() + ${RESERVATION_TTL_MS}::integer * interval '1 millisecond' FROM budget WHERE own_fits AND site_fits AND free_fits) SELECT own_fits, site_fits, free_fits FROM budget`,
   ];
 }
 
@@ -113,16 +123,18 @@ function ownerPrefix(owner: string): string {
   return `${ALL_RESERVATIONS}${owner}:`;
 }
 
-async function reserve(input: { owner: string; own: OwnBudget; estimatedCostUsd: number }): Promise<BudgetReservationResult> {
-  const key = `${ownerPrefix(input.owner)}${crypto.randomUUID()}`;
+async function reserve(input: { owner: string; own: OwnBudget; free: boolean; estimatedCostUsd: number }): Promise<BudgetReservationResult> {
+  const key = `${ownerPrefix(input.owner)}${crypto.randomUUID()}${input.free ? FREE_SUFFIX : ""}`;
   const [lock, insert] = reserveBudgetQueries({ ...input, key });
   const [, { rows }] = await db.batch([db.execute(lock), db.execute(insert)]);
-  const { own_fits: ownFits, site_fits: siteFits } = rows[0] as { own_fits: boolean; site_fits: boolean };
+  const fits = rows[0] as { own_fits: boolean; site_fits: boolean; free_fits: boolean };
   // The owner's own limit first: it is the one that lasts longer.
-  if (!ownFits) return { allowed: false, reason: budgetRefusalMessage(), reservation: null };
-  if (!siteFits) {
-    console.error(JSON.stringify({ event: "cost_budget.site_daily_reached", limitUsd: SITE_DAILY_BUDGET_USD }));
-    return { allowed: false, reason: siteBudgetRefusalMessage(), reservation: null, siteLimit: true };
+  if (!fits.own_fits) return { allowed: false, reason: budgetRefusalMessage(), reservation: null };
+  if (!fits.site_fits || !fits.free_fits) {
+    const share = fits.site_fits ? SITE_FREE_SHARE : 1;
+    console.error(JSON.stringify({ event: "cost_budget.site_daily_reached", limitUsd: SITE_DAILY_BUDGET_USD, share }));
+    const reason = fits.site_fits ? siteFreeShareRefusalMessage() : siteBudgetRefusalMessage();
+    return { allowed: false, reason, reservation: null, siteLimit: true };
   }
   return { allowed: true, reservation: { key } };
 }
@@ -153,9 +165,9 @@ export async function reserveDollarBudget(
   estimatedCostUsd: number,
 ): Promise<BudgetReservationResult> {
   return reserveUnlessDown(async () => {
-    if (userId === null) return { owner: "guest", own: null, estimatedCostUsd };
+    if (userId === null) return { owner: "guest", own: null, free: true, estimatedCostUsd };
     const limitUsd = getMonthlyBudgetUsd(await resolveBudgetPlan(userId, tier));
-    return { owner: `user:${userId}`, own: { spend: monthlySpendQuery(userId), limitUsd }, estimatedCostUsd };
+    return { owner: `user:${userId}`, own: { spend: monthlySpendQuery(userId), limitUsd }, free: tier === "free", estimatedCostUsd };
   });
 }
 
@@ -164,6 +176,7 @@ export async function reserveCliDollarBudget(estimatedCostUsd: number): Promise<
   return reserveUnlessDown(async () => ({
     owner: "cli",
     own: { spend: cliMonthlySpendQuery(), limitUsd: CLI_MONTHLY_BUDGET_USD },
+    free: false,
     estimatedCostUsd,
   }));
 }

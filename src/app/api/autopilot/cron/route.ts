@@ -187,7 +187,7 @@ async function runDueWorkflows() {
       // No model was called: the workflow gets its date back and waits for the next pass. An
       // error, not a warning: while it lasts, no scheduled run happens.
       if (deferred) {
-        console.error(JSON.stringify({ event: "autopilot.cron.budget_unavailable", workflowId: workflow.id }));
+        console.error(JSON.stringify({ event: `autopilot.cron.${deferred}`, workflowId: workflow.id }));
         results.push({ id: workflow.id, status: "skipped" });
         try {
           if (nextRunAt) await unclaimAutopilotWorkflow(workflow.id, workflow.userId, nextRunAt, scheduledAt);

@@ -14,7 +14,7 @@ vi.mock("@/db", () => ({
   db: {
     // A budget reservation (budget-reservations.ts): the lock, then the insert.
     execute: (query: unknown) => query,
-    batch: async () => [{ rows: [{}] }, { rows: [{ own_fits: mocks.reserved, site_fits: true }] }],
+    batch: async () => [{ rows: [{}] }, { rows: [{ own_fits: mocks.reserved, site_fits: true, free_fits: true }] }],
     select: () => ({
       from: () => ({
         // Awaited as a query, or put inside another one (getSQL).
