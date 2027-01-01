@@ -66,13 +66,15 @@ export function estimateCallCostUsd(input: {
   model: string;
   mode: ChatMode;
   inputTokens: number;
+  /** Expected on top of the usual answer: a whole page, for instance. */
+  extraOutputTokens?: number;
   calls?: number;
 }): number {
   const perCall = estimateTextCostUsd({
     provider: input.provider,
     model: input.model,
     inputTokens: input.inputTokens,
-    outputTokens: EXPECTED_OUTPUT_TOKENS[input.mode],
+    outputTokens: EXPECTED_OUTPUT_TOKENS[input.mode] + (input.extraOutputTokens ?? 0),
   });
   return perCall * (input.calls ?? 1);
 }

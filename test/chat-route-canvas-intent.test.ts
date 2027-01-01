@@ -63,6 +63,9 @@ import { FACT_RULES, PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
+import { saveMessage } from "@/lib/data/db-helpers";
+import * as budgets from "@/lib/chat/budget-reservations";
+import { PAGE_NOT_CHANGED_TEXT } from "@/lib/builder/open-page";
 import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
@@ -135,6 +138,26 @@ describe("chat route: chat or Canvas", () => {
       const longest = Math.max(...timeout.mock.calls.map(([ms]) => ms));
       expect(longest).toBeGreaterThan(100_000);
       expect(longest).toBeLessThanOrEqual(120_000);
+    });
+
+    it("does not save a page in which the model made up a price", async () => {
+      vi.mocked(saveMessage).mockClear();
+      mocks.session = { user: { id: "u1", email: "a@example.com" } };
+      const withPrice = (price: string) => PAGE.replace("Prix à indiquer", price);
+      const { onFinish } = await ask("Passe le vert en orange", "page", withPrice("[Prix]"));
+      const finish = (text: string) => onFinish({ text, finishReason: "stop", steps: [{}], content: [], totalUsage: {} });
+      await finish(withPrice("49 €"));
+      expect(vi.mocked(saveMessage).mock.calls.at(-1)![0].content).toBe(PAGE_NOT_CHANGED_TEXT);
+      await finish(withPrice("[Prix]"));
+      expect(vi.mocked(saveMessage).mock.calls.at(-1)![0].content).toBe(withPrice("[Prix]"));
+    });
+
+    it("reserves the cost of a whole page", async () => {
+      const estimate = vi.spyOn(budgets, "estimateCallCostUsd");
+      await ask("Mon numéro est le 02 123 45 67", "page", PAGE.replace("Prix", "x".repeat(9_000)));
+      expect(estimate.mock.calls.at(-1)![0].extraOutputTokens).toBeGreaterThan(3_000);
+      await ask("Mon numéro est le 02 123 45 67", "react-app");
+      expect(estimate.mock.calls.at(-1)![0].extraOutputTokens).toBe(0);
     });
 
     it.each([

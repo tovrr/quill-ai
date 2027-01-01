@@ -84,6 +84,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "This image is too large to be saved or shown. Please try again with a simpler description.",
   "You have reached your limit of {n} saved images. Delete a conversation that contains images to make room.",
   "Your files were read for this answer but not saved: you have reached your limit of {n} MB of saved files. Delete a conversation that contains files to make room.",
+  "Your page was not changed: the answer filled in details that you did not give. Give these details, or select Try again.",
   "Your files were read for this answer but could not be saved. Attach them again if you need them later.",
   "Daily image limit reached",
   "Monthly usage limit reached",

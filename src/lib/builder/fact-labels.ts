@@ -65,6 +65,73 @@ export function losesLabels(before: BuilderArtifact, after: BuilderArtifact): bo
   return labelsOf(after) < labelsOf(before);
 }
 
+/** The texts that a visitor reads, in order. */
+function textsOf(artifact: BuilderArtifact): string[] {
+  const html = (artifact.payload as { html?: string }).html ?? "";
+  return html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, "<>")
+    .split(/<[^>]*>/)
+    .map((text) => decodeEntities(text).replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+/** Runs of texts that differ between two pages, each with what stands in its place. */
+function changedRuns(before: string[], after: string[]): { old: string[]; now: string[] }[] {
+  const width = after.length + 1;
+  const common = new Uint16Array((before.length + 1) * width);
+  for (let i = before.length - 1; i >= 0; i -= 1) {
+    for (let j = after.length - 1; j >= 0; j -= 1) {
+      common[i * width + j] =
+        before[i] === after[j] ? common[(i + 1) * width + j + 1] + 1 : Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
+    }
+  }
+  const runs: { old: string[]; now: string[] }[] = [];
+  let run = { old: [] as string[], now: [] as string[] };
+  let i = 0;
+  let j = 0;
+  while (i < before.length || j < after.length) {
+    if (i < before.length && j < after.length && before[i] === after[j]) {
+      runs.push(run);
+      run = { old: [], now: [] };
+      i += 1;
+      j += 1;
+    } else if (j >= after.length || (i < before.length && common[(i + 1) * width + j] >= common[i * width + j + 1])) {
+      run.old.push(before[i++]);
+    } else {
+      run.now.push(after[j++]);
+    }
+  }
+  return [...runs, run];
+}
+
+const MAX_TEXTS = 3_000;
+const wordsOf = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").match(/\p{L}{3,}|\d+/gu) ?? [];
+/** "09:00" and "9 h" give the same hour. */
+const numbersOf = (text: string) => (text.match(/\d+/g) ?? []).map(Number).filter((number) => number > 0);
+
+/**
+ * Whether a changed page fills a label with something the user did not give. Unlike a later pass of
+ * the builder, a change may fill one ("my number is 02 123 45 67") or remove its section. Refused:
+ * a number that is neither in the page nor in the user's messages, or a text that takes no word from them.
+ */
+export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, userText: string): boolean {
+  if (!losesLabels(before, after)) return false;
+  const old = textsOf(before);
+  const now = textsOf(after);
+  if (old.length > MAX_TEXTS || now.length > MAX_TEXTS) return false;
+  const known = new Set(old);
+  const given = new Set(wordsOf(userText));
+  const digits = userText.replace(/\D/g, "");
+  const numbers = new Set(numbersOf(`${old.join(" ")} ${userText}`));
+  return changedRuns(old, now).some((run) => {
+    if (countLabels(run.now.join("\n"), "text") >= countLabels(run.old.join("\n"), "text")) return false;
+    const added = run.now.filter((text) => !known.has(text)).join(" ");
+    if (!added) return false;
+    if (numbersOf(added).some((number) => !numbers.has(number) && !digits.includes(String(number)))) return true;
+    return !wordsOf(added).some((word) => given.has(word) || (/^\d+$/.test(word) && digits.includes(word)));
+  });
+}
+
 /** A remark about the placeholder of a form field, which is no label, unless it asks for data in its place. */
 const FORM_FIELD = /\b(?:inputs?|textarea|attribute)\b|<label/i;
 const ASKS_FOR_DATA = /\b(?:actual|real|replace)\b/i;

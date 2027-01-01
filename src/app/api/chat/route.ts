@@ -26,6 +26,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { createPageCheck, pageInContext, withPageCheck } from "@/lib/builder/open-page";
 import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
@@ -644,6 +645,13 @@ export async function POST(req: Request) {
     }
     if (modelFiles.length > 0 && (!readsFiles || isAutoRepair)) contextMessages = withoutModelFiles(contextMessages);
 
+    // The word rule misses many changes, as "my number is 02 123 45 67": the model that answers decides.
+    // Not when the page was left out of a long chat: the model would write another one.
+    const pageToChange =
+      !canvasIntent.build && !requestedCanvasBuildIntent && !policyRuntime.killer && builderSession.lastArtifactType === "page"
+        ? pageInContext(contextMessages)
+        : null;
+
     // Dollar budgets: the expected cost is reserved (budget-reservations.ts). A guest has only the
     // daily budget of the site. An attached file is inlined in the messages, so the prompt is not
     // counted over the context budget.
@@ -658,6 +666,8 @@ export async function POST(req: Request) {
           Math.ceil(JSON.stringify(contextMessages).length / 4),
           getContextTokenBudget(userTier, selectedMode),
         ),
+        // The answer may be the whole page again. Code has about three characters per token.
+        extraOutputTokens: pageToChange ? Math.ceil(pageToChange.payload.html.length / 3) : 0,
         calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
       }),
     );
@@ -736,14 +746,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // The word rule misses many changes, as "my number is 02 123 45 67": the model that answers decides.
-    // Not when the page was left out of a long chat: the model would write another one.
-    const mayChangePage =
-      !canvasIntent.build &&
-      !requestedCanvasBuildIntent &&
-      !killer &&
-      builderSession.lastArtifactType === "page" &&
-      contextMessages.some((message) => message.role === "assistant" && JSON.stringify(message.content).includes("<quill-artifact>"));
     if (canvasBuildIntent) {
       systemPromptParts.push(
         buildCanvasArtifactPrompt(
@@ -779,7 +781,7 @@ export async function POST(req: Request) {
       // Last, so that it is the closest to the question. Not for build requests: the builder could
       // write the sentence about the format into the page.
       systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
-      if (mayChangePage) contextMessages = withRules(contextMessages, OPEN_PAGE_RULES);
+      if (pageToChange) contextMessages = withRules(contextMessages, OPEN_PAGE_RULES);
     }
 
     const systemPrompt = systemPromptParts.join("\n\n");
@@ -966,6 +968,12 @@ export async function POST(req: Request) {
         model: resolvedModel.modelId,
       });
     contextMessages = withClosedBuild(contextMessages, textMsgs);
+    const userText = textMsgs.filter((message) => message.role === "user").map((message) => message.content).join("\n");
+    const checkPage = pageToChange
+      ? createPageCheck(pageToChange, userText, () =>
+          console.warn(JSON.stringify({ event: "chat.filled_labels", provider: resolvedModel.provider, model: resolvedModel.modelId })),
+        )
+      : (text: string) => text;
     // One text per step, the last one still being written, and the usage of the steps that ended.
     const stepTexts = [""];
     const stepUsages: LanguageModelUsage[] = [];
@@ -977,7 +985,7 @@ export async function POST(req: Request) {
         mode: selectedMode,
         done: stepUsages,
       });
-    const abortSignal = callSignal(requestContext.startedAt + (mayChangePage ? CHAT_PAGE_LIMIT_MS : CHAT_LIMIT_MS), stopSignal);
+    const abortSignal = callSignal(requestContext.startedAt + (pageToChange ? CHAT_PAGE_LIMIT_MS : CHAT_LIMIT_MS), stopSignal);
     const streamParams = {
       model: resolvedModel.model,
       abortSignal,
@@ -1040,7 +1048,7 @@ export async function POST(req: Request) {
           });
           if (reason) logCut(reason);
           const incompleteNotice = reason ? CHAT_INCOMPLETE_TEXT[reason] : null;
-          const answerText = sanitizeAssistantOutputText(rawText);
+          const answerText = checkPage(sanitizeAssistantOutputText(rawText));
           const sanitizedText = withLoopGuardNotice(
             answerText || (incompleteNotice ? "" : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT),
             loopGuard.stopReason(),
@@ -1127,7 +1135,7 @@ export async function POST(req: Request) {
           }
 
           const answer = withNoticePart(
-            withLoopGuardNotice(text ?? "", loopGuard.stopReason()),
+            withLoopGuardNotice(checkPage(text ?? ""), loopGuard.stopReason()),
             reason ? CHAT_INCOMPLETE_TEXT[reason] : null,
           );
 
@@ -1156,19 +1164,20 @@ export async function POST(req: Request) {
     });
 
     logApiCompletion(requestContext, { status: 200 });
+    const answerStream = result.toUIMessageStream({
+      originalMessages,
+      // Also called for tool errors and invalid tool calls, which are not server failures:
+      // real stream errors are reported by streamText's onError above. The text goes to the
+      // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
+      onError: (error) => {
+        // The error can get here before streamText's onError has run.
+        noteFileRefusal(error);
+        return toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT;
+      },
+    });
     return respond(
       appendIncompleteNotice(
-        result.toUIMessageStream({
-          originalMessages,
-          // Also called for tool errors and invalid tool calls, which are not server failures:
-          // real stream errors are reported by streamText's onError above. The text goes to the
-          // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
-          onError: (error) => {
-            // The error can get here before streamText's onError has run.
-            noteFileRefusal(error);
-            return toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT;
-          },
-        }),
+        pageToChange ? withPageCheck(answerStream, checkPage) : answerStream,
         ({ errorText, ...info }) => {
           // A refused tool approval has its own error text, which says what to do.
           if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
