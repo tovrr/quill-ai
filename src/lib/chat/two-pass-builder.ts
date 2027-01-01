@@ -531,7 +531,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           inputTokens: aggregatedUsage?.inputTokens,
           outputTokens: aggregatedUsage?.outputTokens,
         });
-      const trace: unknown[] = []; // TRIAL ONLY, reverted before the pull request.
       const runPass = async (
         name: string,
         call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">,
@@ -560,7 +559,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             return true;
           },
         );
-        trace.push({ name, text: pass.text, incomplete: pass.incomplete });
         // Counted even when the pass was cut: the tokens were spent.
         aggregatedUsage = mergeUsage(aggregatedUsage, pass.usage);
         if (pass.incomplete) {
@@ -817,11 +815,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       writer.write({ type: "text-end", id: "final" });
       // A separate text part: the message bubble shows an artifact part as a card and hides any
       // text inside it.
-      if (process.env.VERCEL_ENV === "preview") {
-        writer.write({ type: "text-start", id: "trace" });
-        writer.write({ type: "text-delta", id: "trace", delta: JSON.stringify(trace) });
-        writer.write({ type: "text-end", id: "trace" });
-      }
       if (validationNote) {
         writer.write({ type: "text-start", id: "validation-note" });
         writer.write({ type: "text-delta", id: "validation-note", delta: validationNote });
