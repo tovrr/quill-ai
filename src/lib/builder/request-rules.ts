@@ -37,8 +37,12 @@ export function withRules(messages: ModelMessage[], rules: string): ModelMessage
 }
 
 /** For the calls that see only the last message: a fact of the draft may come from an earlier one, or from a file. */
-export const KEEP_FACTS_RULE =
-  "The draft was written from the whole chat, and you see only its last message. Keep the facts of the draft as they are, and its labels in square brackets, such as [Phone number]: the user fills them in. Add no figure, review, quote, name or contact detail of your own.";
+export const KEEP_FACTS_RULE = [
+  "Facts about the user's business, product or person:",
+  "- The draft was written from the whole chat, and you see only its last message. Keep every fact of the draft as it is.",
+  "- A label in square brackets, such as [Phone number], [Price] or [Customer quote], is finished work: the user fills it in. Never put a figure, a price, a quote or a name in its place, and never report it as missing or incomplete, also in a section the request names.",
+  "- What you add follows the same rule: a figure, rating, review, quote, name, price, guarantee or contact detail that is in neither the request nor the draft is a label.",
+].join("\n");
 
 /** "Next.js", "nextjs14", "next-js". Not "Next JS": "my next JS game" is written the same, so the model decides. */
 export const namesNextJs = (text: string) => /next[.-]?js/i.test(text);
