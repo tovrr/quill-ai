@@ -42,6 +42,7 @@ export const KEEP_FACTS_RULE = [
   "Facts about the user's business, product or person:",
   "- The draft was written from the whole chat, and you see only its last message. Keep every fact of the draft as it is.",
   "- A label in square brackets, such as [Phone number], [Price] or [Customer quote], is finished work: the user fills it in. Never put a figure, a price, a quote or a name in its place, and never report it as missing or incomplete, also in a section the request names.",
+  "- A quote signed [Customer name] has no author, so it was made up: put [Customer quote], or the same label in the language of the page, in its place.",
   "- What you add follows the same rule: a figure, rating, review, quote, name, price, guarantee or contact detail that is in neither the request nor the draft is a label.",
 ].join("\n");
 
