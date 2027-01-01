@@ -7,7 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
-import { losesLabels } from "@/lib/builder/fact-labels";
+import { losesLabels, withoutLabelRemarks } from "@/lib/builder/fact-labels";
 import { KEEP_FACTS_RULE, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
@@ -638,7 +638,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         if (!hasRoomFor(fullPassMs)) return null;
         return runPass("rewrite", {
           system: systemPrompt,
-          prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText, draftProject !== null),
+          prompt: buildBuilderRewritePrompt(safeUserInput, withoutLabelRemarks(critic.text), draftText, draftProject !== null),
         }, improveUntil);
       };
       const rewrite = await improve();

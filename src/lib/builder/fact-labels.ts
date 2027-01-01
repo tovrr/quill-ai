@@ -24,3 +24,11 @@ const total = (labels: Map<string, number>) => [...labels.values()].reduce((sum,
 export function losesLabels(before: BuilderArtifact, after: BuilderArtifact): boolean {
   return total(labelsOf(after)) < total(labelsOf(before));
 }
+
+/** The advice of the critic without the lines about labels: it often asks to put "actual data" in their place. */
+export function withoutLabelRemarks(advice: string): string {
+  return advice
+    .split("\n")
+    .filter((line) => !/placeholder/i.test(line) && ![...line.matchAll(LABEL)].some(([, label]) => !NOT_A_LABEL.test(label)))
+    .join("\n");
+}

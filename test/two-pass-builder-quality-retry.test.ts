@@ -24,7 +24,7 @@ vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validat
 
 import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/two-pass-builder";
 import { FACT_RULES, KEEP_FACTS_RULE, PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES, withRules } from "@/lib/builder/request-rules";
-import { losesLabels } from "@/lib/builder/fact-labels";
+import { losesLabels, withoutLabelRemarks } from "@/lib/builder/fact-labels";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
 // Unstyled (class names without CSS): capped at 40.
@@ -279,6 +279,16 @@ describe("two-pass builder: facts the user did not give", () => {
     await run();
 
     expect(savedHtml()).toBe(LABELLED_HTML);
+  });
+
+  it("does not pass on the advice to fill the labels", async () => {
+    modelSays(envelope(LABELLED_HTML), "- Placeholder values need actual data.\n- `[Phone number]` is missing.\n- The title is too small.", envelope(LABELLED_HTML));
+
+    await run();
+
+    expect(promptOfCall(2)).toContain("- The title is too small.");
+    expect(promptOfCall(2)).not.toMatch(/actual data|is missing/);
+    expect(withoutLabelRemarks("- Use [0] and a[Key]")).toBe("- Use [0] and a[Key]");
   });
 
   it("keeps the page when the quality retry fills its labels", async () => {
