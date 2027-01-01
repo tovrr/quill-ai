@@ -1,6 +1,8 @@
 import path from "path";
 import type TypeScript from "typescript";
 
+import { isClientFile } from "@/lib/builder/next-project";
+
 type FileMap = Record<string, string>;
 
 export type ValidationIssue = {
@@ -161,13 +163,11 @@ function importIssues(ts: typeof TypeScript, file: string, content: string, file
   return issues;
 }
 
-const CLIENT_FILE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use client["']/;
-
 /** What stops a Next.js project and that no syntax check sees. */
 function nextIssues(ts: typeof TypeScript, file: string, content: string, files: Map<string, string>): ValidationIssue[] {
   if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
   const issues: ValidationIssue[] = [];
-  if (CLIENT_FILE.test(content) && /^export const metadata\b/m.test(content)) {
+  if (isClientFile(content) && /^export const metadata\b/m.test(content)) {
     issues.push({ file, kind: "import", message: 'A file with "use client" cannot export metadata: move the client code to a component of its own' });
   }
   // Other folders than these two need a tsconfig.json that says so.
@@ -255,7 +255,8 @@ export async function validateGeneratedModule(input: FileMap, isReactApp = false
 
 const PAGE_FILE = "index.html";
 /** A comment, so that a script inside one is left out, or a script. */
-const COMMENT_OR_SCRIPT = /<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const COMMENT_OR_SCRIPT = /<!--|<script\b/gi;
+const SCRIPT_END = /<\/script>/gi;
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
 
 /**
@@ -266,16 +267,38 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
   if (Buffer.byteLength(html, "utf8") > VALIDATION_LIMITS.maxFileBytes) return result([], 0);
   const ts = await loadTypeScript();
   const issues: ValidationIssue[] = [];
-  for (const match of html.matchAll(COMMENT_OR_SCRIPT)) {
-    const [whole, attributes, code] = match;
-    if (!code?.trim() || /\bsrc\s*=/i.test(attributes)) continue;
+  let lines = 0;
+  let counted = 0;
+  // Each step starts where the last one ended, and a part without an end stops the reading: the time follows the size.
+  for (let at = 0; ; ) {
+    COMMENT_OR_SCRIPT.lastIndex = at;
+    const match = COMMENT_OR_SCRIPT.exec(html);
+    if (!match) break;
+    if (match[0] === "<!--") {
+      at = html.indexOf("-->", match.index + 4) + 3;
+      if (at < 3) break;
+      continue;
+    }
+    const start = html.indexOf(">", match.index) + 1;
+    SCRIPT_END.lastIndex = start;
+    const end = start > 0 ? SCRIPT_END.exec(html) : null;
+    if (!end) break;
+    at = SCRIPT_END.lastIndex;
+    const attributes = html.slice(match.index, start);
+    const code = html.slice(start, end.index);
+    if (!code.trim() || /\bsrc\s*=/i.test(attributes)) continue;
     const type = SCRIPT_TYPE.exec(attributes)?.[1];
     if (type && !/^(?:module|(?:text|application)\/(?:java|ecma)script)$/i.test(type)) continue;
-    // Empty lines before the code: an issue then gives its line in the page.
-    const start = match.index + whole.indexOf(">") + 1;
-    const lines = html.slice(0, start).split("\n").length - 1;
-    // The name decides how the code is read: plain JavaScript.
-    issues.push(...syntaxIssues(ts, "page.js", "\n".repeat(lines) + code).map((issue) => ({ ...issue, file: PAGE_FILE })));
+    // An issue then gives its line in the page.
+    lines += html.slice(counted, start).split("\n").length - 1;
+    counted = start;
+    const before = lines;
+    try {
+      // The name decides how the code is read: plain JavaScript.
+      issues.push(...syntaxIssues(ts, "page.js", code).map((issue) => ({ ...issue, file: PAGE_FILE, line: (issue.line ?? 1) + before })));
+    } catch {
+      // Code too deep for the compiler to read: nothing is known about it.
+    }
   }
   return result(issues, 1);
 }

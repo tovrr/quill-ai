@@ -5,7 +5,8 @@ import { auth } from "@/lib/auth/server";
 import { setupScriptFile } from "@/lib/builder/canvas-files";
 import { findPageImageIds } from "@/lib/builder/page-images";
 import { extractPageImages } from "@/lib/builder/page-images-server";
-import { withInstallableNext, withReadableNextConfig } from "@/lib/builder/next-config";
+import { withReadableNextConfig } from "@/lib/builder/next-config";
+import { completeNextProject } from "@/lib/builder/next-project";
 import { PROJECT_MAX_BYTES, PROJECT_MAX_FILES } from "@/lib/builder/project-limits";
 import { withProjectPaths } from "@/lib/builder/project-paths";
 import { toViteProject } from "@/lib/builder/vite-project";
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
     const textFiles = Object.fromEntries(Object.entries(body.files).filter(([, content]) => typeof content === "string"));
 
     if (body.asScript === true) {
-      const script = setupScriptFile(withInstallableNext(await withReadableNextConfig<string>(textFiles)));
+      const script = setupScriptFile(completeNextProject(await withReadableNextConfig<string>(textFiles)));
       logApiCompletion(requestContext, { status: 200 });
       // Streamed, as the ZIP below.
       return new NextResponse(new Blob([script.text]).stream(), {
@@ -114,7 +115,7 @@ export async function POST(req: NextRequest) {
       body.artifactType === "react-app"
         ? await toViteProject(textFiles, { title: textOf(body.artifactTitle), entry: textOf(body.entry), styles })
         : body.artifactType === "nextjs-bundle"
-          ? withInstallableNext(textFiles)
+          ? completeNextProject(textFiles)
           : textFiles;
     const { files, images } = await extractPageImages(project, {
       userId: session?.user?.id,

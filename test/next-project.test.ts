@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderArtifact } from "@/lib/builder/artifacts";
-import { completeCreation, completeNextProject } from "@/lib/builder/next-project";
+import { completeCreation, completeNextProject, isClientFile } from "@/lib/builder/next-project";
 
 const pkg = (dependencies: object, devDependencies?: object) => JSON.stringify({ dependencies: { next: "^14.2.0", react: "^18", ...dependencies }, devDependencies });
 const packagesOf = (files: Record<string, string>) => {
@@ -8,6 +8,13 @@ const packagesOf = (files: Record<string, string>) => {
   return { ...dependencies, ...devDependencies };
 };
 const PAGE = "export default function Page() {\n  return <main className=\"p-4\">Hello</main>;\n}\n";
+
+describe("isClientFile", () => {
+  it("reads past the comments, however many", () => {
+    expect(isClientFile('// a\n/* b */\n\n"use client";')).toBe(true);
+    for (const code of ["", "  ", "// a", "/* open", 'const a = "use client";', `${"/**/\n".repeat(200_000)}x`]) expect(isClientFile(code)).toBe(false);
+  }, 2_000);
+});
 
 describe("completeNextProject", () => {
   it("gives Tailwind its settings, and only once", () => {

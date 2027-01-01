@@ -1,5 +1,5 @@
 import { type BuilderArtifact } from "@/lib/builder/artifacts";
-import { readPackageJson } from "@/lib/builder/next-config";
+import { readPackageJson, withInstallableNext } from "@/lib/builder/next-config";
 
 type Files = Record<string, string>;
 type Versions = Record<string, string>;
@@ -37,17 +37,34 @@ const CLIENT_CODE =
 /** What a client file may not hold. */
 const SERVER_CODE =
   /\bexport\s+(?:const\s+(?:metadata|viewport|dynamic|revalidate)\b|(?:async\s+)?function\s+generate\w+|default\s+async\b)|["']use server["']|["'](?:server-only|next\/headers|(?:node:)?fs(?:\/promises)?)["']/;
-const CLIENT_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use client["']/;
+/**
+ * Whether the file starts with "use client", after its comments. Read step by step: one expression
+ * for all of it takes minutes on a file that starts with forty comments.
+ */
+export function isClientFile(code: string): boolean {
+  const next = /\s*(?:\/\/[^\n]*|(\/\*)|(["']use client["']))?/y;
+  for (;;) {
+    const from = next.lastIndex;
+    const match = next.exec(code);
+    if (match?.[2]) return true;
+    if (match?.[1]) {
+      const end = code.indexOf("*/", next.lastIndex);
+      if (end < 0) return false;
+      next.lastIndex = end + 2;
+    } else if (!match || next.lastIndex === from) return false;
+  }
+}
+
 /** The directive without its first quote, as the model often writes it: nothing compiles. */
 const BROKEN_DIRECTIVE = /^\s*use client["']\s*;?/;
 
 function withClientDirective(code: string): string {
   const mended = code.replace(BROKEN_DIRECTIVE, '"use client";');
   // Next.js refuses metadata in a client file, and this one has no need to be one.
-  if (CLIENT_DIRECTIVE.test(mended) && /^export const metadata\b/m.test(mended) && !CLIENT_CODE.test(mended)) {
+  if (isClientFile(mended) && /^export const metadata\b/m.test(mended) && !CLIENT_CODE.test(mended)) {
     return mended.replace(/["']use client["']\s*;?\s*/, "");
   }
-  if (CLIENT_DIRECTIVE.test(mended) || !CLIENT_CODE.test(mended) || SERVER_CODE.test(mended)) return mended;
+  if (isClientFile(mended) || !CLIENT_CODE.test(mended) || SERVER_CODE.test(mended)) return mended;
   return `"use client";\n\n${mended}`;
 }
 
@@ -144,13 +161,6 @@ function withPackages(files: Files, setup: Versions): Files {
     // The settings above are for this major version.
     if (/\d+/.exec(list[name] ?? "")?.[0] !== /\d+/.exec(version)?.[0]) list[name] = version;
   }
-  if (Object.keys(files).some((path) => /\.tsx?$/.test(path))) {
-    // Next.js installs them by itself when they are missing, and stops when that fails.
-    const react = /\d+/.exec(dependencies.react ?? "")?.[0] ?? "19";
-    for (const [name, version] of Object.entries({ typescript: "^5", "@types/node": "^22", "@types/react": `^${react}` })) {
-      if (!dependencies[name] && !devDependencies[name]) devDependencies[name] = version;
-    }
-  }
   if (before === JSON.stringify([dependencies, devDependencies])) return {};
   return { "package.json": `${JSON.stringify({ ...pkg, dependencies, devDependencies }, null, 2)}\n` };
 }
@@ -167,9 +177,12 @@ export function completeNextProject(files: Files): Files {
     Object.entries(files).map(([path, code]) => [path, SOURCE.test(path) && !SETTINGS.test(path) && typeof code === "string" ? withClientDirective(code) : code]),
   );
   const tailwind = tailwindSetup(sources, { ...pkg.dependencies, ...pkg.devDependencies } as Versions);
-  const completed = { ...sources, ...tailwind.files, ...withAlias(sources), ...withPackages(sources, tailwind.packages) };
-  // Next.js 14 with React 19, for instance: npm refuses the pair, and it works.
-  completed[".npmrc"] ??= "legacy-peer-deps=true\n";
+  const completed = withInstallableNext<string>({
+    ...sources,
+    ...tailwind.files,
+    ...withAlias(sources),
+    ...withPackages(sources, tailwind.packages),
+  });
   const isSame = Object.keys(completed).length === Object.keys(files).length && Object.entries(completed).every(([path, code]) => files[path] === code);
   return isSame ? files : completed;
 }
