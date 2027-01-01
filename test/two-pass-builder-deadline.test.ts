@@ -26,7 +26,7 @@ const usage = {
 };
 
 /** The real SDK with a scripted model: each call writes its text, then ends after `ms`. */
-function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number) {
+function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number, qualityRetryThreshold = 0) {
   let n = 0;
   const model = new MockLanguageModelV4({
     doStream: async ({ abortSignal }) => {
@@ -60,7 +60,7 @@ function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, 
     provider: "google",
     modelMessages: [{ role: "user", content: "Build a page" }],
     systemPrompt: "system",
-    qualityRetryThreshold: 0,
+    qualityRetryThreshold,
     shouldPersist: true,
     userId: "u",
     chatId: "c",
@@ -76,6 +76,18 @@ async function finish({ stream }: ReturnType<typeof build>) {
   const reader = stream.getReader();
   while (!(await reader.read()).done);
   return mocks.saveMessage.mock.calls[0]?.[0].content as string;
+}
+
+/** Each step said to the page: "!" when the one before it gave nothing to use. */
+async function stepsOf({ stream }: ReturnType<typeof build>) {
+  const steps: string[] = [];
+  for (const reader = stream.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) return steps;
+    if (value.type !== "data-build-step") continue;
+    const { pass, previousFailed } = value.data as { pass: string; previousFailed: boolean };
+    steps.push(previousFailed ? `!${pass}` : pass);
+  }
 }
 
 beforeEach(() => {
@@ -159,6 +171,60 @@ describe("the builder answers before the platform stops the request", () => {
     expect(await finish(run)).toBe(BUILDER_INCOMPLETE_TEXT.length);
     expect(mocks.recordModelUsage).toHaveBeenCalledOnce();
     expect(mocks.recordModelUsage.mock.calls[0][0].usage.inputTokens).toBeGreaterThan(0);
+  });
+});
+
+describe("a step that gave nothing to use is not said to be done", () => {
+  const good = { text: page("Good"), ms: 1 };
+  const list = { text: "- better", ms: 1 };
+  const unreadable = { text: UNREADABLE, ms: 1 };
+  const app = (code: string) => ({
+    text: `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", title: "App", payload: { files: { "a.js": code } } } })}</quill-artifact>`,
+    ms: 1,
+  });
+  const never = () => new AbortController().signal;
+  const soon = () => {
+    const cut = new AbortController();
+    setTimeout(() => cut.abort(new DOMException("Too long", "TimeoutError")), 20);
+    return cut.signal;
+  };
+  const brokenCode = () =>
+    vi.mocked(validateGeneratedModule).mockResolvedValueOnce({ success: false, exitCode: 1, issues: [{ file: "a.js", kind: "syntax", message: "TS1005" }] });
+
+  it("a draft that is cut", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(soon);
+    expect(await stepsOf(build([{ text: "<quill-artifact>", ms: 60_000 }, good], 270_000, 0))).toEqual(["draft", "!second-draft"]);
+  });
+
+  it("a draft, then a repair, that cannot be read", async () => {
+    expect(await stepsOf(build([unreadable, unreadable, good], 60_000, 0))).toEqual(["draft", "!repair", "!restart"]);
+  });
+
+  it("a change whose project is lost", async () => {
+    const change = { text: '<quill-changes>{"files":', ms: 1 };
+    expect(await stepsOf(build([change, good], 60_000, 0))).toEqual(["draft", "!restart"]);
+  });
+
+  it("a rewrite that is cut", async () => {
+    brokenCode();
+    vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(never).mockImplementationOnce(never).mockImplementationOnce(soon);
+    const run = build([app("draft"), list, { ...app("cut"), ms: 60_000 }, app("repaired")], 60_000);
+    expect(await stepsOf(run)).toEqual(["draft", "critic", "rewrite", "!validation-repair"]);
+  });
+
+  it("a rewrite that cannot be read, when the draft can", async () => {
+    expect(await stepsOf(build([good, list, unreadable, good], 60_000, undefined, undefined, 101))).toEqual(["draft", "critic", "rewrite", "!quality-retry"]);
+  });
+
+  it("a quality retry that cannot be read", async () => {
+    brokenCode();
+    const run = build([app("draft"), list, app("better"), unreadable, app("repaired")], 60_000, undefined, undefined, 101);
+    expect(await stepsOf(run)).toEqual(["draft", "critic", "rewrite", "quality-retry", "!validation-repair"]);
+  });
+
+  it("but the critic is, when its list was cut and is used", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(never).mockImplementationOnce(soon);
+    expect(await stepsOf(build([good, { ...list, ms: 60_000 }, good], 60_000))).toEqual(["draft", "critic", "rewrite"]);
   });
 });
 

@@ -636,6 +636,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           prompt: buildBuilderCriticPrompt(safeUserInput, requestedBuilderTarget, draftText),
         }, improveUntil);
         if (!hasRoomFor(fullPassMs)) return null;
+        // A list that was cut is used all the same.
+        if (critic.text.trim()) previousFailed = false;
         return runPass("rewrite", {
           system: systemPrompt,
           prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText, draftProject !== null),
@@ -663,6 +665,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       // The draft is a whole answer too: when it can be read, it is better than an unreadable rewrite.
       if (!artifact && !rewriteStop) {
+        previousFailed = true;
         artifact = draftArtifact;
         if (artifact) finalText = draftText;
       }
@@ -719,6 +722,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
           const retriedArtifact = retry.incomplete ? null : isProject(artifact) ? readImprovement(retry.text, artifact) : readCreation(retry.text, null, request);
+          if (!retriedArtifact) previousFailed = true;
           if (retriedArtifact) {
             const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({

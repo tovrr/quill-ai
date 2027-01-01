@@ -31,18 +31,20 @@ export function BuildSteps({ progress }: { progress: BuildProgress }) {
 
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <ol role="status" className="flex flex-col gap-2">
-        {progress.steps.map(({ pass, failed }, i) => {
-          const Icon = i === last ? ArrowPathIcon : failed ? MinusIcon : CheckIcon;
-          return (
-            <li key={i} className={`flex items-center gap-2.5 ${i === last ? "font-medium text-quill-text" : "text-quill-muted"}`}>
-              <Icon className={`h-4 w-4 shrink-0 ${i === last ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
-              <span>{t(BUILD_STEP_LABELS[pass])}</span>
-              {i < last && <span className="sr-only">{t(failed ? "Not finished" : "Done")}</span>}
-            </li>
-          );
-        })}
-      </ol>
+      <div role="status">
+        <ol className="flex flex-col gap-2">
+          {progress.steps.map(({ pass, failed }, i) => {
+            const Icon = i === last ? ArrowPathIcon : failed ? MinusIcon : CheckIcon;
+            return (
+              <li key={i} className={`flex items-center gap-2.5 ${i === last ? "font-medium text-quill-text" : "text-quill-muted"}`}>
+                <Icon className={`h-4 w-4 shrink-0 ${i === last ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
+                <span>{t(BUILD_STEP_LABELS[pass])}</span>
+                {i < last && <span className="sr-only">{t(failed ? "Not finished" : "Done")}</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       {/* Outside the status: a screen reader would read it every second. */}
       <p className="text-xs tabular-nums text-quill-muted">{t("Working for {time}", { time: elapsed })}</p>
     </div>
