@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/client", () => ({ authClient: { getSession: async () => null } }));
 
 import { LoginForm } from "@/components/auth/LoginForm";
+import { readLoginFields } from "@/lib/auth/login-fields";
 
 const render = (query: string) => {
   address.query = query;
@@ -41,12 +42,48 @@ describe("the fields of /login", () => {
     expect(render("tab=signup")).toMatch(/aria-describedby="password-hint"[\s\S]*<p id="password-hint"/);
   });
 
-  it("can be sent before anything is typed, and the button comes before Google and GitHub", () => {
+  it("are in a post form whose button is disabled in the HTML of the server", () => {
     for (const query of ["", "tab=signup"]) {
       const html = render(query);
-      const submit = html.match(/<button[^>]*type="submit"[^>]*>/);
-      expect(submit?.[0]).not.toMatch(/ disabled=/);
-      expect(submit!.index).toBeLessThan(html.indexOf("Continue with Google"));
+      expect(html.match(/<form[^>]*>/)?.[0]).toContain('method="post"');
+      expect(html.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).toMatch(/ disabled=/);
     }
+  });
+
+  it("come right before the e-mail button, then Google and GitHub", () => {
+    for (const query of ["", "tab=signup"]) {
+      const html = render(query);
+      expect(html.indexOf('type="submit"')).toBeGreaterThan(html.lastIndexOf("<input"));
+      expect(html.indexOf('type="submit"')).toBeLessThan(html.indexOf("Continue with Google"));
+    }
+  });
+});
+
+describe("the values read from the form", () => {
+  const read = (values: Record<string, string>) => {
+    const data = new FormData();
+    for (const [field, value] of Object.entries(values)) data.set(field, value);
+    return readLoginFields(data);
+  };
+
+  it("have a clean address and name, and the password as typed", () => {
+    expect(read({ email: " ana@example.com ", password: " a b c d e ", name: " Ana " })).toEqual({
+      email: "ana@example.com",
+      password: " a b c d e ",
+      name: "Ana",
+    });
+  });
+
+  it("take the start of the address as the name when there is none", () => {
+    for (const name of [{}, { name: "" }, { name: "  " }] as Record<string, string>[]) {
+      expect(read({ email: "ana@example.com", password: "password-1", ...name })?.name).toBe("ana");
+    }
+  });
+
+  it("are null without an address or a password", () => {
+    expect(read({})).toBeNull();
+    expect(read({ email: "  ", password: "password-1" })).toBeNull();
+    expect(read({ email: "ana@example.com" })).toBeNull();
+    expect(read({ email: "ana@example.com", password: "        " })).toBeNull();
   });
 });

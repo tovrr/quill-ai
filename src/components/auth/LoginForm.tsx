@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { QuillLogo } from "@/components/ui/QuillLogo";
 import { EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
@@ -10,10 +10,13 @@ import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
 import { sanitizeReturnPath } from "@/lib/mobile-auth";
 import { SocialSignInButton } from "@/components/auth/SocialSignInButton";
+import { readLoginFields } from "@/lib/auth/login-fields";
 import { loginErrorText, signInFailedText } from "@/lib/auth/social-sign-in";
 import Link from "next/link";
 
 type Tab = "signin" | "signup";
+
+const neverChanges = () => () => {};
 
 export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
   const t = useT();
@@ -25,6 +28,8 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
 
   const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "signup" ? "signup" : "signin");
   const [passwordShown, setPasswordShown] = useState(false);
+  // False in the HTML of the server.
+  const ready = useSyncExternalStore(neverChanges, () => true, () => false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() => loginErrorText(searchParams));
   const [success, setSuccess] = useState("");
@@ -54,11 +59,9 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // Read from the fields, not from a state: a password manager can fill them without an event.
-    const fields = Object.fromEntries(new FormData(e.currentTarget)) as { email: string; name?: string; password: string };
-    const { password } = fields;
-    const email = fields.email.trim();
-    const name = fields.name?.trim();
-    if (!email || !password.trim()) return;
+    const fields = readLoginFields(new FormData(e.currentTarget));
+    if (!fields) return;
+    const { email, password, name } = fields;
     // A browser offers to save a password only from a password field.
     setPasswordShown(false);
     setLoading(true);
@@ -69,7 +72,7 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
       if (tab === "signup") {
         const { error: signUpError } = await authClient.signUp.email({
           email,
-          name: name || email.split("@")[0],
+          name,
           password,
         });
 
@@ -139,7 +142,7 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
             ))}
           </div>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4">
             {tab === "signup" && (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="name" className="text-xs font-medium text-quill-muted">
@@ -217,7 +220,7 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={!ready || loading}
               className="h-11 w-full rounded-xl bg-quill-accent text-sm font-semibold text-white shadow-lg shadow-[var(--color-quill-glow-22)] hover:bg-quill-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {loading
