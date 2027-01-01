@@ -19,9 +19,11 @@ export const FACT_RULES = [
   "- A fact the user did not give is unknown: figures, ratings, reviews, quotes, names of customers, partners or staff, awards, years, prices, guarantees, delivery times, addresses, phone numbers, e-mails, opening hours.",
   "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Number of customers], [Uptime], [Price], [Customer quote], [Phone number] in English, [Nombre de clients], [Prix], [Avis client], [Numéro de téléphone] in French. Keep it visible, never in a comment.",
   "- A statistic is a label with its caption: [Number of customers] customers, [Uptime] uptime, [Support hours] support. Write no sentence that says how many customers there are.",
-  "- Every quote and every customer name the user did not give is a label: three review cards hold three times [Customer quote] and [Customer name], never one label beside two written reviews.",
+  "- Every quote and every customer name the user did not give is a label: three review cards hold three times [Customer quote] and [Customer name], never one label beside two written reviews. Put no stars beside a label: they are a rating nobody gave.",
+  "- What the business does, repairs, sells or accepts is a fact too. For a service the user names, say that it exists and no more: not the parts, brands, models, delays or conditions it covers. An answer to a customer's question that the user did not give is a label: [Answer], [Réponse].",
+  "- In a change, every text that the user does not ask to change stays word for word. That includes a text to fill in, such as \"Price to be added\" or \"Prix à indiquer\": leave it, and put no label in its place.",
   "- Labels go only where the request needs the fact. Never add a block to hold them, and give none to an app that shows no fact about a business.",
-  "- When the user leaves the content open, prefer sections that need no unknown fact: the services, how it works, answers to common questions, contact. Describe them in plain words, without a promise or a figure.",
+  "- When the user leaves the content open, prefer sections that need no unknown fact: the services, how it works, contact. Describe them in plain words, without a promise or a figure.",
   "- A section the user names, such as statistics, pricing or testimonials, follows the same rule: its figures, prices and quotes are labels until the user gives them.",
   "- Made-up content is fine in three cases: the sample rows of an app or a dashboard, a business the user calls fictional or a demo, and content the user asks you to invent. A brand name you chose yourself does not make the business fictional.",
 ].join("\n");
@@ -42,8 +44,9 @@ export const KEEP_FACTS_RULE = [
   "Facts about the user's business, product or person:",
   "- The draft was written from the whole chat, and you see only its last message. Keep every fact of the draft as it is.",
   "- A label in square brackets, such as [Phone number], [Price] or [Customer quote], is finished work: the user fills it in. Never put a figure, a price, a quote or a name in its place, and never report it as missing or incomplete, also in a section the request names.",
-  "- A quote signed [Customer name] has no author, so it was made up: put [Customer quote], or the same label in the language of the page, in its place.",
-  "- What you add follows the same rule: a figure, rating, review, quote, name, price, guarantee, address, opening hours or contact detail that is in neither the request nor the draft is a label.",
+  "- A quote signed [Customer name] has no author, so it was made up: put [Customer quote], or the same label in the language of the page, in its place, without stars.",
+  "- A text to fill in, such as \"Price to be added\" or \"Prix à indiquer\", stays word for word too: put neither a fact nor a label in its place.",
+  "- What you add follows the same rule: a figure, rating, review, quote, name, price, guarantee, address, opening hours or contact detail that is in neither the request nor the draft is a label. So is an answer to a customer's question, and what a service covers.",
 ].join("\n");
 
 /** "Next.js", "nextjs14", "next-js". Not "Next JS": "my next JS game" is written the same, so the model decides. */

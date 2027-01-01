@@ -26,6 +26,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
@@ -103,7 +104,7 @@ export const maxDuration = 300;
 const BUILDER_CLOSING_MS = 30_000;
 /** A creation that can be shown is no longer improved after this time: nobody waits minutes for it. */
 const BUILDER_IMPROVE_MS = 75_000;
-/** An answer in the chat still ends after this time, tool steps included. */
+/** An answer in the chat still ends after this time, tool steps included, unless it may hold a whole page. */
 const CHAT_LIMIT_MS = 60_000;
 /** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
 const STREAM_ERROR_TEXT = "An error occurred.";
@@ -733,6 +734,14 @@ export async function POST(req: Request) {
       }
     }
 
+    // The word rule misses many changes, as "my number is 02 123 45 67": the model that answers decides.
+    // Not when the page was left out of a long chat: the model would write another one.
+    const mayChangePage =
+      !canvasIntent.build &&
+      !requestedCanvasBuildIntent &&
+      !killer &&
+      builderSession.lastArtifactType === "page" &&
+      contextMessages.some((message) => message.role === "assistant" && JSON.stringify(message.content).includes("<quill-artifact>"));
     if (canvasBuildIntent) {
       systemPromptParts.push(
         buildCanvasArtifactPrompt(
@@ -768,6 +777,7 @@ export async function POST(req: Request) {
       // Last, so that it is the closest to the question. Not for build requests: the builder could
       // write the sentence about the format into the page.
       systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
+      if (mayChangePage) contextMessages = withRules(contextMessages, OPEN_PAGE_RULES);
     }
 
     const systemPrompt = systemPromptParts.join("\n\n");
@@ -965,7 +975,7 @@ export async function POST(req: Request) {
         mode: selectedMode,
         done: stepUsages,
       });
-    const abortSignal = callSignal(requestContext.startedAt + CHAT_LIMIT_MS, stopSignal);
+    const abortSignal = callSignal(requestContext.startedAt + (mayChangePage ? maxDuration * 1000 - BUILDER_CLOSING_MS : CHAT_LIMIT_MS), stopSignal);
     const streamParams = {
       model: resolvedModel.model,
       abortSignal,

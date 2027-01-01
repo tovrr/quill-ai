@@ -63,6 +63,7 @@ import { FACT_RULES, PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
+import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
   new Request("http://localhost/api/chat", {
@@ -113,6 +114,36 @@ describe("chat route: chat or Canvas", () => {
     expect(modelMessages.at(-1).content.at(-1).text).toBe(`\n\n${FACT_RULES}`);
     // The next passes get the instructions and the request alone: there a fact given earlier would look unknown.
     expect(systemPrompt + userInput).not.toContain(FACT_RULES);
+  });
+
+  describe("a message that no word rule reads as a change", () => {
+    const PAGE = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","title":"Shop","payload":{"html":"<p>Prix à indiquer</p>"}}}</quill-artifact>';
+    const message = (role: string, text: string) => ({ id: `${role}-${text.length}`, role, parts: [{ type: "text", text }] });
+    const ask = async (text: string, lastArtifactType?: string, answer = PAGE) => {
+      await POST(chatRequest(text, { builderSession: { lastArtifactType }, messages: [message("user", "Un site"), message("assistant", answer), message("user", text)] }));
+      return mocks.streamText.mock.calls.at(-1)![0];
+    };
+    beforeEach(() => mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false }));
+
+    it("lets the model decide, with the page and the fact rules, and time for a whole page", async () => {
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+      const { messages, system } = await ask("Mon numéro est le 02 123 45 67", "page");
+      expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
+      expect(JSON.stringify(messages)).toContain("Prix à indiquer</p>");
+      expect(messages.at(-1).content.map((part: { text: string }) => part.text)).toEqual(["Mon numéro est le 02 123 45 67", `\n\n${OPEN_PAGE_RULES}`]);
+      expect(system).not.toContain(OPEN_PAGE_RULES);
+      expect(Math.max(...timeout.mock.calls.map(([ms]) => ms))).toBeGreaterThan(200_000);
+    });
+
+    it.each([
+      ["no creation open", undefined, PAGE],
+      ["an app open", "react-app", PAGE],
+      ["a page that left the context", "page", "Voilà"],
+    ])("changes nothing with %s", async (_name, type, answer) => {
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+      expect(JSON.stringify((await ask("Mon numéro est le 02 123 45 67", type, answer)).messages)).not.toContain("has a page open");
+      expect(Math.max(0, ...timeout.mock.calls.map(([ms]) => ms))).toBeLessThanOrEqual(60_000);
+    });
   });
 
   it.each([
