@@ -22,7 +22,7 @@ export function withTrialProUsed(stream: ReadableStream<UIMessageChunk>): Readab
   );
 }
 
-export type TrialNoticeFacts = { kind: "ending" | "ended" | "pro-used"; userId: string; email: string; endsAt?: string };
+export type TrialNoticeFacts = { kind: "ending" | "ended" | "used" | "pro-used"; userId: string; email: string; endsAt?: string };
 
 /** What /api/me/entitlements says about the trial, as the message to show in the chat, or null. */
 export function trialNoticeOf(account: {
@@ -31,9 +31,11 @@ export function trialNoticeOf(account: {
   trialDaysLeft?: number;
   trialEndsAt?: string;
   trialEnded?: boolean;
+  trialUsed?: boolean;
 }): TrialNoticeFacts | null {
   const { userId, email = "", trialDaysLeft, trialEndsAt } = account;
   if (!userId) return null;
+  if (account.trialUsed) return { kind: "used", userId, email };
   if (account.trialEnded) return { kind: "ended", userId, email };
   if (trialDaysLeft === undefined || trialDaysLeft > DAYS_BEFORE_END || !trialEndsAt) return null;
   return { kind: "ending", userId, email, endsAt: trialEndsAt };

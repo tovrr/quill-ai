@@ -911,6 +911,7 @@ export default function AgentPage() {
           trialDaysLeft?: number;
           trialEndsAt?: string;
           trialEnded?: boolean;
+          trialUsed?: boolean;
           userId?: string;
           email?: string;
           confirmEmail?: boolean;
