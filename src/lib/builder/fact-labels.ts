@@ -110,9 +110,10 @@ const wordsOf = (text: string) => text.toLowerCase().normalize("NFD").replace(/\
 const numbersOf = (text: string) => (text.match(/\d+/g) ?? []).map(Number).filter((number) => number > 0);
 
 /**
- * Whether a changed page fills a label with something the user did not give. Unlike a later pass of
- * the builder, a change may fill one ("my number is 02 123 45 67") or remove its section. Refused:
- * a number that is neither in the page nor in the user's messages, or a text that takes no word from them.
+ * Whether a changed page fills a label with something the user does not seem to have given. Unlike a
+ * later pass of the builder, a change may fill one ("my number is 02 123 45 67") or remove its section.
+ * Found: a number that is neither in the page nor in the user's messages, or a text that takes no
+ * word from them. Only good for a remark: a fact written another way is found too.
  */
 export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, userText: string): boolean {
   if (!losesLabels(before, after)) return false;

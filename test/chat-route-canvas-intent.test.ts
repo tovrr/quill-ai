@@ -65,7 +65,7 @@ import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { saveMessage } from "@/lib/data/db-helpers";
 import * as budgets from "@/lib/chat/budget-reservations";
-import { PAGE_NOT_CHANGED_TEXT } from "@/lib/builder/open-page";
+import { PAGE_TO_CHECK_TEXT } from "@/lib/agent/incomplete-answer";
 import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
@@ -140,16 +140,29 @@ describe("chat route: chat or Canvas", () => {
       expect(longest).toBeLessThanOrEqual(120_000);
     });
 
-    it("does not save a page in which the model made up a price", async () => {
+    it("keeps a page in which a price was filled, and asks to check it", async () => {
       vi.mocked(saveMessage).mockClear();
       mocks.session = { user: { id: "u1", email: "a@example.com" } };
       const withPrice = (price: string) => PAGE.replace("Prix à indiquer", price);
-      const { onFinish } = await ask("Passe le vert en orange", "page", withPrice("[Prix]"));
-      const finish = (text: string) => onFinish({ text, finishReason: "stop", steps: [{}], content: [], totalUsage: {} });
-      await finish(withPrice("49 €"));
-      expect(vi.mocked(saveMessage).mock.calls.at(-1)![0].content).toBe(PAGE_NOT_CHANGED_TEXT);
-      await finish(withPrice("[Prix]"));
-      expect(vi.mocked(saveMessage).mock.calls.at(-1)![0].content).toBe(withPrice("[Prix]"));
+      const sent = async (answer: string) => {
+        mocks.streamText.mockImplementationOnce((params) => {
+          params.onChunk({ chunk: { type: "text-delta", text: answer } });
+          const chunks = [{ type: "start-step" }, { type: "text-delta", id: "0", delta: answer }, { type: "finish-step" }, { type: "finish", finishReason: "stop" }];
+          return { toUIMessageStream: () => new ReadableStream({ start: (c) => (chunks.forEach((chunk) => c.enqueue(chunk)), c.close()) }) };
+        });
+        const messages = [message("user", "Un site"), message("assistant", withPrice("[Prix]")), message("user", "Passe le vert en orange")];
+        const response = await POST(chatRequest("", { builderSession: { lastArtifactType: "page" }, messages }));
+        const { onFinish } = mocks.streamText.mock.calls.at(-1)![0];
+        await onFinish({ text: answer, finishReason: "stop", steps: [{}], content: [], totalUsage: {} });
+        return { shown: await response.text(), saved: vi.mocked(saveMessage).mock.calls.at(-1)![0].parts };
+      };
+      const filled = await sent(withPrice("49 €"));
+      expect(filled.shown).toContain("49 €");
+      expect(filled.shown).toContain(PAGE_TO_CHECK_TEXT);
+      expect(filled.saved).toEqual([withPrice("49 €"), PAGE_TO_CHECK_TEXT].map((text) => ({ type: "text", text })));
+      const kept = await sent(withPrice("[Prix]"));
+      expect(kept.shown).not.toContain(PAGE_TO_CHECK_TEXT);
+      expect(kept.saved).toHaveLength(1);
     });
 
     it("reserves the cost of a whole page", async () => {

@@ -26,7 +26,7 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { createPageCheck, pageInContext, withPageCheck } from "@/lib/builder/open-page";
+import { answerFillsLabels, pageInContext } from "@/lib/builder/open-page";
 import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
@@ -96,6 +96,7 @@ import {
   CHAT_INCOMPLETE_TEXT,
   incompleteReason,
   logIncompleteAnswer,
+  PAGE_TO_CHECK_TEXT,
   withNoticePart,
   type FinishInfo,
 } from "@/lib/agent/incomplete-answer";
@@ -969,11 +970,8 @@ export async function POST(req: Request) {
       });
     contextMessages = withClosedBuild(contextMessages, textMsgs);
     const userText = textMsgs.filter((message) => message.role === "user").map((message) => message.content).join("\n");
-    const checkPage = pageToChange
-      ? createPageCheck(pageToChange, userText, () =>
-          console.warn(JSON.stringify({ event: "chat.filled_labels", provider: resolvedModel.provider, model: resolvedModel.modelId })),
-        )
-      : (text: string) => text;
+    const pageNote = (answer: string) =>
+      pageToChange && !loopGuard.stopReason() && answerFillsLabels(pageToChange, answer, userText) ? PAGE_TO_CHECK_TEXT : null;
     // One text per step, the last one still being written, and the usage of the steps that ended.
     const stepTexts = [""];
     const stepUsages: LanguageModelUsage[] = [];
@@ -1047,8 +1045,8 @@ export async function POST(req: Request) {
             steps: await Promise.resolve(result.steps).then((steps) => steps.length, () => 0),
           });
           if (reason) logCut(reason);
-          const incompleteNotice = reason ? CHAT_INCOMPLETE_TEXT[reason] : null;
-          const answerText = checkPage(sanitizeAssistantOutputText(rawText));
+          const incompleteNotice = reason ? CHAT_INCOMPLETE_TEXT[reason] : pageNote(rawText);
+          const answerText = sanitizeAssistantOutputText(rawText);
           const sanitizedText = withLoopGuardNotice(
             answerText || (incompleteNotice ? "" : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT),
             loopGuard.stopReason(),
@@ -1135,8 +1133,8 @@ export async function POST(req: Request) {
           }
 
           const answer = withNoticePart(
-            withLoopGuardNotice(checkPage(text ?? ""), loopGuard.stopReason()),
-            reason ? CHAT_INCOMPLETE_TEXT[reason] : null,
+            withLoopGuardNotice(text ?? "", loopGuard.stopReason()),
+            reason ? CHAT_INCOMPLETE_TEXT[reason] : pageNote(text ?? ""),
           );
 
           // Before the answer is saved: its cost counts even if that fails.
@@ -1164,26 +1162,27 @@ export async function POST(req: Request) {
     });
 
     logApiCompletion(requestContext, { status: 200 });
-    const answerStream = result.toUIMessageStream({
-      originalMessages,
-      // Also called for tool errors and invalid tool calls, which are not server failures:
-      // real stream errors are reported by streamText's onError above. The text goes to the
-      // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
-      onError: (error) => {
-        // The error can get here before streamText's onError has run.
-        noteFileRefusal(error);
-        return toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT;
-      },
-    });
     return respond(
       appendIncompleteNotice(
-        pageToChange ? withPageCheck(answerStream, checkPage) : answerStream,
+        result.toUIMessageStream({
+          originalMessages,
+          // Also called for tool errors and invalid tool calls, which are not server failures:
+          // real stream errors are reported by streamText's onError above. The text goes to the
+          // browser: the raw message can hold SQL, ids or chat text, so send the generic one.
+          onError: (error) => {
+            // The error can get here before streamText's onError has run.
+            noteFileRefusal(error);
+            return toolApprovalErrorMessage(error) ?? STREAM_ERROR_TEXT;
+          },
+        }),
         ({ errorText, ...info }) => {
           // A refused tool approval has its own error text, which says what to do.
           if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
           if (errorText !== undefined && fileRefusal) return fileRefusal;
           const reason = cutReason(info);
-          return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
+          if (reason) return loopGuard.notice() ?? CHAT_INCOMPLETE_TEXT[reason];
+          // Nothing after a request for approval: the browser goes on only when it is the last step.
+          return loopGuard.notice() ?? (info.awaitingApproval ? null : pageNote(stepTexts.findLast((text) => text.trim()) ?? ""));
         },
       ),
     );
