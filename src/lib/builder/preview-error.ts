@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { withRules } from "@/lib/builder/request-rules";
 
 /**
  * An error of a creation that ran in the preview, and the message that hands it to the builder.
@@ -94,9 +95,5 @@ export function fixPreviewErrorPrompt(request: string, isReactApp = false): stri
  * They also have it among the instructions, but there the model often gave the same code again.
  */
 export function withPreviewErrorAdvice(messages: ModelMessage[], request: string, isReactApp: boolean): ModelMessage[] {
-  const last = messages.at(-1);
-  if (!isPreviewErrorRequest(request) || last?.role !== "user") return messages;
-  const advice = `\n\n${fixPreviewErrorPrompt(request, isReactApp)}`;
-  const content = typeof last.content === "string" ? last.content + advice : [...last.content, { type: "text" as const, text: advice }];
-  return [...messages.slice(0, -1), { ...last, content }];
+  return isPreviewErrorRequest(request) ? withRules(messages, fixPreviewErrorPrompt(request, isReactApp)) : messages;
 }
