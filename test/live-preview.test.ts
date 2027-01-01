@@ -257,7 +257,7 @@ describe("allowPreviewHost", () => {
 it("gives Next.js 14 no TypeScript config", async () => {
   const packageJson = '{"dependencies":{"next":"^14.1.0"}}';
   const files = await allowPreviewHost({ "next.config.ts": "export default {}", "package.json": packageJson }, HOST);
-  expect(Object.keys(files).sort()).toEqual(["next.config.mjs", "next.config.original.mjs", "package.json"]);
+  expect(Object.keys(files).sort()).toEqual([".npmrc", "next.config.mjs", "next.config.original.mjs", "package.json"]);
 });
 
 it("frames only the site itself and E2B sandboxes, and sends one policy only", async () => {

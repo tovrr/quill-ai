@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveInside, validateGeneratedModule, VALIDATION_LIMITS } from "@/lib/tools/validator";
+import { resolveInside, validateGeneratedModule, validatePageScripts, VALIDATION_LIMITS } from "@/lib/tools/validator";
 
 const marker = path.join(os.tmpdir(), `quill-validator-pwned-${process.pid}`);
 afterEach(() => fs.rmSync(marker, { force: true }));
@@ -122,7 +122,7 @@ describe("validateGeneratedModule: packages of a React app", () => {
   const files = {
     "src/main.jsx": 'import React from "react";\nimport { createRoot } from "react-dom/client";\nimport { v4 } from "uuid";\nimport { useDrag } from "@dnd/core";\nimport "./a.css";\nimport x from "@/lib/x";',
     "src/a.css": "",
-    "src/again.js": 'import { v4 } from "uuid"; import { v5 } from "uuid";',
+    "src/again.js": 'import { a } from "nanoid"; import { b } from "nanoid";',
     "vite.config.js": 'import { defineConfig } from "vite";',
     "src/my types.d.ts": 'import type { X } from "x";\nexport type Y = X;',
     "src/App.test.jsx": 'import { render } from "@testing-library/react";',
@@ -133,9 +133,8 @@ describe("validateGeneratedModule: packages of a React app", () => {
     expect(success).toBe(false);
     expect(issues?.map(({ file, kind, message }) => [file, kind, /"(.+)"/.exec(message)?.[1]])).toEqual([
       ["src/main.jsx", "import", "@/lib/x"],
-      ["src/main.jsx", "import", "uuid"],
       ["src/main.jsx", "import", "@dnd/core"],
-      ["src/again.js", "import", "uuid"],
+      ["src/again.js", "import", "nanoid"],
     ]);
   });
 
@@ -154,6 +153,43 @@ describe("validateGeneratedModule: packages of a React app", () => {
 
   it("does not check those of a Next.js project, which installs them", async () => {
     expect((await validateGeneratedModule(files)).success).toBe(true);
+  });
+});
+
+describe("validateGeneratedModule: a Next.js project", () => {
+  const check = (files: Record<string, string>) => validateGeneratedModule({ "package.json": '{"dependencies":{"next":"^16"}}', ...files });
+
+  it("reports an @ import without its file, and metadata in a client file", async () => {
+    const { issues } = await check({
+      "app/layout.tsx": '"use client";\nimport { cn } from "@/lib/utils";\nexport const metadata = { title: 1 };',
+      "app/page.tsx": 'import { a } from "@/lib/a";\nimport type { B } from "@/types";\nexport default a as B;',
+      "src/lib/a.ts": "export const a = 1;",
+    });
+    expect(issues?.map(({ file, message }) => [file, /metadata|@\/[\w/]+/.exec(message)?.[0]])).toEqual([["app/layout.tsx", "metadata"], ["app/layout.tsx", "@/lib/utils"]]);
+  });
+
+  it("does not guess the folder of an alias of its own", async () => {
+    expect(await check({ "tsconfig.json": '{"compilerOptions":{"paths":{"@/*":["./code/*"]}}}', "app/page.tsx": 'import "@/x";' })).toMatchObject({ success: true });
+  });
+});
+
+describe("validatePageScripts", () => {
+  it("finds the quote that stops a script, with its line in the page", async () => {
+    const { success, issues } = await validatePageScripts("<html>\n<script>\nlet a = 1;\nalert('Format d'email');\n</script></html>");
+    expect(success).toBe(false);
+    expect(issues?.[0]).toMatchObject({ file: "index.html", line: 4, kind: "syntax" });
+  });
+
+  it("accepts a good page, and does not read what is not its own JavaScript", async () => {
+    const page = [
+      '<script>const t = `a ${1}`; onload = () => { document.title = "l\'email"; };</script>',
+      '<script type="module">await 1; export const a = 1;</script>',
+      '<script type="application/ld+json">{ not js }</script>',
+      '<script type="text/babel">const a = <p>;</script>',
+      '<script src="https://x.test/a.js">{{</script>',
+      "<!-- <script>let let;</script> -->",
+    ].join("\n");
+    expect(await validatePageScripts(page)).toMatchObject({ success: true });
   });
 });
 

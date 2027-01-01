@@ -61,7 +61,7 @@ describe("isolated preview of generated pages", () => {
   it("links a React file to the local files it imports, stylesheets included", async () => {
     const files = {
       "src/index.js": 'import App from "./App";\nApp();',
-      "src/App.js": 'import React from "react";\nimport "./App.css";\nexport default () => React;',
+      "src/App.js": 'import React from "react";\nimport "./App.css";\nimport { v4 } from "uuid";\nexport default () => React;',
       "src/App.css": "h1 { color: red }",
     };
     const script = generatePreviewHtml(files, "src/index.js").match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
@@ -79,10 +79,12 @@ describe("isolated preview of generated pages", () => {
       },
       { createObjectURL: (blob: { parts: string[] }) => `blob:${modules.push(blob.parts[0]) - 1}` },
     );
-    expect(modules).toHaveLength(3);
-    expect(modules[1]).toContain('import React from "react"');
-    expect(modules[1]).toContain('import "blob:0"');
-    expect(modules[2]).toContain('from "blob:1"');
+    expect(modules).toHaveLength(4);
+    expect(modules.find((code) => code.includes("v4 as v1"))).toContain("crypto.randomUUID()");
+    const app = modules.findIndex((code) => code.includes('import React from "react"'));
+    expect(modules[app]).toMatch(/import \{ v4 \} from "blob:[01]"/);
+    expect(modules[app]).toMatch(/import "blob:[01]"/);
+    expect(modules[3]).toContain(`from "blob:${app}"`);
     // The app cannot start here (there is no page), and the user's app is told so.
     await vi.waitFor(() => expect(postMessage).toHaveBeenCalled());
     expect(postMessage.mock.calls[0][0]).toMatchObject({ type: PREVIEW_ERROR_MESSAGE, error: expect.stringMatching(/^Preview error: /) });

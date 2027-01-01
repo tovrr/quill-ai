@@ -88,6 +88,21 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           Object.defineProperty(methods, "length", { get: function () { return Object.keys(this).length; } });
           Object.defineProperty(window, name, { configurable: true, value: Object.create(methods) });
         }
+        // The browser opens no box of its own here, and a button that only calls one looks broken. The
+        // text shows in the page, and a question is answered yes: nothing outlives the preview.
+        function showMessage(text) {
+          if (!document.body) return;
+          var box = document.createElement("div");
+          box.setAttribute("role", "status");
+          box.style.cssText = "position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);max-width:min(90vw,420px);box-sizing:border-box;padding:12px 16px;border-radius:10px;background:#18181b;color:#fff;font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;box-shadow:0 8px 30px rgba(0,0,0,.35);cursor:pointer";
+          box.textContent = String(text).slice(0, 500);
+          var last = document.querySelector("[data-nirlo-message]");
+          if (last) last.remove();
+          box.setAttribute("data-nirlo-message", "");
+          box.onclick = function () { box.remove(); };
+          document.body.appendChild(box);
+          setTimeout(function () { box.remove(); }, 5000);
+        }
         function receive(event) {
           if (event.source !== window.parent || event.origin !== appOrigin) return;
           var data = event.data;
@@ -104,6 +119,8 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           });
           keepInMemory("localStorage");
           keepInMemory("sessionStorage");
+          window.alert = function (text) { showMessage(text === undefined ? "" : text); };
+          window.confirm = function (text) { showMessage(text === undefined ? "" : text); return true; };
           document.write(data.html);
           document.close();
           document.addEventListener("click", submitWithoutNavigation);

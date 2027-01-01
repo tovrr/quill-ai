@@ -9,11 +9,12 @@ import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
+import { completeCreation } from "@/lib/builder/next-project";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { paleTitles } from "@/lib/builder/pale-title";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
-import { validateGeneratedModule, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
+import { validateGeneratedModule, validatePageScripts, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
 import { classifyRewrite, type RewriteStop } from "@/lib/agent/loop-guards";
 import {
   BUILDER_INCOMPLETE_TEXT,
@@ -203,13 +204,16 @@ export function buildValidationRepairPrompt(
   artifactText: string,
   issues: ValidationIssue[],
   totalIssues: number = issues.length,
+  isPage = false,
 ): string {
   const listed = issues.slice(0, MAX_LISTED_ISSUES).map((issue) => `- ${sanitizeForPrompt(issueLine(issue))}`);
   return [
     "The generated code has errors that stop it from running. Fix every one of them.",
     "Keep the same artifact type, files, layout, colours, section order and copy; change only what the fixes need.",
-    "If an import points at a missing file, add that file or remove the import.",
-    CHANGES_ONLY,
+    isPage
+      ? "A text with an apostrophe goes in double quotes, in every script of the page."
+      : "If an import points at a missing file, add that file or remove the import.",
+    isPage ? `Return only one corrected artifact block${BLOCK_FORMAT}` : CHANGES_ONLY,
     "Do not include commentary.",
     REQUEST_FIDELITY_RULES,
     `Requested target: ${requestedTarget}`,
@@ -254,6 +258,20 @@ export function keepsAllFiles(original: BuilderArtifact, repaired: BuilderArtifa
   return filesOf(original).every((file) => kept.has(file));
 }
 
+/** How much of a page a repair must leave: it corrects a script, and a short page is another page. */
+const REPAIRED_PAGE_MIN = 0.8;
+
+/** The artifact in a repair's answer, or null when it lost a part of the original. */
+function readRepair(text: string, original: BuilderArtifact): BuilderArtifact | null {
+  if (isProject(original)) {
+    const repaired = readImprovement(text, original);
+    return repaired && keepsAllFiles(original, repaired) ? repaired : null;
+  }
+  const repaired = parseBuilderArtifact(text);
+  if (original.type !== "page" || repaired?.type !== "page") return null;
+  return repaired.payload.html.length >= original.payload.html.length * REPAIRED_PAGE_MIN ? repaired : null;
+}
+
 /** The short note shown under an artifact whose code still has errors. */
 export function formatValidationNote(result: ValidationResult): string {
   const issues = result.issues ?? [];
@@ -273,9 +291,10 @@ function isBundle(artifact: BuilderArtifact | null): artifact is Extract<Builder
   return Boolean(artifact && (artifact.type === "react-app" || artifact.type === "nextjs-bundle"));
 }
 
-async function validateBundle(artifact: BuilderArtifact | null): Promise<ValidationResult | undefined> {
-  if (!isBundle(artifact)) return undefined;
+async function validateArtifactCode(artifact: BuilderArtifact | null): Promise<ValidationResult | undefined> {
   try {
+    if (artifact?.type === "page") return await validatePageScripts(artifact.payload.html);
+    if (!isBundle(artifact)) return undefined;
     const files = (artifact.payload as { files?: Record<string, string> }).files;
     if (!files || Object.keys(files).length === 0) return undefined;
     return await validateGeneratedModule(files, artifact.type === "react-app");
@@ -615,7 +634,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         writer.write({ type: "finish", finishReason: "stop" });
         return;
       }
-      const draftArtifact = readCreation(draft.text, base, request);
+      const draftArtifact = completeCreation(readCreation(draft.text, base, request));
       const draftProject = isProject(draftArtifact) ? draftArtifact : null;
       const draftText = draftProject ? toModelText(draftProject) : draft.text;
       // A pass that writes the whole creation again takes about as long as the draft did.
@@ -749,11 +768,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         requestedTarget: requestedBuilderTarget,
       });
 
+      artifact = completeCreation(artifact);
       if (artifact) {
         finalText = toArtifactEnvelopeText(artifact);
       }
 
-      let artifactValidationResult = await validateBundle(artifact);
+      let artifactValidationResult = await validateArtifactCode(artifact);
       let validationRepair: { attempted: boolean; accepted: boolean; issuesBefore: number; issuesAfter?: number } | undefined;
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
       // stopped gets none, like the quality retry. A draft that left too little time for a rewrite gets one,
@@ -764,12 +784,12 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         try {
           const repair = await runPass("validation-repair", {
             system: systemPrompt,
-            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toModelText(artifact), before.issues ?? [], issueCount(before)),
+            prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toModelText(artifact), before.issues ?? [], issueCount(before), artifact.type === "page"),
           });
-          const repaired = repair.incomplete || !isProject(artifact) ? null : readImprovement(repair.text, artifact);
-          const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
+          const repaired = repair.incomplete ? null : completeCreation(readRepair(repair.text, artifact));
+          const after = await validateArtifactCode(repaired);
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
-          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
+          if (repaired && shouldAcceptValidationRepair(before, after)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;
@@ -781,11 +801,11 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         }
       }
       // The rewrite broke what the draft had right, and the repair did not mend it: the draft runs.
-      if (draftProject && artifact !== draftProject && artifactValidationResult && !artifactValidationResult.success) {
-        const draftValidation = await validateBundle(draftProject);
+      if (draftArtifact && artifact !== draftArtifact && artifactValidationResult && !artifactValidationResult.success) {
+        const draftValidation = await validateArtifactCode(draftArtifact);
         if (draftValidation?.success) {
-          artifact = draftProject;
-          finalText = toArtifactEnvelopeText(draftProject);
+          artifact = draftArtifact;
+          finalText = toArtifactEnvelopeText(draftArtifact);
           artifactValidationResult = draftValidation;
           finalMetadata = draft.providerMetadata;
         }

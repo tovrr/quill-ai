@@ -52,6 +52,9 @@ function openFrame() {
     open: vi.fn(),
     write,
     close: vi.fn(),
+    body: { appendChild: vi.fn() },
+    createElement: () => ({ style: {}, setAttribute: vi.fn(), remove: vi.fn() }),
+    querySelector: () => null,
     addEventListener: (_type: string, listener: Listener) => clickListeners.push(listener),
   };
   const location = { origin: APP, href: FRAME_URL };
@@ -63,9 +66,11 @@ function openFrame() {
     URL,
     Element: FakeElement,
     SubmitEvent: FakeSubmitEvent,
+    setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
   });
   return {
     window,
+    document,
     parent,
     write,
     errorListeners,
@@ -140,6 +145,25 @@ describe("preview frame script", () => {
     expect(localStorage.length).toBe(1);
     localStorage.clear();
     expect([localStorage.length, localStorage.getItem("tasks"), sessionStorage.length]).toEqual([0, null, 0]);
+  });
+
+  it("shows a message in the page, and answers yes to a question", () => {
+    vi.useFakeTimers();
+    try {
+      const { window, document, receive } = openFrame();
+      const dialogs = window as unknown as Record<"alert" | "confirm", (text?: unknown) => unknown>;
+      receive({});
+      dialogs.alert("<b>Merci</b>");
+      expect(document.body.appendChild).toHaveBeenCalledWith(expect.objectContaining({ textContent: "<b>Merci</b>" }));
+      expect(dialogs.confirm("Delete?")).toBe(true);
+      expect(document.body.appendChild).toHaveBeenCalledTimes(2);
+      const box = document.body.appendChild.mock.calls[1][0] as { remove: () => void };
+      expect(box.remove).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(box.remove).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fires the page's submit handler on a click, without a real submit", () => {

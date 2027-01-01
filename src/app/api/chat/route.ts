@@ -298,7 +298,7 @@ function buildCanvasArtifactPrompt(
           "React app requirements, for type=react-app:",
           "- Provide payload.files with a runnable React app and set payload.entry explicitly.",
           "- The entry file must mount to document.getElementById('root') using react-dom/client.",
-          "- Every import is react, react-dom or a file of payload.files: the preview installs no other package.",
+          "- Every import is react, react-dom or a file of payload.files: the preview installs no other package. An id comes from crypto.randomUUID().",
           "- Draw icons and charts as short inline SVG. Write animations as CSS keyframes and transitions in a CSS file.",
           "- With Tailwind, put the utility classes in className: Nirlo adds their CSS. A CSS file may start with @tailwind and use @apply.",
           "- In JSX, style takes an object, also inside an SVG: style={{ stopColor: 'teal' }}.",

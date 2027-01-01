@@ -4,6 +4,9 @@ export const REQUEST_FIDELITY_RULES = [
   "- Include every element the request names, with its real behaviour: a counter counts, a form checks its fields, a tab switches. In a page, put that logic in inline <script> code.",
   "- When the request says what the artifact contains, build exactly that, even for a landing page: no extra menu, features, pricing, testimonials or footer. A short request gets a short page.",
   "- Only when the request leaves the content open, choose the sections yourself.",
+  "- Every button and link does what its label says: it scrolls to a section, opens a form, changes the data or shows a message.",
+  "- Messages and questions appear inside the page: the preview does not open the browser's own alert, confirm and prompt boxes.",
+  "- In the code, a text with an apostrophe goes in double quotes.",
   "- When the request changes an existing artifact, keep the parts it does not mention.",
 ].join("\n");
 

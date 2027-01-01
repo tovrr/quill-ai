@@ -348,3 +348,35 @@ describe("a Next.js project written in tags", () => {
     expect(calls[3].prompt).toContain('<quill-file path="app/page.tsx">\nexport default');
   });
 });
+
+describe("a page", () => {
+  const page = (script: string, text = "x".repeat(400)) =>
+    `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type: "page", title: "Hello", payload: { html: `<html><body><p>${text}</p><script>${script}</script></body></html>` } } })}</quill-artifact>`;
+  const BROKEN = "alert('Format d'email');";
+  const GOOD = 'alert("Format d\'email");';
+  const shown = (chunks: Chunk[]) => (parseBuilderArtifact(textOf(chunks, "final")) as { payload: { html: string } }).payload.html;
+
+  it("has the syntax of its scripts repaired", async () => {
+    modelSays(page(BROKEN), "critic", page(BROKEN, "y".repeat(400)), page(GOOD, "y".repeat(400)));
+    const chunks = await run();
+    expect(shown(chunks)).toContain(GOOD);
+    expect(textOf(chunks, "validation-note")).toBe("");
+    const prompt = mocks.streamText.mock.calls[3][0].prompt as string;
+    expect(prompt).toContain("index.html:1");
+    expect(prompt).not.toContain("<quill-changes>");
+  });
+
+  it("is not replaced by a short one", async () => {
+    modelSays(page(BROKEN), "critic", page(BROKEN, "y".repeat(400)), page(GOOD, "short"));
+    const chunks = await run();
+    expect(shown(chunks)).toContain("y".repeat(400));
+    expect(textOf(chunks, "validation-note")).toContain("index.html:1");
+  });
+
+  it("comes back to the draft when the rewrite broke a script and the repair failed", async () => {
+    modelSays(page(GOOD), "critic", page(BROKEN, "y".repeat(400)), "no artifact");
+    const chunks = await run();
+    expect(shown(chunks)).toContain("x".repeat(400));
+    expect(textOf(chunks, "validation-note")).toBe("");
+  });
+});
