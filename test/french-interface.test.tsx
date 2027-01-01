@@ -204,7 +204,9 @@ function rawTexts(source: string): string[] {
   };
   const visit = (node: ts.Node) => {
     if (ts.isJsxText(node)) add(node.text);
-    if (ts.isJsxAttribute(node) && TEXT_ATTRIBUTES.has(node.name.getText()) && node.initializer) {
+    // The `name` of a field is for the browser: it is not shown.
+    const fieldName = ts.isJsxAttribute(node) && node.name.getText() === "name" && /^input$/i.test(node.parent.parent.tagName.getText());
+    if (ts.isJsxAttribute(node) && !fieldName && TEXT_ATTRIBUTES.has(node.name.getText()) && node.initializer) {
       const value = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
       textsOf(value).forEach(add);
     }
@@ -247,6 +249,7 @@ describe("French texts", () => {
     ["an attribute with a condition", '<a title={on ? "Hide" : t("Show")} />', ["Hide"]],
     ["a tooltip", '<a tooltip={copied ? "Copied!" : t("Copy")} />', ["Copied!"]],
     ["an attribute with a fallback", '<a title={name ?? "Untitled"} />', ["Untitled"]],
+    ["the name of a card, not of a field", '<><Card name="Hello" /><Input name="email" /></>', ["Hello"]],
     ["a setter", 'setError("It broke")', ["It broke"]],
     ["a setter with a fallback", 'setSaveError(err instanceof Error ? err.message : "It broke")', ["It broke"]],
     ["a toast", 'toast({ title: "It broke", variant: "destructive" })', ["It broke"]],
@@ -580,7 +583,7 @@ describe("the other pages in French", () => {
 
   it("translates the sign-in page and the errors of a wrong password or a known e-mail", () => {
     const html = inFrench(<LoginPage />);
-    for (const text of ["Bienvenue sur Nirlo", "Continuer avec Google", "Continuer avec l’e-mail", ">Mot de passe<"]) expect(html).toContain(text);
+    for (const text of ["Bienvenue sur Nirlo", "Continuer avec Google", "Afficher le mot de passe", ">Mot de passe<"]) expect(html).toContain(text);
     expect(html).not.toContain("GitHub");
     vi.stubEnv("GITHUB_LOGIN_CLIENT_ID", "id");
     expect(inFrench(<LoginPage />)).not.toContain("GitHub");
