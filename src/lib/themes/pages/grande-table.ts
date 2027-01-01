@@ -17,7 +17,7 @@ h1 { font-size: clamp(56px, 12.4vw, 180px); line-height: 0.95; }
 h2 { font-size: clamp(34px, 5vw, 68px); line-height: 1.04; }
 .button { border-radius: 4px; background: ${accent}; color: ${onAccent}; }
 .hero { position: relative; display: flex; flex-direction: column; min-height: clamp(600px, 66vw, 900px); color: #fff; }
-.hero > img, .hero > .veil { position: absolute; inset: 0; height: 100%; }
+.hero > img, .hero > .veil { position: absolute; inset: 0; height: 100%; min-height: 100%; }
 .hero > .veil { background: linear-gradient(180deg, rgba(20, 16, 10, 0.74), rgba(20, 16, 10, 0.5) 45%, rgba(20, 16, 10, 0.62)); }
 .hero > header, .hero > .wrap { position: relative; }
 .hero > .wrap { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-block: auto; padding-block: 40px; text-align: center; font-size: 21px; }
@@ -32,7 +32,7 @@ h2 { font-size: clamp(34px, 5vw, 68px); line-height: 1.04; }
 .menu li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid #c3c9b4; list-style: none; font-size: 22px; }
 .menu span { color: #59604d; font: 16px Figtree, sans-serif; white-space: nowrap; }
 .rooms { display: grid; grid-template-columns: 3fr 2fr; }
-.rooms img { height: clamp(260px, 44vw, 600px); }
+.rooms img { --h: clamp(260px, 44vw, 600px); height: var(--h); min-height: var(--h); max-height: var(--h); }
 #contact { --line: currentColor; background: ${accent}; color: ${onAccent}; }
 .phone { font-size: 36px; }
 footer { background: #1d2419; color: #cfd3c4; }`,

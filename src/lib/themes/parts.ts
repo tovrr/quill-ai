@@ -82,6 +82,7 @@ export function footer({ name, city, l }: Site): string {
   return `<footer><span>${name}, ${city}</span><span>${l("Legal notice to add", "Mentions légales à compléter")}</span></footer>`;
 }
 
+// The Canvas preview forces "height: auto" on the images of a narrow page: a photo with a set height also needs a min-height.
 const BASE_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }

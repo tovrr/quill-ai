@@ -23,7 +23,7 @@ h2 { font-size: clamp(30px, 4.4vw, 60px); font-weight: 700; line-height: 1.05; l
 .brand { font-size: 22px; font-weight: 800; }
 .button { border-radius: 26px; background: ${accent}; color: ${onAccent}; }
 .hero { position: relative; display: flex; flex-direction: column; min-height: clamp(560px, 62vw, 860px); }
-.hero > img, .hero > .veil { position: absolute; inset: 0; height: 100%; }
+.hero > img, .hero > .veil { position: absolute; inset: 0; height: 100%; min-height: 100%; }
 .hero > .veil { background: linear-gradient(180deg, rgba(12, 15, 16, 0.66) 0%, rgba(12, 15, 16, 0.18) 34%, #0c0f10 100%); }
 .hero > header, .hero > .wrap { position: relative; }
 .hero > .wrap { margin-top: auto; padding-block: 40px clamp(36px, 6vw, 84px); }
