@@ -312,7 +312,7 @@ export const SITE_FR = {
   "Stripe": "Stripe",
   "Resend": "Resend",
   "Sends account emails, such as a password reset": "Envoie les e-mails du compte, comme la remise à zéro du mot de passe",
-  "When Nirlo sends you an email": "Quand Nirlo vous envoie un e-mail",
+  "When Nirlo sends you an email, or you write to us from the app": "Quand Nirlo vous envoie un e-mail, ou si vous nous écrivez depuis l’appli",
   "Handles payments": "Gère les paiements",
   "If you subscribe": "Si vous vous abonnez",
   "Google, GitHub": "Google, GitHub",
