@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CompanyNameCard } from "@/components/agent/CompanyNameCard";
 import { LocaleProvider } from "@/components/LocaleProvider";
-import { COMPANY_NAME_MAX_LENGTH, joinHeldRequest, keepsCompanyName, shouldAskCompanyName, withCompanyName } from "@/lib/chat/company-name";
+import { COMPANY_NAME_MAX_LENGTH, joinHeldRequest, losesCompanyName, shouldAskCompanyName, withCompanyName } from "@/lib/chat/company-name";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { FR } from "@/lib/i18n/fr";
 import { translate } from "@/lib/i18n/translate";
@@ -79,27 +79,19 @@ describe("the request that waits", () => {
   });
 });
 
-describe("keepsCompanyName", () => {
+describe("losesCompanyName", () => {
   const page = (html: string) => ({ type: "page", payload: { html } });
-
-  it("sees a label that a pass replaced with a made-up name", () => {
-    const draft = page("<h1>[Nom de l'entreprise]</h1>");
-    expect(keepsCompanyName(draft, page("<h1>Le Petit Four</h1>"), "")).toBe(false);
-    for (const same of ["[Nom de l’entreprise]", "[Nom de l&#39;entreprise]", "[NOM DE L'ENTREPRISE]", "[Company name]"]) {
-      expect(keepsCompanyName(draft, page(`<h2>${same}</h2>`), ""), same).toBe(true);
-    }
-  });
 
   it("sees a name of the user that a pass replaced", () => {
     for (const locale of [FR, null]) {
       const request = withCompanyName("Crée un site", 'Paul & "Fils"', (text, values) => translate(locale, text, values));
       const draft = page('<h1>Paul &amp; "Fils"</h1>');
-      expect(keepsCompanyName(draft, page("<h1>PAUL & &quot;FILS&quot;</h1>"), request)).toBe(true);
-      expect(keepsCompanyName(draft, page("<h1>Chez Marcel</h1>"), request)).toBe(false);
+      expect(losesCompanyName(draft, page("<h1>PAUL & &quot;FILS&quot;</h1>"), request)).toBe(false);
+      expect(losesCompanyName(draft, page("<h1>Chez Marcel</h1>"), request)).toBe(true);
       // The draft never had it: the rewrite is not worse.
-      expect(keepsCompanyName(page("<h1>Hi</h1>"), page("<h1>Ho</h1>"), request)).toBe(true);
+      expect(losesCompanyName(page("<h1>Hi</h1>"), page("<h1>Ho</h1>"), request)).toBe(false);
     }
-    expect(keepsCompanyName(page("a"), page("b"), "Crée un site")).toBe(true);
+    expect(losesCompanyName(page("a"), page("b"), "Crée un site")).toBe(false);
   });
 });
 

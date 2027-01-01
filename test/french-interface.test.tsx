@@ -89,6 +89,7 @@ const TRANSLATED = [
   "components/auth/SocialSignInButton.tsx",
   "components/autopilot/ApprovalCard.tsx",
   "components/autopilot/WorkflowExamples.tsx",
+  "components/feedback/FeedbackDialog.tsx",
   "components/layout/AccountMenu.tsx",
   "components/layout/ComingSoonPage.tsx",
   "components/layout/DesktopSidebar.tsx",

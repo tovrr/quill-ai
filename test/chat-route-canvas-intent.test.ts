@@ -59,7 +59,7 @@ vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selec
 
 import { maxDuration, POST } from "@/app/api/chat/route";
 import { FIX_PREVIEW_ERROR_TEXT, fixPreviewErrorPrompt, previewErrorRequest } from "@/lib/builder/preview-error";
-import { NAME_RULE, PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
+import { FACT_RULES, NAME_RULE, PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
@@ -104,6 +104,15 @@ describe("chat route: chat or Canvas", () => {
     await POST(chatRequest("N'oublie pas de le mettre dans le canvas"));
     const { systemPrompt } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
     expect(systemPrompt.includes("Document artifact requirements:")).toBe(textInCanvas);
+  });
+
+  it.each(["auto", "page", "react-app", "nextjs-bundle"])("says what to do with a fact the user did not give (%s)", async (builderTarget) => {
+    mocks.decideCanvasIntent.mockResolvedValue({ build: true, textInCanvas: false });
+    await POST(chatRequest("Build a landing page for a bike repair shop", { builderTarget }));
+    const { systemPrompt, modelMessages, userInput } = mocks.buildTwoPassBuilderStream.mock.calls[0][0];
+    expect(modelMessages.at(-1).content.at(-1).text).toBe(`\n\n${FACT_RULES}`);
+    // The next passes get the instructions and the request alone: there a fact given earlier would look unknown.
+    expect(systemPrompt + userInput).not.toContain(FACT_RULES);
   });
 
   it.each([

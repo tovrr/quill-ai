@@ -83,20 +83,14 @@ export function joinHeldRequest(held: string, typed: string): string {
   return isCompletion ? `${held}\n\n${text}` : typed;
 }
 
-/** The labels of NAME_RULE. The apostrophe can be written in several ways in HTML. */
-const NAME_LABEL = /\[(?:company name|nom de l.{1,8}entreprise|bedrijfsnaam)\]/iu;
 const NAME_LINE = /(?:Company name|Nom de l’entreprise)\s*:\s*(.+)$/mu;
 
 const plain = (text: string) =>
   text.replace(/&amp;/g, "&").replace(/&(?:#0?39|#x27|apos|rsquo);|’/gi, "'").replace(/\\?"|&quot;/g, '"').toLowerCase();
 
-/**
- * False when a pass of the builder took out the name of the business, or its label: it sees only the
- * last message, and sometimes makes up a name. `request` holds the line of withCompanyName, if any.
- */
-export function keepsCompanyName(before: unknown, after: unknown, request: string): boolean {
-  const [had, has] = [before, after].map((creation) => plain(JSON.stringify(creation) ?? ""));
-  if (NAME_LABEL.test(had) && !NAME_LABEL.test(has)) return false;
+/** True when a pass of the builder took out the name the user gave in the card (the line of withCompanyName). */
+export function losesCompanyName(before: unknown, after: unknown, request: string): boolean {
   const name = plain(NAME_LINE.exec(request)?.[1].trim() ?? "");
-  return !name || !had.includes(name) || has.includes(name);
+  const has = (creation: unknown) => plain(JSON.stringify(creation) ?? "").includes(name);
+  return name !== "" && has(before) && !has(after);
 }

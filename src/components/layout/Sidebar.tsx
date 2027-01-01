@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, type ComponentType, type SVGProps } from "react";
+import { useState, useCallback, useEffect, useRef, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
@@ -11,6 +11,7 @@ import {
   AdjustmentsHorizontalIcon,
   ArchiveBoxIcon,
   BookOpenIcon,
+  ChatBubbleLeftEllipsisIcon,
   CpuChipIcon,
   EllipsisHorizontalIcon,
   InboxStackIcon,
@@ -30,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isConversationOpen, loadAnewIfNeeded } from "@/lib/chat/open-conversation";
@@ -102,6 +104,8 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [planLabel, setPlanLabel] = useState<string | null>(null);
@@ -506,6 +510,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      ref={moreButtonRef}
                       type="button"
                       variant="ghost"
                       className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
@@ -529,6 +534,15 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                         </DropdownMenuItem>
                       );
                     })}
+                    {sessionStatus === "authenticated" && (
+                      <DropdownMenuItem
+                        onClick={() => setFeedbackOpen(true)}
+                        className="cursor-pointer gap-2.5 px-2.5 py-2 text-sm"
+                      >
+                        <ChatBubbleLeftEllipsisIcon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
+                        {t("Bug, feedback or idea")}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </li>
@@ -604,6 +618,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         </div>
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        {feedbackOpen && <FeedbackDialog menuButtonRef={moreButtonRef} onClose={() => setFeedbackOpen(false)} />}
 
         {pendingDeleteChat && (
           <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4">

@@ -50,7 +50,7 @@ describe("/privacy", () => {
 describe("/security", () => {
   it("names the service that sends the emails, as /privacy does", () => {
     const html = text(renderToStaticMarkup(<SecurityPage />));
-    expect(html).toMatch(/Resend\s+Sends account emails, such as a password reset\s+When Nirlo sends you an email/);
+    expect(html).toMatch(/Resend\s+Sends account emails, such as a password reset\s+When Nirlo sends you an email, or you write to us from the app/);
   });
 });
 
