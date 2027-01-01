@@ -1,20 +1,51 @@
 import type { BuilderArtifact } from "@/lib/builder/artifacts";
 
-/** "[Phone number]", "[Prix]": a fact to fill in (FACT_RULES). Not "[0]", "[A-Z]", "bg-[#fff]" or a Markdown link. */
-const LABEL = /(?<![\w\]-])\[(\p{Lu}[\p{L}\d '’/.-]{2,60})\](?![(\w])/gu;
-const NOT_A_LABEL = /^[A-Z]-[Zz]/;
+/** "[Phone number]", "[Prix]": a fact to fill in (FACT_RULES). Not "[0]", "bg-[#fff]", "a[Key]" or a Markdown link. */
+const LABEL = /(?<![\w\]-])\[([\p{Lu}\p{Lo}][\p{L}\p{M}\p{Sc}\d '’,&%/.-]{2,60})\](?![(\w])/gu;
+/** The same in the text of a page, where a label may also start with a small letter. */
+const PAGE_LABEL = /(?<![\w\]-])\[(\p{L}[\p{L}\p{M}\p{Sc}\d '’,&%/.-]{2,60})\](?![(\w])/gu;
+/** "[A-Fa-f0-9]" in a pattern. Not "[E-mail]". */
+const CHARACTER_CLASS = /^(?:[A-Za-z\d]-[A-Za-z\d])+[^A-Za-z]*$/;
+/** "[React]" or "[User, Post]" as a list in code: names only, with code on both sides. */
+const NAMES = /^[\w$]+(?:, ?[\w$]+)*$/;
+const CODE_BEFORE = /[(,=:?|&[{]\s*$/;
+const CODE_AFTER = /^\s*[),;:\]}]/;
 
-function labelsOf(artifact: BuilderArtifact): Map<string, number> {
-  const payload = artifact.payload as { html?: string; markdown?: string; files?: Record<string, string> };
-  const text = payload.html ?? payload.markdown ?? Object.values(payload.files ?? {}).join("\n");
-  const labels = new Map<string, number>();
-  for (const [, label] of text.matchAll(LABEL)) {
-    if (!NOT_A_LABEL.test(label)) labels.set(label.toLowerCase(), (labels.get(label.toLowerCase()) ?? 0) + 1);
-  }
-  return labels;
+const ENTITIES: Record<string, string> = { amp: "&", apos: "'", rsquo: "’", nbsp: " ", euro: "€", pound: "£", yen: "¥" };
+const ACCENTS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327" };
+
+/** "Horaires d&#39;ouverture" and "Num&eacute;ro" as the reader sees them. */
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#(?:x([\da-f]{1,5})|(\d{1,6}));/gi, (_, hex, decimal) => String.fromCodePoint(hex ? parseInt(hex, 16) : Number(decimal)))
+    .replace(/&([a-z])(acute|grave|circ|uml|tilde|cedil);/gi, (_, letter, accent) => (letter + ACCENTS[accent.toLowerCase()]).normalize("NFC"))
+    .replace(/&(amp|apos|rsquo|nbsp|euro|pound|yen);/g, (_, name) => ENTITIES[name]);
 }
 
-const total = (labels: Map<string, number>) => [...labels.values()].reduce((sum, count) => sum + count, 0);
+function countLabels(text: string, pattern: RegExp): number {
+  let count = 0;
+  for (const match of text.matchAll(pattern)) {
+    const label = match[1];
+    const end = match.index + match[0].length;
+    const isList = NAMES.test(label) && CODE_BEFORE.test(text.slice(Math.max(0, match.index - 20), match.index)) && CODE_AFTER.test(text.slice(end, end + 20));
+    if (!CHARACTER_CLASS.test(label) && !isList) count += 1;
+  }
+  return count;
+}
+
+function labelsOf(artifact: BuilderArtifact): number {
+  const payload = artifact.payload as { html?: string; markdown?: string; files?: Record<string, string> };
+  if (payload.files) return countLabels(decodeEntities(Object.values(payload.files).join("\n")), LABEL);
+  // In a page, what stands between <script> or <style> and its end is code.
+  let inCode = false;
+  return (payload.html ?? payload.markdown ?? "").split(/(<\/?(?:script|style)\b)/i).reduce((count, part) => {
+    if (/^<\/?(?:script|style)$/i.test(part)) {
+      inCode = part[1] !== "/";
+      return count;
+    }
+    return count + countLabels(decodeEntities(part), inCode ? LABEL : PAGE_LABEL);
+  }, 0);
+}
 
 /**
  * Whether a later pass has fewer labels than the version it improves. It sees only the last message:
@@ -22,13 +53,16 @@ const total = (labels: Map<string, number>) => [...labels.values()].reduce((sum,
  * Only the number counts: a label may be reworded.
  */
 export function losesLabels(before: BuilderArtifact, after: BuilderArtifact): boolean {
-  return total(labelsOf(after)) < total(labelsOf(before));
+  return labelsOf(after) < labelsOf(before);
 }
+
+/** A remark about the placeholder of a form field, which is no label. */
+const FORM_FIELD = /\b(?:inputs?|textarea|attribute)\b|<label/i;
 
 /** The advice of the critic without the lines about labels: it often asks to put "actual data" in their place. */
 export function withoutLabelRemarks(advice: string): string {
   return advice
     .split("\n")
-    .filter((line) => !/placeholder/i.test(line) && ![...line.matchAll(LABEL)].some(([, label]) => !NOT_A_LABEL.test(label)))
+    .filter((line) => countLabels(line, LABEL) === 0 && (!/placeholder/i.test(line) || FORM_FIELD.test(line)))
     .join("\n");
 }

@@ -315,6 +315,30 @@ describe("two-pass builder: facts the user did not give", () => {
     expect(losesLabels(page("<p>[Numéro de téléphone] [Avis client]</p>"), page("<p>[Avis client]</p>"))).toBe(true);
   });
 
+  it("counts a label as the reader sees it", () => {
+    const labels = (text: string, than: string) => losesLabels(page(`<p>${than}</p>`), page(`<p>${text}</p>`));
+    for (const label of ["[Horaires d'ouverture]", "[Horaires d&#39;ouverture]", "[Horaires d&#x27;ouverture]", "[Horaires d&apos;ouverture]", "[Num&eacute;ro]", "[Rue, ville]", "[Prix en €]", "[Prix&nbsp;&euro;]", "[votre adresse]", "[E-mail]", "[電話番号]", "[رقم الهاتف]"]) {
+      expect(labels("7h30 - 19h", label), label).toBe(true);
+      expect(labels("[Horaires d&#39;ouverture]", label), label).toBe(false);
+    }
+  });
+
+  it("reads no label in the code of an app, and reads those of its text", () => {
+    const app = (code: string): BuilderArtifact => ({ type: "react-app", title: "App", payload: { files: { "src/App.jsx": code } } }) as never;
+    const nothing = app("export default 1");
+    for (const code of ["plugins: [React],", "const list = [User, Post];", "/[A-Fa-f0-9]/", "/^[A-Za-z0-9._-]+$/", "const [open, setOpen] = x", "map[Key]"]) {
+      expect(losesLabels(app(code), nothing), code).toBe(false);
+    }
+    for (const code of ["<p>Tel: [Phone number]</p>", "<b>[Prix]</b>", 'price: "[Price]",', "<p>[Horaires d&apos;ouverture]</p>"]) {
+      expect(losesLabels(app(code), nothing), code).toBe(true);
+    }
+  });
+
+  it("keeps the advice about the placeholder of a form field", () => {
+    const advice = "- Email input has only a placeholder, no <label>.";
+    expect(withoutLabelRemarks(`${advice}\n- Replace placeholder prices.`)).toBe(advice);
+  });
+
   it("never orders social proof", () => {
     expect(PAGE_QUALITY_RULES.join("\n")).not.toMatch(/social proof/i);
   });

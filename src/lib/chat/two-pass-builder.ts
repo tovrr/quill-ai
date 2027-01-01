@@ -782,7 +782,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const repaired = repair.incomplete || !isProject(artifact) ? null : readImprovement(repair.text, artifact);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
-          if (repaired && keepsAllFiles(artifact, repaired) && keepsLabels("validation-repair", artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
+          // Code that builds comes first: only a repair that still has errors is refused for a lost label.
+          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after) && (after?.success || keepsLabels("validation-repair", artifact, repaired))) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;
