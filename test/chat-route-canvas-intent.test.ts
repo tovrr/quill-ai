@@ -132,7 +132,9 @@ describe("chat route: chat or Canvas", () => {
       expect(JSON.stringify(messages)).toContain("Prix à indiquer</p>");
       expect(messages.at(-1).content.map((part: { text: string }) => part.text)).toEqual(["Mon numéro est le 02 123 45 67", `\n\n${OPEN_PAGE_RULES}`]);
       expect(system).not.toContain(OPEN_PAGE_RULES);
-      expect(Math.max(...timeout.mock.calls.map(([ms]) => ms))).toBeGreaterThan(200_000);
+      const longest = Math.max(...timeout.mock.calls.map(([ms]) => ms));
+      expect(longest).toBeGreaterThan(100_000);
+      expect(longest).toBeLessThanOrEqual(120_000);
     });
 
     it.each([

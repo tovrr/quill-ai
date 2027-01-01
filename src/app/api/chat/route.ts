@@ -106,6 +106,8 @@ const BUILDER_CLOSING_MS = 30_000;
 const BUILDER_IMPROVE_MS = 75_000;
 /** An answer in the chat still ends after this time, tool steps included, unless it may hold a whole page. */
 const CHAT_LIMIT_MS = 60_000;
+/** The same, when the answer may be a whole page: one pass writes it, and the limit bounds its cost. */
+const CHAT_PAGE_LIMIT_MS = 120_000;
 /** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
 const STREAM_ERROR_TEXT = "An error occurred.";
 const DEBUG_CHAT_LOGS = process.env.DEBUG_CHAT_LOGS === "true";
@@ -975,7 +977,7 @@ export async function POST(req: Request) {
         mode: selectedMode,
         done: stepUsages,
       });
-    const abortSignal = callSignal(requestContext.startedAt + (mayChangePage ? maxDuration * 1000 - BUILDER_CLOSING_MS : CHAT_LIMIT_MS), stopSignal);
+    const abortSignal = callSignal(requestContext.startedAt + (mayChangePage ? CHAT_PAGE_LIMIT_MS : CHAT_LIMIT_MS), stopSignal);
     const streamParams = {
       model: resolvedModel.model,
       abortSignal,
