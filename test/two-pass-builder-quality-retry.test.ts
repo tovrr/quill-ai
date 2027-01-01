@@ -323,13 +323,21 @@ describe("two-pass builder: facts the user did not give", () => {
     }
   });
 
+  it("counts a one-word label with punctuation around it", () => {
+    for (const text of ["Address: [Address], Brussels", "Prix : [Prix], TVA comprise", "([Price])", "Call us ([Phone]) or write.", "Tel: [Phone], Email:"]) {
+      expect(losesLabels(page(`<p>${text}</p>`), page("<p>x</p>")), text).toBe(true);
+    }
+    expect(losesLabels(page("<p>Tel: [Phone], Email: [Email]</p>"), page("<p>Tel: [Phone], Email: a@b.be</p>"))).toBe(true);
+    expect(withoutLabelRemarks("- Contact: [Phone], use real\n- Replace [votre adresse] with actual data\n- Input fields: replace placeholder text with actual data")).toBe("");
+  });
+
   it("reads no label in the code of an app, and reads those of its text", () => {
     const app = (code: string): BuilderArtifact => ({ type: "react-app", title: "App", payload: { files: { "src/App.jsx": code } } }) as never;
     const nothing = app("export default 1");
-    for (const code of ["plugins: [React],", "const list = [User, Post];", "/[A-Fa-f0-9]/", "/^[A-Za-z0-9._-]+$/", "const [open, setOpen] = x", "map[Key]"]) {
+    for (const code of ["plugins: [React],", "const list = [User, Post];", "/[A-Fa-f0-9]/", "/^[A-Za-z0-9._-]+$/", "const [open, setOpen] = x", "map[Key]", "<Foo plugins={[React]} />", "items.map((x) => [User])", "return [User, Post];"]) {
       expect(losesLabels(app(code), nothing), code).toBe(false);
     }
-    for (const code of ["<p>Tel: [Phone number]</p>", "<b>[Prix]</b>", 'price: "[Price]",', "<p>[Horaires d&apos;ouverture]</p>"]) {
+    for (const code of ["<p>Tel: [Phone number]</p>", "<b>[Prix]</b>", 'price: "[Price]",', "<p>[Horaires d&apos;ouverture]</p>", "<p>Address: [Address], Brussels</p>", "<p>([Price])</p>", 'text: "Prix : [Prix], TVA comprise",']) {
       expect(losesLabels(app(code), nothing), code).toBe(true);
     }
   });

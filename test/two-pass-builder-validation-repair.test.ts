@@ -244,6 +244,7 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     await run();
     expect(mocks.createArtifactVersion.mock.calls[0][0].payload.files["src/App.jsx"]).toBe(GOOD_FILES["src/App.jsx"]);
     expect(usageMetadata().artifactValidationRepair).toMatchObject({ accepted: true, issuesAfter: 0 });
+    expect(vi.mocked(console.warn).mock.calls.flat().join()).toContain("builder.lost_labels");
   });
 
   it("refuses a repair that fills a label and still has errors", async () => {
