@@ -4,6 +4,7 @@ import { useState, type ComponentType, type SVGProps } from "react";
 import {
   AdjustmentsHorizontalIcon,
   ChartBarIcon,
+  ChatBubbleLeftEllipsisIcon,
   ChevronRightIcon,
   CreditCardIcon,
   LinkIcon,
@@ -13,6 +14,7 @@ import {
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import type { SettingsSection } from "@/lib/settings/window-view";
 import { useT } from "@/components/LocaleProvider";
@@ -21,6 +23,7 @@ import type { Message } from "@/lib/i18n/translate";
 type Row = { label: Message; value?: string; icon: ComponentType<SVGProps<SVGSVGElement>> } & (
   | { href: string }
   | { section: SettingsSection }
+  | { feedback: true }
 );
 
 const ROW_CLASS =
@@ -30,6 +33,7 @@ const ROW_CLASS =
 export function SettingsIndex({ plan, usagePercent }: { plan: string; usagePercent: number | null }) {
   const t = useT();
   const [section, setSection] = useState<SettingsSection | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const groups: { title: Message; rows: Row[] }[] = [
     {
@@ -54,6 +58,10 @@ export function SettingsIndex({ plan, usagePercent }: { plan: string; usagePerce
         { label: "Privacy", icon: LockClosedIcon, section: "privacy" },
         { label: "Account", icon: UserCircleIcon, section: "account" },
       ],
+    },
+    {
+      title: "Help",
+      rows: [{ label: "Bug, feedback or idea", icon: ChatBubbleLeftEllipsisIcon, feedback: true }],
     },
   ];
 
@@ -81,7 +89,12 @@ export function SettingsIndex({ plan, usagePercent }: { plan: string; usagePerce
                       {content}
                     </a>
                   ) : (
-                    <Button type="button" variant="ghost" onClick={() => setSection(row.section)} className={ROW_CLASS}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => ("feedback" in row ? setFeedbackOpen(true) : setSection(row.section))}
+                      className={ROW_CLASS}
+                    >
                       {content}
                     </Button>
                   )}
@@ -91,6 +104,7 @@ export function SettingsIndex({ plan, usagePercent }: { plan: string; usagePerce
           </ul>
         </section>
       ))}
+      {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} />}
       {section && <SettingsModal open initialSection={section} onClose={() => setSection(null)} />}
     </div>
   );

@@ -1239,4 +1239,22 @@ export const FR = {
   "Done. We will write to {email}.": "C’est noté. Nous vous écrirons à {email}.",
   "Do not notify me": "Ne plus me prévenir",
   "Your request was not saved. Try again.": "Votre demande n’a pas été enregistrée. Réessayez.",
+
+  // Bug, feedback or idea
+  "Help": "Aide",
+  "Bug, feedback or idea": "Bug, avis ou idée",
+  "Report a bug": "Signaler un bug",
+  "Give feedback": "Donner votre avis",
+  "Ask for a feature": "Demander une fonction",
+  "Kind of message": "Type de message",
+  "Your message": "Votre message",
+  "What did you do, and what happened instead?": "Qu’avez-vous fait, et que s’est-il passé à la place\u00a0?",
+  "What do you like, and what bothers you?": "Qu’est-ce qui vous plaît, et qu’est-ce qui vous gêne\u00a0?",
+  "What would you like to do with Nirlo?": "Qu’aimeriez-vous faire avec Nirlo\u00a0?",
+  "We receive your message, your email address, your account ID, the page you are on and your browser version. Do not write any password or key.":
+    "Nous recevons votre message, votre adresse e-mail, l’identifiant de votre compte, la page où vous êtes et la version de votre navigateur. N’écrivez ni mot de passe ni clé.",
+  "{max} characters at most. What goes past is not kept.": "{max} caractères au plus. Ce qui dépasse n’est pas gardé.",
+  "Thank you. Your message was sent.": "Merci. Votre message est envoyé.",
+  "Your message was not sent. Try again, or write to support@nirlo.app.": "Votre message n’est pas parti. Réessayez, ou écrivez à support@nirlo.app.",
+  "The limit for today is reached. Write to support@nirlo.app, or try again tomorrow.": "La limite du jour est atteinte. Écrivez à support@nirlo.app, ou réessayez demain.",
 } as const;
