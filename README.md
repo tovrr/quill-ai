@@ -1,26 +1,73 @@
-# Nirlo
+<h1 align="center">Nirlo</h1>
 
-**The secure control center for AI agents.** Approve what runs, see what happened, and keep usage under a limit. Hosted, nothing to install.
+<p align="center">
+  <b>See what your AI agents do. Approve what matters. Stop them when you want.</b><br>
+  Connect Claude Code to one activity log. With Pro, answer its risky commands from your computer or your phone.
+</p>
 
-[Try it free](https://nirlo.app) · [Guides](https://nirlo.app/docs)
+<p align="center">
+  <a href="https://nirlo.app"><b>Try it free</b></a> ·
+  <a href="https://nirlo.app/docs/connect-claude-code">Connect Claude Code</a> ·
+  <a href="https://nirlo.app/docs">Guides</a> ·
+  <a href="https://nirlo.app/changelog">What's new</a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./public/home/approvals-dark.webp">
-  <img src="./public/home/approvals-light.webp" width="420" alt="Approvals: an Autopilot workflow in dry run, with the buttons Review and Turn on">
-</picture>
+<p align="center">
+  <img src="./docs/images/approve.gif" width="860" alt="Claude Code asks to run git push. The user chooses Approve in Nirlo, and the command appears in the activity log.">
+</p>
 
-- **Approvals.** New Autopilot workflows start as a dry run. You approve them before they go live.
-- **Agent activity.** See what ran, when, and whether it worked. Download it as CSV.
-- **Usage limits.** Each plan has a monthly cap, and you can follow it in Settings.
+<p align="center"><sub>Claude Code asks before <code>git push</code>. You approve, it goes on, and the log keeps the trace. Example data.</sub></p>
 
-## What you can do
+## Keep control of your agents
 
-- Research the web, with numbered sources you can open.
-- Write emails, posts and documents.
-- Build pages, React apps and Next.js projects, with a live preview.
-- Schedule recurring tasks with Autopilot.
+<table>
+  <tr>
+    <td width="68%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/images/activity-dark.webp">
+        <img src="./docs/images/activity-light.webp" alt="Agent activity: each command of Claude Code, with its status and its duration">
+      </picture>
+    </td>
+    <td width="32%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/images/phone-dark.webp">
+        <img src="./docs/images/phone-light.webp" alt="The same request on a phone, with the buttons Deny and Approve">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top"><b>One log.</b> See what ran, when, and whether it worked. Download it as CSV.</td>
+    <td valign="top"><b>Your answer, anywhere.</b> No answer within 5 minutes means no.</td>
+  </tr>
+</table>
 
-Not available yet: connecting your own local model, shared workspaces for a team, and using the tools of a connected MCP server in the chat.
+- **Approve.** Commands that send code, delete files or put something online wait for you. Nirlo recognises the usual ones, not all of them.
+- **Stop.** One button, and Nirlo refuses the next action it checks.
+- **Schedule.** Autopilot writes a text for you on a schedule. A new workflow starts as a dry run, until you turn it on.
+- **Limit.** Each plan has a monthly usage cap, which you can follow in Settings.
+
+The activity log is free. Approving commands and stopping an agent are part of Pro, and of the 7-day trial. The trial needs no card.
+
+## Connect Claude Code
+
+You need a [Nirlo](https://nirlo.app) account and Node.js 18 or later.
+
+1. In Nirlo, open **Settings**, then **Connections**, and create an agent key.
+2. In a terminal, run:
+
+   ```bash
+   claude plugin marketplace add https://nirlo.app/claude-code/marketplace.json
+   claude plugin install nirlo@nirlo
+   ```
+
+3. In Claude Code, type `/plugin`, open **nirlo** in the **Installed** tab, choose **Configure options** and paste your key there.
+4. Start a new Claude Code session.
+
+[What the plugin sends to Nirlo, and its limits](./integrations/claude-code/README.md)
+
+## Not available yet
+
+Connecting your own local model, shared workspaces for a team, and using the tools of a connected MCP server in the chat.
 
 ## Run it locally
 
