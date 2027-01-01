@@ -80,7 +80,6 @@ npm run build
 | Pages and API routes | `src/app/` |
 | Chat, tools, Autopilot and builder logic | `src/lib/` |
 | How the parts fit together | [ARCHITECTURE.md](./ARCHITECTURE.md) |
-| What comes next | [ROADMAP.md](./ROADMAP.md) |
 | Release steps and database changes | [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) |
 | Terminal client, for your own server. It does not read `.env.local`: in your terminal, set `NIRLO_URL=http://localhost:3000` and `NIRLO_CLI_KEY` (the same key as on the server), or put `url` and `key` in `~/.quillrc`. Without an address, it sends your key to nirlo.app | `cli/`, `npm run cli` |
 | Desktop app (Tauri) | `desktop/` |

@@ -92,7 +92,7 @@ Chat Route (route.ts)
 
 Tools (`src/lib/tools/`): `registry.ts` lists them and `buildToolsForRequest` is the only place
 that decides which a request gets (`run_code` when the sandbox allows it, `search_knowledge_base`
-for signed-in users, `web_search` for signed-in users when search is allowed). MCP tools are not in the chat yet: see `ROADMAP.md`.
+for signed-in users, `web_search` for signed-in users when search is allowed). MCP tools are not in the chat yet.
 
 ### 3. Builder System Architecture
 ```
