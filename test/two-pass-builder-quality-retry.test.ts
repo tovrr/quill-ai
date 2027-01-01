@@ -55,9 +55,10 @@ function modelSays(...texts: string[]) {
   }
 }
 
-async function run(userInput = "A landing page for my coffee subscription") {
+async function run(userInput = "A landing page for my coffee subscription", openCreation?: { lastArtifactType: "page" }) {
   const stream = buildTwoPassBuilderStream({
     userInput,
+    openCreation,
     requestedBuilderTarget: "page",
     model: {} as never,
     modelId: "fake-model-id",
@@ -236,5 +237,49 @@ describe("two-pass builder: the page follows the request", () => {
     expect(promptOfCall(3)).toContain("Candidate output to repair:");
     expect(promptOfCall(3)).toContain(COUNTER_REQUEST);
     expect(promptOfCall(3)).toContain(REQUEST_FIDELITY_RULES);
+  });
+});
+
+describe("the name of the business through the passes", () => {
+  const good = (name: string, extra = "") =>
+    `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><style>body{font-family:system-ui;line-height:1.6}h1{font-size:3rem}@media (max-width:600px){h1{font-size:2rem}}</style></head><body><header><h1>${name}</h1></header><main><p>Fresh bread every day.${extra}</p><a href="#s">Order</a></main></body></html>`;
+
+  it.each([
+    ["label", "A site for my bakery", "[Company name]"],
+    ["given name", "A site for my bakery\n\nCompany name: Chez Paul", "Chez Paul"],
+  ])("keeps the draft when the rewrite makes up a name (%s)", async (_case, request, name) => {
+    modelSays(envelope(good(name)), "- Add detail", envelope(good("Golden Crust", " Baked with care in our own oven.")));
+    await run(request);
+    expect(savedHtml()).toContain(name);
+    expect(savedHtml()).not.toContain("Golden Crust");
+  });
+
+  it("takes a rewrite that puts the name in place of the label of an open creation", async () => {
+    modelSays(envelope(good("[Company name]")), "- The name is missing", envelope(good("Chez Paul", " Baked with care in our own oven.")));
+    await run("Our name is Chez Paul", { lastArtifactType: "page" });
+    expect(savedHtml()).toContain("Chez Paul");
+  });
+
+  it("takes the rewrite when it keeps the label", async () => {
+    modelSays(envelope(good("[Company name]")), "- Add detail", envelope(good("[Company name]", " Baked with care in our own oven.")));
+    await run("A site for my bakery");
+    expect(savedHtml()).toContain("Baked with care");
+    expect(savedHtml()).toContain("[Company name]");
+  });
+
+  it("refuses a quality retry that makes up a name", async () => {
+    const weak = (name: string) => `<html><head><style>body{font-family:system-ui}</style></head><body><h2>${name}</h2><a href="#s">Order</a></body></html>`;
+    modelSays(envelope(weak("[Company name]")), "- Add detail", envelope(weak("[Company name] bakery")), envelope(good("Golden Crust")));
+    await run("A site for my bakery");
+    expect(mocks.streamText).toHaveBeenCalledTimes(4);
+    expect(savedHtml()).toContain("[Company name] bakery");
+  });
+
+  it("tells every pass to keep the name", async () => {
+    modelSays(envelope(good("[Company name]")), "- Add detail", envelope(good("[Company name]", " More.")));
+    await run("A site for my bakery");
+    const prompts = mocks.streamText.mock.calls.slice(1, 3).map(([call]) => call.prompt as string);
+    for (const prompt of prompts) expect(prompt).toContain("[Company name]");
+    expect(prompts[1]).toContain("keep the name it gives the business");
   });
 });

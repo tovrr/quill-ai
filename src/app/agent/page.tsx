@@ -89,6 +89,8 @@ import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
+import { CompanyNameCard } from "@/components/agent/CompanyNameCard";
+import { joinHeldRequest, shouldAskCompanyName, withCompanyName } from "@/lib/chat/company-name";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
@@ -362,6 +364,9 @@ export default function AgentPage() {
   // A research message from a free account waits here for "Search" or "Answer without searching".
   const [pendingSearchOffer, setPendingSearchOffer] = useState<PendingSearchOffer | null>(null);
   const activeSearchOffer = searchOfferForChat(pendingSearchOffer, chatId);
+  // The first message of a chat, when it asks for the site of a business, waits here for its name.
+  const [nameRequest, setNameRequest] = useState<{ text: string; chatId: string } | null>(null);
+  const activeNameRequest = nameRequest?.chatId === chatId ? nameRequest : null;
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [guestImportStatus, setGuestImportStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
@@ -850,6 +855,17 @@ export default function AgentPage() {
     [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, openArtifactType, webSearchQuota, chatId],
   );
 
+  // True when the message waits for the "What is your company's name?" card instead of being sent now.
+  const askCompanyNameFor = useCallback(
+    (text: string): boolean => {
+      const asks =
+        messages.length === 0 && !activeKiller && shouldAskCompanyName({ text, aboutUser: userProfileRef.current.additionalInstructions });
+      if (asks) setNameRequest({ text, chatId });
+      return asks;
+    },
+    [messages.length, activeKiller, chatId],
+  );
+
   // Auto-send task from ?q= query param (e.g. from homepage hero input)
   const heroTaskFiredRef = useRef(false);
   useEffect(() => {
@@ -863,7 +879,7 @@ export default function AgentPage() {
     heroTaskFiredRef.current = true;
     // Small delay so useChat transport is initialised
     setTimeout(() => {
-      if (offerWebSearchFor(q)) return;
+      if (offerWebSearchFor(q) || askCompanyNameFor(q)) return;
       setAgentStatus("thinking");
       sendMessageTracked({ text: q });
     }, 120);
@@ -1341,6 +1357,7 @@ export default function AgentPage() {
       }
       // Any message sent closes the card, so it never holds a question the chat has moved past.
       setPendingSearchOffer((current) => nextSearchOffer(current, { type: "send" }));
+      setNameRequest(null);
       // The answer must be seen.
       setCanvasExpanded(false);
       setActiveTaskTitle(text.trim().slice(0, 80) || t("Task"));
@@ -1361,11 +1378,27 @@ export default function AgentPage() {
   );
 
   const handleSend = useCallback(
-    (text: string, files?: FileList) => {
-      if (!(files && files.length > 0) && offerWebSearchFor(text)) return;
+    (typed: string, files?: FileList) => {
+      const text = activeNameRequest ? joinHeldRequest(activeNameRequest.text, typed) : typed;
+      if (text === typed && !(files && files.length > 0)) {
+        if (offerWebSearchFor(text)) {
+          setNameRequest(null);
+          return;
+        }
+        if (askCompanyNameFor(text)) return;
+      }
       dispatchSend(text, files);
     },
-    [dispatchSend, offerWebSearchFor],
+    [dispatchSend, offerWebSearchFor, askCompanyNameFor, activeNameRequest],
+  );
+
+  const answerCompanyName = useCallback(
+    (name: string | null) => {
+      if (!activeNameRequest) return;
+      trackUiEvent("company_name", { given: name !== null });
+      dispatchSend(name === null ? activeNameRequest.text : withCompanyName(activeNameRequest.text, name, t));
+    },
+    [activeNameRequest, dispatchSend, t],
   );
 
   const handleFixPreviewError = useCallback(
@@ -2001,6 +2034,16 @@ export default function AgentPage() {
                     />
                   </div>
                 )}
+                {activeNameRequest && (
+                  <div className="mb-2">
+                    <CompanyNameCard
+                      key={activeNameRequest.text}
+                      request={activeNameRequest.text}
+                      onName={answerCompanyName}
+                      onSkip={() => answerCompanyName(null)}
+                    />
+                  </div>
+                )}
                 <TaskInput
                   onSend={handleSend}
                   onStop={() => {
@@ -2045,7 +2088,7 @@ export default function AgentPage() {
                     // Before the page is ready it keeps the room for the bee, as an empty chat does.
                     home: isHome || !isMounted,
                     // At the end of an answer the right side is empty: its buttons are on the left. A question is on the right.
-                    clear: atEnd && displayMessages.at(-1)?.role !== "user" && !pageError && !activeSearchOffer,
+                    clear: atEnd && displayMessages.at(-1)?.role !== "user" && !pageError && !activeSearchOffer && !activeNameRequest,
                   }}
                 />
 
@@ -2053,7 +2096,7 @@ export default function AgentPage() {
               </div>
             </div>
           }
-          home={isHome && !activeKiller ? <ChatHomeSuggestions onPick={(text) => setRequestedDraft({ text })} /> : null}
+          home={isHome && !activeKiller && !activeNameRequest ? <ChatHomeSuggestions onPick={(text) => setRequestedDraft({ text })} /> : null}
           onJumpToLatest={awayFromLatest && !isHome ? handleJumpToLatest : undefined}
           canvasExpanded={canvasExpanded}
           canvas={

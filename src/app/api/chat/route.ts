@@ -26,7 +26,7 @@ import {
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
-import { namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
+import { NAME_RULE, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -235,10 +235,6 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
   if (lines.length === 0) return null;
   return ["Builder iteration context:", ...lines].join("\n");
 }
-
-// The system prompt says who the assistant is, and the model gave that name to the user's page.
-const OWN_NAME_RULE =
-  "The creation is about the user's own project, not about you. When they give no brand name, invent a short fictional one that fits the subject.";
 
 const PAGE_REQUEST_WORDS = ["landing page", "website", "hero", "marketing", "tailwind"];
 const namesPage = (lower: string) => PAGE_REQUEST_WORDS.some((word) => lower.includes(word));
@@ -746,7 +742,7 @@ export async function POST(req: Request) {
       );
 
       const isText = requestedBuilderTarget === "auto" && (canvasIntent.textInCanvas || isFailedText);
-      if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
+      if (typeRequest && !isText) systemPromptParts.push(NAME_RULE);
 
       if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
       const lastText = textMsgs.at(-1)?.content ?? "";

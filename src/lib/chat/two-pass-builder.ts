@@ -7,6 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
+import { keepsCompanyName } from "@/lib/chat/company-name";
 import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
@@ -105,6 +106,7 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
     "First compare the draft with the user request: list what it names and the draft lacks or does not make work, then what the draft adds without being asked.",
     "Then check: artifact validity, mobile responsiveness, accessibility basics, visual hierarchy, and implementation completeness.",
     "Never suggest a section or feature the request does not call for. Parts kept from earlier turns of an edited artifact are fine. Never suggest removing a file.",
+    "A label such as [Company name] is right: the user did not give the name and fills it in. Never suggest a name.",
     "Return max 10 bullets, ordered by impact.",
     "",
     "User request:",
@@ -499,6 +501,9 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
   const safeUserInput = userInput ? sanitizeForPrompt(userInput) : null;
   const request = safeUserInput ?? "";
+  // A change to an open creation may be to put the name in place of its label.
+  const keepsName = (before: BuilderArtifact, after: BuilderArtifact) =>
+    openCreation?.lastArtifactType !== undefined || keepsCompanyName(before, after, userInput ?? "");
   // The compaction summary keeps its tags, role labels and line breaks; its text is sanitized.
   const sanitizedMessages = sanitizeMessagesKeepingSummary(modelMessages || [], compactionSummary, sanitizeForPrompt);
   // Asked to change a project, the model writes only the files it changes.
@@ -643,11 +648,14 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       // A rewrite that is cut, empty, or the same as the draft adds nothing: keep the draft,
       // which is complete, and skip the repair and quality passes, which would only spend
       // more calls on it.
-      const rewriteStop: RewriteStop | "incomplete_rewrite" | "no_time_for_rewrite" | "unreadable_change" | null = !rewrite
+      const rewriteStop: RewriteStop | "incomplete_rewrite" | "no_time_for_rewrite" | "unreadable_change" | "lost_name" | null = !rewrite
         ? isLostChange ? "unreadable_change" : "no_time_for_rewrite"
         : rewrite.incomplete
           ? "incomplete_rewrite"
-          : classifyRewrite(draftText, finalText);
+          : (classifyRewrite(draftText, finalText) ??
+            (draftArtifact && rewritten && !keepsName(draftArtifact, rewritten) ? "lost_name" : null));
+      // Without its name the rewrite is left out, but the draft can still be improved and repaired.
+      const isStopped = rewriteStop !== null && rewriteStop !== "lost_name";
       if (rewriteStop) {
         console.warn(JSON.stringify({ event: "builder.loop_guard.rewrite_stopped", code: rewriteStop }));
         finalText = draftText;
@@ -689,7 +697,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         }
       }
 
-      if (artifact && !rewriteStop) {
+      if (artifact && !isStopped) {
         const quality = builderQuality(artifact, qualityRetryThreshold);
         if (quality.score < qualityRetryThreshold && hasRoomFor(fullPassMs)) {
           const qualityRetryPrompt = [
@@ -723,7 +731,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               retriedIssues: retriedQuality.issues,
               threshold: qualityRetryThreshold,
             });
-            if (acceptRetry) {
+            if (acceptRetry && keepsName(artifact, retriedArtifact)) {
               finalText = isProject(retriedArtifact) ? toModelText(retriedArtifact) : retry.text;
               artifact = retriedArtifact;
               finalMetadata = retry.providerMetadata;
@@ -747,7 +755,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
       // stopped gets none, like the quality retry. A draft that left too little time for a rewrite gets one,
       // and more time than an improvement: without it, the user would get a creation that does not run.
-      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasRoomFor(fullPassMs, deadlineAt)) {
+      if (artifact && (!isStopped || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasRoomFor(fullPassMs, deadlineAt)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {
@@ -758,7 +766,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const repaired = repair.incomplete || !isProject(artifact) ? null : readImprovement(repair.text, artifact);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
-          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
+          if (repaired && keepsAllFiles(artifact, repaired) && keepsName(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;
