@@ -5,6 +5,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 import { ActivityPreview } from "@/components/home/ActivityPreview";
 import { ControlPreview } from "@/components/home/ControlPreview";
+import { ThemesPreview } from "@/components/home/ThemesPreview";
 import { Copyright } from "@/components/site/Copyright";
 import { FooterLinks } from "@/components/site/FooterLinks";
 import { MobileFooter } from "@/components/site/MobileFooter";
@@ -137,23 +138,7 @@ export function HomeView({ locale }: { locale: Locale }) {
               </Link>
             </p>
           </div>
-        </section>
-
-        <section aria-labelledby="themes-title" className="border-t border-quill-border px-4 py-12 sm:px-6 sm:py-16">
-          <div className="mx-auto flex max-w-4xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
-            <div>
-              <h2 id="themes-title" className="text-balance text-xl font-semibold sm:text-2xl">
-                {t("A website for your business, ready to adapt.")}
-              </h2>
-              <p className="mt-1.5 text-sm text-quill-muted">{t("Repair shop or restaurant: write your name and your hours, see the site, then change it in the chat.")}</p>
-            </div>
-            <Link
-              href={sitePath(locale, "/templates")}
-              className="flex h-11 shrink-0 items-center rounded-xl border border-quill-border-2 px-5 text-sm font-medium transition-all hover:bg-quill-border"
-            >
-              {t("See the themes")}
-            </Link>
-          </div>
+          <ThemesPreview locale={locale} t={t} />
         </section>
 
         {/* On phones the bar has no room for the Install link: this band is the way in. The app needs neither. */}

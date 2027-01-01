@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import FrenchTemplatesPage from "@/app/fr/templates/page";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { HomeView } from "@/components/site/HomeView";
 import { FR } from "@/lib/i18n/fr";
+import { THEMES } from "@/lib/themes/catalog";
 
 const app = vi.hoisted(() => ({ language: "en" }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: app.language }) }) }));
@@ -31,8 +33,14 @@ describe("/fr/templates", () => {
     expect(html).toContain("Choisissez un thème");
   });
 
-  it("is the page that the French home opens", () => {
-    expect(renderToStaticMarkup(<HomeView locale="fr" />)).toContain('href="/fr/templates"');
-    expect(renderToStaticMarkup(<HomeView locale="en" />)).toContain('href="/templates"');
+  it.each([["fr", "/fr/templates"], ["en", "/templates"]] as const)("is opened by the home in %s, each picture at its theme", (locale, path) => {
+    const html = renderToStaticMarkup(<HomeView locale={locale} />);
+    expect(html).toContain(`href="${path}"`);
+    for (const { id } of THEMES) {
+      expect(html).toContain(`href="${path}?theme=${id}"`);
+      expect(html).toContain(`src="/home/themes/${id}-${locale}.webp"`);
+      expect(existsSync(`public/home/themes/${id}-${locale}.webp`)).toBe(true);
+    }
+    expect(html.match(/<img[^>]*home\/themes[^>]*>/g)?.every((img) => img.includes('loading="lazy"'))).toBe(true);
   });
 });
