@@ -26,7 +26,7 @@ const usage = {
 };
 
 /** The real SDK with a scripted model: each call writes its text, then ends after `ms`. */
-function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number) {
+function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number, qualityRetryThreshold = 0) {
   let n = 0;
   const model = new MockLanguageModelV4({
     doStream: async ({ abortSignal }) => {
@@ -60,7 +60,7 @@ function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, 
     provider: "google",
     modelMessages: [{ role: "user", content: "Build a page" }],
     systemPrompt: "system",
-    qualityRetryThreshold: 0,
+    qualityRetryThreshold,
     shouldPersist: true,
     userId: "u",
     chatId: "c",
@@ -78,6 +78,18 @@ async function finish({ stream }: ReturnType<typeof build>) {
   return mocks.saveMessage.mock.calls[0]?.[0].content as string;
 }
 
+/** Each step said to the page: "!" when the one before it gave nothing to use. */
+async function stepsOf({ stream }: ReturnType<typeof build>) {
+  const steps: string[] = [];
+  for (const reader = stream.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) return steps;
+    if (value.type !== "data-build-step") continue;
+    const { pass, previousFailed } = value.data as { pass: string; previousFailed: boolean };
+    steps.push(previousFailed ? `!${pass}` : pass);
+  }
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -89,6 +101,20 @@ describe("the builder answers before the platform stops the request", () => {
     const run = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 1 }], 60_000);
     expect(await finish(run)).toContain("Better");
     expect(run.calls()).toBe(3);
+  });
+
+  it("says each step when its call starts, and nothing of it in the answer", async () => {
+    const { stream } = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 1 }], 60_000);
+    const chunks = [];
+    for (const reader = stream.getReader(); ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+    const steps = chunks.filter((chunk) => chunk.type === "data-build-step");
+    expect(steps).toEqual(["draft", "critic", "rewrite"].map((pass) => ({ type: "data-build-step", data: { pass, previousFailed: false }, transient: true })));
+    expect(chunks.findLastIndex((chunk) => chunk.type === "data-build-step")).toBeLessThan(chunks.findIndex((chunk) => chunk.type === "text-start"));
+    expect(JSON.stringify(mocks.saveMessage.mock.calls)).not.toContain("build-step");
   });
 
   it("gives the draft when another pass would not fit", async () => {
@@ -145,6 +171,60 @@ describe("the builder answers before the platform stops the request", () => {
     expect(await finish(run)).toBe(BUILDER_INCOMPLETE_TEXT.length);
     expect(mocks.recordModelUsage).toHaveBeenCalledOnce();
     expect(mocks.recordModelUsage.mock.calls[0][0].usage.inputTokens).toBeGreaterThan(0);
+  });
+});
+
+describe("a step that gave nothing to use is not said to be done", () => {
+  const good = { text: page("Good"), ms: 1 };
+  const list = { text: "- better", ms: 1 };
+  const unreadable = { text: UNREADABLE, ms: 1 };
+  const app = (code: string) => ({
+    text: `<quill-artifact>${JSON.stringify({ artifactVersion: 1, artifact: { type: "react-app", title: "App", payload: { files: { "a.js": code } } } })}</quill-artifact>`,
+    ms: 1,
+  });
+  const never = () => new AbortController().signal;
+  const soon = () => {
+    const cut = new AbortController();
+    setTimeout(() => cut.abort(new DOMException("Too long", "TimeoutError")), 20);
+    return cut.signal;
+  };
+  const brokenCode = () =>
+    vi.mocked(validateGeneratedModule).mockResolvedValueOnce({ success: false, exitCode: 1, issues: [{ file: "a.js", kind: "syntax", message: "TS1005" }] });
+
+  it("a draft that is cut", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(soon);
+    expect(await stepsOf(build([{ text: "<quill-artifact>", ms: 60_000 }, good], 270_000, 0))).toEqual(["draft", "!second-draft"]);
+  });
+
+  it("a draft, then a repair, that cannot be read", async () => {
+    expect(await stepsOf(build([unreadable, unreadable, good], 60_000, 0))).toEqual(["draft", "!repair", "!restart"]);
+  });
+
+  it("a change whose project is lost", async () => {
+    const change = { text: '<quill-changes>{"files":', ms: 1 };
+    expect(await stepsOf(build([change, good], 60_000, 0))).toEqual(["draft", "!restart"]);
+  });
+
+  it("a rewrite that is cut", async () => {
+    brokenCode();
+    vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(never).mockImplementationOnce(never).mockImplementationOnce(soon);
+    const run = build([app("draft"), list, { ...app("cut"), ms: 60_000 }, app("repaired")], 60_000);
+    expect(await stepsOf(run)).toEqual(["draft", "critic", "rewrite", "!validation-repair"]);
+  });
+
+  it("a rewrite that cannot be read, when the draft can", async () => {
+    expect(await stepsOf(build([good, list, unreadable, good], 60_000, undefined, undefined, 101))).toEqual(["draft", "critic", "rewrite", "!quality-retry"]);
+  });
+
+  it("a quality retry that cannot be read", async () => {
+    brokenCode();
+    const run = build([app("draft"), list, app("better"), unreadable, app("repaired")], 60_000, undefined, undefined, 101);
+    expect(await stepsOf(run)).toEqual(["draft", "critic", "rewrite", "quality-retry", "!validation-repair"]);
+  });
+
+  it("but the critic is, when its list was cut and is used", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(never).mockImplementationOnce(soon);
+    expect(await stepsOf(build([good, { ...list, ms: 60_000 }, good], 60_000))).toEqual(["draft", "critic", "rewrite"]);
   });
 });
 
