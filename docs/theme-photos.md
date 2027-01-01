@@ -7,6 +7,11 @@ The files of `public/theme-photos/`, used by `src/lib/themes/`. Licences read on
 
 Neither lets an identifiable person seem to endorse a product: these photos show no face.
 
+Brands are removed, so that no mark ends up on a customer's site: the texts and logos on the batteries
+and parts are painted over (`atelier-parts`, `circuit-hero`, `circuit-screen`, `circuit-battery`,
+`circuit-laptop`), and a printed sweatshirt, a menu and some guests are cropped out (`atelier-hands`,
+`circuit-microscope`, `grande-table-glasses`, `auberge-hero`). Check a new photo at full size first.
+
 | File | Source |
 | --- | --- |
 | `atelier-hero.jpg` | https://www.pexels.com/photo/11921157/ |
