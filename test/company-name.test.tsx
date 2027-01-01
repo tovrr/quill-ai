@@ -35,6 +35,7 @@ describe("shouldAskCompanyName", () => {
     'Build a landing page for a shop called "bikers"',
     "Build a website for my shop, belmobile.be",
     "Crée un site pour ma boulangerie qui s'appelle paul",
+    "Crée un site pour mon restaurant chez léa",
     // Not the user's business, or the user wants a made-up one.
     "Build a landing page for a fictional bakery",
     "Crée un site de démo pour un restaurant",
@@ -71,11 +72,15 @@ describe("the request that waits", () => {
     expect(withCompanyName("", "x".repeat(200), t).endsWith(`\u00a0: ${"x".repeat(COMPANY_NAME_MAX_LENGTH)}`)).toBe(true);
   });
 
-  it("is completed by a short text typed in the composer, and replaced by anything else", () => {
-    expect(joinHeldRequest(held, "Chez Paul")).toBe(`${held}\n\nChez Paul`);
-    for (const typed of ["Combien ça coûte ?", "Crée une appli de dépenses", "a ".repeat(60)]) {
-      expect(joinHeldRequest(held, typed), typed).toBe(typed);
+  it("is completed by a short text typed in the composer", () => {
+    expect(joinHeldRequest(held, "Chez Paul")).toEqual({ text: `${held}\n\nChez Paul`, draft: null });
+  });
+
+  it("goes back to the composer when something else is sent, and is replaced by a new request", () => {
+    for (const typed of ["Combien ça coûte ?", "Peux-tu créer un site en anglais ?", "a ".repeat(60)]) {
+      expect(joinHeldRequest(held, typed), typed).toEqual({ text: typed, draft: held });
     }
+    expect(joinHeldRequest(held, "Crée une appli de dépenses")).toEqual({ text: "Crée une appli de dépenses", draft: null });
   });
 });
 

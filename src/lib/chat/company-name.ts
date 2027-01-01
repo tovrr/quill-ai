@@ -3,7 +3,7 @@ import type { Message, Translate } from "@/lib/i18n/translate";
 
 // Client-side decision for the "What is your company's name?" card, shown before the first message
 // of a chat is sent, so that it costs no message. Only sure forms are asked about. Everything else
-// is sent as it is: the builder then writes [Company name] (UNKNOWN_NAME_RULE), never a made-up name.
+// is sent as it is: the builder then writes [Company name] (NAME_RULE), never a made-up name.
 
 export const COMPANY_NAME_TEXT = {
   title: "What is your company’s name?",
@@ -32,7 +32,7 @@ const HAS_BUSINESS = word(BUSINESS);
 
 // The user speaks of a name, or wants something that is not their business.
 const NO_QUESTION = word(
-  "names?|named|called|noms?|nomm[ée]e?s?|appel\\p{L}*|brand(?:ed|ing)?|marque|" +
+  "names?|named|called|chez|noms?|nomm[ée]e?s?|appel\\p{L}*|brand(?:ed|ing)?|marque|" +
     "fictional|fictitious|fake|imaginary|made-up|invent\\p{L}*|demo|sample|example|template|mock-?up|" +
     "ficti(?:f|ve)s?|faux|fausse|imaginaires?|d[ée]mo|exemple|mod[èe]le|maquette|" +
     "saas|software|platform|logiciel|plateforme",
@@ -75,12 +75,15 @@ export function withCompanyName(text: string, name: string, t: Translate): strin
 
 /**
  * What the composer sends while the card is open. A short text there completes the request that waits:
- * most likely the name. A question, a new request or a long text is sent alone.
+ * most likely the name. Anything else is sent alone, and `draft` is the request that waited, to put back
+ * in the composer so that the user does not lose it. Only a new request takes its place.
  */
-export function joinHeldRequest(held: string, typed: string): string {
+export function joinHeldRequest(held: string, typed: string): { text: string; draft: string | null } {
   const text = typed.trim();
-  const isCompletion = text.length <= COMPANY_NAME_MAX_LENGTH && !text.includes("?") && !detectBuildIntent(text);
-  return isCompletion ? `${held}\n\n${text}` : typed;
+  const isQuestion = text.includes("?");
+  const isNewRequest = !isQuestion && detectBuildIntent(text);
+  if (!isQuestion && !isNewRequest && text.length <= COMPANY_NAME_MAX_LENGTH) return { text: `${held}\n\n${text}`, draft: null };
+  return { text: typed, draft: isNewRequest ? null : held };
 }
 
 const NAME_LINE = /(?:Company name|Nom de l’entreprise)\s*:\s*(.+)$/mu;

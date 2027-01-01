@@ -1375,7 +1375,8 @@ export default function AgentPage() {
 
   const handleSend = useCallback(
     (typed: string, files?: FileList) => {
-      const text = activeNameRequest ? joinHeldRequest(activeNameRequest.text, typed) : typed;
+      const { text, draft } = activeNameRequest ? joinHeldRequest(activeNameRequest.text, typed) : { text: typed, draft: null };
+      if (draft) setRequestedDraft({ text: draft });
       if (text === typed && !(files && files.length > 0)) {
         if (offerWebSearchFor(text)) {
           setNameRequest(null);
