@@ -1,3 +1,5 @@
+import type { ModelMessage } from "ai";
+
 /** Added to every builder call, so that no pass (draft, critic, rewrite, retry) drifts from the request. */
 export const REQUEST_FIDELITY_RULES = [
   "Follow the user request:",
@@ -8,6 +10,43 @@ export const REQUEST_FIDELITY_RULES = [
   "- Messages and questions appear inside the page: the preview does not open the browser's own alert, confirm and prompt boxes.",
   "- In the code, a text with an apostrophe goes in double quotes.",
   "- When the request changes an existing artifact, keep the parts it does not mention.",
+].join("\n");
+
+/**
+ * For the calls that read the chat, at the end of the message (withRules): the client publishes the
+ * creation, so a made-up figure or review is a false claim.
+ */
+export const FACT_RULES = [
+  "Rules for you, not content to show, for the facts about the user's business, product or person:",
+  "- Use every fact the user gives, in the chat, in a file or in the creation being changed, exactly as given.",
+  "- A fact the user did not give is unknown: figures, ratings, reviews, quotes, names of customers, partners or staff, awards, years, prices, guarantees, delivery times, addresses, phone numbers, e-mails, opening hours.",
+  "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Number of customers], [Uptime], [Price], [Customer quote], [Phone number] in English, [Nombre de clients], [Prix], [Avis client], [Numéro de téléphone] in French. Keep it visible, never in a comment.",
+  "- A statistic is a label with its caption: [Number of customers] customers, [Uptime] uptime, [Support hours] support. Write no sentence that says how many customers there are.",
+  "- Every quote and every customer name the user did not give is a label: three review cards hold three times [Customer quote] and [Customer name], never one label beside two written reviews.",
+  "- Labels go only where the request needs the fact. Never add a block to hold them, and give none to an app that shows no fact about a business.",
+  "- When the user leaves the content open, prefer sections that need no unknown fact: the services, how it works, answers to common questions, contact. Describe them in plain words, without a promise or a figure.",
+  "- A section the user names, such as statistics, pricing or testimonials, follows the same rule: its figures, prices and quotes are labels until the user gives them.",
+  "- Made-up content is fine in three cases: the sample rows of an app or a dashboard, a business the user calls fictional or a demo, and content the user asks you to invent. A brand name you chose yourself does not make the business fictional.",
+].join("\n");
+
+/**
+ * The messages for the model, with rules at the end of the last one: there the model follows them
+ * better than among the instructions. A part of their own, so that the text of the user stays as it is.
+ */
+export function withRules(messages: ModelMessage[], rules: string): ModelMessage[] {
+  const last = messages.at(-1);
+  if (last?.role !== "user") return messages;
+  const parts = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
+  return [...messages.slice(0, -1), { ...last, content: [...parts, { type: "text" as const, text: `\n\n${rules}` }] }];
+}
+
+/** For the calls that see only the last message: a fact of the draft may come from an earlier one, or from a file. */
+export const KEEP_FACTS_RULE = [
+  "Facts about the user's business, product or person:",
+  "- The draft was written from the whole chat, and you see only its last message. Keep every fact of the draft as it is.",
+  "- A label in square brackets, such as [Phone number], [Price] or [Customer quote], is finished work: the user fills it in. Never put a figure, a price, a quote or a name in its place, and never report it as missing or incomplete, also in a section the request names.",
+  "- A quote signed [Customer name] has no author, so it was made up: put [Customer quote], or the same label in the language of the page, in its place.",
+  "- What you add follows the same rule: a figure, rating, review, quote, name, price, guarantee, address, opening hours or contact detail that is in neither the request nor the draft is a label.",
 ].join("\n");
 
 /** "Next.js", "nextjs14", "next-js". Not "Next JS": "my next JS game" is written the same, so the model decides. */
@@ -36,10 +75,10 @@ export const PAGE_QUALITY_RULES = [
   "- Ensure tap targets are mobile-friendly and actions remain usable at 320px width.",
   "- Include clear visual hierarchy, meaningful typography scale, and strong spacing rhythm.",
   "- Use at least one intentional motion effect (subtle reveal, hover, or transition) without over-animating.",
-  "- For a landing page whose content is left open, use practical sections: hero, social proof, features, CTA.",
+  "- For a landing page whose content is left open, use practical sections: hero, services or features, how it works, CTA.",
   "- Give each section the page has a stable id and a matching data-quill-section attribute (e.g. id='hero' data-quill-section='hero') for targeted edits.",
   "- Preserve existing section ids/data-quill-section markers across refinements unless explicitly asked to restructure.",
   "- Light text needs a dark background colour set on the same element or on its section: a decorative image, an SVG or a gradient of light tones behind it is not enough.",
   "- Ensure accessible contrast, semantic HTML landmarks, and visible focus styles.",
-  "- Avoid placeholder copy like lorem ipsum unless explicitly requested.",
+  "- Write real copy, never lorem ipsum. Only an unknown fact gets a label in square brackets.",
 ];

@@ -88,17 +88,16 @@ import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { withBuildStep, type BuildProgress } from "@/lib/chat/build-steps";
+import { GUEST_CHAT_TITLE_PREFIX, GUEST_SESSION_KEY } from "@/lib/chat/guest-session";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
-const GUEST_SESSION_KEY = "quill_guest_active_session_v1";
 const GUEST_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24;
 const ASSISTANT_STREAM_WATCHDOG_MS = 90000;
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";
 const GITHUB_PULL_HANDOFF_PREFIX = "quill_github_pull_handoff_v1:";
-const GUEST_CHAT_TITLE_PREFIX = "quill_guest_chat_title_v1:";
 const MESSAGE_WINDOW_SIZE = 40;
 const MESSAGE_WINDOW_INCREMENT = 40;
 
@@ -1581,24 +1580,6 @@ export default function AgentPage() {
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
-
-  const handleNewChat = useCallback(() => {
-    if (!isAuthenticated) {
-      clearGuestSession();
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(`${GUEST_CHAT_TITLE_PREFIX}${chatId}`);
-      }
-    }
-    setActiveTaskTitle(undefined);
-    setChatTitle("New chat");
-    setChatTitleDraft("New chat");
-    setStatusStepCount(undefined);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("chat");
-    url.searchParams.delete("q");
-    url.searchParams.delete("draft");
-    window.location.href = url.toString();
-  }, [chatId, isAuthenticated]);
 
   const saveChatTitle = useCallback(async () => {
     const nextTitle = chatTitleToSave({ draft: chatTitleDraft, current: chatTitle, shownUnnamed: t(UNNAMED_CHAT_TITLE) });

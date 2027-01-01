@@ -23,7 +23,7 @@ vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuild
 
 import { parseBuilderArtifact, type BuilderArtifact } from "@/lib/builder/artifacts";
 import { toTaggedFiles } from "@/lib/builder/tagged-files";
-import { REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { KEEP_FACTS_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import {
   buildTwoPassBuilderStream,
   buildValidationRepairPrompt,
@@ -159,6 +159,7 @@ describe("validation helpers", () => {
   it("lists the errors with their place in the repair prompt", () => {
     const prompt = buildValidationRepairPrompt("A hello app", "react-app", "<quill-artifact>{}</quill-artifact>", syntax.issues!);
     expect(prompt).toContain(REQUEST_FIDELITY_RULES);
+    expect(prompt).toContain(KEEP_FACTS_RULE);
     expect(prompt).toContain("src/App.jsx:2:10 TS17008");
     expect(prompt).toContain("Keep the same artifact type");
     expect(prompt).toContain("<quill-artifact>{}</quill-artifact>");
@@ -235,6 +236,26 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     expect(usageMetadata().builderLoopGuard).toBe("identical_rewrite");
     expect(usageMetadata().artifactValidationRepair).toBeUndefined();
     expect(textOf(chunks, "validation-note")).toContain("Heads-up");
+  });
+
+  it("takes a repair that builds, even with a label less", async () => {
+    const labelled = { ...BROKEN_FILES, "src/App.jsx": BROKEN_FILES["src/App.jsx"].replace("Hello", "Call [Phone number]") };
+    modelSays("draft", "critic", envelope(labelled), envelope(GOOD_FILES));
+    await run();
+    expect(mocks.createArtifactVersion.mock.calls[0][0].payload.files["src/App.jsx"]).toBe(GOOD_FILES["src/App.jsx"]);
+    expect(usageMetadata().artifactValidationRepair).toMatchObject({ accepted: true, issuesAfter: 0 });
+    expect(vi.mocked(console.warn).mock.calls.flat().join()).toContain("builder.lost_labels");
+  });
+
+  it("refuses a repair that fills a label and still has errors", async () => {
+    const labelled = { ...TWO_BROKEN_FILES, "src/App.jsx": TWO_BROKEN_FILES["src/App.jsx"].replace("Hello", "Call [Phone number]") };
+    const filled = { ...TWO_BROKEN_FILES, "src/App.jsx": GOOD_FILES["src/App.jsx"].replace("Hello", "Call 081 11 22 33") };
+    modelSays("draft", "critic", envelope(labelled), envelope(filled));
+    await run();
+    expect(mocks.createArtifactVersion.mock.calls[0][0].payload.files["src/App.jsx"]).toContain("[Phone number]");
+    const { issuesBefore, issuesAfter, accepted } = usageMetadata().artifactValidationRepair;
+    expect(accepted).toBe(false);
+    expect(issuesAfter).toBeLessThan(issuesBefore);
   });
 
   it("keeps the files that a repair leaves out", async () => {
