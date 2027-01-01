@@ -18,7 +18,7 @@ vi.mock("@/lib/observability/logging", async (original) => ({
 }));
 
 import { POST } from "@/app/api/feedback/route";
-import { FeedbackForm, type FeedbackStep } from "@/components/feedback/FeedbackDialog";
+import { FeedbackForm, restoreFocus, type FeedbackStep } from "@/components/feedback/FeedbackDialog";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FEEDBACK_KIND_LABELS, FEEDBACK_KINDS, FEEDBACK_MAX_CHARS, feedbackPage, sendFeedback } from "@/lib/feedback";
 import { checkRateLimitInMemory } from "@/lib/observability/rate-limit";
@@ -103,6 +103,16 @@ describe("POST /api/feedback", () => {
   });
 });
 
+it.each([
+  ["refused by the provider", "test-key", "email_refused_422"],
+  ["not configured", "", "email_not_configured"],
+])("tells us why an email did not leave: %s", async (_name, key, code) => {
+  vi.stubEnv("RESEND_API_KEY", key);
+  mocks.fetch.mockResolvedValue({ ok: false, status: 422 });
+  expect((await post(content)).status).toBe(503);
+  expect(String(mocks.scheduleErrorReport.mock.calls[0][0].error)).toContain(code);
+});
+
 describe("nobody can flood the mailbox", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date("2040-01-01T08:00:00Z") });
@@ -137,6 +147,17 @@ describe("the feedback window", () => {
   );
   const html = (step: FeedbackStep, message?: string) => renderToStaticMarkup(form(step, message));
   const sendButton = (text: string) => /<button[^>]*>Send<\/button>/.exec(text)?.[0] ?? "";
+
+  it("gives the focus back to the Settings row, or to the button of the closed menu", () => {
+    const row = { isConnected: true, focus: vi.fn() };
+    const goneItem = { isConnected: false, focus: vi.fn() };
+    const menuButton = { isConnected: true, focus: vi.fn() };
+    restoreFocus(row);
+    expect(row.focus).toHaveBeenCalledOnce();
+    restoreFocus(goneItem, menuButton);
+    expect(goneItem.focus).not.toHaveBeenCalled();
+    expect(menuButton.focus).toHaveBeenCalledOnce();
+  });
 
   it("offers the three kinds, in French too, and needs a message", () => {
     const french = renderToStaticMarkup(<LocaleProvider messages={FR}>{form("write")}</LocaleProvider>);

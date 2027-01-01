@@ -58,8 +58,8 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
-    // Only the name: no part of the message goes in a log.
-    const name = error instanceof Error ? error.name : "unknown";
+    // Our own email codes or the name: no part of the message goes in a log.
+    const name = !(error instanceof Error) ? "unknown" : /^email_(not_configured|refused_\d{3})$/.test(error.message) ? error.message : error.name;
     scheduleErrorReport({ source: "api", route: "/api/feedback", error: new Error(`Feedback not sent (${name})`) });
     return NextResponse.json({ error: "Message not sent" }, { status: 503 });
   }

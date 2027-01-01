@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { usePathname } from "next/navigation";
 import { useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
@@ -23,15 +23,29 @@ const FAILURES = {
   limited: "The limit for today is reached. Write to support@nirlo.app, or try again tomorrow.",
 } as const;
 
+type Focusable = Pick<HTMLElement, "focus" | "isConnected">;
+
+/** Gives the focus back to what opened the window, or to `fallback` when that is gone, as an item of a closed menu is. */
+export function restoreFocus(opener: Focusable | null, fallback?: Focusable | null) {
+  (opener?.isConnected ? opener : fallback)?.focus();
+}
+
 /** One window to report a bug, give feedback or ask for a feature. For signed-in users. */
-export function FeedbackDialog({ onClose }: { onClose: () => void }) {
+export function FeedbackDialog({
+  onClose,
+  menuButtonRef,
+}: {
+  onClose: () => void;
+  /** The button of the menu that holds the entry, when it is in one. */
+  menuButtonRef?: RefObject<HTMLButtonElement | null>;
+}) {
   const t = useT();
   const pathname = usePathname();
   const [kind, setKind] = useState<FeedbackKind>("bug");
   const [message, setMessage] = useState("");
   const [step, setStep] = useState<FeedbackStep>("write");
   // The window has no Radix trigger to give the focus back to: remember what had it.
-  const openerRef = useRef<Element | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const send = async () => {
     setStep("sending");
@@ -42,8 +56,13 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto"
-        onOpenAutoFocus={() => { openerRef.current = document.activeElement; }}
-        onCloseAutoFocus={() => { if (openerRef.current instanceof HTMLElement) openerRef.current.focus(); }}
+        onOpenAutoFocus={() => {
+          openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          restoreFocus(openerRef.current, menuButtonRef?.current);
+        }}
         // A touch beside the window must not lose a text already written.
         onInteractOutside={(event) => { if (message.trim() && step !== "sent") event.preventDefault(); }}
       >

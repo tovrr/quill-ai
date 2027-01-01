@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, type ComponentType, type SVGProps } from "react";
+import { useState, useCallback, useEffect, useRef, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
@@ -105,6 +105,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [planLabel, setPlanLabel] = useState<string | null>(null);
@@ -509,6 +510,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      ref={moreButtonRef}
                       type="button"
                       variant="ghost"
                       className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
@@ -616,7 +618,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         </div>
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-        {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} />}
+        {feedbackOpen && <FeedbackDialog menuButtonRef={moreButtonRef} onClose={() => setFeedbackOpen(false)} />}
 
         {pendingDeleteChat && (
           <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4">
