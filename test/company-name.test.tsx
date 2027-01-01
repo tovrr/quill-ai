@@ -6,7 +6,7 @@ import { LocaleProvider } from "@/components/LocaleProvider";
 import { COMPANY_NAME_MAX_LENGTH, joinHeldRequest, losesCompanyName, shouldAskCompanyName, withCompanyName } from "@/lib/chat/company-name";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { FR } from "@/lib/i18n/fr";
-import { translate } from "@/lib/i18n/translate";
+import { LOCALES, translate, type Locale, type Messages } from "@/lib/i18n/translate";
 
 const t = (text: Parameters<typeof translate>[1], values?: Parameters<typeof translate>[2]) => translate(FR, text, values);
 
@@ -60,6 +60,26 @@ describe("shouldAskCompanyName", () => {
   });
 });
 
+describe("a long text", () => {
+  it.each([
+    ["sentences", "Un texte. ".repeat(4_000)],
+    ["capitals in a list", "- A\n".repeat(10_000)],
+    ["dashes", "a-".repeat(20_000)],
+  ])("is read at once: %s", (_case, long) => {
+    const text = "Crée un site pour mon restaurant. ";
+    const start = performance.now();
+    expect(shouldAskCompanyName({ text: text + long })).toBe(true);
+    expect(shouldAskCompanyName({ text, aboutUser: long })).toBe(true);
+    // Was over a second; takes a few milliseconds.
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("still gives its name at the end", () => {
+    const text = `Crée un site pour mon restaurant. ${"Un texte. ".repeat(4_000)}`;
+    expect(shouldAskCompanyName({ text: `${text}Voici    Belmobile` })).toBe(false);
+  });
+});
+
 describe("the request that waits", () => {
   const held = "Crée un site pour mon restaurant";
 
@@ -74,6 +94,13 @@ describe("the request that waits", () => {
 
   it("is completed by a short text typed in the composer", () => {
     expect(joinHeldRequest(held, "Chez Paul")).toEqual({ text: `${held}\n\nChez Paul`, draft: null });
+  });
+
+  it("never takes a word of the composer as the given name", () => {
+    const page = (html: string) => ({ payload: { html } });
+    const { text } = joinHeldRequest(held, "oui fais-le");
+    expect(text).toBe(`${held}\n\noui fais-le`);
+    expect(losesCompanyName(page("oui fais-le"), page("[Nom de l’entreprise]"), text)).toBe(false);
   });
 
   it("goes back to the composer when something else is sent, and is replaced by a new request", () => {
@@ -97,6 +124,27 @@ describe("losesCompanyName", () => {
       expect(losesCompanyName(page("<h1>Hi</h1>"), page("<h1>Ho</h1>"), request)).toBe(false);
     }
     expect(losesCompanyName(page("a"), page("b"), "Crée un site")).toBe(false);
+  });
+
+  it.each([
+    ["L'Atelier", ["L&#39;Atelier", "L&rsquo;Atelier", "L’Atelier", "L&#x2019;ATELIER", "const name = 'L\\'Atelier';", "L\\u2019Atelier"]],
+    ['Chez "Léa"', ["Chez &quot;Léa&quot;", "Chez « Léa »", "Chez “L&eacute;a”", 'name: "Chez \\"Léa\\""', "Chez <em>Léa</em>", "Chez\n  Léa"]],
+  ])("keeps %s however it is written", (name, spellings) => {
+    for (const locale of [FR, null]) {
+      const request = withCompanyName("Crée un site", name, (text, values) => translate(locale, text, values));
+      for (const one of spellings) {
+        for (const other of [name, ...spellings]) expect(losesCompanyName(page(one), page(other), request), `${one} > ${other}`).toBe(false);
+        expect(losesCompanyName(page(one), page("L'Auberge, chez Léon"), request), one).toBe(true);
+      }
+    }
+  });
+
+  it("knows the line of the card in every language of the app", () => {
+    const messages: Record<Locale, Messages | null> = { en: null, fr: FR };
+    for (const locale of LOCALES) {
+      const request = withCompanyName("Hi", "Paul", (text, values) => translate(messages[locale], text, values));
+      expect(losesCompanyName(page("Paul"), page("Marcel"), request), locale).toBe(true);
+    }
   });
 });
 

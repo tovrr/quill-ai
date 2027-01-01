@@ -38,7 +38,7 @@ const NO_QUESTION = word(
     "saas|software|platform|logiciel|plateforme",
 );
 /** A quoted text or an address is most likely the name. */
-const QUOTED_OR_ADDRESS = /["“”«»]|(?<![\p{L}\p{N}])[\p{L}\p{N}-]{2,}\.(?!js(?!\p{L}))[a-z]{2,}(?![\p{L}\p{N}])/iu;
+const QUOTED_OR_ADDRESS = /["“”«»]|(?<![\p{L}\p{N}-])[\p{L}\p{N}-]{2,}\.(?!js(?!\p{L}))[a-z]{2,}(?![\p{L}\p{N}])/iu;
 
 const PLACE = /(?<![\p{L}\p{N}])(?:in|near|around|à|en|au)\s+\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*)*/gu;
 // Words with a capital that are no name of a business.
@@ -51,8 +51,10 @@ const SENTENCE_START = /(?:^|[.!?:;\n]|(?:^|\s)[-*•])\s*$/u;
 
 /** A capital inside a sentence: "my bakery Chez Paul". Not the town in "my bakery in Brussels". */
 function hasProperName(text: string): boolean {
-  const rest = text.replace(PLACE, " ").replace(COMMON, (match) => match.toLowerCase());
-  return [...rest.matchAll(/(?<![\p{L}\p{N}])\p{Lu}/gu)].some((capital) => !SENTENCE_START.test(rest.slice(0, capital.index)));
+  const rest = text.replace(PLACE, " ").replace(COMMON, (match) => match.toLowerCase()).replace(/[^\S\n]+/g, " ");
+  // The few characters before a capital are enough, and keep a long text fast.
+  const before = (index: number) => (index > 6 ? `x${rest.slice(index - 6, index)}` : rest.slice(0, index));
+  return [...rest.matchAll(/(?<![\p{L}\p{N}])\p{Lu}/gu)].some((capital) => !SENTENCE_START.test(before(capital.index)));
 }
 
 const givesName = (text: string) => NO_QUESTION.test(text) || QUOTED_OR_ADDRESS.test(text) || hasProperName(text);
@@ -75,7 +77,7 @@ export function withCompanyName(text: string, name: string, t: Translate): strin
 
 /**
  * What the composer sends while the card is open. A short text there completes the request that waits:
- * most likely the name. Anything else is sent alone, and `draft` is the request that waited, to put back
+ * the name, or a word such as "yes, go": it is added as typed, never as the name. Anything else is sent alone, and `draft` is the request that waited, to put back
  * in the composer so that the user does not lose it. Only a new request takes its place.
  */
 export function joinHeldRequest(held: string, typed: string): { text: string; draft: string | null } {
@@ -86,14 +88,36 @@ export function joinHeldRequest(held: string, typed: string): { text: string; dr
   return { text: typed, draft: isNewRequest ? null : held };
 }
 
+// The line of withCompanyName, in every language of the app.
 const NAME_LINE = /(?:Company name|Nom de l’entreprise)\s*:\s*(.+)$/mu;
 
-const plain = (text: string) =>
-  text.replace(/&amp;/g, "&").replace(/&(?:#0?39|#x27|apos|rsquo);|’/gi, "'").replace(/\\?"|&quot;/g, '"').toLowerCase();
+/** Every text of a creation, without the names of its fields. */
+const texts = (value: unknown): string[] =>
+  typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(texts) : [];
+
+const fromCode = (code: number) => (code <= 0x10ffff ? String.fromCodePoint(code) : " ");
+
+/** Only the words of a text: its quotes, its accents and how HTML or code escapes them do not count. */
+const words = (text: string) =>
+  ` ${text
+    .replace(/&#x([\da-f]{1,6});|\\u([\da-f]{4})/gi, (_, html, code) => fromCode(parseInt(html ?? code, 16)))
+    .replace(/&#(\d{1,7});/g, (_, code) => fromCode(Number(code)))
+    .replace(/&([a-z])(?:acute|grave|circ|cedil|uml|tilde);/gi, "$1")
+    .replace(/&[a-z]{2,8};/gi, " ")
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
 
 /** True when a pass of the builder took out the name the user gave in the card (the line of withCompanyName). */
 export function losesCompanyName(before: unknown, after: unknown, request: string): boolean {
-  const name = plain(NAME_LINE.exec(request)?.[1].trim() ?? "");
-  const has = (creation: unknown) => plain(JSON.stringify(creation) ?? "").includes(name);
-  return name !== "" && has(before) && !has(after);
+  const name = words(NAME_LINE.exec(request)?.[1] ?? "");
+  if (!name.trim()) return false;
+  const has = (creation: unknown) => {
+    const text = texts(creation).join("\n");
+    // A design often styles one word of the name: "Chez <span>Paul</span>".
+    return words(text).includes(name) || words(text.replace(/<[^<>]*>/g, "")).includes(name);
+  };
+  return has(before) && !has(after);
 }
