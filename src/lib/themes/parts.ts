@@ -86,7 +86,7 @@ export function footer({ name, city, l }: Site): string {
 const BASE_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-body { margin: 0; line-height: 1.5; overflow-wrap: break-word; }
+body { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 h1, h2 { text-wrap: balance; }
 img { display: block; width: 100%; object-fit: cover; }

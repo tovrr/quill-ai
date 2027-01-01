@@ -4,7 +4,7 @@ import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { findPageImageIds, withThemePhotosPrompt } from "@/lib/builder/page-images";
 import { extractPageImages } from "@/lib/builder/page-images-server";
 import { LOCALES } from "@/lib/i18n/translate";
-import { THEMES, defaultThemeValues, parseThemeValues, type ThemeValues } from "@/lib/themes/catalog";
+import { THEMES, defaultThemeValues, parseThemeValues, typedThemeText, type ThemeValues } from "@/lib/themes/catalog";
 import { contrast, readableOn, textOn } from "@/lib/themes/colors";
 import { renderTheme, themeConversation } from "@/lib/themes/render";
 
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   createChat: vi.fn(),
   saveMessage: vi.fn(),
+  deleteChatByUserId: vi.fn(),
   checkRateLimit: vi.fn(),
   getChatFiles: vi.fn(),
   getChatById: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSessio
 vi.mock("@/lib/data/db-helpers", () => ({
   createChat: mocks.createChat,
   saveMessage: mocks.saveMessage,
+  deleteChatByUserId: mocks.deleteChatByUserId,
   getChatFiles: mocks.getChatFiles,
   getChatById: mocks.getChatById,
   listChatImages: vi.fn(),
@@ -90,10 +92,17 @@ describe("the values sent by the form", () => {
     ["unknown days", { days: "3-1" }],
     ["a wrong hour", { opens: "25:00" }],
     ["a colour that is code", { color: "red;}" }],
+    ["a null character", { name: "Chez\0Léa" }],
+    ["half an emoji", { address: "1 rue \ud83d" }],
     ["a missing field", { city: undefined }],
   ])("are refused: %s", (_, change) => {
     expect(parseThemeValues({ ...full, ...change })).toBeNull();
   });
+});
+
+it("the form drops what the database refuses", () => {
+  for (const name of [" Chez\0  Léa \ud83c", "Chez\n \u0007 Léa"]) expect(parseThemeValues({ ...full, name: typedThemeText(name) })?.name).toBe("Chez Léa");
+  expect(typedThemeText("Pizza 🍕")).toBe("Pizza 🍕");
 });
 
 describe("the photos of a theme", () => {
@@ -137,6 +146,15 @@ describe("POST /api/themes/open", () => {
       { chatId: "c1", role: "user", content: expected.request },
       { chatId: "c1", role: "assistant", content: expected.answer },
     ]);
+  });
+  it("leaves no empty chat when the site cannot be saved", async () => {
+    mocks.saveMessage.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("down"));
+    mocks.deleteChatByUserId.mockResolvedValue(true);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await open({ theme: "auberge", values: full, locale: "fr" })).status).toBe(500);
+    expect(mocks.deleteChatByUserId.mock.calls).toEqual([["c1", "u1"]]);
+    expect(log).toHaveBeenCalledWith("[themes/open] not opened:", "Error: down");
+    log.mockRestore();
   });
   it.each([
     [401, () => mocks.getSession.mockResolvedValue(null), { theme: "auberge", values: full }],

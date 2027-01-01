@@ -1116,6 +1116,7 @@ export const FR = {
   "Without an account, this site replaces your current conversation.": "Sans compte, ce site remplace votre conversation en cours.",
   "Replace it": "La remplacer",
   "You opened many themes today. Try again tomorrow.": "Vous avez ouvert beaucoup de thèmes aujourd’hui. Réessayez demain.",
+  "This theme could not be opened right now. Try again in a minute.": "Ce thème n’a pas pu s’ouvrir pour le moment. Réessayez dans une minute.",
   "This theme could not be opened. Please try again.": "Ce thème n’a pas pu s’ouvrir. Veuillez réessayer.",
 
   // Page templates

@@ -2,7 +2,7 @@ import { readableOn } from "@/lib/themes/colors";
 import { document, faq, footer, nav, photo, type Site } from "@/lib/themes/parts";
 
 export function auberge(site: Site): string {
-  const { l, name, city, phone, accent, onAccent, callHref, hours, place, when, where, toFill } = site;
+  const { l, name, city, phone, accent, onAccent, callHref, hours, place, when, where, toFill, priceToFill } = site;
   const menu: [string, string[]][] = [
     [l("Starters", "Entrées"), [l("Your starter of the moment", "Votre entrée du moment"), l("Your soup", "Votre soupe"), l("Your cold starter", "Votre entrée froide")]],
     [l("Mains", "Plats"), [l("Your dish of the day", "Votre plat du jour"), l("Your meat dish", "Votre plat de viande"), l("Your vegetarian dish", "Votre plat végétarien")]],
@@ -24,8 +24,8 @@ h2 { font-size: clamp(30px, 4.4vw, 58px); line-height: 1.08; }
 .menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 32px 40px; margin-top: 28px; }
 .menu h3 { margin-bottom: 10px; color: ${readableOn(accent, "#211719")}; font-size: 26px; }
 .menu li { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; list-style: none; }
-.menu li::after { content: "${l("Price", "Prix")}"; order: 3; color: #cdbfb3; font-size: 15px; }
-.menu i { order: 2; flex: 1; border-bottom: 1px dotted #a8978b; }
+.menu span { color: #cdbfb3; font-size: 15px; }
+.menu i { flex: 1; border-bottom: 1px dotted #a8978b; }
 .plates { display: grid; grid-template-columns: repeat(3, 1fr); }
 .plates img { aspect-ratio: 3 / 4; }
 .plates img:nth-child(2) { object-position: 20% 50%; }
@@ -44,7 +44,7 @@ footer { color: #cdbfb3; }`,
 </div>
 <section id="menu">
   <h2>${l("The menu", "La carte")}</h2>
-  <div class="menu">${menu.map(([title, dishes]) => `<div><h3>${title}</h3><ul>${dishes.map((dish) => `<li>${dish}<i></i></li>`).join("")}</ul></div>`).join("\n    ")}</div>
+  <div class="menu">${menu.map(([title, dishes]) => `<div><h3>${title}</h3><ul>${dishes.map((dish) => `<li>${dish}<i></i><span>${priceToFill}</span></li>`).join("")}</ul></div>`).join("\n    ")}</div>
 </section>
 <div class="plates">
   ${photo("auberge-main", l("Meat and crisp vegetables on a plate", "Viande et légumes croquants dans une assiette"))}

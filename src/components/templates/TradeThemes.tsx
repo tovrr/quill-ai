@@ -8,7 +8,6 @@ import { useLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { hasGuestConversation, startGuestConversation } from "@/lib/chat/guest-session";
 import type { Message } from "@/lib/i18n/translate";
 import {
   DAY_NAMES,
@@ -17,12 +16,14 @@ import {
   THEME_TEXT_LIMITS,
   THEME_TRADES,
   defaultThemeValues,
+  typedThemeText,
   type OpenDays,
   type Theme,
   type ThemeTrade,
   type ThemeValues,
 } from "@/lib/themes/catalog";
-import { renderTheme, themeConversation } from "@/lib/themes/render";
+import { openTheme, openThemeAsGuest, type ThemeOpening } from "@/lib/themes/open";
+import { renderTheme } from "@/lib/themes/render";
 import { cn } from "@/lib/utils";
 
 const TRADE_LABELS: Record<ThemeTrade, Message> = { repair: "Repair shop", restaurant: "Restaurant" };
@@ -138,20 +139,26 @@ function ThemeTrial({ theme, values: typed, onChange }: { theme: Theme; values: 
   const [state, setState] = useState<"ready" | "opening" | "replace">("ready");
   const [problem, setProblem] = useState<Message | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const values = useMemo(() => ({ ...typed, name: typed.name.trim(), color }), [typed, color]);
+  const values = useMemo(() => ({
+    ...typed,
+    name: typedThemeText(typed.name),
+    city: typedThemeText(typed.city),
+    address: typedThemeText(typed.address),
+    phone: typedThemeText(typed.phone),
+    color,
+  }), [typed, color]);
   const shown = useSettled(values);
   const html = useMemo(() => renderTheme(theme, { ...shown, name: shown.name || theme.exampleName }, locale), [theme, shown, locale]);
 
-  const openAsGuest = () => {
-    try {
-      const { request, answer } = themeConversation(theme, values, locale);
-      startGuestConversation(request, answer);
-      router.push("/agent");
-    } catch {
-      setState("ready");
-      setProblem("This theme could not be opened. Please try again.");
-    }
+  const show = (opening: ThemeOpening) => {
+    // A whole new page: /agent reads the conversation of its address once, before a router.push has changed it.
+    if (typeof opening === "object") return window.location.assign(opening.address);
+    setState(opening === "replace" ? "replace" : "ready");
+    if (opening === "limit") setProblem("You opened many themes today. Try again tomorrow.");
+    if (opening === "busy") setProblem("This theme could not be opened right now. Try again in a minute.");
+    if (opening === "failed") setProblem("This theme could not be opened. Please try again.");
   };
+  const openAsGuest = () => show(openThemeAsGuest(theme, values, locale));
 
   const open = async () => {
     if (!values.name) {
@@ -161,23 +168,7 @@ function ThemeTrial({ theme, values: typed, onChange }: { theme: Theme; values: 
     }
     setProblem(null);
     setState("opening");
-    const response = await fetch("/api/themes/open", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ theme: theme.id, values, locale }),
-    }).catch(() => null);
-    if (response?.status === 401) {
-      if (hasGuestConversation()) setState("replace");
-      else openAsGuest();
-      return;
-    }
-    const chatId = response?.ok ? ((await response.json().catch(() => null)) as { chatId?: string } | null)?.chatId : undefined;
-    if (chatId) {
-      router.push(`/agent?chat=${encodeURIComponent(chatId)}`);
-      return;
-    }
-    setState("ready");
-    setProblem(response?.status === 429 ? "You opened many themes today. Try again tomorrow." : "This theme could not be opened. Please try again.");
+    show(await openTheme(theme, values, locale));
   };
 
   const daysLabel = (days: OpenDays) => {

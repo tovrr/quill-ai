@@ -54,6 +54,15 @@ export function defaultThemeValues(theme: Theme): ThemeValues {
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export const COLOR = /^#[0-9a-f]{6}$/i;
 
+/** A text field of the form as the page shows it: spaces alone are no text. */
+const cleanThemeText = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Control characters and half an emoji: the database refuses them. */
+const INVALID = /[\p{Cc}\p{Cs}]/gu;
+
+/** The same for the form, where the longest length can cut an emoji in two. */
+export const typedThemeText = (text: string) => cleanThemeText(cleanThemeText(text).replace(INVALID, ""));
+
 /** What the browser sent, or null when a field is not what the form can give. */
 export function parseThemeValues(input: unknown): ThemeValues | null {
   if (typeof input !== "object" || input === null) return null;
@@ -62,8 +71,8 @@ export function parseThemeValues(input: unknown): ThemeValues | null {
   for (const field of Object.keys(THEME_TEXT_LIMITS) as (keyof typeof THEME_TEXT_LIMITS)[]) {
     const value = raw[field];
     if (typeof value !== "string") return null;
-    texts[field] = value.replace(/\s+/g, " ").trim();
-    if (texts[field].length > THEME_TEXT_LIMITS[field]) return null;
+    texts[field] = cleanThemeText(value);
+    if (texts[field].length > THEME_TEXT_LIMITS[field] || texts[field].search(INVALID) !== -1) return null;
   }
   const days = OPEN_DAYS.find((value) => value === raw.days);
   const { opens, closes, color } = raw;
