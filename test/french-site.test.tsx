@@ -7,6 +7,8 @@ import FrenchSecurityPage, { metadata as frenchSecurityMetadata } from "@/app/fr
 import SecurityPage, { metadata as securityMetadata } from "@/app/security/page";
 import FrenchDeleteAccountPage, { metadata as frenchDeleteAccountMetadata } from "@/app/fr/delete-account/page";
 import DownloadPage, { metadata as downloadMetadata } from "@/app/download/page";
+import ChangelogPage, { metadata as changelogMetadata } from "@/app/changelog/page";
+import FrenchChangelogPage, { metadata as frenchChangelogMetadata } from "@/app/fr/changelog/page";
 import FrenchDownloadPage, { metadata as frenchDownloadMetadata } from "@/app/fr/download/page";
 import FrenchHomePage, { metadata as frenchHomeMetadata } from "@/app/fr/page";
 import FrenchPricingPage, { metadata as frenchPricingMetadata } from "@/app/fr/pricing/page";
@@ -38,6 +40,7 @@ const PAGES = [
   { en: "/delete-account", fr: "/fr/delete-account", English: DeleteAccountPage, French: FrenchDeleteAccountPage, metadata: deleteAccountMetadata, frenchMetadata: frenchDeleteAccountMetadata },
   { en: "/security", fr: "/fr/security", English: SecurityPage, French: FrenchSecurityPage, metadata: securityMetadata, frenchMetadata: frenchSecurityMetadata },
   { en: "/download", fr: "/fr/download", English: DownloadPage, French: FrenchDownloadPage, metadata: downloadMetadata, frenchMetadata: frenchDownloadMetadata },
+  { en: "/changelog", fr: "/fr/changelog", English: ChangelogPage, French: FrenchChangelogPage, metadata: changelogMetadata, frenchMetadata: frenchChangelogMetadata },
 ];
 const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
 /** The same word in both languages. */
@@ -80,7 +83,7 @@ describe.each(PAGES)("$fr", ({ en, fr, English, French, metadata, frenchMetadata
     expect(languageLink(french)).toEqual([en, "en"]);
     expect(languageLink(english)).toEqual([fr, "fr"]);
     const links = [...french.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((link) => !link.includes('hrefLang="en"'));
-    expect(links.filter((link) => /href="\/(about|pricing|download)?"/.test(link))).toEqual([]);
+    expect(links.filter((link) => /href="\/(about|pricing|download|changelog)?"/.test(link))).toEqual([]);
   });
 
   it("names both addresses for search engines", () => {

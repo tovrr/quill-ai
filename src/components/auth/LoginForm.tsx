@@ -1,18 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { QuillLogo } from "@/components/ui/QuillLogo";
+import { EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
 import { useSystemText, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
 import { sanitizeReturnPath } from "@/lib/mobile-auth";
 import { SocialSignInButton } from "@/components/auth/SocialSignInButton";
+import { readLoginFields } from "@/lib/auth/login-fields";
 import { loginErrorText, signInFailedText } from "@/lib/auth/social-sign-in";
 import Link from "next/link";
 
 type Tab = "signin" | "signup";
+
+const neverChanges = () => () => {};
 
 export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
   const t = useT();
@@ -23,9 +27,9 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
   const callbackUrl = sanitizeReturnPath(searchParams.get("callbackUrl") ?? "/agent");
 
   const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "signup" ? "signup" : "signin");
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
+  const [passwordShown, setPasswordShown] = useState(false);
+  // False in the HTML of the server.
+  const ready = useSyncExternalStore(neverChanges, () => true, () => false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() => loginErrorText(searchParams));
   const [success, setSuccess] = useState("");
@@ -49,14 +53,17 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
     setTab(next);
     setError("");
     setSuccess("");
-    setEmail("");
-    setName("");
-    setPassword("");
+    setPasswordShown(false);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
+    // Read from the fields, not from a state: a password manager can fill them without an event.
+    const fields = readLoginFields(new FormData(e.currentTarget));
+    if (!fields) return;
+    const { email, password, name } = fields;
+    // A browser offers to save a password only from a password field.
+    setPasswordShown(false);
     setLoading(true);
     setError("");
     setSuccess("");
@@ -64,8 +71,8 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
     try {
       if (tab === "signup") {
         const { error: signUpError } = await authClient.signUp.email({
-          email: email.trim(),
-          name: name.trim() || email.split("@")[0],
+          email,
+          name,
           password,
         });
 
@@ -78,7 +85,7 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
       }
 
       const { error: signInError } = await authClient.signIn.email({
-        email: email.trim(),
+        email,
         password,
       });
 
@@ -94,6 +101,8 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
       setLoading(false);
     }
   };
+
+  const passwordId = tab === "signup" ? "new-password" : "current-password";
 
   return (
     <div className="min-h-screen bg-quill-bg flex items-center justify-center px-4">
@@ -122,6 +131,7 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
                 key={name}
                 type="button"
                 variant="ghost"
+                aria-pressed={tab === name}
                 onClick={() => handleTabChange(name)}
                 className={`h-auto flex-1 py-1.5 rounded-lg text-sm font-medium ${
                   tab === name ? "bg-quill-border text-quill-text shadow-sm" : "text-quill-muted hover:text-quill-text"
@@ -132,46 +142,63 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
             ))}
           </div>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4">
             {tab === "signup" && (
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-quill-muted">
+                <label htmlFor="name" className="text-xs font-medium text-quill-muted">
                   {t("Name")} <span className="text-quill-muted">{t("(optional)")}</span>
                 </label>
-                <Input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t("Your name")}
-                  className="w-full rounded-xl border-quill-border bg-quill-surface px-4 py-2.5 text-sm text-quill-text placeholder-quill-muted"
-                />
+                <Input id="name" name="name" type="text" autoComplete="name" placeholder={t("Your name")} className="h-11 px-4" />
               </div>
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-quill-muted">{t("Email address")}</label>
+              <label htmlFor="email" className="text-xs font-medium text-quill-muted">{t("Email address")}</label>
               <Input
+                id="email"
+                name="email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                // "username", not "email": the address is what a password manager pairs with the password.
+                autoComplete="username"
                 placeholder="you@example.com"
                 required
                 autoFocus
-                className="w-full rounded-xl border-quill-border bg-quill-surface px-4 py-2.5 text-sm text-quill-text placeholder-quill-muted"
+                className="h-11 px-4"
               />
             </div>
 
-            <div className="relative flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-quill-muted">{t("Password")}</label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                minLength={8}
-                className="w-full rounded-xl border-quill-border bg-quill-surface px-4 py-2.5 text-sm text-quill-text placeholder-quill-muted"
-              />
+            {/* One field per tab, so that the browser fills a saved password in one and suggests a new one in the other. */}
+            <div key={tab} className="relative flex flex-col gap-1.5">
+              <label htmlFor={passwordId} className="text-xs font-medium text-quill-muted">{t("Password")}</label>
+              <div className="relative">
+                <Input
+                  id={passwordId}
+                  name="password"
+                  type={passwordShown ? "text" : "password"}
+                  autoComplete={passwordId}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  minLength={8}
+                  // Not only spaces. The browser shows the title when it refuses.
+                  pattern=".*\S.*"
+                  title={t("At least 8 characters.")}
+                  aria-describedby={tab === "signup" ? "password-hint" : undefined}
+                  className="h-11 pl-4 pr-12"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setPasswordShown((shown) => !shown)}
+                  aria-label={passwordShown ? t("Hide password") : t("Show password")}
+                  className="absolute inset-y-0 right-0 h-11 w-11 rounded-xl p-0 text-quill-muted hover:text-quill-text"
+                >
+                  {passwordShown ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
+                </Button>
+              </div>
+              {tab === "signup" && (
+                <p id="password-hint" className="text-xs text-quill-muted">{t("At least 8 characters.")}</p>
+              )}
               {/* After the field, so that Tab goes from the email address to the password. */}
               {tab === "signin" && (
                 <Link href="/forgot-password" className="absolute -top-3 right-0 py-3 text-xs text-quill-muted transition-colors hover:text-quill-text">
@@ -179,6 +206,27 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
                 </Link>
               )}
             </div>
+
+            {error && (
+              <p role="alert" className="text-xs text-quill-red bg-[var(--color-quill-red)]/10 border border-[var(--color-quill-red)]/20 rounded-lg px-3 py-2">
+                {systemText(error)}
+              </p>
+            )}
+            {success && (
+              <p role="status" className="text-xs text-quill-green bg-[var(--color-quill-green)]/10 border border-[var(--color-quill-green)]/20 rounded-lg px-3 py-2">
+                {success}
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              disabled={!ready || loading}
+              className="h-11 w-full rounded-xl bg-quill-accent text-sm font-semibold text-white shadow-lg shadow-[var(--color-quill-glow-22)] hover:bg-quill-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {loading
+                ? tab === "signup" ? t("Creating account…") : t("Signing in…")
+                : tab === "signup" ? t("Create account") : t("Sign in")}
+            </Button>
 
             {/* Google and GitHub */}
             <div className="mt-4">
@@ -201,27 +249,6 @@ export function LoginForm({ githubEnabled }: { githubEnabled: boolean }) {
                 ))}
               </div>
             </div>
-
-            {error && (
-              <p className="text-xs text-quill-red bg-[var(--color-quill-red)]/10 border border-[var(--color-quill-red)]/20 rounded-lg px-3 py-2">
-                {systemText(error)}
-              </p>
-            )}
-            {success && (
-              <p className="text-xs text-quill-green bg-[var(--color-quill-green)]/10 border border-[var(--color-quill-green)]/20 rounded-lg px-3 py-2">
-                {success}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              disabled={loading || !email.trim() || !password.trim()}
-              className="h-auto w-full rounded-xl bg-quill-accent py-2.5 text-sm font-semibold text-white shadow-lg shadow-[var(--color-quill-glow-22)] hover:bg-quill-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {loading
-                ? tab === "signup" ? t("Creating account…") : t("Signing in…")
-                : tab === "signup" ? t("Create account") : t("Continue with email")}
-            </Button>
           </form>
 
           <p className="text-xs text-quill-muted text-center mt-4">
