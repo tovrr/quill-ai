@@ -125,6 +125,11 @@ export function FeedbackForm({
         onChange={(event) => onMessage(event.target.value)}
         className="mt-3"
       />
+      {message.length >= FEEDBACK_MAX_CHARS && (
+        <p role="status" className="mt-2 text-xs text-quill-muted">
+          {t("{max} characters at most. What goes past is not kept.", { max: FEEDBACK_MAX_CHARS })}
+        </p>
+      )}
       {(step === "failed" || step === "limited") && (
         <p role="alert" className="mt-3 text-sm text-quill-accent-2">
           {t(FAILURES[step])}

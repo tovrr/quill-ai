@@ -5,13 +5,17 @@ import { feedbackEmail } from "@/lib/email/feedback-email";
 import { sendEmail } from "@/lib/email/send";
 import { FEEDBACK_KINDS, FEEDBACK_MAX_CHARS } from "@/lib/feedback";
 import { scheduleErrorReport } from "@/lib/observability/logging";
-import { checkRateLimit, releaseRateLimit } from "@/lib/observability/rate-limit";
+import { checkRateLimit } from "@/lib/observability/rate-limit";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 
 export const dynamic = "force-dynamic";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** For one account, then for all: these emails share the daily quota of the account emails (EMAILS_PER_DAY). */
+/**
+ * For one account, then for all: these emails share the daily quota of the account emails
+ * (EMAILS_PER_DAY). A failed email counts too: it may have left, and releasing a counter forgets
+ * every message of the day, not one.
+ */
 const MESSAGES_PER_DAY = { account: 3, all: 10 };
 
 const feedbackSchema = z.object({
@@ -22,7 +26,6 @@ const feedbackSchema = z.object({
 
 /** Sends a bug, an opinion or an idea to our mailbox. Accounts only: the shared email quota is small. */
 export async function POST(req: Request) {
-  const taken: string[] = [];
   try {
     const user = (await auth.api.getSession({ headers: req.headers }))?.user;
     if (!user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -39,13 +42,11 @@ export async function POST(req: Request) {
     ]) {
       const limit = await checkRateLimit({ key, max, windowMs: DAY_MS });
       if (!limit.allowed) {
-        await Promise.all(taken.map((each) => releaseRateLimit(each)));
         return NextResponse.json(
           { error: "Too many messages", limited: !limit.unavailable },
           { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
         );
       }
-      taken.push(key);
     }
 
     await sendEmail(
@@ -57,7 +58,6 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
-    await Promise.all(taken.map((key) => releaseRateLimit(key))).catch(() => {});
     // Only the name: no part of the message goes in a log.
     const name = error instanceof Error ? error.name : "unknown";
     scheduleErrorReport({ source: "api", route: "/api/feedback", error: new Error(`Feedback not sent (${name})`) });

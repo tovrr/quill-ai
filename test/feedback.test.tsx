@@ -4,14 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   checkRateLimit: vi.fn(),
-  releaseRateLimit: vi.fn(),
   scheduleErrorReport: vi.fn(),
   fetch: vi.fn(),
 }));
 vi.mock("@/lib/auth/server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
-vi.mock("@/lib/observability/rate-limit", () => ({
+vi.mock("@/lib/observability/rate-limit", async (original) => ({
+  ...(await original<object>()),
   checkRateLimit: mocks.checkRateLimit,
-  releaseRateLimit: mocks.releaseRateLimit,
 }));
 vi.mock("@/lib/observability/logging", async (original) => ({
   ...(await original<object>()),
@@ -22,6 +21,7 @@ import { POST } from "@/app/api/feedback/route";
 import { FeedbackForm, type FeedbackStep } from "@/components/feedback/FeedbackDialog";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { FEEDBACK_KIND_LABELS, FEEDBACK_KINDS, FEEDBACK_MAX_CHARS, feedbackPage, sendFeedback } from "@/lib/feedback";
+import { checkRateLimitInMemory } from "@/lib/observability/rate-limit";
 import { FR } from "@/lib/i18n/fr";
 
 const user = { id: "u1", email: "test@example.com", emailVerified: true };
@@ -85,23 +85,49 @@ describe("POST /api/feedback", () => {
   });
 
   it.each([
-    ["feedback:user:u1", {}, true, []],
-    ["feedback:all", {}, true, ["feedback:user:u1"]],
-    ["feedback:all", { unavailable: true }, false, ["feedback:user:u1"]],
-  ])("sends nothing past the limit %s %o", async (key, more, limited, released) => {
+    ["feedback:user:u1", {}, true],
+    ["feedback:all", {}, true],
+    ["feedback:all", { unavailable: true }, false],
+  ])("sends nothing past the limit %s %o", async (key, more, limited) => {
     mocks.checkRateLimit.mockImplementation(async (input) => ({ allowed: input.key !== key, retryAfterSeconds: 60, ...more }));
     const response = await post(content);
     expect(response.status).toBe(429);
     expect(await response.json()).toMatchObject({ limited });
-    expect(mocks.releaseRateLimit.mock.calls.map(([each]) => each)).toEqual(released);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it("says so when the email is refused, gives the counts back, and logs nothing of the message", async () => {
+  it("says so when the email is refused, and logs nothing of the message", async () => {
     mocks.fetch.mockRejectedValue(new Error(content.message));
     expect((await post(content)).status).toBe(503);
-    expect(mocks.releaseRateLimit).toHaveBeenCalledTimes(2);
     expect(String(mocks.scheduleErrorReport.mock.calls[0][0].error)).not.toContain("button");
+  });
+});
+
+describe("nobody can flood the mailbox", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2040-01-01T08:00:00Z") });
+    mocks.checkRateLimit.mockImplementation(async (input) => checkRateLimitInMemory(input));
+  });
+  afterEach(() => void vi.useRealTimers());
+  const as = (id: string) => mocks.getSession.mockResolvedValue({ user: { ...user, id } });
+
+  it("stops one account at 3 and all accounts at 10, even when emails fail in between", async () => {
+    for (let i = 0; i < 8; i++) await post(content);
+    expect(mocks.fetch).toHaveBeenCalledTimes(3);
+    for (let account = 0; account < 20; account++) {
+      as(`other-${account}`);
+      mocks.fetch.mockImplementation(async () => {
+        if (account % 2) throw new Error("timeout");
+        return { ok: true };
+      });
+      await post(content);
+    }
+    expect(mocks.fetch).toHaveBeenCalledTimes(10);
+    mocks.fetch.mockResolvedValue({ ok: true });
+    as("u1");
+    expect((await post(content)).status).toBe(429);
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1);
+    expect((await post(content)).status).toBe(201);
   });
 });
 
@@ -130,6 +156,11 @@ describe("the feedback window", () => {
     expect(sendButton(html("failed", "My text"))).not.toContain("disabled=");
     expect(sendButton(html("limited", "My text"))).toContain("disabled=");
     expect(html("sent", "My text")).not.toContain("My text");
+  });
+
+  it("says when a long text is cut", () => {
+    expect(html("write", "a".repeat(FEEDBACK_MAX_CHARS - 1))).not.toContain("characters at most");
+    expect(html("write", "a".repeat(FEEDBACK_MAX_CHARS))).toContain("characters at most");
   });
 
   it("sends only the first part of the address", () => {
