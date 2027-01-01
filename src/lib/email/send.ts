@@ -3,7 +3,14 @@
  * request here; nothing else changes.
  */
 
-export type Email = { to: string; subject: string; text: string; html: string };
+export type Email = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /** Where "Reply" writes, when it is not the sender. */
+  replyTo?: string;
+};
 
 /** Emails the service sends in a day, which starts at midnight UTC. Change it with the plan. */
 export const EMAILS_PER_DAY = 100;
@@ -28,7 +35,14 @@ export async function sendEmail(email: Email): Promise<void> {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${settings.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: settings.from, to: [email.to], subject: email.subject, text: email.text, html: email.html }),
+    body: JSON.stringify({
+      from: settings.from,
+      to: [email.to],
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
+      ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+    }),
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
