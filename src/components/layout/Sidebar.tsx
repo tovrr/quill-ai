@@ -29,6 +29,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { leaveGuestChat } from "@/lib/chat/guest-session";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
 import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
@@ -436,7 +437,12 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
 
           <div className="mt-3 flex gap-2">
             <Button
-              onClick={() => navigateTo("/agent")}
+              onClick={() => {
+                const open = () => navigateTo("/agent");
+                // Not for an account: a guest chat it could not import stays in the browser.
+                if (sessionStatus === "unauthenticated") leaveGuestChat(open);
+                else open();
+              }}
               type="button"
               variant="outline"
               className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"
