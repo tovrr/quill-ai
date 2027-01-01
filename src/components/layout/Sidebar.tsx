@@ -29,7 +29,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
-import { leaveGuestChat } from "@/lib/chat/guest-session";
+import { openNewChat, type SessionRead } from "@/lib/chat/guest-session";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
 import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
@@ -101,6 +101,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const pathname = usePathname();
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
+  const sessionRead = useRef<Promise<SessionRead> | null>(null);
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
@@ -124,8 +125,9 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [openChatMenuId, setOpenChatMenuId] = useState<string | null>(null);
 
   useEffect(() => {
-    authClient
-      .getSession()
+    const read = authClient.getSession();
+    sessionRead.current = read;
+    read
       .then(({ data }) => {
         if (data?.user) {
           setSession({ user: data.user });
@@ -437,12 +439,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
 
           <div className="mt-3 flex gap-2">
             <Button
-              onClick={() => {
-                const open = () => navigateTo("/agent");
-                // Not for an account: a guest chat it could not import stays in the browser.
-                if (sessionStatus === "unauthenticated") leaveGuestChat(open);
-                else open();
-              }}
+              onClick={() => void openNewChat(sessionRead.current, () => navigateTo("/agent"))}
               type="button"
               variant="outline"
               className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"

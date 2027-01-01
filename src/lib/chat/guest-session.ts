@@ -23,3 +23,22 @@ export function leaveGuestChat(open: () => void): void {
   );
   open();
 }
+
+export type SessionRead = { data: { user?: unknown } | null; error: unknown };
+
+const SESSION_WAIT_MS = 2_000;
+
+/**
+ * "New chat" of the sidebar. The guest conversation goes only when the server answered that there is
+ * no session: an account can have one it could not import yet, so a failed or slow read removes nothing.
+ */
+export async function openNewChat(read: Promise<SessionRead> | null, open: () => void): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), SESSION_WAIT_MS);
+  });
+  const session = await Promise.race([read, late]).catch(() => null);
+  clearTimeout(timer);
+  if (session && !session.error && !session.data?.user) leaveGuestChat(open);
+  else open();
+}
