@@ -800,6 +800,15 @@ describe("autopilot cron: a budget that cannot be checked", () => {
     expect(mocks.releaseRateLimit).toHaveBeenCalled();
   });
 
+  it("waits for the next day when the daily budget of the whole site is spent", async () => {
+    mocks.reserveDollarBudget.mockResolvedValue({ allowed: false, reason: "Daily limit.", reservation: null, siteLimit: true });
+    mocks.dueRows = [workflow(1)];
+    expect(await (await run()).json()).toMatchObject({ ran: 0, skipped: 1 });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.createAutopilotRun).not.toHaveBeenCalled();
+    expect(mocks.unclaimAutopilotWorkflow).toHaveBeenCalledWith("wf-1", "owner-1", expect.anything(), workflow(1).nextRunAt);
+  });
+
   it("carries on with the next workflow when the date cannot be given back", async () => {
     mocks.reserveDollarBudget.mockResolvedValueOnce({ allowed: true, reservation: null, unverified: true });
     mocks.unclaimAutopilotWorkflow.mockRejectedValueOnce(new Error("db down"));

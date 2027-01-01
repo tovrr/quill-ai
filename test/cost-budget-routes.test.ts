@@ -112,6 +112,8 @@ function imageRequest() {
 }
 
 const HELD = { key: "budget:user:user-1:held" };
+const SITE_REASON = "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).";
+const siteRefused = { allowed: false, reason: SITE_REASON, reservation: null, siteLimit: true };
 const refused = { allowed: false, reason: REASON, reservation: null };
 
 beforeEach(() => {
@@ -192,10 +194,19 @@ describe("/api/chat: monthly spending limit", () => {
     expect(mocks.streamText).not.toHaveBeenCalled();
   });
 
-  it("does not check a budget for a guest", async () => {
+  it("holds a guest to the daily budget of the site, and releases the reservation with the cost", async () => {
     mocks.getSession.mockResolvedValue(null);
     await chatPOST(chatRequest());
-    expect(mocks.reserveDollarBudget).not.toHaveBeenCalled();
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith(null, "free", expect.any(Number));
+    await mocks.streamText.mock.calls[0][0].onFinish({ text: "hi", finishReason: "stop", steps: [{}], content: [] });
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ userId: undefined, reservation: HELD }));
+
+    mocks.streamText.mockClear();
+    mocks.reserveDollarBudget.mockResolvedValue(siteRefused);
+    const res = await chatPOST(chatRequest());
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: SITE_REASON });
+    expect(mocks.streamText).not.toHaveBeenCalled();
   });
 });
 
@@ -208,6 +219,14 @@ describe("/api/generate-image: monthly spending limit", () => {
     expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "free", 0.0336);
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
+  });
+
+  it("says so when the limit of the whole site is the one reached", async () => {
+    mocks.reserveDollarBudget.mockResolvedValue(siteRefused);
+    const res = await imagePOST(imageRequest());
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "Daily limit reached", message: SITE_REASON });
+    expect(mocks.generateImage).not.toHaveBeenCalled();
   });
 
   it("generates the image and records it with the budget tier when the budget allows it", async () => {

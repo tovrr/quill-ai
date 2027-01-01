@@ -21,8 +21,8 @@
  * claim succeeds for one only. A workflow its owner is running by hand is left due, for the
  * next pass (see src/lib/autopilot/run-slot.ts). When the counter behind that slot cannot answer,
  * the workflow still runs, on the claim alone, and an error is logged: a broken counter must not
- * stop every scheduled run. When the budget of its owner cannot be checked, the model is not
- * called, the claim is undone and an error is logged: the workflow waits for the next pass.
+ * stop every scheduled run. When the budget of its owner cannot be checked, or the daily budget of
+ * the whole site is spent, the model is not called, the claim is undone and an error is logged: the workflow waits for the next pass.
  *
  * A stored nextRunAt that is not on the workflow's schedule (saved before computeNextRunAt
  * followed it) is corrected first: when the real date is still to come, the workflow is

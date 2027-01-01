@@ -640,27 +640,25 @@ export async function POST(req: Request) {
     }
     if (modelFiles.length > 0 && (!readsFiles || isAutoRepair)) contextMessages = withoutModelFiles(contextMessages);
 
-    // Monthly dollar budget: the expected cost is reserved (budget-reservations.ts). Guests save
-    // no usage under an id, so they have no spend to check. An attached file is inlined in the
-    // messages, so the prompt is not counted over the context budget.
-    const costCheck = shouldPersist
-      ? await reserveDollarBudget(
-          userId,
-          userTier,
-          estimateCallCostUsd({
-            provider: resolvedModel.provider,
-            model: resolvedModel.modelId,
-            mode: selectedMode,
-            inputTokens: Math.min(
-              Math.ceil(JSON.stringify(contextMessages).length / 4),
-              getContextTokenBudget(userTier, selectedMode),
-            ),
-            calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
-          }),
-        )
-      : null;
-    if (costCheck && !costCheck.allowed) {
-      logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
+    // Dollar budgets: the expected cost is reserved (budget-reservations.ts). A guest has only the
+    // daily budget of the site. An attached file is inlined in the messages, so the prompt is not
+    // counted over the context budget.
+    const costCheck = await reserveDollarBudget(
+      shouldPersist ? userId : null,
+      userTier,
+      estimateCallCostUsd({
+        provider: resolvedModel.provider,
+        model: resolvedModel.modelId,
+        mode: selectedMode,
+        inputTokens: Math.min(
+          Math.ceil(JSON.stringify(contextMessages).length / 4),
+          getContextTokenBudget(userTier, selectedMode),
+        ),
+        calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
+      }),
+    );
+    if (!costCheck.allowed) {
+      logApiCompletion(requestContext, { status: 429, error: costCheck.siteLimit ? "site_daily_budget_reached" : "cost_budget_exceeded" });
       return jsonResponse(
         // No amounts: the caps are internal.
         { error: costCheck.reason ?? budgetRefusalMessage() },
@@ -668,7 +666,7 @@ export async function POST(req: Request) {
         { "x-request-id": requestContext.requestId },
       );
     }
-    pendingReservation = costCheck?.reservation ?? null;
+    pendingReservation = costCheck.reservation;
 
     const isApexProvider = process.env.APEX_CHAT_ENABLED === "true";
     const baseSystemPrompt = killer ? killer.systemPrompt : isApexProvider ? APEX_SYSTEM_PROMPT : SYSTEM_PROMPT;

@@ -36,6 +36,13 @@ export const MONTHLY_BUDGET_USD: Readonly<Record<BudgetPlan, number>> = {
   team: 15,
 };
 
+/**
+ * The most all model calls together may cost in one day (UTC): every account, guests, Autopilot and
+ * the CLI (Omer, 1/1/2027). On top of the budget of each account. Embeddings (OpenAI), web searches
+ * and E2B are not model usage and stay outside.
+ */
+export const SITE_DAILY_BUDGET_USD = 20;
+
 /** Share of the budget at which the user is warned, once a month. */
 export const BUDGET_ALERT_RATIO = 0.8;
 
@@ -68,6 +75,11 @@ export function startOfUtcMonth(now: Date = new Date()): Date {
 /** Shown to the user. The caps are internal: no dollar amount here (Omer, 18/12). */
 export function budgetRefusalMessage(): string {
   return "Monthly usage limit reached. It resets on the 1st of next month (UTC).";
+}
+
+/** Shown when SITE_DAILY_BUDGET_USD is reached: it is nobody's own limit. */
+export function siteBudgetRefusalMessage(): string {
+  return "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).";
 }
 
 export function describeDollarBudget(tier: BudgetPlan, spentUsd: number): DollarBudgetStatus {
@@ -121,14 +133,24 @@ export function savedRowCostSql(): SQL {
   return sql`CASE WHEN ${usage.feature} = 'image' THEN (CASE ${sql.join(imageCases, sql` `)} ELSE ${usage.imageCount} * ${UNPRICED_IMAGE_PRICE_USD}::float8 END) ELSE (CASE ${sql.join(textCases, sql` `)} ELSE ${textCostSql(UNPRICED_TEXT_PRICE)} END) END`;
 }
 
-/** The month's spend: saved costs, and rows without one priced by savedRowCostSql. */
-export function monthlySpendQuery(userId: string, now: Date = new Date()) {
+/** Saved costs, and rows without one priced by savedRowCostSql. */
+function spendQuery(where: SQL | undefined) {
   return db
     .select({
       total: sql<number>`COALESCE(SUM(COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})), 0)`,
     })
     .from(usage)
-    .where(and(eq(usage.userId, userId), gte(usage.createdAt, startOfUtcMonth(now))));
+    .where(where);
+}
+
+/** The month's spend of an account. */
+export function monthlySpendQuery(userId: string, now: Date = new Date()) {
+  return spendQuery(and(eq(usage.userId, userId), gte(usage.createdAt, startOfUtcMonth(now))));
+}
+
+/** The day's spend of everyone: guests and deleted accounts have rows too, without a user id. */
+export function siteDailySpendQuery(now: Date = new Date()) {
+  return spendQuery(gte(usage.createdAt, startOfUtcDay(now)));
 }
 
 export async function getMonthlySpendUsd(userId: string, now: Date = new Date()): Promise<number> {
@@ -144,12 +166,7 @@ export const CLI_ROUTE = "/api/cli/chat";
 export const CLI_MONTHLY_BUDGET_USD = MONTHLY_BUDGET_USD.pro;
 
 export function cliMonthlySpendQuery(now: Date = new Date()) {
-  return db
-    .select({
-      total: sql<number>`COALESCE(SUM(COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})), 0)`,
-    })
-    .from(usage)
-    .where(and(eq(usage.route, CLI_ROUTE), isNull(usage.userId), gte(usage.createdAt, startOfUtcMonth(now))));
+  return spendQuery(and(eq(usage.route, CLI_ROUTE), isNull(usage.userId), gte(usage.createdAt, startOfUtcMonth(now))));
 }
 
 /**
