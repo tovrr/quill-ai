@@ -31,6 +31,8 @@ import { isUnreadableCreation, parseBuilderArtifact, textAroundCreation, type Bu
 import { taskItem } from "@/lib/ai/markdown-plain";
 import { containsMarkdownTable, parseMarkdownTable } from "@/lib/ai/markdown-table";
 import { MarkdownTableView } from "@/components/agent/MarkdownTableView";
+import { BuildSteps } from "@/components/agent/BuildSteps";
+import type { BuildProgress } from "@/lib/chat/build-steps";
 import { ToolApprovalCard, type ToolApprovalResponder } from "@/components/agent/ToolApprovalCard";
 import { ReportAnswerDialog } from "@/components/agent/ReportAnswer";
 import { IncompleteAnswerNotice } from "@/components/agent/IncompleteAnswerNotice";
@@ -631,6 +633,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   contextualActions = true,
   compact = false,
   isStreaming = false,
+  buildProgress = null,
   onToolApprovalResponse,
   onReport,
   signedIn = false,
@@ -650,6 +653,8 @@ export const RealMessageBubble = memo(function RealMessageBubble({
   contextualActions?: boolean;
   compact?: boolean;
   isStreaming?: boolean;
+  /** Set on the answer being written only: the steps of its creation, shown until its text arrives. */
+  buildProgress?: BuildProgress | null;
   /** Set on the latest assistant message only: answers its tool approval requests. */
   onToolApprovalResponse?: ToolApprovalResponder;
   /** Reports the answer. Without it, there is no report button. */
@@ -909,7 +914,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
               <SpeakerLabel isUser={isUser} />
             )}
             <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-border text-quill-text w-full">
-              <MarkdownText text={fallbackText} />
+              {isStreaming && buildProgress ? <BuildSteps progress={buildProgress} /> : <MarkdownText text={fallbackText} />}
             </div>
           </div>
         </div>
@@ -934,7 +939,7 @@ export const RealMessageBubble = memo(function RealMessageBubble({
             <SpeakerLabel isUser={isUser} />
           )}
           <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-quill-surface border border-quill-border text-quill-text w-full">
-            <MarkdownText text={fallbackText} />
+            {isStreaming && buildProgress ? <BuildSteps progress={buildProgress} /> : <MarkdownText text={fallbackText} />}
           </div>
         </div>
       </div>

@@ -24,6 +24,7 @@ import {
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { endlessOutputCheck, textOf } from "@/lib/chat/endless-output";
+import { buildStepChunk, type BuildPass } from "@/lib/chat/build-steps";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
@@ -526,11 +527,14 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           inputTokens: aggregatedUsage?.inputTokens,
           outputTokens: aggregatedUsage?.outputTokens,
         });
+      // Whether the last call gave nothing to use: the page does not show it as done.
+      let previousFailed = false;
       const runPass = async (
-        name: string,
+        name: BuildPass,
         call: Pick<Parameters<typeof streamText>[0], "system" | "messages" | "prompt">,
         until = deadlineAt,
       ) => {
+        writer.write(buildStepChunk(name, previousFailed || name === "restart"));
         const endless = new AbortController();
         const signal = callSignal(until, stopSignal, endless.signal);
         const instructions = [call.system, call.prompt].filter((part) => typeof part === "string").join("\n");
@@ -556,16 +560,19 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         );
         // Counted even when the pass was cut: the tokens were spent.
         aggregatedUsage = mergeUsage(aggregatedUsage, pass.usage);
+        previousFailed = pass.incomplete !== null;
         if (pass.incomplete) {
           logIncompleteAnswer({ source: "builder", reason: pass.incomplete, provider, model: modelId, step: name });
         }
         return pass;
       };
 
-      const logUnreadable = (step: string, text: string) =>
+      const logUnreadable = (step: string, text: string) => {
+        previousFailed = true;
         console.warn(
           JSON.stringify({ event: "builder.unreadable_step", provider, model: modelId, step, reason: unreadableReason(text), length: text.length }),
         );
+      };
 
       let isRestarted = false;
       let draftStartedAt = Date.now();

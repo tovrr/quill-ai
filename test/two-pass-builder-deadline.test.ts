@@ -91,6 +91,20 @@ describe("the builder answers before the platform stops the request", () => {
     expect(run.calls()).toBe(3);
   });
 
+  it("says each step when its call starts, and nothing of it in the answer", async () => {
+    const { stream } = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 1 }], 60_000);
+    const chunks = [];
+    for (const reader = stream.getReader(); ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+    const steps = chunks.filter((chunk) => chunk.type === "data-build-step");
+    expect(steps).toEqual(["draft", "critic", "rewrite"].map((pass) => ({ type: "data-build-step", data: { pass, previousFailed: false }, transient: true })));
+    expect(chunks.findLastIndex((chunk) => chunk.type === "data-build-step")).toBeLessThan(chunks.findIndex((chunk) => chunk.type === "text-start"));
+    expect(JSON.stringify(mocks.saveMessage.mock.calls)).not.toContain("build-step");
+  });
+
   it("gives the draft when another pass would not fit", async () => {
     const run = build([{ text: page("Draft"), ms: 50 }], 3_000);
     expect(await finish(run)).toContain("Draft");
