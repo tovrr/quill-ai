@@ -87,6 +87,7 @@ import { announceSavedChat, showSavedChatOnce } from "@/lib/chat/saved-chat-even
 import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
+import { withBuildStep, type BuildProgress } from "@/lib/chat/build-steps";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { CompanyNameCard } from "@/components/agent/CompanyNameCard";
@@ -610,15 +611,19 @@ export default function AgentPage() {
     [],
   );
 
+  const [buildProgress, setBuildProgress] = useState<BuildProgress | null>(null);
   const { messages, sendMessage, status, setMessages, stop, addToolApprovalResponse } = useChat({
     transport,
     id: chatId,
     // Once every approval request of the last answer has a response, the turn goes on.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onData: (part: { type: string }) => {
-      if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, Date.now());
+    onData: (part: { type: string; data?: unknown }) => {
+      const now = Date.now();
+      setBuildProgress((progress) => withBuildStep(progress, part, now));
+      if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, now);
     },
     onError: (error: unknown) => {
+      setBuildProgress(null);
       // Approval answers the server did not act on become denied calls, so the chat is not stuck.
       setMessages((prev: UIMessage[]) => denyUnfinishedApprovals(prev));
       streamTelemetryRef.current = {
@@ -668,6 +673,7 @@ export default function AgentPage() {
     // error the server sent itself came with its own text.
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
       const isWhole = isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message);
+      setBuildProgress(null);
       setAnswerArrived(isWhole);
       setNewCreation(creationToStart(extractMessageText(message), isWhole));
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
@@ -1932,6 +1938,7 @@ export default function AgentPage() {
                       contextualActions={uiSettings.contextualActions}
                       compact={uiSettings.compactMessages}
                       isStreaming={Boolean(isLoading && isLastAssistant)}
+                      buildProgress={isLoading && isLastAssistant ? buildProgress : null}
                       onToolApprovalResponse={isLastAssistant && !isLoading ? addToolApprovalResponse : undefined}
                       onReport={sendAnswerReport}
                       signedIn={isAuthenticated}

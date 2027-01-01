@@ -41,3 +41,26 @@ export async function withReadableNextConfig<T>(files: Record<string, T | string
     ),
   );
 }
+
+/**
+ * A generated project often mixes versions that `npm install` refuses, such as Next.js 14 with
+ * React 19, or uses TypeScript without its packages, which stops `next build`. Live Preview installs
+ * with --legacy-peer-deps: the project leaves with the same setting, and with what is missing.
+ */
+export function withInstallableNext<T>(files: Record<string, T | string>): Record<string, T | string> {
+  const pkg = readPackageJson(files["package.json"]);
+  const { dependencies, devDependencies } = pkg;
+  if (!dependencies?.next && !devDependencies?.next) return files;
+
+  const added: Record<string, string> = files[".npmrc"] === undefined ? { ".npmrc": "legacy-peer-deps=true\n" } : {};
+  if (Object.keys(files).some((path) => /\.tsx?$/.test(path))) {
+    const react = /\d+/.exec(String(dependencies?.react ?? ""))?.[0] ?? "19";
+    const needed = { typescript: "^5", "@types/node": "^22", "@types/react": `^${react}` };
+    const missing = Object.entries(needed).filter(([name]) => !dependencies?.[name] && !devDependencies?.[name]);
+    if (missing.length > 0) {
+      const complete = { ...pkg, devDependencies: { ...devDependencies, ...Object.fromEntries(missing) } };
+      added["package.json"] = `${JSON.stringify(complete, null, 2)}\n`;
+    }
+  }
+  return { ...files, ...added };
+}
