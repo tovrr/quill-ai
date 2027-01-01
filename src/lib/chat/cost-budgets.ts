@@ -43,7 +43,7 @@ export const MONTHLY_BUDGET_USD: Readonly<Record<BudgetPlan, number>> = {
  */
 export const SITE_DAILY_BUDGET_USD = 50;
 
-/** The part of it that guests and Free accounts may use together. Trials, paid accounts and the CLI may use all of it. */
+/** The part of it that guests and Free accounts may use together. */
 export const SITE_FREE_SHARE = 0.6;
 
 /** Share of the budget at which the user is warned, once a month. */

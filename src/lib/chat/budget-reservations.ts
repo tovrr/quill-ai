@@ -1,6 +1,7 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { rateLimitCounters } from "@/db/schema";
+import { isListedAsPaid } from "@/lib/auth/entitlements";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 import {
   CLI_MONTHLY_BUDGET_USD,
@@ -167,7 +168,10 @@ export async function reserveDollarBudget(
   return reserveUnlessDown(async () => {
     if (userId === null) return { owner: "guest", own: null, free: true, estimatedCostUsd };
     const limitUsd = getMonthlyBudgetUsd(await resolveBudgetPlan(userId, tier));
-    return { owner: `user:${userId}`, own: { spend: monthlySpendQuery(userId), limitUsd }, free: tier === "free", estimatedCostUsd };
+    // An account named in the server's settings is paid for siteFreeDailySpendQuery, even when its
+    // tier was read without its e-mail (Autopilot).
+    const free = tier === "free" && !(await isListedAsPaid(userId));
+    return { owner: `user:${userId}`, own: { spend: monthlySpendQuery(userId), limitUsd }, free, estimatedCostUsd };
   });
 }
 

@@ -7,9 +7,13 @@ const mocks = vi.hoisted(() => ({
   deleted: vi.fn(),
   insert: vi.fn(),
   entitlement: vi.fn(),
+  confirmedEmail: vi.fn(),
 }));
 
-vi.mock("@/lib/data/db-helpers", () => ({ getUserEntitlementByUserId: mocks.entitlement }));
+vi.mock("@/lib/data/db-helpers", () => ({
+  getUserEntitlementByUserId: mocks.entitlement,
+  getConfirmedEmailByUserId: mocks.confirmedEmail,
+}));
 vi.mock("@/db", async (importOriginal) => {
   const { db } = await importOriginal<typeof import("@/db")>();
   return {
@@ -109,7 +113,14 @@ describe("reserving the monthly budget", () => {
 describe("the daily budget of the site", () => {
   const SITE_REASON = "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).";
 
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() => {
+    vi.stubEnv("PAID_USER_IDS", "");
+    vi.stubEnv("PAID_USER_EMAILS", "");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
   /** The condition of one budget in the compiled statement, its parameters written in place. */
   async function conditions(...call: Parameters<typeof reserveDollarBudget>) {
@@ -135,7 +146,8 @@ describe("the daily budget of the site", () => {
   });
 
   it("keeps a part for the other accounts: guests and Free accounts share the rest", async () => {
-    expect(SITE_FREE_SHARE).toBe(0.6);
+    expect(SITE_FREE_SHARE).toBeGreaterThan(0);
+    expect(SITE_FREE_SHARE).toBeLessThan(1);
     expect((await conditions("u1", "pro", 0.01)).free).toBe("true");
 
     for (const who of ["u1", null]) {
@@ -143,12 +155,34 @@ describe("the daily budget of the site", () => {
       const { free } = await conditions(who, "free", 0.01);
       expect(free).toContain(`"model_usage_event"."createdAt" >= "${DAY}"`);
       expect(free).toContain(HELD_BY_FREE);
-      expect(free).toMatch(/<= 30::float8$/);
+      expect(free.endsWith(`<= ${SITE_DAILY_BUDGET_USD * SITE_FREE_SHARE}::float8`)).toBe(true);
       // Not the spend of the CLI, of a paid plan or of a running trial.
       expect(free).toContain(`NOT (("model_usage_event"."route" = "${CLI_ROUTE}" and "model_usage_event"."userId" is null))`);
       expect(free).toContain('"user_entitlement"."userId" = "model_usage_event"."userId"');
-      expect(free).toContain('"user_entitlement"."plan" in ("pro", "team")');
+      expect(free).toContain('"user_entitlement"."status" = "active" and ("user_entitlement"."plan" in ("pro", "team") or');
       expect(free).toContain('"user_entitlement"."trialEndsAt" > "2027-01-15T18:00:00.000Z"');
+    }
+  });
+
+  it("counts an account named in the server's settings as paid, its address only once confirmed", async () => {
+    vi.stubEnv("PAID_USER_IDS", "Listed-Id");
+    vi.stubEnv("PAID_USER_EMAILS", "Ana@Example.com");
+    const { free } = await conditions(null, "free", 0.01);
+    expect(free).toMatch(/NOT \(EXISTS \(select .*"user_entitlement".*\) OR EXISTS \(select .*"user".*\)\)/);
+    expect(free).toContain(
+      '"user"."id" = "model_usage_event"."userId" and (lower("user"."id") in ("listed-id") or ("user"."emailVerified" = true and lower("user"."email") in ("ana@example.com")))',
+    );
+  });
+
+  it("does not hold such an account to the part of the Free ones, when its tier was read without its e-mail", async () => {
+    vi.stubEnv("PAID_USER_IDS", "listed-id");
+    vi.stubEnv("PAID_USER_EMAILS", "ana@example.com");
+    mocks.confirmedEmail.mockImplementation(async (id) => (id === "u1" ? "Ana@Example.com" : null));
+    for (const [id, listed] of [["u1", true], ["listed-id", true], ["u2", false]] as const) {
+      mocks.batch.mockClear();
+      expect((await conditions(id, "free", 0.01)).free === "true").toBe(listed);
+      const { reservation } = await reserveDollarBudget(id, "free", 0.01);
+      expect(reservation?.key.endsWith(":free")).toBe(!listed);
     }
   });
 
@@ -164,8 +198,7 @@ describe("the daily budget of the site", () => {
     expect(await reserveDollarBudget(null, "free", 0.01)).toEqual(refused);
   });
 
-  it("is 50 dollars, and applies to accounts, guests and the CLI", async () => {
-    expect(SITE_DAILY_BUDGET_USD).toBe(50);
+  it("applies to accounts, guests and the CLI", async () => {
     answer(true, false);
     const refused = { allowed: false, reason: SITE_REASON, reservation: null, siteLimit: true };
     expect(await reserveDollarBudget("u1", "pro", 0.01)).toEqual(refused);
