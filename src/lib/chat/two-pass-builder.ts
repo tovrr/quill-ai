@@ -7,6 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
+import { losesLabels } from "@/lib/builder/fact-labels";
 import { KEEP_FACTS_RULE, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
@@ -640,7 +641,14 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       };
       const rewrite = await improve();
 
-      const rewritten = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null, request)) : null;
+      const improved = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null, request)) : null;
+      const keepsLabels = (step: string, before: BuilderArtifact, after: BuilderArtifact) => {
+        if (!losesLabels(before, after)) return true;
+        console.warn(JSON.stringify({ event: "builder.lost_labels", provider, model: modelId, step }));
+        return false;
+      };
+      // A rewrite that fills a label of the draft makes the fact up: like an unreadable one, it leaves the draft.
+      const rewritten = improved && draftArtifact && !keepsLabels("rewrite", draftArtifact, improved) ? null : improved;
       let finalText = isProject(rewritten) ? toModelText(rewritten) : (rewrite?.text ?? draftText);
       let finalMetadata = rewrite ? rewrite.providerMetadata : draft.providerMetadata;
 
@@ -728,7 +736,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               retriedIssues: retriedQuality.issues,
               threshold: qualityRetryThreshold,
             });
-            if (acceptRetry) {
+            if (acceptRetry && keepsLabels("quality-retry", artifact, retriedArtifact)) {
               finalText = isProject(retriedArtifact) ? toModelText(retriedArtifact) : retry.text;
               artifact = retriedArtifact;
               finalMetadata = retry.providerMetadata;
@@ -763,7 +771,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const repaired = repair.incomplete || !isProject(artifact) ? null : readImprovement(repair.text, artifact);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
-          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
+          if (repaired && keepsAllFiles(artifact, repaired) && keepsLabels("validation-repair", artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;

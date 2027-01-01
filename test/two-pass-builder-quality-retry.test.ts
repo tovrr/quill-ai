@@ -24,6 +24,7 @@ vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validat
 
 import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/two-pass-builder";
 import { FACT_RULES, KEEP_FACTS_RULE, PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES, withRules } from "@/lib/builder/request-rules";
+import { losesLabels } from "@/lib/builder/fact-labels";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
 // Unstyled (class names without CSS): capped at 40.
@@ -269,6 +270,39 @@ describe("two-pass builder: facts the user did not give", () => {
     const sent = JSON.stringify(mocks.streamText.mock.calls[0][0].messages);
     expect(sent).toContain(brief);
     for (const rule of FACT_RULES.split("\n")) expect(sent).toContain(JSON.stringify(rule).slice(1, -1));
+  });
+
+  it("keeps the draft when the rewrite fills its labels with made-up facts", async () => {
+    const filled = LABELLED_HTML.replace("[Phone number]", "081 11 22 33");
+    modelSays(envelope(LABELLED_HTML), "- fine", envelope(filled));
+
+    await run();
+
+    expect(savedHtml()).toBe(LABELLED_HTML);
+  });
+
+  it("keeps the page when the quality retry fills its labels", async () => {
+    const weak = STYLED_BELOW_TARGET_HTML.replace("</h2>", "</h2><p>[Price]</p>");
+    modelSays(envelope(weak), "- fine", envelope(weak.replace("Get started", "Start")), envelope(LABELLED_HTML.replace("[Phone number]", "$19")));
+
+    await run();
+
+    expect(savedHtml()).toContain("[Price]");
+  });
+
+  it("takes a rewrite that rewords or moves the labels, or adds some", async () => {
+    const reworded = LABELLED_HTML.replace("[Phone number]", "[Your phone number] [Opening hours]");
+    modelSays(envelope(LABELLED_HTML), "- fine", envelope(reworded));
+
+    await run();
+
+    expect(savedHtml()).toBe(reworded);
+  });
+
+  it("reads no label in code, classes or links", () => {
+    const code = page('<a class="bg-[Red] w-[10px]">[Docs](x)</a><script>a[Key]; /[A-Z]/; b[0]; ["Mon", "Tue"]</script>');
+    expect(losesLabels(code, page("<p>x</p>"))).toBe(false);
+    expect(losesLabels(page("<p>[Numéro de téléphone] [Avis client]</p>"), page("<p>[Avis client]</p>"))).toBe(true);
   });
 
   it("never orders social proof", () => {
