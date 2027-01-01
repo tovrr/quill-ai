@@ -18,6 +18,8 @@ type WriteLimit = {
 export const WRITE_LIMITS = {
   /** The page sends one conversation, once, after a sign-in. */
   guestImport: { perDay: 5, maxChars: 4_000_000 },
+  /** A trade theme opened in a new conversation: the fields of its form. */
+  themeOpen: { perDay: 30, maxChars: 4_000 },
   /** `metadata` of a session sent by an agent: its other fields have their own length. */
   agentSession: { perDay: 200, maxChars: 8_000 },
 } as const satisfies Record<string, WriteLimit>;

@@ -88,12 +88,12 @@ import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { withBuildStep, type BuildProgress } from "@/lib/chat/build-steps";
+import { GUEST_SESSION_KEY } from "@/lib/chat/guest-session";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
-const GUEST_SESSION_KEY = "quill_guest_active_session_v1";
 const GUEST_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24;
 const ASSISTANT_STREAM_WATCHDOG_MS = 90000;
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";

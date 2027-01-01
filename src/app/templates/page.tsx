@@ -9,7 +9,8 @@ import { useLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { sitePath } from "@/lib/i18n/site-path";
 import { Copyright } from "@/components/site/Copyright";
-import { TemplateGallery } from "@/components/templates";
+import { TemplateGallery, TradeThemes } from "@/components/templates";
+import { findTheme } from "@/lib/themes/catalog";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 
@@ -17,6 +18,7 @@ function TemplatesContent() {
   const t = useT();
   const locale = useLocale();
   const searchParams = useSearchParams();
+  const theme = findTheme(searchParams.get("theme"));
   const category = (searchParams.get("category") as any) || undefined;
 
   return (
@@ -43,7 +45,8 @@ function TemplatesContent() {
 
         {/* Main Content */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          <TemplateGallery selectedCategory={category} />
+          <TradeThemes theme={theme} />
+          {!theme && <TemplateGallery selectedCategory={category} />}
         </main>
 
         {/* Footer */}
