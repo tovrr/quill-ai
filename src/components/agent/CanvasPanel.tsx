@@ -11,6 +11,7 @@ import {
   CodeBracketIcon,
   DocumentTextIcon,
   CloudArrowUpIcon,
+  GlobeAltIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import {
@@ -30,6 +31,7 @@ import { livePreviewFor, type LivePreview } from "@/lib/builder/live-preview";
 import { copyText } from "@/lib/clipboard";
 import { exportArtifactAsZip, fetchSetupScript, flattenArtifactFiles } from "@/lib/export/client";
 import { GithubPublishDialog } from "@/components/agent/GithubPublishDialog";
+import { PutOnlineDialog } from "@/components/agent/PutOnlineDialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -259,6 +261,7 @@ export function CanvasPanel({
   const [copied, setCopied] = useState(false);
   const [preview, dispatchPreview] = useReducer(previewReducer, { status: "idle" });
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const [onlineDialogOpen, setOnlineDialogOpen] = useState(false);
   const livePreview = livePreviewFor(lastLivePreview, content, isWorking);
   const previewHtmlRef = useRef<string | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
@@ -394,6 +397,9 @@ export function CanvasPanel({
 
   const handleDownload = () => (savedFile ? saveFile(savedFile) : handleExportAsZip());
 
+  // A host shows index.html at the address of the site.
+  const handleDownloadForHost = () => (savedFile ? saveFile({ ...savedFile, name: "index.html" }) : handleExportAsZip());
+
   const handleDownloadSetupScript = async () => {
     if (!fileBundle || fileBundle.type !== "nextjs-bundle") return;
     try {
@@ -415,6 +421,7 @@ export function CanvasPanel({
         artifactTitle: artifact.title ?? "artifact",
         chatId,
         files,
+        entry: fileBundle?.type === "react-app" ? fileBundle.payload.entry : undefined,
         onProgress: (status) => console.log("[export]", status),
         onError: (error) => {
           console.error("[export] Error:", error);
@@ -561,6 +568,20 @@ export function CanvasPanel({
                 }`}
               >
                 {t("Export ZIP")}
+              </Button>
+            )}
+
+            {/* Put online, by a drop at Vercel */}
+            {(isHTML || fileBundle) && (
+              <Button
+                onClick={() => setOnlineDialogOpen(true)}
+                type="button"
+                variant="ghost"
+                disabled={!content || isWorking}
+                className="hidden md:flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium text-quill-muted hover:text-quill-text hover:bg-quill-border transition-all disabled:opacity-40"
+              >
+                <GlobeAltIcon className="h-3.25 w-3.25" aria-hidden="true" />
+                {t("Put online")}
               </Button>
             )}
 
@@ -913,6 +934,13 @@ export function CanvasPanel({
           </div>
         )}
       </div>
+
+      <PutOnlineDialog
+        open={onlineDialogOpen}
+        onClose={() => setOnlineDialogOpen(false)}
+        isPage={isHTML}
+        onDownload={handleDownloadForHost}
+      />
 
       {canPublish && fileBundle && (
         <GithubPublishDialog
