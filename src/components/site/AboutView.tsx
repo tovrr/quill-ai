@@ -106,8 +106,7 @@ const steps: { step: string; title: SiteMessage; desc: SiteMessage; color: strin
   },
 ];
 
-// Marketing surface moved off the home page per ROADMAP.md Track B.1 (MiniMax-style
-// minimal home = nav + centered input only). It opens on what Nirlo controls, then the chat.
+// Marketing surface moved off the home page (minimal home = nav + centered input only). It opens on what Nirlo controls, then the chat.
 export function AboutView({ locale }: { locale: Locale }) {
   const t = siteTranslator(locale);
   return (
