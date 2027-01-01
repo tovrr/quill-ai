@@ -37,10 +37,7 @@ const CLIENT_CODE =
 /** What a client file may not hold. */
 const SERVER_CODE =
   /\bexport\s+(?:const\s+(?:metadata|viewport|dynamic|revalidate)\b|(?:async\s+)?function\s+generate\w+|default\s+async\b)|["']use server["']|["'](?:server-only|next\/headers|(?:node:)?fs(?:\/promises)?)["']/;
-/**
- * Whether the file starts with "use client", after its comments. Read step by step: one expression
- * for all of it takes minutes on a file that starts with forty comments.
- */
+/** Whether the file starts with "use client", after its comments. */
 export function isClientFile(code: string): boolean {
   const next = /\s*(?:\/\/[^\n]*|(\/\*)|(["']use client["']))?/y;
   for (;;) {
@@ -68,7 +65,7 @@ function withClientDirective(code: string): string {
   return `"use client";\n\n${mended}`;
 }
 
-const importsOf = (code: string) => [...code.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"'\n]+)["']/g)].map(([, name]) => name);
+const importsOf = (code: string) => [...code.matchAll(/\b(?:from|import)\s*(?:\(\s*)?["']([^"'\n]+)["']/g)].map(([, name]) => name);
 
 /** The settings of Tailwind. Without them, its classes do nothing and the site has no style. */
 function tailwindSetup(files: Files, versions: Versions): { files: Files; packages: Versions } {

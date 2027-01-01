@@ -17,6 +17,20 @@ describe("isClientFile", () => {
 });
 
 describe("completeNextProject", () => {
+  it("reads a project of the largest size", () => {
+    const fill = (start: string, filler: string) => start + filler.repeat(Math.ceil(2_000_000 / filler.length));
+    const texts = [fill("from", " "), fill("import(", " "), fill("", "from "), fill("", "import a "), fill("useState", " "), fill("export", " "), fill("", "/* a */\n"), fill("@import", " ")];
+    for (const text of texts) {
+      const files = { "package.json": pkg({}), "app/page.jsx": text, "app/globals.css": text };
+      expect(completeNextProject(files)["app/globals.css"]).toBe(text);
+    }
+  }, 5_000);
+
+  it("adds the packages of every form of import", () => {
+    const code = 'import clsx from "clsx";\nimport "zod";\nconst a = import("recharts");\nconst b = import( "uuid" );\nexport { x } from\n  "zustand";';
+    expect(Object.keys(packagesOf(completeNextProject({ "package.json": pkg({}), "app/page.jsx": code })))).toEqual(expect.arrayContaining(["clsx", "zod", "recharts", "uuid", "zustand"]));
+  });
+
   it("gives Tailwind its settings, and only once", () => {
     const files = completeNextProject({ "package.json": pkg({}), "app/globals.css": "@tailwind base;\n@tailwind utilities;", "app/page.tsx": PAGE });
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["postcss.config.mjs", "tailwind.config.mjs", ".npmrc"]));

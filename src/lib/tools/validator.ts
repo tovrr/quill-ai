@@ -175,7 +175,7 @@ function nextIssues(ts: typeof TypeScript, file: string, content: string, files:
   const ownAlias = /"@\/\*"\s*:\s*\[\s*"(?!(?:\.\/)?(?:src\/)?\*")/.test(config);
   if (ownAlias) return issues;
   // An import that the file never uses stops Next.js too. One of types only does not.
-  const code = content.replace(/^import\s+type\s[^;"']*["'][^"'\n]*["'];?/gm, "");
+  const code = content.replace(/^import\s+type\s[^;"']{0,2000}["'][^"'\n]*["'];?/gm, "");
   for (const { fileName } of ts.preProcessFile(code, true, true).importedFiles) {
     if (!fileName.startsWith("@/")) continue;
     const name = fileName.slice(2);
@@ -269,7 +269,6 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
   const issues: ValidationIssue[] = [];
   let lines = 0;
   let counted = 0;
-  // Each step starts where the last one ended, and a part without an end stops the reading: the time follows the size.
   for (let at = 0; ; ) {
     COMMENT_OR_SCRIPT.lastIndex = at;
     const match = COMMENT_OR_SCRIPT.exec(html);
