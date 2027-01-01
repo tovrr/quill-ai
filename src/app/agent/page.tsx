@@ -88,13 +88,12 @@ import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { withBuildStep, type BuildProgress } from "@/lib/chat/build-steps";
-import { GUEST_CHAT_TITLE_PREFIX, GUEST_SESSION_KEY } from "@/lib/chat/guest-session";
+import { GUEST_CHAT_TITLE_PREFIX, GUEST_SESSION_KEY, readStoredGuestSession } from "@/lib/chat/guest-session";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
-const GUEST_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24;
 const ASSISTANT_STREAM_WATCHDOG_MS = 90000;
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";
 const GITHUB_PULL_HANDOFF_PREFIX = "quill_github_pull_handoff_v1:";
@@ -189,16 +188,8 @@ function toUiMessages(messages: PersistedMessage[]): UIMessage[] {
 function readGuestSession(): StoredGuestSession | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(GUEST_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredGuestSession;
-    if (!parsed?.chatId || !Array.isArray(parsed.messages) || !parsed.updatedAt) {
-      return null;
-    }
-    if (Date.now() - parsed.updatedAt > GUEST_SESSION_MAX_AGE_MS) {
-      localStorage.removeItem(GUEST_SESSION_KEY);
-      return null;
-    }
+    const parsed = readStoredGuestSession() as StoredGuestSession | null;
+    if (!parsed) return null;
     const normalizedMessages = parsed.messages
       .map((message) => {
         if (!message || typeof message !== "object") return null;

@@ -2,6 +2,7 @@ import { errorForLog } from "@/lib/observability/error-reporting";
 import { createUIMessageStream, createUIMessageStreamResponse, streamText, stepCountIs, type LanguageModelUsage, type UIMessage, type UIMessageChunk } from "ai";
 import { auth } from "@/lib/auth/server";
 import { headers as nextHeaders } from "next/headers";
+import { withThemePhotosPrompt } from "@/lib/builder/page-images";
 import { withPageImagesPrompt } from "@/lib/builder/page-images-server";
 import { buildUserCustomizationPrompt, normalizeUserProfile } from "@/lib/extensions/customization";
 import { createChat, getChatFiles, saveMessage, updateChatTitle, getChatById, spendToolApprovals } from "@/lib/data/db-helpers";
@@ -874,9 +875,12 @@ export async function POST(req: Request) {
       }
     }
 
+    const builderSystemPrompt = canvasBuildIntent
+      ? withThemePhotosPrompt(systemPrompt, textMsgs.map((message) => message.content).join("\n"))
+      : systemPrompt;
     // After the user's message is saved, so that an image attached to it is listed too.
     const requestSystemPrompt =
-      canvasBuildIntent && shouldPersist ? await withPageImagesPrompt(systemPrompt, id) : systemPrompt;
+      canvasBuildIntent && shouldPersist ? await withPageImagesPrompt(builderSystemPrompt, id) : builderSystemPrompt;
 
     // From here the model call owns the reservation: recordModelUsage releases it, or the error.
     const reservation = pendingReservation;
