@@ -55,6 +55,45 @@ describe("a React app that leaves Nirlo", () => {
     expect(files["src/App.jsx"]).toContain('<FaStar style="kept" />');
   });
 
+  const packageOf = async (files: Record<string, string>, pkg: object = {}) =>
+    JSON.parse((await toViteProject({ ...files, "package.json": JSON.stringify(pkg) }, { title: "x" }))["package.json"]);
+  const app = (imports: string) => ({ "App.jsx": `${imports}\nexport default () => <p />;` });
+
+  it("keeps the packages that the project declares, except the tools that Vite replaces", async () => {
+    const pkg = await packageOf(app('import { Line } from "recharts";'), {
+      dependencies: { recharts: "^3.1.0", "react-is": "^19.0.0", react: "^18.0.0", "react-scripts": "5.0.1", tailwindcss: "^3.0.0" },
+      devDependencies: { eslint: "^9.0.0" },
+    });
+    expect(pkg.dependencies).toEqual({ recharts: "^3.1.0", "react-is": "^19.0.0", react: "^19.0.0", "react-dom": "^19.0.0" });
+    expect(Object.keys(pkg.devDependencies)).toEqual(["@vitejs/plugin-react", "vite"]);
+  });
+
+  it("lets npm install what a library asks for, next to React 19", async () => {
+    const files = await toViteProject(app('import { Line } from "recharts";'), { title: "x" });
+    expect(files[".npmrc"]).toBe("force=true\n");
+    expect((await packageOf(app('import Button from "@mui/material/Button";'))).dependencies).toMatchObject({
+      "@mui/material": "^7.0.0", "@emotion/react": "^11.14.0", "@emotion/styled": "^11.14.0",
+    });
+  });
+
+  it("installs Sass for a .scss file, in the version of the project if it has one", async () => {
+    const files = { ...app('import "./app.scss";'), "app.scss": "p { b { margin: 0 } }" };
+    expect((await packageOf(files)).dependencies.sass).toBe("^1.80.0");
+    expect((await packageOf(files, { devDependencies: { sass: "^1.70.0" } })).dependencies.sass).toBe("^1.70.0");
+  });
+
+  it("never installs a name that the model may have invented", async () => {
+    const pkg = await packageOf(app('import x from "client";\nimport y from "constructor";\nimport { motion } from "framer-motion";'));
+    expect(pkg.dependencies).toEqual({ "framer-motion": "^12.0.0", react: "^19.0.0", "react-dom": "^19.0.0" });
+  });
+
+  it("renames App.js next to an App.jsx, which the preview reads first", async () => {
+    const files = await toViteProject({ ...app('import Other from "./App.js";'), "App.js": "export default () => <b />;" }, { title: "x", entry: "App.jsx" });
+    expect(files["App.jsx"]).toContain('from "./App.js.jsx"');
+    expect(files["App.js.jsx"]).toBe("export default () => <b />;");
+    expect(files["App.js"]).toBeUndefined();
+  });
+
   it("starts an app that only exports itself", async () => {
     const files = await toViteProject({ "App.jsx": "export default () => <p />;" }, { title: "" });
     expect(files["nirlo-main.jsx"]).toContain('import App from "./App.jsx";');
@@ -68,6 +107,21 @@ describe("a React app that leaves Nirlo", () => {
     for (const html of [generatePreviewHtml(files), project["index.html"]]) {
       expect(html).toMatch(/body \{[^}]*background: #fff; color: #000;/);
     }
+  });
+
+  it("keeps a dark page for an app that only has light text", async () => {
+    const page = async (css: string) => {
+      const files = { "App.jsx": 'import "./a.css";\nexport default () => <p />;', "a.css": css };
+      const project = await toViteProject(files, { title: "x" });
+      const colours = [generatePreviewHtml(files), project["index.html"]].map((html) => /body \{[^}]*background: (#\w+);/.exec(html)?.[1]);
+      expect(colours[0]).toBe(colours[1]);
+      return colours[0];
+    };
+    expect(await page("h1 { color: #fff }")).toBe("#0b0b13");
+    expect(await page(".card { color: rgb(240, 240, 250); background-color: #222 }")).toBe("#0b0b13");
+    expect(await page("h1 { color: white } .card { background: #fff }")).toBe("#fff");
+    expect(await page("h1 { color: #333 } button { color: white }")).toBe("#fff");
+    expect(await page("p { border-color: #fff }")).toBe("#fff");
   });
 
   it("stays as it is without a file to start", async () => {

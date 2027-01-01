@@ -1,6 +1,6 @@
 import type tsModule from "typescript";
 import { readPackageJson } from "@/lib/builder/next-config";
-import { getPreviewEntry } from "@/lib/react-preview-html";
+import { defaultPageColours, getPreviewEntry } from "@/lib/react-preview-html";
 
 type Files = Record<string, string>;
 type Options = { title: string; entry?: string; styles?: { head: string; body: string } };
@@ -15,6 +15,41 @@ const TOOLS = { "@vitejs/plugin-react": "^6.4.0", vite: "^8.4.6" };
  */
 const REPLACED =
   /^(?:(?:public\/|src\/)?index\.html|(?:src\/)?package\.json|package-lock\.json|tsconfig(?:\.\w+)?\.json|\.babelrc|(?:.*\/)?(?:vite|craco|postcss|tailwind|babel|webpack)\.config\.\w+)$/;
+
+/** Their packages: of no use here, and some refuse to be installed next to Vite. */
+const BUILD_TOOLS =
+  /^(?:react-scripts|vite|tailwindcss|autoprefixer|typescript|webpack|eslint|postcss|(?:webpack|eslint|postcss|babel)-.*|@(?:craco|vitejs|tailwindcss|babel|types|eslint|testing-library)\/.*)$/;
+
+/**
+ * What the model often imports without declaring it. Any other name stays out: it may be invented,
+ * and someone else may own it on npm. The build then stops and names it.
+ */
+const KNOWN: Record<string, string> = {
+  "@emotion/react": "^11.14.0",
+  "@emotion/styled": "^11.14.0",
+  "@heroicons/react": "^2.2.0",
+  "@mui/icons-material": "^7.0.0",
+  "@mui/material": "^7.0.0",
+  axios: "^1.7.0",
+  "chart.js": "^4.4.0",
+  clsx: "^2.1.0",
+  "date-fns": "^4.1.0",
+  "framer-motion": "^12.0.0",
+  "lucide-react": "^0.500.0",
+  "prop-types": "^15.8.0",
+  "react-beautiful-dnd": "^13.1.1",
+  "react-chartjs-2": "^5.3.0",
+  "react-dnd": "^16.0.1",
+  "react-dnd-html5-backend": "^16.0.1",
+  "react-icons": "^5.5.0",
+  "react-router": "^7.0.0",
+  "react-router-dom": "^7.0.0",
+  recharts: "^3.0.0",
+  sass: "^1.80.0",
+  "styled-components": "^6.1.0",
+  uuid: "^11.0.0",
+  zustand: "^5.0.0",
+};
 
 const SCRIPT = /\.[jt]sx?$/;
 
@@ -38,7 +73,7 @@ function indexHtml(files: Files, { title, styles }: Options, entry: string): str
     <title>${ownTitle || escapeHtml(title) || "App"}</title>
     ${kept.map((tag) => `${tag}\n    `).join("")}<style>
       html, body, #root { height: 100%; margin: 0; }
-      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #000; }
+      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; ${defaultPageColours(files)} }
     </style>
     ${styles?.head ?? ""}
   </head>
@@ -152,7 +187,9 @@ export async function toViteProject(files: Files, options: Options): Promise<Fil
   const kept = Object.entries(files).filter(([path]) => !REPLACED.test(path));
   // Vite reads JSX in .jsx and .tsx files only.
   const renamed = new Map(
-    kept.flatMap(([path]) => (/\.js$/.test(path) && !path.startsWith("public/") && files[`${path}x`] === undefined ? [[path, `${path}x`] as const] : [])),
+    kept.flatMap(([path]) =>
+      /\.js$/.test(path) && !path.startsWith("public/") ? [[path, files[`${path}x`] === undefined ? `${path}x` : `${path}.jsx`] as const] : [],
+    ),
   );
   const { default: ts } = await import("typescript");
   const packages = new Set<string>();
@@ -180,9 +217,16 @@ createRoot(document.getElementById("root")).render(createElement(App));
   }
 
   const own = readPackageJson(files["package.json"]);
-  const extra = [...packages]
-    .filter((name) => !(name in REACT))
-    .map((name) => [name, own.dependencies?.[name] ?? own.devDependencies?.[name] ?? "latest"]);
+  const declared = { ...own.devDependencies, ...own.dependencies };
+  const extra = Object.fromEntries(Object.entries(own.dependencies ?? {}).filter(([name]) => !BUILD_TOOLS.test(name)));
+  const need = (name: string) => {
+    const version = declared[name] ?? KNOWN[name];
+    if (typeof version === "string") extra[name] = version;
+  };
+  packages.forEach(need);
+  if (kept.some(([path]) => /\.s[ac]ss$/i.test(path)) && !extra["sass-embedded"]) need("sass");
+  // Material UI needs them and lets npm leave them out.
+  if (extra["@mui/material"]) ["@emotion/react", "@emotion/styled"].forEach(need);
   const name = options.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
   const packageJson = {
     name: name || "app",
@@ -190,7 +234,7 @@ createRoot(document.getElementById("root")).render(createElement(App));
     version: "0.1.0",
     type: "module",
     scripts: { dev: "vite", build: "vite build", preview: "vite preview" },
-    dependencies: { ...REACT, ...Object.fromEntries(extra) },
+    dependencies: { ...extra, ...REACT },
     devDependencies: TOOLS,
   };
   return {
@@ -204,7 +248,8 @@ export default defineConfig({
   build: { cssMinify: false },
 });
 `,
-    ".npmrc": files[".npmrc"] ?? "legacy-peer-deps=true\n",
+    // Installs what a library asks for, and keeps React 19 when the library asks for an older one.
+    ".npmrc": files[".npmrc"] ?? "force=true\n",
     "index.html": indexHtml(files, options, entry),
     ...project,
   };

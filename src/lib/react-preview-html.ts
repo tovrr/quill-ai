@@ -56,6 +56,32 @@ export function getPreviewEntry(files: Record<string, string>, preferred?: strin
   return starter ? { entry: starter, mount: false } : { entry, mount: true };
 }
 
+const COLOURS = /(background(?:-?color)?|(?<![\w-])color)["']?\s*:\s*["'`]?\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]{1,60}\)|white|black)/gi;
+
+function isLight(colour: string): boolean {
+  if (colour === "white" || colour === "black") return colour === "white";
+  const hex = colour.slice(1);
+  const parts = colour.startsWith("#")
+    ? (hex.length < 6 ? [...hex].map((digit) => digit + digit) : (hex.match(/../g) ?? [])).map((pair) => parseInt(pair, 16))
+    : (colour.match(/[\d.]+/g) ?? []).map(Number);
+  return 0.299 * parts[0] + 0.587 * parts[1] + 0.114 * parts[2] > 150;
+}
+
+/**
+ * The colours of a page whose app sets none: those of a browser. Dark for an app that only has light
+ * text and no light background: it was made on a dark page, and its text would vanish on a white one.
+ */
+export function defaultPageColours(files: Record<string, string>): string {
+  const found = Object.entries(files)
+    .filter(([path]) => /\.(?:[jt]sx?|s?css)$/i.test(path))
+    .flatMap(([, code]) => [...code.matchAll(COLOURS)])
+    .map(([, property, colour]) => ({ isText: /^color$/i.test(property), light: isLight(colour.toLowerCase()) }));
+  const has = (isText: boolean, light: boolean) => found.some((one) => one.isText === isText && one.light === light);
+  return has(true, true) && !has(true, false) && !has(false, true)
+    ? "background: #0b0b13; color: #e7e7f0;"
+    : "background: #fff; color: #000;";
+}
+
 /**
  * Embed a JS value as JSON inside a <script> block without the risk of
  * "</script>" appearing in the literal and breaking the HTML parser.
@@ -93,7 +119,7 @@ export function generatePreviewHtml(
       html, body, #root { height: 100%; margin: 0; }
       /* No app to show: the message below would be out of sight. */
       #root:empty { height: 0; }
-      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #000; }
+      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; ${defaultPageColours(files)} }
       .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: #22111a; color: #f7b0b0; font-size: 12px; white-space: pre-wrap; font-family: monospace; }
     </style>
   </head>
