@@ -10,6 +10,7 @@ import { POST } from "@/app/api/export/zip/route";
 import { withInstallableNext } from "@/lib/builder/next-config";
 import { toViteProject } from "@/lib/builder/vite-project";
 import { exportArtifactAsZip } from "@/lib/export/client";
+import { generatePreviewHtml } from "@/lib/react-preview-html";
 
 const MAIN = `import { createRoot } from "react-dom/client";
 import App from "./App.js";
@@ -58,6 +59,15 @@ describe("a React app that leaves Nirlo", () => {
     const files = await toViteProject({ "App.jsx": "export default () => <p />;" }, { title: "" });
     expect(files["nirlo-main.jsx"]).toContain('import App from "./App.jsx";');
     expect(files["index.html"]).toContain('src="/nirlo-main.jsx"');
+  });
+
+  // On a dark default, the inherited light text cannot be read on the white cards of an app.
+  it("has the white page and black text of a browser, in the preview and in the ZIP", async () => {
+    const files = { "App.jsx": "export default () => <p />;" };
+    const project = await toViteProject(files, { title: "x" });
+    for (const html of [generatePreviewHtml(files), project["index.html"]]) {
+      expect(html).toMatch(/body \{[^}]*background: #fff; color: #000;/);
+    }
   });
 
   it("stays as it is without a file to start", async () => {

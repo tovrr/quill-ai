@@ -38,7 +38,7 @@ function indexHtml(files: Files, { title, styles }: Options, entry: string): str
     <title>${ownTitle || escapeHtml(title) || "App"}</title>
     ${kept.map((tag) => `${tag}\n    `).join("")}<style>
       html, body, #root { height: 100%; margin: 0; }
-      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b0b13; color: #e7e7f0; }
+      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #000; }
     </style>
     ${styles?.head ?? ""}
   </head>

@@ -355,7 +355,7 @@ export async function styleProject(files: Record<string, string>): Promise<Style
   if (!css) return null;
   return {
     files: styled,
-    // The frame of the React preview is dark: a project made with Tailwind expects a white page.
+    // A white page with black text, as in any browser: what a project expects when it sets no colour.
     head: headStyles(css, "body { background: #fff; color: #000; }\n"),
     body: `<style id="nirlo-tailwind-variants">\n${css.variants}</style>`,
   };

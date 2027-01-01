@@ -93,7 +93,7 @@ export function generatePreviewHtml(
       html, body, #root { height: 100%; margin: 0; }
       /* No app to show: the message below would be out of sight. */
       #root:empty { height: 0; }
-      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b0b13; color: #e7e7f0; }
+      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #000; }
       .preview-error { padding: 12px 14px; margin: 10px; border-radius: 10px; border: 1px solid rgba(239,68,68,0.4); background: #22111a; color: #f7b0b0; font-size: 12px; white-space: pre-wrap; font-family: monospace; }
     </style>
   </head>
