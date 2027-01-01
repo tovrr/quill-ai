@@ -17,6 +17,27 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: readonly { date: string; entries: readonly ChangelogEntry[] }[] = [
   {
+    date: "2027-01-01",
+    entries: [
+      {
+        title: "Put your site online",
+        text: "On a computer or a tablet, the “Put online” button of the Canvas guides you: download the file of your page or app, then drop it at Vercel, the company that hosts it under its own terms and prices. Downloaded projects also work better outside Nirlo.",
+      },
+      {
+        title: "Blanks to fill in, not invented facts",
+        text: "When your page needs a price, a figure or a customer review you did not give, Nirlo now aims to leave a label to fill in, such as [Price]. AI can still make mistakes: read your page before you publish it.",
+      },
+      {
+        title: "Follow a creation step by step",
+        text: "While Nirlo makes a page or an app, the chat shows the current step and the time spent.",
+      },
+      {
+        title: "Report a bug or suggest an idea",
+        text: "Once signed in, write to us from the app: a bug, your feedback or a feature you would like. Open “Bug, feedback or idea” in the More menu, or in Settings on a phone.",
+      },
+    ],
+  },
+  {
     date: "2026-12-31",
     entries: [
       {

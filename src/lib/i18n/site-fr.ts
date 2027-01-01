@@ -24,6 +24,18 @@ export const SITE_FR = {
   "What’s new": "Nouveautés",
   "What’s new in Nirlo": "Les nouveautés de Nirlo",
   "What you can now do with Nirlo, newest first.": "Ce que vous pouvez maintenant faire avec Nirlo, du plus récent au plus ancien.",
+  "Put your site online": "Mettez votre site en ligne",
+  "On a computer or a tablet, the “Put online” button of the Canvas guides you: download the file of your page or app, then drop it at Vercel, the company that hosts it under its own terms and prices. Downloaded projects also work better outside Nirlo.":
+    "Sur ordinateur ou tablette, le bouton «\u00a0Mettre en ligne\u00a0» du Canvas vous guide\u00a0: téléchargez le fichier de votre page ou de votre application, puis déposez-le chez Vercel, l’entreprise qui l’héberge selon ses propres conditions et prix. Les projets téléchargés fonctionnent aussi mieux en dehors de Nirlo.",
+  "Blanks to fill in, not invented facts": "Des cases à compléter, pas des faits inventés",
+  "When your page needs a price, a figure or a customer review you did not give, Nirlo now aims to leave a label to fill in, such as [Price]. AI can still make mistakes: read your page before you publish it.":
+    "Quand votre page a besoin d’un prix, d’un chiffre ou d’un avis client que vous n’avez pas donné, Nirlo cherche maintenant à laisser une case à compléter, comme [Prix]. L’IA peut encore se tromper\u00a0: relisez votre page avant de la publier.",
+  "Follow a creation step by step": "Suivez une création étape par étape",
+  "While Nirlo makes a page or an app, the chat shows the current step and the time spent.":
+    "Pendant que Nirlo crée une page ou une application, le chat affiche l’étape en cours et le temps écoulé.",
+  "Report a bug or suggest an idea": "Signalez un bug ou proposez une idée",
+  "Once signed in, write to us from the app: a bug, your feedback or a feature you would like. Open “Bug, feedback or idea” in the More menu, or in Settings on a phone.":
+    "Une fois connecté, écrivez-nous depuis l’appli\u00a0: un bug, votre avis ou une fonction que vous aimeriez avoir. Ouvrez «\u00a0Bug, avis ou idée\u00a0» dans le menu Plus, ou dans les Réglages sur téléphone.",
   "One card for each creation": "Une seule carte par création",
   "When you change a page or an app, the chat keeps one card, for the latest version. The older versions still open from the chat, or from a menu in the Canvas.":
     "Quand vous modifiez une page ou une application, le chat garde une seule carte, celle de la dernière version. Les anciennes s’ouvrent toujours depuis le chat, ou depuis un menu du Canvas.",

@@ -13,7 +13,9 @@ import { sitePath } from "@/lib/i18n/site-path";
 import type { Locale } from "@/lib/i18n/translate";
 
 function formatDay(date: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+  const day = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+  // French writes the first day of a month as "1er".
+  return locale === "fr" ? day.replace(/^1 /, "1er ") : day;
 }
 
 function Entry({ entry, locale }: { entry: ChangelogEntry; locale: Locale }) {
