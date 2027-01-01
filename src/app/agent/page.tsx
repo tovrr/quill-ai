@@ -87,17 +87,17 @@ import { announceSavedChat, showSavedChatOnce } from "@/lib/chat/saved-chat-even
 import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
+import { withBuildStep, type BuildProgress } from "@/lib/chat/build-steps";
+import { GUEST_CHAT_TITLE_PREFIX, GUEST_SESSION_KEY } from "@/lib/chat/guest-session";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
-const GUEST_SESSION_KEY = "quill_guest_active_session_v1";
 const GUEST_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24;
 const ASSISTANT_STREAM_WATCHDOG_MS = 90000;
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";
 const GITHUB_PULL_HANDOFF_PREFIX = "quill_github_pull_handoff_v1:";
-const GUEST_CHAT_TITLE_PREFIX = "quill_guest_chat_title_v1:";
 const MESSAGE_WINDOW_SIZE = 40;
 const MESSAGE_WINDOW_INCREMENT = 40;
 
@@ -605,15 +605,19 @@ export default function AgentPage() {
     [],
   );
 
+  const [buildProgress, setBuildProgress] = useState<BuildProgress | null>(null);
   const { messages, sendMessage, status, setMessages, stop, addToolApprovalResponse } = useChat({
     transport,
     id: chatId,
     // Once every approval request of the last answer has a response, the turn goes on.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onData: (part: { type: string }) => {
-      if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, Date.now());
+    onData: (part: { type: string; data?: unknown }) => {
+      const now = Date.now();
+      setBuildProgress((progress) => withBuildStep(progress, part, now));
+      if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, now);
     },
     onError: (error: unknown) => {
+      setBuildProgress(null);
       // Approval answers the server did not act on become denied calls, so the chat is not stuck.
       setMessages((prev: UIMessage[]) => denyUnfinishedApprovals(prev));
       streamTelemetryRef.current = {
@@ -663,6 +667,7 @@ export default function AgentPage() {
     // error the server sent itself came with its own text.
     onFinish: (({ message, isAbort, isError, isDisconnect, finishReason }) => {
       const isWhole = isWholeAnswer({ isAbort, isError, isDisconnect, finishReason }, message);
+      setBuildProgress(null);
       setAnswerArrived(isWhole);
       setNewCreation(creationToStart(extractMessageText(message), isWhole));
       if (isAbort || finishReason !== undefined || (isError && !isDisconnect)) return;
@@ -1576,24 +1581,6 @@ export default function AgentPage() {
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
 
-  const handleNewChat = useCallback(() => {
-    if (!isAuthenticated) {
-      clearGuestSession();
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(`${GUEST_CHAT_TITLE_PREFIX}${chatId}`);
-      }
-    }
-    setActiveTaskTitle(undefined);
-    setChatTitle("New chat");
-    setChatTitleDraft("New chat");
-    setStatusStepCount(undefined);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("chat");
-    url.searchParams.delete("q");
-    url.searchParams.delete("draft");
-    window.location.href = url.toString();
-  }, [chatId, isAuthenticated]);
-
   const saveChatTitle = useCallback(async () => {
     const nextTitle = chatTitleToSave({ draft: chatTitleDraft, current: chatTitle, shownUnnamed: t(UNNAMED_CHAT_TITLE) });
 
@@ -1899,6 +1886,7 @@ export default function AgentPage() {
                       contextualActions={uiSettings.contextualActions}
                       compact={uiSettings.compactMessages}
                       isStreaming={Boolean(isLoading && isLastAssistant)}
+                      buildProgress={isLoading && isLastAssistant ? buildProgress : null}
                       onToolApprovalResponse={isLastAssistant && !isLoading ? addToolApprovalResponse : undefined}
                       onReport={sendAnswerReport}
                       signedIn={isAuthenticated}

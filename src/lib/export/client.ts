@@ -4,11 +4,14 @@
  */
 
 import { setupScript, type CanvasFile } from "@/lib/builder/canvas-files";
+import { styledReactPreview } from "@/lib/builder/page-tailwind-client";
 
 interface ExportOptions {
   artifactType: "page" | "document" | "react-app" | "nextjs-bundle";
   artifactTitle: string;
   files: Record<string, string>;
+  /** The file that starts a React app. */
+  entry?: string;
   /** The conversation whose images the files may show. */
   chatId?: string;
   onProgress?: (status: string) => void;
@@ -16,10 +19,13 @@ interface ExportOptions {
 }
 
 export async function exportArtifactAsZip(options: ExportOptions): Promise<void> {
-  const { artifactType, artifactTitle, files, chatId, onProgress, onError } = options;
+  const { artifactType, artifactTitle, entry, chatId, onProgress, onError } = options;
 
   try {
     onProgress?.("Preparing files for download...");
+    // The CSS of the Tailwind classes is made here, as for the preview.
+    const { files, styles } =
+      artifactType === "react-app" ? await styledReactPreview(options.files) : { files: options.files, styles: undefined };
 
     const response = await fetch("/api/export/zip", {
       method: "POST",
@@ -28,6 +34,8 @@ export async function exportArtifactAsZip(options: ExportOptions): Promise<void>
         artifactType,
         artifactTitle,
         files,
+        entry,
+        styles,
         chatId,
       }),
     });

@@ -416,6 +416,16 @@ export const FR = {
   "Streaming response...": "Réponse en cours…",
   "Thinking...": "Réflexion…",
   "Generating image...": "Création de l’image…",
+  "Writing the first version": "Écriture de la première version",
+  "Starting again with something simpler": "Nouvel essai, en plus simple",
+  "Starting again from your request": "Nouvel essai, à partir de votre demande",
+  "Checking it against your request": "Comparaison avec votre demande",
+  "Improving it": "Améliorations",
+  "Fixing its format": "Correction du format",
+  "Improving its quality once more": "Dernières améliorations",
+  "Fixing errors in the code": "Correction des erreurs du code",
+  "Not finished": "Non abouti",
+  "Working for {time}": "En cours depuis {time}",
   "+{n} more": "+{n} autres",
   "Dismiss": "Fermer",
 
@@ -523,6 +533,17 @@ export const FR = {
   "Export ZIP": "Exporter en ZIP",
   "Export files as ZIP": "Exporter les fichiers en ZIP",
   "Export PS": "Exporter en PS",
+  "Put your site online": "Mettre votre site en ligne",
+  "Vercel, another company, hosts the site under its own terms and prices. Anyone with the address can open it.":
+    "Vercel, une autre entreprise, héberge le site selon ses propres conditions et prix. Toute personne qui a l’adresse peut l’ouvrir.",
+  "1. Download the file of your site.": "1. Téléchargez le fichier de votre site.",
+  "Download the file": "Télécharger le fichier",
+  "2. Open Vercel and drop the file there, as it is.": "2. Ouvrez Vercel et déposez-y le fichier tel quel.",
+  "Open Vercel": "Ouvrir Vercel",
+  "You can try without an account. To keep the site online, create one at Vercel.":
+    "Vous pouvez essayer sans compte. Pour garder le site en ligne, créez-en un chez Vercel.",
+  "Vercel asks you to sign in or to create an account, then builds the site.":
+    "Vercel vous demande de vous connecter ou de créer un compte, puis construit le site.",
   "Download setup script": "Télécharger le script d’installation",
   "Export failed: {error}": "L’export a échoué\u00a0: {error}",
   "Launch live preview sandbox": "Lancer l’aperçu en direct",
@@ -1183,4 +1204,22 @@ export const FR = {
   "Done. We will write to {email}.": "C’est noté. Nous vous écrirons à {email}.",
   "Do not notify me": "Ne plus me prévenir",
   "Your request was not saved. Try again.": "Votre demande n’a pas été enregistrée. Réessayez.",
+
+  // Bug, feedback or idea
+  "Help": "Aide",
+  "Bug, feedback or idea": "Bug, avis ou idée",
+  "Report a bug": "Signaler un bug",
+  "Give feedback": "Donner votre avis",
+  "Ask for a feature": "Demander une fonction",
+  "Kind of message": "Type de message",
+  "Your message": "Votre message",
+  "What did you do, and what happened instead?": "Qu’avez-vous fait, et que s’est-il passé à la place\u00a0?",
+  "What do you like, and what bothers you?": "Qu’est-ce qui vous plaît, et qu’est-ce qui vous gêne\u00a0?",
+  "What would you like to do with Nirlo?": "Qu’aimeriez-vous faire avec Nirlo\u00a0?",
+  "We receive your message, your email address, your account ID, the page you are on and your browser version. Do not write any password or key.":
+    "Nous recevons votre message, votre adresse e-mail, l’identifiant de votre compte, la page où vous êtes et la version de votre navigateur. N’écrivez ni mot de passe ni clé.",
+  "{max} characters at most. What goes past is not kept.": "{max} caractères au plus. Ce qui dépasse n’est pas gardé.",
+  "Thank you. Your message was sent.": "Merci. Votre message est envoyé.",
+  "Your message was not sent. Try again, or write to support@nirlo.app.": "Votre message n’est pas parti. Réessayez, ou écrivez à support@nirlo.app.",
+  "The limit for today is reached. Write to support@nirlo.app, or try again tomorrow.": "La limite du jour est atteinte. Écrivez à support@nirlo.app, ou réessayez demain.",
 } as const;

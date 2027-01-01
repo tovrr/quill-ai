@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -22,7 +23,8 @@ vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuild
 vi.mock("@/lib/tools/validator", () => ({ validateGeneratedModule: mocks.validateGeneratedModule }));
 
 import { buildTwoPassBuilderStream, shouldAcceptQualityRetry } from "@/lib/chat/two-pass-builder";
-import { PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { FACT_RULES, KEEP_FACTS_RULE, PAGE_QUALITY_RULES, REQUEST_FIDELITY_RULES, withRules } from "@/lib/builder/request-rules";
+import { losesLabels, withoutLabelRemarks } from "@/lib/builder/fact-labels";
 import { analyzeArtifactQuality, type BuilderArtifact } from "@/lib/builder/artifacts";
 
 // Unstyled (class names without CSS): capped at 40.
@@ -55,14 +57,14 @@ function modelSays(...texts: string[]) {
   }
 }
 
-async function run(userInput = "A landing page for my coffee subscription") {
+async function run(userInput = "A landing page for my coffee subscription", modelMessages: ModelMessage[] = []) {
   const stream = buildTwoPassBuilderStream({
     userInput,
     requestedBuilderTarget: "page",
     model: {} as never,
     modelId: "fake-model-id",
     provider: "google",
-    modelMessages: [],
+    modelMessages,
     systemPrompt: "system",
     qualityRetryThreshold: 70,
     shouldPersist: true,
@@ -236,5 +238,116 @@ describe("two-pass builder: the page follows the request", () => {
     expect(promptOfCall(3)).toContain("Candidate output to repair:");
     expect(promptOfCall(3)).toContain(COUNTER_REQUEST);
     expect(promptOfCall(3)).toContain(REQUEST_FIDELITY_RULES);
+  });
+});
+
+describe("two-pass builder: facts the user did not give", () => {
+  const LABELLED_HTML =
+    '<html><head><meta name="viewport" content="width=device-width"><style>@media (max-width: 640px){h1{font-size:2rem}}</style></head>' +
+    "<body><h1>Bike repairs</h1><p>[Phone number]</p></body></html>";
+  const promptOfCall = (index: number) => String(mocks.streamText.mock.calls[index]?.[0]?.prompt ?? "");
+
+  it("tells every pass that sees only the last message to keep the facts and the labels of the draft", async () => {
+    // Draft, critic, a rewrite that cannot be read, its repair below target, the quality retry.
+    modelSays("A draft", "- fine", "Sorry, no artifact here.", envelope(STYLED_BELOW_TARGET_HTML), envelope(LABELLED_HTML));
+
+    await run("Make the title bigger");
+
+    expect(mocks.streamText).toHaveBeenCalledTimes(5);
+    for (const index of [1, 2, 3, 4]) expect(promptOfCall(index)).toContain(KEEP_FACTS_RULE);
+  });
+
+  it("does not send a page back for its labels to fill in", () => {
+    expect(analyzeArtifactQuality(page(LABELLED_HTML))).toMatchObject({ score: 100, issues: [], recommendations: [] });
+  });
+
+  it("gives the draft the whole brief and the whole rules, however long the brief is", async () => {
+    modelSays("A draft", "- fine", envelope(LABELLED_HTML));
+    const brief = `Build a page. ${"We repair bikes in Namur. ".repeat(110)}Call 081 00 00 00.`;
+
+    await run("Build a page", withRules([{ role: "user", content: brief }], FACT_RULES));
+
+    const sent = JSON.stringify(mocks.streamText.mock.calls[0][0].messages);
+    expect(sent).toContain(brief);
+    for (const rule of FACT_RULES.split("\n")) expect(sent).toContain(JSON.stringify(rule).slice(1, -1));
+  });
+
+  it("keeps the draft when the rewrite fills its labels with made-up facts", async () => {
+    const filled = LABELLED_HTML.replace("[Phone number]", "081 11 22 33");
+    modelSays(envelope(LABELLED_HTML), "- fine", envelope(filled));
+
+    await run();
+
+    expect(savedHtml()).toBe(LABELLED_HTML);
+  });
+
+  it("does not pass on the advice to fill the labels", async () => {
+    modelSays(envelope(LABELLED_HTML), "- Placeholder values need actual data.\n- `[Phone number]` is missing.\n- The title is too small.", envelope(LABELLED_HTML));
+
+    await run();
+
+    expect(promptOfCall(2)).toContain("- The title is too small.");
+    expect(promptOfCall(2)).not.toMatch(/actual data|is missing/);
+    expect(withoutLabelRemarks("- Use [0] and a[Key]")).toBe("- Use [0] and a[Key]");
+  });
+
+  it("keeps the page when the quality retry fills its labels", async () => {
+    const weak = STYLED_BELOW_TARGET_HTML.replace("</h2>", "</h2><p>[Price]</p>");
+    modelSays(envelope(weak), "- fine", envelope(weak.replace("Get started", "Start")), envelope(LABELLED_HTML.replace("[Phone number]", "$19")));
+
+    await run();
+
+    expect(savedHtml()).toContain("[Price]");
+  });
+
+  it("takes a rewrite that rewords or moves the labels, or adds some", async () => {
+    const reworded = LABELLED_HTML.replace("[Phone number]", "[Your phone number] [Opening hours]");
+    modelSays(envelope(LABELLED_HTML), "- fine", envelope(reworded));
+
+    await run();
+
+    expect(savedHtml()).toBe(reworded);
+  });
+
+  it("reads no label in code, classes or links", () => {
+    const code = page('<a class="bg-[Red] w-[10px]">[Docs](x)</a><script>a[Key]; /[A-Z]/; b[0]; ["Mon", "Tue"]</script>');
+    expect(losesLabels(code, page("<p>x</p>"))).toBe(false);
+    expect(losesLabels(page("<p>[Numéro de téléphone] [Avis client]</p>"), page("<p>[Avis client]</p>"))).toBe(true);
+  });
+
+  it("counts a label as the reader sees it", () => {
+    const labels = (text: string, than: string) => losesLabels(page(`<p>${than}</p>`), page(`<p>${text}</p>`));
+    for (const label of ["[Horaires d'ouverture]", "[Horaires d&#39;ouverture]", "[Horaires d&#x27;ouverture]", "[Horaires d&apos;ouverture]", "[Num&eacute;ro]", "[Rue, ville]", "[Prix en €]", "[Prix&nbsp;&euro;]", "[votre adresse]", "[E-mail]", "[電話番号]", "[رقم الهاتف]"]) {
+      expect(labels("7h30 - 19h", label), label).toBe(true);
+      expect(labels("[Horaires d&#39;ouverture]", label), label).toBe(false);
+    }
+  });
+
+  it("counts a one-word label with punctuation around it", () => {
+    for (const text of ["Address: [Address], Brussels", "Prix : [Prix], TVA comprise", "([Price])", "Call us ([Phone]) or write.", "Tel: [Phone], Email:"]) {
+      expect(losesLabels(page(`<p>${text}</p>`), page("<p>x</p>")), text).toBe(true);
+    }
+    expect(losesLabels(page("<p>Tel: [Phone], Email: [Email]</p>"), page("<p>Tel: [Phone], Email: a@b.be</p>"))).toBe(true);
+    expect(withoutLabelRemarks("- Contact: [Phone], use real\n- Replace [votre adresse] with actual data\n- Input fields: replace placeholder text with actual data")).toBe("");
+  });
+
+  it("reads no label in the code of an app, and reads those of its text", () => {
+    const app = (code: string): BuilderArtifact => ({ type: "react-app", title: "App", payload: { files: { "src/App.jsx": code } } }) as never;
+    const nothing = app("export default 1");
+    for (const code of ["plugins: [React],", "const list = [User, Post];", "/[A-Fa-f0-9]/", "/^[A-Za-z0-9._-]+$/", "const [open, setOpen] = x", "map[Key]", "<Foo plugins={[React]} />", "items.map((x) => [User])", "return [User, Post];"]) {
+      expect(losesLabels(app(code), nothing), code).toBe(false);
+    }
+    for (const code of ["<p>Tel: [Phone number]</p>", "<b>[Prix]</b>", 'price: "[Price]",', "<p>[Horaires d&apos;ouverture]</p>", "<p>Address: [Address], Brussels</p>", "<p>([Price])</p>", 'text: "Prix : [Prix], TVA comprise",']) {
+      expect(losesLabels(app(code), nothing), code).toBe(true);
+    }
+  });
+
+  it("keeps the advice about the placeholder of a form field", () => {
+    const advice = "- Email input has only a placeholder, no <label>.";
+    expect(withoutLabelRemarks(`${advice}\n- Replace placeholder prices.`)).toBe(advice);
+  });
+
+  it("never orders social proof", () => {
+    expect(PAGE_QUALITY_RULES.join("\n")).not.toMatch(/social proof/i);
   });
 });
