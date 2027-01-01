@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   entitlement: vi.fn(),
   confirmedEmail: vi.fn(),
+  execute: vi.fn(),
 }));
 
 vi.mock("@/lib/data/db-helpers", () => ({
@@ -19,7 +20,7 @@ vi.mock("@/db", async (importOriginal) => {
   return {
     db: {
       select: db.select.bind(db),
-      execute: (query: unknown) => query,
+      execute: (query: unknown) => mocks.execute(query) ?? query,
       batch: mocks.batch,
       insert: () => ({ values: mocks.insert }),
       delete: () => ({ where: mocks.deleted }),
@@ -32,6 +33,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import {
   EXPECTED_OUTPUT_TOKENS,
   estimateCallCostUsd,
+  hasTrialBudgetFor,
   releaseBudget,
   reserveCliDollarBudget,
   reserveDollarBudget,
@@ -61,7 +63,7 @@ describe("reserving the monthly budget", () => {
     expect(lock.sql).toContain("pg_advisory_xact_lock");
     expect(lock.params).toEqual(["budget:"]);
     expect(insert.sql).toContain('INSERT INTO "rate_limit_counter"');
-    expect(insert.sql).toContain('SUM(COALESCE("estimatedCostUsd"');
+    expect(insert.sql).toContain('SUM(COALESCE("model_usage_event"."estimatedCostUsd"');
     expect(insert.sql).toContain('"rate_limit_counter"."resetAt" > now()');
     // Rounded up to the next millionth of a dollar.
     expect(insert.params).toEqual(expect.arrayContaining(["u1", "budget:user:u1:", 12_346, MONTHLY_BUDGET_USD.free]));
@@ -87,19 +89,31 @@ describe("reserving the monthly budget", () => {
     expect(await reserveCliDollarBudget(0.01)).toEqual({ allowed: true, reservation: null, unverified: true });
   });
 
-  it("reads the plan of a paid user only", async () => {
+  it("holds each plan to its own line", async () => {
     mocks.entitlement.mockResolvedValue({ plan: "team", status: "active" });
     await reserveDollarBudget("u1", "pro", 0.01);
     expect(compiled()[1].params).toContain(MONTHLY_BUDGET_USD.team);
-    mocks.entitlement.mockClear();
-    await reserveDollarBudget("u1", "free", 0.01);
-    expect(mocks.entitlement).not.toHaveBeenCalled();
   });
 
-  it("holds a trial to its own line", async () => {
+  it("holds Think and Pro to the trial's own line, and lets the rest use the Free plan's", async () => {
     mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
     await reserveDollarBudget("u1", "pro", 0.01);
+    expect(compiled()[1].params).toContain(MONTHLY_BUDGET_USD.trial + MONTHLY_BUDGET_USD.free);
+
+    mocks.batch.mockClear();
+    answer(false, true);
+    const refused = await reserveDollarBudget("u1", "pro", 0.01, "advanced");
     expect(compiled()[1].params).toContain(MONTHLY_BUDGET_USD.trial);
+    expect(refused.reason).toBe("The Pro usage of your trial is used up for this month. Nirlo continues in Fast mode.");
+  });
+
+  it("leaves the trial's own line out of the Free plan's count, once the trial ended", async () => {
+    await reserveDollarBudget("u1", "free", 0.01);
+    expect(compiled()[1].sql).not.toContain("LEAST");
+    mocks.batch.mockClear();
+    mocks.entitlement.mockResolvedValue({ plan: "free", status: "expired", trialEndsAt: new Date(Date.now() - 60_000) });
+    await reserveDollarBudget("u1", "free", 0.01);
+    expect(compiled()[1].sql).toContain("LEAST");
   });
 
   it("keeps the CLI on its own budget and spend", async () => {
@@ -107,6 +121,27 @@ describe("reserving the monthly budget", () => {
     const [lock, insert] = compiled();
     expect(lock.params).toEqual(["budget:"]);
     expect(insert.params).toEqual(expect.arrayContaining([CLI_ROUTE, CLI_MONTHLY_BUDGET_USD]));
+  });
+});
+
+describe("room for Think and Pro during a trial", () => {
+  const trial = { plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) };
+
+  it("is asked for a trial only", async () => {
+    mocks.execute.mockResolvedValue({ rows: [{ fits: false }] });
+    expect(await hasTrialBudgetFor("fast", "u1", "pro", 1)).toBe(true);
+    expect(await hasTrialBudgetFor("advanced", "u1", "free", 1)).toBe(true);
+    mocks.entitlement.mockResolvedValue({ plan: "pro", status: "active" });
+    expect(await hasTrialBudgetFor("advanced", "u1", "pro", 1)).toBe(true);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    mocks.entitlement.mockResolvedValue(trial);
+    expect(await hasTrialBudgetFor("advanced", "u1", "pro", 1)).toBe(false);
+  });
+
+  it("keeps the mode when it cannot be read", async () => {
+    mocks.entitlement.mockResolvedValue(trial);
+    mocks.execute.mockRejectedValue(new Error("db down"));
+    expect(await hasTrialBudgetFor("advanced", "u1", "pro", 1)).toBe(true);
   });
 });
 

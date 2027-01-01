@@ -28,6 +28,7 @@ vi.mock("@/lib/chat/budget-reservations", () => ({
   estimateCallCostUsd: () => 0,
   releaseBudget: vi.fn(),
   reserveDollarBudget: async () => ({ allowed: true, reservation: null }),
+  hasTrialBudgetFor: async () => true,
 }));
 vi.mock("@/lib/models/openrouter", () => ({ getBestFreeModel: async () => "free-model" }));
 

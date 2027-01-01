@@ -28,7 +28,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
 import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
 import { TrialNotice } from "@/components/agent/TrialNotice";
-import { trialNoticeOf, type TrialNoticeFacts } from "@/lib/chat/trial-notice";
+import { TRIAL_PRO_USED_CHUNK, trialNoticeOf, type TrialNoticeFacts } from "@/lib/chat/trial-notice";
 import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import {
   AgentStatusBar,
@@ -332,6 +332,7 @@ export default function AgentPage() {
   const [planLabel, setPlanLabel] = useState("Free");
   const [emailToConfirm, setEmailToConfirm] = useState<string | null>(null);
   const [trialNotice, setTrialNotice] = useState<TrialNoticeFacts | null>(null);
+  const accountRef = useRef<{ userId: string; email: string } | null>(null);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [webSearchState, setWebSearchState] = useState<"available" | "auth-required" | "coming-soon">("coming-soon");
   const [canvasMode, setCanvasMode] = useState(false);
@@ -605,6 +606,7 @@ export default function AgentPage() {
     onData: (part: { type: string; data?: unknown }) => {
       const now = Date.now();
       setBuildProgress((progress) => withBuildStep(progress, part, now));
+      if (part.type === TRIAL_PRO_USED_CHUNK.type && accountRef.current) setTrialNotice({ kind: "pro-used", ...accountRef.current });
       if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, now);
     },
     onError: (error: unknown) => {
@@ -920,6 +922,7 @@ export default function AgentPage() {
         setPlanLabel(data.planLabel ?? (data.canUsePaidModes ? "Paid access" : "Free"));
         setTrialDaysLeft(typeof data.trialDaysLeft === "number" ? data.trialDaysLeft : null);
         setEmailToConfirm(data.confirmEmail && data.email ? data.email : null);
+        accountRef.current = data.userId ? { userId: data.userId, email: data.email ?? "" } : null;
         setTrialNotice(trialNoticeOf(data));
         setWebSearchState(data.webSearchState ?? "coming-soon");
         setWebSearchQuota(data.webSearchQuota ?? null);
@@ -1768,7 +1771,7 @@ export default function AgentPage() {
         </header>
 
         {emailToConfirm && <ConfirmEmailNotice email={emailToConfirm} className="mx-3 mt-3 md:mx-6" />}
-        {isAuthenticated && trialNotice && <TrialNotice {...trialNotice} className="mx-3 mt-3 md:mx-6" />}
+        {isAuthenticated && trialNotice && <TrialNotice key={trialNotice.kind} {...trialNotice} className="mx-3 mt-3 md:mx-6" />}
 
         {/* Mobile tab bar removed: only hamburger menu remains for navigation. */}
 

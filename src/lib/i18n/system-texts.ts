@@ -1,5 +1,6 @@
 import { AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
+import { TRIAL_PRO_USED_TEXT } from "@/lib/chat/trial-notice";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 
@@ -63,6 +64,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Daily guest limit reached ({n} messages/day). Sign in to keep chatting.",
   "Daily web search limit reached ({n}/day).",
   "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+  TRIAL_PRO_USED_TEXT,
   "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
   "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).",
   "Nirlo has reached its daily limit for guests and free accounts. It starts again at midnight (UTC).",

@@ -34,6 +34,7 @@ vi.mock("@/lib/chat/cost-budgets", () => ({
 }));
 vi.mock("@/lib/chat/budget-reservations", () => ({
   reserveDollarBudget: async () => ({ allowed: true, reservation: null }),
+  hasTrialBudgetFor: async () => true,
   releaseBudget: async () => {},
   estimateCallCostUsd: () => 0,
 }));
