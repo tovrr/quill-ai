@@ -89,9 +89,12 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           Object.defineProperty(window, name, { configurable: true, value: Object.create(methods) });
         }
         // The browser opens no box of its own here, and a button that only calls one looks broken. The
-        // text shows in the page, and a question is answered yes: nothing outlives the preview.
+        // text shows in the page. A question is answered yes, or with the text it suggests: nothing outlives the preview.
         function showMessage(text) {
-          if (!document.body) return;
+          if (!document.body) {
+            document.addEventListener("DOMContentLoaded", function () { showMessage(text); }, { once: true });
+            return;
+          }
           var box = document.createElement("div");
           box.setAttribute("role", "status");
           box.style.cssText = "position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);max-width:min(90vw,420px);box-sizing:border-box;padding:12px 16px;border-radius:10px;background:#18181b;color:#fff;font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;box-shadow:0 8px 30px rgba(0,0,0,.35);cursor:pointer";
@@ -121,6 +124,7 @@ export const PREVIEW_FRAME_HTML = `<!doctype html>
           keepInMemory("sessionStorage");
           window.alert = function (text) { showMessage(text === undefined ? "" : text); };
           window.confirm = function (text) { showMessage(text === undefined ? "" : text); return true; };
+          window.prompt = function (text, suggested) { showMessage(text === undefined ? "" : text); return suggested === undefined ? null : String(suggested); };
           document.write(data.html);
           document.close();
           document.addEventListener("click", submitWithoutNavigation);

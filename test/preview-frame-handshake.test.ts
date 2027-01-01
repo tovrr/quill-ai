@@ -151,12 +151,13 @@ describe("preview frame script", () => {
     vi.useFakeTimers();
     try {
       const { window, document, receive } = openFrame();
-      const dialogs = window as unknown as Record<"alert" | "confirm", (text?: unknown) => unknown>;
+      const dialogs = window as unknown as Record<"alert" | "confirm" | "prompt", (...args: unknown[]) => unknown>;
       receive({});
       dialogs.alert("<b>Merci</b>");
       expect(document.body.appendChild).toHaveBeenCalledWith(expect.objectContaining({ textContent: "<b>Merci</b>" }));
       expect(dialogs.confirm("Delete?")).toBe(true);
-      expect(document.body.appendChild).toHaveBeenCalledTimes(2);
+      expect([dialogs.prompt("Name?"), dialogs.prompt("Name?", "Ana")]).toEqual([null, "Ana"]);
+      expect(document.body.appendChild).toHaveBeenCalledTimes(4);
       const box = document.body.appendChild.mock.calls[1][0] as { remove: () => void };
       expect(box.remove).not.toHaveBeenCalled();
       vi.runAllTimers();

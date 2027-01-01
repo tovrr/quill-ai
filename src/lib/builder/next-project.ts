@@ -55,13 +55,17 @@ export function isClientFile(code: string): boolean {
 /** The directive without its first quote, as the model often writes it: nothing compiles. */
 const BROKEN_DIRECTIVE = /^\s*use client["']\s*;?/;
 
+/** Without the lines that are only a comment. */
+const withoutComments = (code: string) => code.replace(/^[ \t]*(?:\/\/|\*[ \t]).*$/gm, "");
+
 function withClientDirective(code: string): string {
   const mended = code.replace(BROKEN_DIRECTIVE, '"use client";');
+  const active = withoutComments(mended);
   // Next.js refuses metadata in a client file, and this one has no need to be one.
-  if (isClientFile(mended) && /^export const metadata\b/m.test(mended) && !CLIENT_CODE.test(mended)) {
+  if (isClientFile(mended) && /^export const metadata\b/m.test(mended) && !CLIENT_CODE.test(active)) {
     return mended.replace(/["']use client["']\s*;?\s*/, "");
   }
-  if (isClientFile(mended) || !CLIENT_CODE.test(mended) || SERVER_CODE.test(mended)) return mended;
+  if (isClientFile(mended) || !CLIENT_CODE.test(active) || SERVER_CODE.test(active)) return mended;
   return `"use client";\n\n${mended}`;
 }
 

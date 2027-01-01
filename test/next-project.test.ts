@@ -19,7 +19,7 @@ describe("isClientFile", () => {
 describe("completeNextProject", () => {
   it("reads a project of the largest size", () => {
     const fill = (start: string, filler: string) => start + filler.repeat(Math.ceil(2_000_000 / filler.length));
-    const texts = [fill("from", " "), fill("import(", " "), fill("", "from "), fill("", "import a "), fill("useState", " "), fill("export", " "), fill("", "/* a */\n"), fill("@import", " ")];
+    const texts = [fill("from", " "), fill("import(", " "), fill("", "from "), fill("", "import a "), fill("useState", " "), fill("export", " "), fill("", "/* a */\n"), fill("@import", " "), fill("", "// "), fill("", "\t")];
     for (const text of texts) {
       const files = { "package.json": pkg({}), "app/page.jsx": text, "app/globals.css": text };
       expect(completeNextProject(files)["app/globals.css"]).toBe(text);
@@ -71,7 +71,7 @@ describe("completeNextProject", () => {
     }
     expect(code('"use client";\nexport const metadata = {};')).toBe("export const metadata = {};");
     // Next.js refuses these in a client file, or the file is fine as it is.
-    for (const text of ['export const metadata = {};\nuseState(1);', "export default async function Page() { return <a onClick={x} />; }", '// Home\n"use client";\nuseState(1);', PAGE]) {
+    for (const text of ['export const metadata = {};\nuseState(1);', "export default async function Page() { return <a onClick={x} />; }", '// Home\n"use client";\nuseState(1);', "// useState(1)\n/**\n * useEffect(() => {})\n */\nexport default () => null;", PAGE]) {
       expect(code(text)).toBe(text);
     }
   });

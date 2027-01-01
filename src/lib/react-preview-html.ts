@@ -45,7 +45,7 @@ function getBundleEntry(files: Record<string, string>, preferred?: string): stri
   return fallbackSource ?? null;
 }
 
-/** The model imports uuid whatever the instructions say: the preview has its own, made by the browser. */
+/** The model imports uuid whatever the instructions say: the preview has its own, made by the browser. Every version is a random one: a v7 is not in the order of time here. */
 const UUID_MODULE = [
   "const v4 = () => crypto.randomUUID();",
   "const validate = (id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);",
