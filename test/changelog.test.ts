@@ -10,7 +10,7 @@ describe("the changelog", () => {
     for (const { entries } of CHANGELOG) expect(entries.length).toBeGreaterThan(0);
   });
 
-  it("links only to guides that exist, and keeps the install page out of the Android app", () => {
+  it("links only to guides that exist, and marks the pages that stay out of the Android app", () => {
     for (const { link, websiteOnly } of CHANGELOG.flatMap(({ entries }) => entries)) {
       if (!link) continue;
       if ("guide" in link) expect(findGuide(link.guide)).toBeDefined();
