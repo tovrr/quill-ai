@@ -25,7 +25,7 @@ import {
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { endlessOutputCheck, textOf } from "@/lib/chat/endless-output";
-import { buildStepChunk, type BuildPass } from "@/lib/chat/build-steps";
+import { buildStepChunk, writtenSoFar, type BuildPass } from "@/lib/chat/build-steps";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
@@ -540,6 +540,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         until = deadlineAt,
       ) => {
         writer.write(buildStepChunk(name, previousFailed || name === "restart"));
+        const written = writtenSoFar();
         const endless = new AbortController();
         const signal = callSignal(until, stopSignal, endless.signal);
         const instructions = [call.system, call.prompt].filter((part) => typeof part === "string").join("\n");
@@ -557,6 +558,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               mode: selectedMode,
             }),
           (piece) => {
+            const progress = written(piece, Date.now());
+            if (progress) writer.write(progress);
             if (!isEndless(piece)) return false;
             console.warn(JSON.stringify({ event: "builder.endless_output", provider, model: modelId, step: name }));
             endless.abort();
@@ -642,7 +645,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         }, improveUntil);
         if (!hasRoomFor(fullPassMs)) return null;
         // A list that was cut is used all the same.
-        if (critic.text.trim()) previousFailed = false;
+        previousFailed = !critic.text.trim();
         return runPass("rewrite", {
           system: systemPrompt,
           prompt: buildBuilderRewritePrompt(safeUserInput, withoutLabelRemarks(critic.text), draftText, draftProject !== null),
@@ -735,7 +738,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
           const retriedArtifact = retry.incomplete ? null : isProject(artifact) ? readImprovement(retry.text, artifact) : readCreation(retry.text, null, request);
-          if (!retriedArtifact) previousFailed = true;
           if (retriedArtifact) {
             const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({
@@ -753,6 +755,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               finalMetadata = retry.providerMetadata;
             }
           }
+          if (artifact !== retriedArtifact) previousFailed = true;
         }
       }
 
