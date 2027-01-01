@@ -28,7 +28,7 @@ export const FACT_RULES = [
 
 /**
  * The messages for the model, with rules at the end of the last one: there the model follows them
- * better than among the instructions. A part of their own: the sanitizer cuts a part that is too long.
+ * better than among the instructions. A part of their own, so that the text of the user stays as it is.
  */
 export function withRules(messages: ModelMessage[], rules: string): ModelMessage[] {
   const last = messages.at(-1);
