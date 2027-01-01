@@ -106,6 +106,15 @@ export function readCounterQuery(key: string) {
     .limit(1);
 }
 
+/** Takes one back from a counter whose window has not ended. */
+export function decrementCounterQuery(key: string) {
+  return db
+    .update(rateLimitCounters)
+    .set({ count: sql`GREATEST(${rateLimitCounters.count} - 1, 0)` })
+    .where(sql`${rateLimitCounters.key} = ${key} AND ${rateLimitCounters.resetAt} > now()`)
+    .returning({ key: rateLimitCounters.key });
+}
+
 /** Deletes one counter: the next increment starts a new window. */
 export function deleteCounterQuery(key: string) {
   return db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key)).returning({ key: rateLimitCounters.key });
@@ -144,6 +153,11 @@ export async function readPostgresCounter(key: string): Promise<PostgresCount | 
   if (!rows) return null;
   const row = rows[0];
   return row ? { count: Number(row.count), resetAt: new Date(row.resetAt) } : { count: 0, resetAt: new Date() };
+}
+
+/** Takes one back from the counter. False when it could not be done: the one stays counted. */
+export async function decrementPostgresCounter(key: string): Promise<boolean> {
+  return (await runCounterQuery("rate_limit.postgres_decrement_failed", () => decrementCounterQuery(key))) !== null;
 }
 
 /** Deletes one counter. False when it could not be done: the counter then ends with its window. */
