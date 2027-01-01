@@ -40,6 +40,9 @@ const RAW_PRIMITIVE_ALLOWLIST = new Set([
 // Allow raw primitives in some app pages that intentionally use native controls
 RAW_PRIMITIVE_ALLOWLIST.add("src/app/missions/page.tsx");
 RAW_PRIMITIVE_ALLOWLIST.add("src/app/admin/sandbox-monitoring/page.tsx");
+// The HTML of the sites given to customers, not our screens: it cannot use our components.
+RAW_PRIMITIVE_ALLOWLIST.add("src/lib/themes/parts.ts");
+RAW_PRIMITIVE_ALLOWLIST.add("src/lib/themes/pages/atelier.ts");
 
 const DISALLOWED_ICON_PACKAGES = ["lucide-react", "@radix-ui/react-icons"];
 

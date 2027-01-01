@@ -1,9 +1,9 @@
 import {
   MAX_EMBEDDED_CHARS,
-  MAX_PAGE_IMAGES,
   PAGE_IMAGE_TYPES,
-  findPageImageIds,
+  isThemePhoto,
   pageImageDataUrl,
+  pageImagesToLoad,
   replacePageImages,
   type PageImage,
 } from "@/lib/builder/page-images";
@@ -14,9 +14,9 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-async function loadImage(id: string, chatId: string): Promise<PageImage> {
+async function loadImage(address: string): Promise<PageImage> {
   try {
-    const res = await fetch(`/api/files/${id}?chat=${encodeURIComponent(chatId)}`);
+    const res = await fetch(address);
     const mediaType = res.headers.get("Content-Type")?.split(";")[0] ?? "";
     if (!res.ok || !PAGE_IMAGE_TYPES[mediaType]) return "unavailable";
     return { mediaType, base64: toBase64(new Uint8Array(await res.arrayBuffer())) };
@@ -30,12 +30,13 @@ async function loadImage(id: string, chatId: string): Promise<PageImage> {
  * for a saved page whose conversation was deleted, and undefined when there is no saved conversation.
  */
 export async function embedPageImages(text: string, chatId: string | null | undefined): Promise<string> {
-  const ids = findPageImageIds(text);
-  if (ids.length === 0) return text;
+  const { saved, themePhotos } = pageImagesToLoad(text);
+  if (saved.length + themePhotos.length === 0) return text;
   const urls = new Map<string, string>();
   await Promise.all(
-    ids.slice(0, MAX_PAGE_IMAGES).map(async (id) => {
-      urls.set(id, pageImageDataUrl(chatId ? await loadImage(id, chatId) : chatId === null ? "deleted" : "unavailable"));
+    [...saved, ...themePhotos].map(async (id) => {
+      const address = isThemePhoto(id) ? `/theme-photos/${id}` : chatId ? `/api/files/${id}?chat=${encodeURIComponent(chatId)}` : null;
+      urls.set(id, pageImageDataUrl(address ? await loadImage(address) : chatId === null ? "deleted" : "unavailable"));
     }),
   );
   const unavailable = pageImageDataUrl("unavailable");

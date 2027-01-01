@@ -1,10 +1,13 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { errorForLog } from "@/lib/observability/error-reporting";
 import {
   MAX_PAGE_IMAGES,
   PAGE_IMAGE_TYPES,
   buildPageImagesPrompt,
-  findPageImageIds,
+  isThemePhoto,
   pageImageDataUrl,
+  pageImagesToLoad,
   replacePageImages,
   type PageImage,
 } from "@/lib/builder/page-images";
@@ -37,9 +40,16 @@ type LoadedImage = Exclude<PageImage, string>;
 
 /** The images that can be shown, and the reason for the others. */
 async function loadImages(files: Files, { userId, chatId }: Owner) {
-  const ids = findPageImageIds(Object.values(files).join("\n")).slice(0, MAX_PAGE_IMAGES);
+  const { saved: ids, themePhotos } = pageImagesToLoad(Object.values(files).join("\n"));
   const images = new Map<string, LoadedImage>();
   let missing: "deleted" | "unavailable" = "unavailable";
+  await Promise.all(
+    themePhotos.map(async (name) => {
+      // The literal folder makes the build ship it with the routes. An unknown name shows the placeholder.
+      const photo = await readFile(join(process.cwd(), "public/theme-photos", name)).catch(() => null);
+      if (photo) images.set(name, { mediaType: "image/jpeg", base64: photo.toString("base64") });
+    }),
+  );
   if (ids.length === 0 || !userId || typeof chatId !== "string") return { images, missing };
 
   const rows = await getChatFiles({ userId, chatId, ids });
@@ -70,6 +80,7 @@ export async function extractPageImages(
   const address = (id: string) => {
     const image = loaded.get(id);
     if (!image) return addFile(`${missing}.png`, pageImageDataUrl(missing).split(",")[1]);
+    if (isThemePhoto(id)) return addFile(id, image.base64);
     // Named after the id, so it cannot replace a file that a repository already has.
     return addFile(`${id.replace("img-", "").slice(0, 8)}.${PAGE_IMAGE_TYPES[image.mediaType]}`, image.base64);
   };

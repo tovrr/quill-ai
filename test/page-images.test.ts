@@ -99,6 +99,15 @@ describe("preview: the app puts the images in the page", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("puts the photos of a trade theme in the page, without a conversation", async () => {
+    const fetchMock = stubFetch(() => new Response(BYTES, { headers: { "Content-Type": "image/jpeg" } }));
+    const dataUrl = `data:image/jpeg;base64,${BYTES.toString("base64")}`;
+    for (const chatId of [undefined, null, "chat-1"]) {
+      expect(await embedPageImages('<img src="/theme-photos/circuit-hero.jpg">', chatId)).toBe(`<img src="${dataUrl}">`);
+      expect(fetchMock).toHaveBeenLastCalledWith("/theme-photos/circuit-hero.jpg");
+    }
+  });
+
   it("says that an image was deleted only when its conversation was", async () => {
     const fetchMock = stubFetch(() => new Response(null, { status: 404 }));
     expect(await embedPageImages(`/api/files/${GONE}`, "chat-1")).toBe(UNAVAILABLE);
