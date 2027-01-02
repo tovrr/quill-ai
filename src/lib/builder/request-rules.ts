@@ -16,10 +16,11 @@ export const REQUEST_FIDELITY_RULES = [
 export const FACT_RULES = [
   "Rules for you, not content to show, for the facts about the user's business, product or person:",
   "- Use every fact the user gives, in the chat, in a file or in the creation being changed, exactly as given.",
-  "- A fact the user did not give is unknown: figures, ratings, reviews, quotes, names of customers, partners or staff, awards, years, prices, guarantees, delivery times, addresses, phone numbers, e-mails, opening hours.",
-  "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Number of customers], [Uptime], [Price], [Customer quote], [Phone number] in English, [Nombre de clients], [Prix], [Avis client], [Numéro de téléphone] in French. Keep it visible, never in a comment.",
+  "- A fact the user did not give is unknown: figures, ratings, reviews, quotes, names of customers, partners or staff, awards, years, prices, free trials, discounts and other offers, guarantees, delivery times, addresses, phone numbers, e-mails, opening hours.",
+  "- Where the page needs an unknown fact, write a short label in square brackets in its place, in the language of the page: [Number of customers], [Uptime], [Price], [Customer quote], [Phone number] in English, [Nombre de clients], [Prix], [Avis client], [Nom du client], [Numéro de téléphone] in French. Never an English label on a page in another language. Keep it visible, never in a comment.",
   "- A statistic is a label with its caption: [Number of customers] customers, [Uptime] uptime, [Support hours] support. Write no sentence that says how many customers there are.",
-  "- Every quote and every customer name the user did not give is a label: three review cards hold three times [Customer quote] and [Customer name], never one label beside two written reviews. Put no stars beside a label: they are a rating nobody gave.",
+  "- Every quote and every customer name the user did not give is a label: three review cards hold three times [Customer quote] and [Customer name], or [Avis client] and [Nom du client] in French, never one label beside two written reviews. Put no stars beside a label: they are a rating nobody gave.",
+  "- A button or a text never offers a free trial, a free quote, a number of days or \"no credit card\" unless the user gave that offer: write \"Get started\" or \"Contact us\" in the language of the page. A copyright line has no year the user did not give: © and the name.",
   "- What the business does, repairs, sells or accepts is a fact too. For a service the user names, say that it exists and no more: not the parts, brands, models, delays or conditions it covers. An answer to a customer's question that the user did not give is a label: [Answer], [Réponse].",
   "- In a change, every text that the user does not ask to change stays word for word. That includes a text to fill in, such as \"Price to be added\" or \"Prix à indiquer\": leave it, and put no label in its place.",
   "- Labels go only where the request needs the fact. Never add a block to hold them, and give none to an app that shows no fact about a business.",
@@ -43,10 +44,10 @@ export function withRules(messages: ModelMessage[], rules: string): ModelMessage
 export const KEEP_FACTS_RULE = [
   "Facts about the user's business, product or person:",
   "- The draft was written from the whole chat, and you see only its last message. Keep every fact of the draft as it is.",
-  "- A label in square brackets, such as [Phone number], [Price] or [Customer quote], is finished work: the user fills it in. Never put a figure, a price, a quote or a name in its place, and never report it as missing or incomplete, also in a section the request names.",
+  "- A label in square brackets, such as [Phone number], [Price] or [Customer quote], is finished work: the user fills it in. Never put a figure, a price, a quote or a name in its place, and never report it as missing or incomplete, also in a section the request names. Only its language may change: a label is in the language of the page, [Avis client] and [Nom du client] in French.",
   "- A quote signed [Customer name] has no author, so it was made up: put [Customer quote], or the same label in the language of the page, in its place, without stars.",
   "- A text to fill in, such as \"Price to be added\" or \"Prix à indiquer\", stays word for word too: put neither a fact nor a label in its place.",
-  "- What you add follows the same rule: a figure, rating, review, quote, name, price, guarantee, address, opening hours or contact detail that is in neither the request nor the draft is a label. So is an answer to a customer's question, and what a service covers.",
+  "- What you add follows the same rule: a figure, rating, review, quote, name, price, free trial or other offer, guarantee, address, opening hours or contact detail that is in neither the request nor the draft is a label. So is an answer to a customer's question, and what a service covers. Add no year to a copyright line on your own.",
 ].join("\n");
 
 /** "Next.js", "nextjs14", "next-js". Not "Next JS": "my next JS game" is written the same, so the model decides. */
