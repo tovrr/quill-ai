@@ -30,7 +30,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
-import { clearHandedOffChatList, handOffChatList, readHandedOffChatList } from "@/lib/chat/chat-list-handoff";
+import { clearReceivedChatList, handOffChatList, readHandedOffChatList } from "@/lib/chat/chat-list-handoff";
 import { openNewChat, type SessionRead } from "@/lib/chat/guest-session";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
@@ -107,6 +107,8 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const sessionRead = useRef<Promise<SessionRead> | null>(null);
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
   const [chatsRead, setChatsRead] = useState(false);
+  /** The account of `recentChats`. */
+  const chatsOwner = useRef<string | null>(null);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -131,12 +133,15 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   // Before the first paint, and after hydration: the server does not have this list.
   useLayoutEffect(() => {
     const handedOff = readHandedOffChatList();
+    if (!handedOff) return;
+    chatsOwner.current = handedOff.userId;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the list the previous page left
-    if (handedOff.length > 0) setRecentChats(handedOff);
+    setRecentChats(handedOff.chats);
   }, []);
 
   useEffect(() => {
     const signedOut = () => {
+      chatsOwner.current = null;
       setRecentChats([]);
       setSessionStatus("unauthenticated");
     };
@@ -145,13 +150,19 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
     read
       .then(({ data }) => {
         if (data?.user) {
+          if (chatsOwner.current !== data.user.id) setRecentChats([]);
+          chatsOwner.current = data.user.id;
           setSession({ user: data.user });
           setSessionStatus("authenticated");
           fetch("/api/chats")
-            .then((r) => (r.ok ? r.json() : []))
-            .then((chats: Chat[]) => setRecentChats(chats))
-            .catch(() => {})
-            .finally(() => setChatsRead(true));
+            .then((r) => (r.ok ? r.json() : null))
+            .then((chats: Chat[] | null) => {
+              // A failed read says nothing about the chats: the list on screen stays.
+              if (!chats) return;
+              setRecentChats(chats);
+              setChatsRead(true);
+            })
+            .catch(() => {});
           fetch("/api/me/entitlements", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
             .then((body: { planLabel?: string } | null) => setPlanLabel(body?.planLabel ?? null))
@@ -172,7 +183,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         }
       })
       .catch(signedOut)
-      .finally(clearHandedOffChatList);
+      .finally(clearReceivedChatList);
   }, []);
 
   useEffect(() => onSavedChat((saved) => setRecentChats((chats) => withSavedChat(chats, saved))), []);
@@ -190,7 +201,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
       const url = new URL("/agent", window.location.origin);
       url.searchParams.set("chat", chatId);
       onClose?.();
-      handOffChatList(recentChats);
+      handOffChatList(chatsOwner.current, recentChats);
       window.location.assign(url.toString());
     },
     [onClose, recentChats],
@@ -459,7 +470,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
             <Button
               onClick={() =>
                 void openNewChat(sessionRead.current, () => {
-                  handOffChatList(recentChats);
+                  handOffChatList(chatsOwner.current, recentChats);
                   navigateTo("/agent");
                 })
               }
