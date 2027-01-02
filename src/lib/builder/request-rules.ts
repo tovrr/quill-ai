@@ -12,6 +12,14 @@ export const REQUEST_FIDELITY_RULES = [
   "- When the request changes an existing artifact, keep the parts it does not mention.",
 ].join("\n");
 
+/** For a new creation, in the instructions of every pass. The checks of fact-labels.ts keep its labels. */
+export const NAME_RULE = [
+  "The creation is about the user's own project, not about you: never give it your name. For its name:",
+  "- Use the name the user gives, in the chat or in a file, exactly as given.",
+  "- A site or a page for a business, a shop, a professional or an organisation whose name the user did not give: its name is unknown. Write the label [Company name] in English, [Nom de l'entreprise] in French, [Bedrijfsnaam] in Dutch, or the same words in the language of the page, everywhere the name goes: logo, title, text, footer. Keep it visible, as it is. Never make up a name, initials, or a web or e-mail address from one.",
+  "- Only an app, a tool, a game, a business the user calls fictional or a demo, or a name the user asks you to find may get a short made-up name that fits the subject.",
+].join("\n");
+
 /**
  * For the calls that read the chat, at the end of the message (withRules): the client publishes the
  * creation, so a made-up figure or review is a false claim.

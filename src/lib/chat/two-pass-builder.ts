@@ -7,6 +7,7 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
+import { losesCompanyName } from "@/lib/chat/company-name";
 import { losesLabels, withoutLabelRemarks } from "@/lib/builder/fact-labels";
 import { KEEP_FACTS_RULE, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
@@ -674,7 +675,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
       const improved = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null, request)) : null;
       const keepsLabels = (step: string, before: BuilderArtifact, after: BuilderArtifact) => {
-        if (!losesLabels(before, after)) return true;
+        if (!losesLabels(before, after) && !losesCompanyName(before, after, userInput ?? "")) return true;
         console.warn(JSON.stringify({ event: "builder.lost_labels", provider, model: modelId, step }));
         return false;
       };
