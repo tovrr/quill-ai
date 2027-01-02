@@ -297,14 +297,14 @@ describe("a long script", () => {
 
   it("is read in a page", async () => {
     for (const code of [`x = (${long("a,")});`, `${long("a + ")};\nlet b = 'it's';`]) {
-      const { success } = await validatePageScripts(`<script type="module">${code}</script>`);
+      const { success } = await validatePageScripts(`<script type="module">${code}</script>`, { leftMs: 5_000 });
       expect(success).toBe(!code.includes("it's"));
     }
   }, 6_000);
 
   it("is not said to take a package that it only takes types from", async () => {
     const code = `import type { Properties } from "csstype";\nexport const a: Properties = (${long("a,").slice(0, 60_000)}a);`;
-    expect(await validateGeneratedModule({ "src/a.ts": code }, true)).toMatchObject({ success: true });
+    expect(await validateGeneratedModule({ "src/a.ts": code }, true, { leftMs: 5_000 })).toMatchObject({ success: true });
   }, 6_000);
 
   it("reads a module by its name, and a script with its comments", async () => {
