@@ -23,7 +23,7 @@ const QUESTIONS: { q: SiteMessage; a: SiteMessage }[] = [
   },
   {
     q: "What does the free trial include?",
-    a: "Every new account gets 7 days of Pro once its email address is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.",
+    a: "Each email address gets 7 days of Pro, once, after it is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.",
   },
   {
     q: "What happens when I hit my message limit?",
@@ -82,7 +82,7 @@ export function PricingView({ locale }: { locale: Locale }) {
           {t("Seeing what Claude Code does is free. With Pro, approve its risky commands or stop it.")}
         </p>
         <p className="mt-3 text-xs text-quill-accent font-medium">
-          {t("No hidden fees. Every new account gets a 7-day Pro trial once its email address is confirmed.")}
+          {t("No hidden fees. Each email address gets one 7-day Pro trial, after it is confirmed.")}
         </p>
       </div>
 
@@ -127,7 +127,7 @@ export function PricingView({ locale }: { locale: Locale }) {
               <div className="mb-6">
                 <TrialLink>{t("Try Pro free for 7 days")}</TrialLink>
                 <p className="text-xs text-quill-muted leading-relaxed">
-                  {t("Pro is not on sale yet. Every new account gets 7 days of Pro once its email address is confirmed, no card required.")}
+                  {t("Pro is not on sale yet. Each email address gets 7 days of Pro, once, after it is confirmed, no card required.")}
                 </p>
               </div>
             )}
