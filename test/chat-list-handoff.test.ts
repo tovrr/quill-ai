@@ -48,10 +48,22 @@ describe("the chat list handed to the next page", () => {
     expect((await loadPage()).readHandedOffChatList()).toEqual(LIST);
   });
 
-  it("is not shown past its short life", async () => {
+  it("is removed, not shown, past its short life", async () => {
     (await loadPage()).handOffChatList("u1", FIRST);
-    vi.advanceTimersByTime(10_001);
+    vi.advanceTimersByTime(9_999);
+    expect((await loadPage()).readHandedOffChatList()).toEqual(LIST);
+    vi.advanceTimersByTime(2);
     expect((await loadPage()).readHandedOffChatList()).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it("stays on screen for its own account only", async () => {
+    (await loadPage()).handOffChatList("u1", FIRST);
+    const { readHandedOffChatList, chatsOfAccount } = await loadPage();
+    const received = readHandedOffChatList()!;
+    expect(chatsOfAccount(received.chats, received.userId, "u1")).toEqual(FIRST);
+    expect(chatsOfAccount(received.chats, received.userId, "u2")).toEqual([]);
+    expect(chatsOfAccount(received.chats, null, "u1")).toEqual([]);
   });
 
   it("keeps only the id and the title of a chat", async () => {

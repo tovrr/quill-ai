@@ -30,7 +30,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
-import { clearReceivedChatList, handOffChatList, readHandedOffChatList } from "@/lib/chat/chat-list-handoff";
+import { chatsOfAccount, clearReceivedChatList, handOffChatList, readHandedOffChatList } from "@/lib/chat/chat-list-handoff";
 import { openNewChat, type SessionRead } from "@/lib/chat/guest-session";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
@@ -150,8 +150,11 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
     read
       .then(({ data }) => {
         if (data?.user) {
-          if (chatsOwner.current !== data.user.id) setRecentChats([]);
-          chatsOwner.current = data.user.id;
+          const { id: userId } = data.user;
+          const ownerId = chatsOwner.current;
+          chatsOwner.current = userId;
+          // Before the list is read again.
+          setRecentChats((chats) => chatsOfAccount(chats, ownerId, userId));
           setSession({ user: data.user });
           setSessionStatus("authenticated");
           fetch("/api/chats")

@@ -3,7 +3,7 @@ import type { SavedChat } from "@/lib/chat/saved-chat-event";
 // Opening a chat loads the page anew. The list on screen is handed to the next page, which shows it
 // until the server has answered. It is written only on such a click and removed once the session is
 // known, so that the titles do not stay in the browser. A page left before that leaves it behind:
-// past its short life it is not shown.
+// past its short life it is removed, not shown.
 
 const KEY = "quill_chat_list_handoff_v1";
 const LIFE_MS = 10_000;
@@ -28,7 +28,10 @@ export function handOffChatList(userId: string | null, chats: SavedChat[]): void
 export function readHandedOffChatList(): HandedOffChatList | null {
   try {
     const { at, userId, chats } = JSON.parse(sessionStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
-    if (typeof at !== "number" || Math.abs(Date.now() - at) > LIFE_MS) return null;
+    if (typeof at !== "number" || Math.abs(Date.now() - at) > LIFE_MS) {
+      clearHandedOffChatList();
+      return null;
+    }
     if (typeof userId !== "string" || !Array.isArray(chats)) return null;
     return {
       userId,
@@ -37,6 +40,11 @@ export function readHandedOffChatList(): HandedOffChatList | null {
   } catch {
     return null;
   }
+}
+
+/** The chats to keep on screen once the session is known: none when they are not those of `userId`. */
+export function chatsOfAccount<T>(chats: T[], ownerId: string | null, userId: string): T[] {
+  return ownerId === userId ? chats : [];
 }
 
 /**
