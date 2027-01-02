@@ -91,7 +91,7 @@ resolveModelForMode(mode: ChatMode): Model {
   switch(mode) {
     case 'fast': return gemini-2.5-flash-lite;
     case 'thinking': return gemini-3.5-flash-lite;  
-    case 'advanced': return gemini-helium;
+    case 'advanced': return gemini-4-hydrogen;
   }
 }
 ```

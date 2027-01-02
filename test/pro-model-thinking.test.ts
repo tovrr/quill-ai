@@ -40,18 +40,18 @@ afterEach(() => {
 });
 
 describe("Pro mode model", () => {
-  it("asks Gemini Helium for medium thinking, with the tools and the attached file", async () => {
+  it("asks Gemini 4 Hydrogen for medium thinking, with the tools and the attached file", async () => {
     const { modelId, url, body } = await sentFor("advanced");
-    expect(modelId).toBe("gemini-helium");
-    expect(url).toContain("/models/gemini-helium:");
+    expect(modelId).toBe("gemini-4-hydrogen");
+    expect(url).toContain("/models/gemini-4-hydrogen:");
     expect(body.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "medium" });
     expect(JSON.stringify(body.tools)).toContain("web_search");
     expect(JSON.stringify(body.contents)).toContain("application/pdf");
   });
 
-  it("can switch to Gemini 4 Hydrogen with one variable, at the same thinking level", async () => {
-    const { modelId, body } = await sentFor("advanced", "gemini-4-hydrogen");
-    expect(modelId).toBe("gemini-4-hydrogen");
+  it("can switch to Gemini Helium with one variable, at the same thinking level", async () => {
+    const { modelId, body } = await sentFor("advanced", "gemini-helium");
+    expect(modelId).toBe("gemini-helium");
     expect(body.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "medium" });
   });
 
@@ -64,7 +64,7 @@ describe("Pro mode model", () => {
 
   it.each<ChatMode>(["fast", "thinking"])("leaves the %s mode as it was", async (mode) => {
     const { modelId, body } = await sentFor(mode);
-    expect(modelId).not.toBe("gemini-helium");
+    expect(modelId).not.toBe("gemini-4-hydrogen");
     expect(body.generationConfig?.thinkingConfig).toBeUndefined();
   });
 });
