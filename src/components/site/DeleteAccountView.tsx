@@ -83,7 +83,7 @@ export function DeleteAccountView({ locale }: { locale: Locale }) {
 
           <Part title={t("What is kept")}>
             <p>
-              {t("Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.")}
+              {t("Usage statistics, such as the model, tokens and cost, are kept without a link to you. If the account had the free Pro trial, we keep a coded fingerprint of its email address for 12 months, only to give the trial once per address. The address cannot be read from it. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.")}
             </p>
           </Part>
         </div>

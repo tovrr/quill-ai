@@ -49,6 +49,22 @@ describe("isolated preview of generated pages", () => {
     expect(csp.get("frame-ancestors")).toEqual(["'self'"]);
   });
 
+  it("loads each script of a React preview from an allowed host, with its version in the address", () => {
+    const html = generatePreviewHtml({ "App.js": "export default 1" }, "App.js");
+    const addresses = html.match(/https?:\/\/[^"'\s<>]+/g) ?? [];
+    const allowed = directives(GET().headers.get("content-security-policy") ?? "").get("script-src");
+    expect(addresses).toHaveLength(5);
+    for (const address of addresses) {
+      expect(allowed).toContain(new URL(address).origin);
+      // Without a version, the app gets the next major the day it comes out.
+      expect(address).toMatch(/^https:\/\/[^/]+\/(?:@[\w.-]+\/)?[\w.-]+@\d/);
+    }
+    // Babel 8 keeps the imported types that are not marked `type`: exact version, and a 7.
+    expect(addresses.filter((address) => address.includes("babel"))).toEqual([
+      expect.stringMatching(/^https:\/\/unpkg\.com\/@babel\/standalone@7\.\d+\.\d+\/babel\.min\.js$/),
+    ]);
+  });
+
   it("generates a React preview whose own script has no syntax error", () => {
     const html = generatePreviewHtml({ "App.js": "export default 1" }, "App.js");
     const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
