@@ -46,7 +46,7 @@
 - **Schedule.** Autopilot writes a text for you on a schedule. A new workflow starts as a dry run, until you turn it on.
 - **Limit.** Each plan has a monthly usage cap, which you can follow in Settings.
 
-The activity log is free. Approving commands and stopping an agent are part of Pro, and of the 7-day trial. The trial needs no card.
+The activity log is free. Approving commands and stopping an agent are part of Pro, and of the 7-day trial. The trial needs no card. Pro is not on sale yet. Each email address gets one 7-day trial, once it is confirmed.
 
 ## Connect Claude Code
 
@@ -60,7 +60,7 @@ You need a [Nirlo](https://nirlo.app) account and Node.js 18 or later.
    claude plugin install nirlo@nirlo
    ```
 
-3. In Claude Code, type `/plugin`, open **nirlo** in the **Installed** tab, choose **Configure options** and paste your key there.
+3. In Claude Code, type `/plugin`, open **nirlo** in the **Installed** tab, choose **Configure options** and paste your key there, never in a conversation.
 4. Start a new Claude Code session.
 
 [What the plugin sends to Nirlo, and its limits](./integrations/claude-code/README.md)
