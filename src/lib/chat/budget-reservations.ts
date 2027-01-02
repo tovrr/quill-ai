@@ -57,8 +57,8 @@ export const EXPECTED_OUTPUT_TOKENS: Readonly<Record<ChatMode, number>> = {
   advanced: 6_000,
 };
 
-/** Draft, critic, rewrite, and the repair of code that does not run: for a page, it writes the whole page again. */
-export const BUILDER_CALLS = 4;
+/** Draft, critic and rewrite: the passes every two-pass build runs. */
+export const BUILDER_CALLS = 3;
 
 /** What a request is expected to cost, at the price of the model that will answer it. */
 export function estimateCallCostUsd(input: {

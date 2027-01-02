@@ -53,7 +53,7 @@ vi.mock("@/lib/chat/token-budgets", () => ({
   getContextTokenBudget: () => 100_000,
 }));
 vi.mock("@/lib/chat/budget-reservations", () => ({
-  BUILDER_CALLS: 4,
+  BUILDER_CALLS: 3,
   reserveDollarBudget: async () => ({ allowed: true, reservation: null }),
   hasTrialBudgetFor: async () => true,
   releaseBudget: async () => {},

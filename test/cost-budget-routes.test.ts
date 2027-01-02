@@ -159,12 +159,12 @@ describe("/api/chat: monthly spending limit", () => {
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-1", reservation: HELD }));
   });
 
-  it("reserves the four calls of a page build, and hands the reservation to the builder", async () => {
+  it("reserves the three calls of a page build, and hands the reservation to the builder", async () => {
     await chatPOST(chatRequest());
     mocks.canvasBuildIntent = true;
     expect((await chatPOST(chatRequest())).status).toBe(200);
     const [[, , answer], [, , build]] = mocks.reserveDollarBudget.mock.calls;
-    expect(build).toBeCloseTo(answer * 4);
+    expect(build).toBeCloseTo(answer * 3);
     expect(mocks.buildTwoPassBuilderStream).toHaveBeenCalledWith(expect.objectContaining({ reservation: HELD }));
     expect(mocks.releaseBudget).not.toHaveBeenCalledWith(HELD);
   });
