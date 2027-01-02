@@ -1,3 +1,4 @@
+import { completeNextProject } from "@/lib/builder/next-project";
 import { readPackageJson, withReadableNextConfig } from "@/lib/builder/next-config";
 
 /**
@@ -18,7 +19,7 @@ export async function allowPreviewHost(
   host: string,
 ): Promise<Record<string, string>> {
   const packageJson = readPackageJson(bundle["package.json"]);
-  const files = await withReadableNextConfig<string>(bundle);
+  const files = await withReadableNextConfig<string>(completeNextProject(bundle));
   const allowed = JSON.stringify(host);
   const configFile = CONFIG_FILES.find((name) => files[name] !== undefined);
   if (!configFile) {
