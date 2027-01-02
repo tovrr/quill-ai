@@ -47,7 +47,7 @@ export function NoticeView({ email, state, error, onSend, className }: NoticeVie
       <p className="min-w-0 flex-1 basis-60 break-words">
         {state === "sent"
           ? t("If nothing arrives at {email} within a few minutes, check your spam folder. You can ask for 3 emails an hour.", { email })
-          : t("Confirm your email address to start your free Pro trial. Open the link we send to {email}.", { email })}
+          : t("Confirm your email address to start your free Pro trial, given once per address. Open the link we send to {email}.", { email })}
         {error && <span className="mt-1 block text-xs text-quill-red">{systemText(error)}</span>}
       </p>
       {state !== "sent" && (

@@ -426,6 +426,7 @@ export const FR = {
   "Fixing errors in the code": "Correction des erreurs du code",
   "Not finished": "Non abouti",
   "Working for {time}": "En cours depuis {time}",
+  "{n} characters written": "{n} caractères écrits",
   "+{n} more": "+{n} autres",
   "Dismiss": "Fermer",
 
@@ -908,7 +909,7 @@ export const FR = {
   "Confirm my address": "Confirmer mon adresse",
   "Your address is confirmed. If your account has not had its free Pro trial yet, it starts when you open Nirlo.": "Votre adresse est confirmée. Si votre compte n’a pas encore eu son essai gratuit de Pro, il commence quand vous ouvrez Nirlo.",
   "This link is not valid or has expired. Open Nirlo to ask for a new one.": "Ce lien n’est pas valable ou a expiré. Ouvrez Nirlo pour en demander un nouveau.",
-  "Confirm your email address to start your free Pro trial. Open the link we send to {email}.": "Confirmez votre adresse e-mail pour commencer votre essai gratuit de Pro. Ouvrez le lien que nous envoyons à {email}.",
+  "Confirm your email address to start your free Pro trial, given once per address. Open the link we send to {email}.": "Confirmez votre adresse e-mail pour commencer votre essai gratuit de Pro, donné une seule fois par adresse. Ouvrez le lien que nous envoyons à {email}.",
   "Send the link again": "Renvoyer le lien",
   "If nothing arrives at {email} within a few minutes, check your spam folder. You can ask for 3 emails an hour.": "Si rien n’arrive à {email} dans quelques minutes, regardez dans vos courriers indésirables. Vous pouvez demander 3 e-mails par heure.",
   "We cannot send more confirmation emails today. Try again tomorrow.": "Nous ne pouvons plus envoyer d’e-mails de confirmation aujourd’hui. Réessayez demain.",

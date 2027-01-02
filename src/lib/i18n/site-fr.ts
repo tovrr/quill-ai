@@ -217,22 +217,22 @@ export const SITE_FR = {
   "Autopilot: 10 active workflows": "Autopilot\u00a0: 10 workflows actifs",
   "Seeing what Claude Code does is free. With Pro, approve its risky commands or stop it.":
     "Voir ce que fait Claude Code est gratuit. Avec Pro, approuvez ses commandes risquées ou arrêtez-le.",
-  "Every new account gets 7 days of Pro once its email address is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
-    "Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
+  "Each email address gets 7 days of Pro, once, after it is confirmed: approving or stopping Claude Code, Think and Pro modes, Auto mode and higher limits. No card required. The monthly usage limit is lower during the trial than on Pro.":
+    "Chaque adresse e-mail donne droit à 7 jours de Pro, une seule fois, après sa confirmation\u00a0: approuver ou arrêter Claude Code, modes Réflexion et Pro, mode Auto et limites plus élevées. Sans carte bancaire. Pendant l’essai, la limite d’utilisation du mois est plus basse qu’avec Pro.",
   "Does Nirlo block every risky command?": "Nirlo bloque-t-il toutes les commandes risquées\u00a0?",
   "No. Nirlo recognises the usual ones, such as git push, rm or vercel, not all of them. If Nirlo does not answer, Claude Code goes on with its own permissions. With strict mode, an option of the plugin, the risky commands Nirlo recognises are refused instead.":
     "Non. Nirlo reconnaît les commandes courantes, comme git push, rm ou vercel, pas toutes. Si Nirlo ne répond pas, Claude Code continue avec ses propres autorisations. Avec le mode strict, une option du module, les commandes risquées que Nirlo reconnaît sont refusées à la place.",
   "Simple pricing": "Des tarifs simples",
-  "No hidden fees. Every new account gets a 7-day Pro trial once its email address is confirmed.":
-    "Aucun frais caché. Chaque nouveau compte reçoit 7 jours d’essai de Pro, une fois son adresse e-mail confirmée.",
+  "No hidden fees. Each email address gets one 7-day Pro trial, after it is confirmed.":
+    "Aucun frais caché. Chaque adresse e-mail donne droit à un seul essai de Pro de 7 jours, après sa confirmation.",
   "€{price}": "{price}\u00a0€",
   "/mo": "/mois",
   "No credit card required": "Sans carte bancaire",
   "Get started": "Commencer",
   "VAT included · Billed monthly · Cancel anytime": "TVA comprise · Facturé chaque mois · Résiliable à tout moment",
   "Try Pro free for 7 days": "Essayer Pro 7 jours gratuitement",
-  "Pro is not on sale yet. Every new account gets 7 days of Pro once its email address is confirmed, no card required.":
-    "Pro n’est pas encore en vente. Chaque nouveau compte reçoit 7 jours de Pro, une fois son adresse e-mail confirmée, sans carte bancaire.",
+  "Pro is not on sale yet. Each email address gets 7 days of Pro, once, after it is confirmed, no card required.":
+    "Pro n’est pas encore en vente. Chaque adresse e-mail donne droit à 7 jours de Pro, une seule fois, après sa confirmation, sans carte bancaire.",
   "Team features are not available yet": "Les fonctions d’équipe ne sont pas encore disponibles",
   "Coming soon": "Bientôt",
   "Fast mode": "Mode Rapide",
@@ -284,8 +284,8 @@ export const SITE_FR = {
   "As soon as the account is deleted, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. This cannot be undone.":
     "Dès que le compte est supprimé, votre profil, vos chats, fichiers, images, base de connaissances, workflows, connexions, clés d’agents et l’activité de vos agents sont supprimés de notre base. C’est définitif.",
   "What is kept": "Ce qui est conservé",
-  "Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.":
-    "Les statistiques d’utilisation, comme le modèle, les tokens et le coût, sont conservées sans lien avec vous. Les sauvegardes et les journaux techniques expirent selon leur propre calendrier. Stripe conserve les données de paiement comme la loi l’exige.",
+  "Usage statistics, such as the model, tokens and cost, are kept without a link to you. If the account had the free Pro trial, we keep a coded fingerprint of its email address for 12 months, only to give the trial once per address. The address cannot be read from it. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.":
+    "Les statistiques d’utilisation, comme le modèle, les tokens et le coût, sont conservées sans lien avec vous. Si le compte a eu l’essai gratuit de Pro, nous gardons pendant 12 mois une empreinte codée de son adresse e-mail, uniquement pour ne donner l’essai qu’une fois par adresse. L’adresse ne peut pas être relue à partir de cette empreinte. Les sauvegardes et les journaux techniques expirent selon leur propre calendrier. Stripe conserve les données de paiement comme la loi l’exige.",
 
   // Security
   "Security": "Sécurité",
@@ -402,8 +402,8 @@ export const SITE_FR = {
   "Agent activity and approval requests": "Journal des agents et demandes d’accord",
   "90 days.": "90 jours.",
   "After you delete your account": "Après la suppression du compte",
-  "usage figures (model, amount, cost) are kept, without a link to you. Stripe keeps payment records as the law requires.":
-    "des chiffres d’utilisation (modèle, quantité, coût) restent, sans lien avec vous. Stripe garde les paiements comme la loi l’exige.",
+  "usage figures (model, amount, cost) are kept, without a link to you. If the account had the free Pro trial, a coded fingerprint of its email address is kept for 12 months. Stripe keeps payment records as the law requires.":
+    "des chiffres d’utilisation (modèle, quantité, coût) restent, sans lien avec vous. Si le compte a eu l’essai gratuit de Pro, une empreinte codée de son adresse e-mail reste 12 mois. Stripe garde les paiements comme la loi l’exige.",
   "Backups and technical logs": "Sauvegardes et journaux techniques",
   "they expire on the schedule of each provider.": "ils expirent selon le calendrier de chaque prestataire.",
   "The details are in the Privacy Policy.": "Le détail est dans la page Confidentialité.",

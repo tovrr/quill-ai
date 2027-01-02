@@ -39,7 +39,7 @@
 ### AI Integration Stack
 - **SDK**: Vercel AI SDK with Google Gemini integration
 - **Model Providers**: 
-  - Primary: Google Gemini (gemini-2.5-flash-lite, gemini-3.5-flash-lite, gemini-3.8-flash)
+  - Primary: Google Gemini (gemini-2.5-flash-lite, gemini-3.5-flash-lite, gemini-4-hydrogen)
   - Extended: OpenRouter (model marketplace)
   - Specialized: Nano Banana 3 (image generation)
 - **Safety Systems**: Runtime policy evaluation, content filtering
