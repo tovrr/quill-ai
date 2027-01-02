@@ -6,6 +6,10 @@ import { PREVIEW_ERROR_MESSAGE } from "@/lib/preview-isolation";
  * The returned HTML runs in the isolated preview frame (PreviewFrame.tsx), whose own
  * Content-Security-Policy (preview-isolation.ts) allows Babel standalone from unpkg.com and
  * ES-module imports from esm.sh.
+ *
+ * Babel has an exact version, and it is a 7: version 8 keeps an imported type that is not marked
+ * `type`, and the app then stops on "does not provide an export named". React keeps its major only:
+ * react-dom on esm.sh asks for `react` by range, and an exact one here could load React twice.
  */
 
 function getBundleEntry(files: Record<string, string>, preferred?: string): string | null {
@@ -105,7 +109,7 @@ export function generatePreviewHtml(
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>React Preview</title>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7.29.21/babel.min.js"></script>
     <script type="importmap">
       {
         "imports": {
