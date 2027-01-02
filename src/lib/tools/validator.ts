@@ -185,6 +185,21 @@ function importIssues(ts: typeof TypeScript, file: string, content: string, file
   return issues;
 }
 
+/** Whether the code itself calls what `needsClient` looks for: a comment or a shown text may only name it. */
+function runsInBrowser(ts: typeof TypeScript, file: string, content: string): boolean {
+  const nodes: TypeScript.Node[] = [ts.createSourceFile(file, content, ts.ScriptTarget.ESNext)];
+  for (let node = nodes.pop(); node; node = nodes.pop()) {
+    if (ts.isCallExpression(node)) {
+      const called = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+      if (ts.isIdentifier(called) && needsClient(`${called.text}(`)) return true;
+    } else if (ts.isJsxAttribute(node)) {
+      if (ts.isIdentifier(node.name) && needsClient(` ${node.name.text}={`)) return true;
+    } else if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && needsClient(`"${node.moduleSpecifier.text}"`)) return true;
+    ts.forEachChild(node, (child) => void nodes.push(child));
+  }
+  return false;
+}
+
 /** What stops a Next.js project and that no syntax check sees. */
 function nextIssues(ts: typeof TypeScript, file: string, content: string, files: Map<string, string>): ValidationIssue[] {
   if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
@@ -192,7 +207,7 @@ function nextIssues(ts: typeof TypeScript, file: string, content: string, files:
   if (isClientFile(content) && /^export const metadata\b/m.test(content)) {
     issues.push({ file, kind: "import", message: 'A file with "use client" cannot export metadata: move the client code to a component of its own' });
   }
-  if (!isClientFile(content) && /^export const metadata\b/m.test(content) && needsClient(content)) {
+  if (!isClientFile(content) && /^export const metadata\b/m.test(content) && needsClient(content) && runsInBrowser(ts, file, content)) {
     issues.push({ file, kind: "import", message: 'This file exports metadata and needs "use client": move the client code to a component of its own' });
   }
   // Other folders than these two need a tsconfig.json that says so.

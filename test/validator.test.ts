@@ -191,6 +191,23 @@ describe("validateGeneratedModule: a Next.js project", () => {
     for (const code of [page, `${page}// useState(1)`, `${page}const t = useTranslations("home");`]) expect(await check({ "app/page.tsx": code }), code).toMatchObject({ success: true });
   });
 
+  it("does not report a page that only names a hook, in a comment or in a text", async () => {
+    const page = (code: string) => `export const metadata = { title: 1 };\n${code}`;
+    for (const code of [
+      "export const a = 1; // not useState(0)",
+      "/*\nuseEffect(() => {})\n<a onClick={f} />\n*/\nexport const a = 1;",
+      "export default () => <p>{/* onClick={f} */}Call useState(0) in a component.</p>;",
+      "export default () => <pre>{`const [a] = useState(0);\n<a onClick={go}>`}</pre>;",
+      'export const steps = ["useEffect(", "createContext", "import \\"framer-motion\\""];',
+    ]) expect(await check({ "app/page.tsx": page(code) }), code).toMatchObject({ success: true });
+    for (const code of [
+      "// useState(0)\nexport default () => { const [a] = React.useState<number | null>(0); return a; };",
+      "export const Cart = createContext(null);",
+      "export default () => <p>useState(0)<a onClick={() => go()} /></p>;",
+      'import { motion } from "framer-motion";\nexport default () => <motion.p />;',
+    ]) expect((await check({ "app/page.tsx": page(code) })).issues, code).toHaveLength(1);
+  });
+
   it("does not guess the folder of an alias of its own", async () => {
     expect(await check({ "tsconfig.json": '{"compilerOptions":{"paths":{"@/*":["./code/*"]}}}', "app/page.tsx": 'import "@/x";' })).toMatchObject({ success: true });
   });
