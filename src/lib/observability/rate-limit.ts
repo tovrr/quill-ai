@@ -1,5 +1,6 @@
 import { errorForLog } from "@/lib/observability/error-reporting";
 import {
+  decrementPostgresCounter,
   deletePostgresCounter,
   incrementPostgresCounter,
   isPostgresRateLimitEnabled,
@@ -226,6 +227,22 @@ export async function checkRateLimit(input: CheckRateLimitInput): Promise<RateLi
   return failClosedRateLimit(input);
 }
 
+/** Runs one command on a counter of Upstash. Never throws. */
+async function sendToUpstash(cfg: { url: string; token: string }, command: "DEL" | "DECR", key: string): Promise<void> {
+  try {
+    const res = await fetch(`${cfg.url}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([[command, `quill:ratelimit:${key}`]]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!res.ok) throw new Error(`Upstash returned ${res.status}`);
+  } catch (error) {
+    console.warn("[rate-limit] could not release a counter in Upstash:", errorForLog(error));
+  }
+}
+
 /**
  * Forgets a counter before its window ends, for a counter used as a lock. Never throws: a counter
  * that could not be removed ends with its window.
@@ -235,22 +252,22 @@ export async function releaseRateLimit(key: string): Promise<void> {
   store.delete(key);
 
   const cfg = getUpstashConfig();
-  if (!cfg) {
-    if (isPostgresRateLimitEnabled()) await deletePostgresCounter(key);
+  if (cfg) await sendToUpstash(cfg, "DEL", key);
+  else if (isPostgresRateLimitEnabled()) await deletePostgresCounter(key);
+}
+
+/** Takes back one use that checkRateLimit has just allowed. Never throws: at worst, the use stays counted. */
+export async function giveBackRateLimit(key: string): Promise<void> {
+  const bucket = store.get(key);
+  // In memory only when the shared counter was unavailable: the use was then counted there.
+  if (bucket && bucket.resetAt > Date.now()) {
+    bucket.count = Math.max(0, bucket.count - 1);
     return;
   }
-  try {
-    const res = await fetch(`${cfg.url}/pipeline`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify([["DEL", `quill:ratelimit:${key}`]]),
-      cache: "no-store",
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!res.ok) throw new Error(`Upstash returned ${res.status}`);
-  } catch (error) {
-    console.warn("[rate-limit] could not release a counter in Upstash:", errorForLog(error));
-  }
+
+  const cfg = getUpstashConfig();
+  if (cfg) await sendToUpstash(cfg, "DECR", key);
+  else if (isPostgresRateLimitEnabled()) await decrementPostgresCounter(key);
 }
 
 export type RateLimitUsage = {
