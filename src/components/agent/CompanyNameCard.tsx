@@ -10,15 +10,19 @@ import { useT } from "@/components/LocaleProvider";
 type CompanyNameCardProps = {
   /** The request that waits for the name. */
   request: string;
+  /** What the user typed in the message box, to confirm here. */
+  initialName?: string;
   onName: (name: string) => void;
   onSkip: () => void;
+  /** Closes the card without sending anything. */
+  onCancel: () => void;
 };
 
-/** Asks for the name of the business before its site is created. One question, which can be skipped. */
-export function CompanyNameCard({ request, onName, onSkip }: CompanyNameCardProps) {
+/** Asks for the name of the business before its site is created. One question, which can be skipped or cancelled. */
+export function CompanyNameCard({ request, initialName = "", onName, onSkip, onCancel }: CompanyNameCardProps) {
   const t = useT();
   const id = useId();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   return (
     <form
       aria-labelledby={`${id}-title`}
@@ -54,6 +58,9 @@ export function CompanyNameCard({ request, onName, onSkip }: CompanyNameCardProp
             </Button>
             <Button type="button" size="sm" variant="ghost" className="min-h-11 pointer-fine:min-h-8" onClick={onSkip}>
               {t(COMPANY_NAME_TEXT.skip)}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="min-h-11 pointer-fine:min-h-8" onClick={onCancel}>
+              {t(COMPANY_NAME_TEXT.cancel)}
             </Button>
           </div>
         </div>

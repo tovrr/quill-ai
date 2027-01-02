@@ -10,6 +10,7 @@ export const COMPANY_NAME_TEXT = {
   hint: "If you skip, the site shows [Company name]. You can replace it later.",
   create: "Create the site",
   skip: "Skip",
+  cancel: "Cancel",
   line: "Company name: {name}",
 } as const satisfies Record<string, Message>;
 
@@ -28,7 +29,12 @@ const BUSINESS = [
 ].join("|");
 
 const HAS_SITE = word(SITE);
-const HAS_BUSINESS = word(BUSINESS);
+// The user's own: "my small bakery", "je suis plombier". Not "a website for booking a hotel".
+const OWN_BUSINESS = word(
+  `(?:my|our|mon|ma|notre)\\s+(?:[\\p{L}'’-]+\\s+){0,2}(?:${BUSINESS})|` +
+    "(?:i\\s+am|i['’]m|we\\s+are|we['’]re|(?:i|we)\\s+(?:run|own|have)|je\\s+suis|nous\\s+sommes|j['’]ai|nous\\s+avons|je\\s+tiens)\\s+" +
+    `(?:(?:an?|une?)\\s+)?(?:[\\p{L}'’-]+\\s+)?(?:${BUSINESS})`,
+);
 
 // The user speaks of a name, or wants something that is not their business.
 const NO_QUESTION = word(
@@ -60,13 +66,13 @@ function hasProperName(text: string): boolean {
 const givesName = (text: string) => NO_QUESTION.test(text) || QUOTED_OR_ADDRESS.test(text) || hasProperName(text);
 
 /**
- * True for a site of a business without its name: "Crée un site pour mon restaurant à Bruxelles".
+ * True for a site of the user's own business without its name: "Crée un site pour mon restaurant à Bruxelles".
  * `aboutUser`: what the settings tell the model about the user, where the name can be too.
  */
 export function shouldAskCompanyName({ text, aboutUser = "" }: { text: string; aboutUser?: string }): boolean {
   if (!detectBuildIntent(text) || asksForTextInCanvas(text)) return false;
   if (givesName(text) || givesName(aboutUser)) return false;
-  return text.split(/[.!?\n]+/).some((sentence) => HAS_SITE.test(sentence) && HAS_BUSINESS.test(sentence));
+  return text.split(/[.!?\n]+/).some((sentence) => HAS_SITE.test(sentence) && OWN_BUSINESS.test(sentence));
 }
 
 /** The request with the name on a line of its own, as the user sees it in the chat. */
@@ -75,17 +81,49 @@ export function withCompanyName(text: string, name: string, t: Translate): strin
   return clean ? `${text}\n\n${t(COMPANY_NAME_TEXT.line, { name: clean })}` : text;
 }
 
-/**
- * What the composer sends while the card is open. A short text there completes the request that waits:
- * the name, or a word such as "yes, go": it is added as typed, never as the name. Anything else is sent alone, and `draft` is the request that waited, to put back
- * in the composer so that the user does not lose it. Only a new request takes its place.
- */
-export function joinHeldRequest(held: string, typed: string): { text: string; draft: string | null } {
+/** The first message of a chat, held while the card asks for the name. `name`: what the composer put in its field. */
+export type NameRequest = { text: string; chatId: string; name?: string };
+
+/** The card shown in a chat: only the one held in that same chat, and only before its first message. */
+export function nameRequestForChat(request: NameRequest | null, chatId: string, messageCount: number): NameRequest | null {
+  return request && request.chatId === chatId && messageCount === 0 ? request : null;
+}
+
+/** The request to hold for the card, or null when the message is sent now. */
+export function holdForName(message: {
+  text: string;
+  chatId: string;
+  messageCount: number;
+  hasAgent: boolean;
+  hasFiles?: boolean;
+  aboutUser?: string;
+}): NameRequest | null {
+  const { text, chatId, messageCount, hasAgent, hasFiles, aboutUser } = message;
+  if (messageCount > 0 || hasAgent || hasFiles) return null;
+  return shouldAskCompanyName({ text, aboutUser }) ? { text, chatId } : null;
+}
+
+// Whole answers only. A short text that is none of them is never sent: it goes to the field of the card.
+const REFUSAL = /^(?:no|non|nope|no,? thanks|no,? thank you|non,? merci|cancel(?: it| that)?|stop|never ?mind|forget it|annule[rz]?(?: tout| [çc]a)?|laissez? tomber|oublie[rz]?)[\s.!]*$/iu;
+const GO = /^(?:(?:yes|ok|okay|sure|go|go ahead|do it|skip|oui|d['’]accord|vas[- ]y|allez[- ]y|fais[- ]le|faites[- ]le|passer?)(?:[\s,.!]+|$))+$/iu;
+const QUESTION = /\?|^(?:how|what|why|when|which|who|can you|do you|is it|combien|comment|pourquoi|quand|quel(?:le)?s?|qui|est-ce|qu['’]est|c['’]est quoi)(?![\p{L}\p{N}])/iu;
+
+export type NameCardStep =
+  /** `text` is sent. `draft`: the request that waited, back in the composer, so that the user does not lose it. */
+  | { type: "send"; text: string; draft: string | null }
+  /** The card closes, nothing is sent, the request goes back to the composer. */
+  | { type: "cancel"; draft: string }
+  /** Nothing is sent: the text goes to the field of the card, where the user confirms or cancels. */
+  | { type: "fill"; name: string };
+
+/** What a text typed in the composer does while the card is open. Only a clear "go" starts the creation. */
+export function typedWithNameCard(held: string, typed: string, hasFiles = false): NameCardStep {
   const text = typed.trim();
-  const isQuestion = text.includes("?");
-  const isNewRequest = !isQuestion && detectBuildIntent(text);
-  if (!isQuestion && !isNewRequest && text.length <= COMPANY_NAME_MAX_LENGTH) return { text: `${held}\n\n${text}`, draft: null };
-  return { text: typed, draft: isNewRequest ? null : held };
+  if (detectBuildIntent(text) && !QUESTION.test(text)) return { type: "send", text: typed, draft: null };
+  if (REFUSAL.test(text) && !hasFiles) return { type: "cancel", draft: held };
+  if (QUESTION.test(text) || REFUSAL.test(text) || text.length > COMPANY_NAME_MAX_LENGTH) return { type: "send", text: typed, draft: held };
+  if (hasFiles || GO.test(text)) return { type: "send", text: `${held}\n\n${text}`, draft: null };
+  return { type: "fill", name: text };
 }
 
 // The line of withCompanyName, in every language of the app.
@@ -116,8 +154,8 @@ export function losesCompanyName(before: unknown, after: unknown, request: strin
   if (!name.trim()) return false;
   const has = (creation: unknown) => {
     const text = texts(creation).join("\n");
-    // A design often styles one word of the name: "Chez <span>Paul</span>".
-    return words(text).includes(name) || words(text.replace(/<[^<>]*>/g, "")).includes(name);
+    // A design often styles one word of the name: "Chez <span>Paul</span>", "Chez<br>Paul".
+    return words(text).includes(name) || words(text.replace(/<[^<>]*>/g, "")).includes(name) || words(text.replace(/<[^<>]*>/g, " ")).includes(name);
   };
   return has(before) && !has(after);
 }

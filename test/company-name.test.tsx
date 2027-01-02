@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CompanyNameCard } from "@/components/agent/CompanyNameCard";
 import { LocaleProvider } from "@/components/LocaleProvider";
-import { COMPANY_NAME_MAX_LENGTH, joinHeldRequest, losesCompanyName, shouldAskCompanyName, withCompanyName } from "@/lib/chat/company-name";
+import { COMPANY_NAME_MAX_LENGTH, holdForName, losesCompanyName, nameRequestForChat, shouldAskCompanyName, typedWithNameCard, withCompanyName } from "@/lib/chat/company-name";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { FR } from "@/lib/i18n/fr";
 import { LOCALES, translate, type Locale, type Messages } from "@/lib/i18n/translate";
@@ -12,17 +12,17 @@ const t = (text: Parameters<typeof translate>[1], values?: Parameters<typeof tra
 
 describe("shouldAskCompanyName", () => {
   it.each([
-    "Build a landing page for a bike repair shop",
+    "Build a landing page for my bike repair shop",
     "Build a website for my business",
-    "Create a restaurant website",
+    "I run a small bakery and I need a website",
     "I want a website for my bakery in Brussels",
     "Build me a Site for my Restaurant",
-    "Create a landing page for a dentist. Use React and Tailwind.",
+    "Create a landing page for our dentist. Use React and Tailwind.",
     "Crée un site pour mon entreprise",
     "Je veux un site pour mon restaurant à Bruxelles",
     "Crée-moi un site vitrine pour ma boulangerie",
     "Bonjour, je voudrais un site internet pour mon salon de coiffure",
-    "Fais une page d'accueil pour un plombier",
+    "Je suis plombier, fais-moi une page d'accueil",
   ])("asks: %s", (text) => {
     expect(shouldAskCompanyName({ text })).toBe(true);
   });
@@ -36,6 +36,10 @@ describe("shouldAskCompanyName", () => {
     "Build a website for my shop, belmobile.be",
     "Crée un site pour ma boulangerie qui s'appelle paul",
     "Crée un site pour mon restaurant chez léa",
+    "Create a website for booking a hotel",
+    "Build a landing page for a coffee subscription startup with Tailwind.",
+    "Build a landing page for a bike repair shop",
+    "Crée un site pour trouver un restaurant",
     // Not the user's business, or the user wants a made-up one.
     "Build a landing page for a fictional bakery",
     "Crée un site de démo pour un restaurant",
@@ -92,22 +96,56 @@ describe("the request that waits", () => {
     expect(withCompanyName("", "x".repeat(200), t).endsWith(`\u00a0: ${"x".repeat(COMPANY_NAME_MAX_LENGTH)}`)).toBe(true);
   });
 
-  it("is completed by a short text typed in the composer", () => {
-    expect(joinHeldRequest(held, "Chez Paul")).toEqual({ text: `${held}\n\nChez Paul`, draft: null });
+  it.each(["oui fais-le", "Oui, vas-y !", "ok", "yes, go ahead", "passe", "skip"])("starts on a clear go: %s", (typed) => {
+    expect(typedWithNameCard(held, typed)).toEqual({ type: "send", text: `${held}\n\n${typed}`, draft: null });
+  });
+
+  it.each(["annule", "Annuler", "non merci", "Non, merci.", "non", "laisse tomber", "cancel", "no thanks", "never mind"])(
+    "is cancelled and given back, with nothing sent: %s",
+    (typed) => expect(typedWithNameCard(held, typed)).toEqual({ type: "cancel", draft: held }),
+  );
+
+  it.each(["combien ça coûte", "Combien ça coûte ?", "c'est quoi Nirlo", "how much is it", "Peux-tu créer un site en anglais ?", "a ".repeat(60)])(
+    "goes back to the composer when something else is sent: %s",
+    (typed) => expect(typedWithNameCard(held, typed)).toEqual({ type: "send", text: typed, draft: held }),
+  );
+
+  // Never sent without a click: a wrong guess costs nothing.
+  it.each(["Chez Paul", "chez léa", "Non Stop Pizza", "Go Sushi", "Comme Chez Soi", "attends un peu"])(
+    "puts any other short text in the field of the card: %s",
+    (typed) => expect(typedWithNameCard(held, ` ${typed} `)).toEqual({ type: "fill", name: typed }),
+  );
+
+  it("is replaced by a new request, and sent with the files that complete it", () => {
+    expect(typedWithNameCard(held, "Crée une appli de dépenses")).toEqual({ type: "send", text: "Crée une appli de dépenses", draft: null });
+    expect(typedWithNameCard(held, "voici mon logo", true)).toEqual({ type: "send", text: `${held}\n\nvoici mon logo`, draft: null });
+    expect(typedWithNameCard(held, "non merci", true)).toEqual({ type: "send", text: "non merci", draft: held });
   });
 
   it("never takes a word of the composer as the given name", () => {
     const page = (html: string) => ({ payload: { html } });
-    const { text } = joinHeldRequest(held, "oui fais-le");
-    expect(text).toBe(`${held}\n\noui fais-le`);
-    expect(losesCompanyName(page("oui fais-le"), page("[Nom de l’entreprise]"), text)).toBe(false);
+    expect(losesCompanyName(page("oui fais-le"), page("[Nom de l’entreprise]"), `${held}\n\noui fais-le`)).toBe(false);
+  });
+});
+
+describe("the card in the page", () => {
+  const first = { text: "Crée un site pour mon restaurant", chatId: "a", messageCount: 0, hasAgent: false };
+
+  it("holds only the first message of a chat, without files or agent", () => {
+    expect(holdForName(first)).toEqual({ text: first.text, chatId: "a" });
+    expect(holdForName({ ...first, messageCount: 1 })).toBeNull();
+    expect(holdForName({ ...first, hasAgent: true })).toBeNull();
+    expect(holdForName({ ...first, hasFiles: true })).toBeNull();
+    expect(holdForName({ ...first, aboutUser: "I own Chez Paul." })).toBeNull();
+    expect(holdForName({ ...first, text: "Bonjour" })).toBeNull();
   });
 
-  it("goes back to the composer when something else is sent, and is replaced by a new request", () => {
-    for (const typed of ["Combien ça coûte ?", "Peux-tu créer un site en anglais ?", "a ".repeat(60)]) {
-      expect(joinHeldRequest(held, typed), typed).toEqual({ text: typed, draft: held });
-    }
-    expect(joinHeldRequest(held, "Crée une appli de dépenses")).toEqual({ text: "Crée une appli de dépenses", draft: null });
+  it("is shown in its own chat only, until a message or an image is there", () => {
+    const held = holdForName(first);
+    expect(nameRequestForChat(held, "a", 0)).toBe(held);
+    expect(nameRequestForChat(held, "b", 0)).toBeNull();
+    expect(nameRequestForChat(held, "a", 1)).toBeNull();
+    expect(nameRequestForChat(null, "a", 0)).toBeNull();
   });
 });
 
@@ -128,7 +166,7 @@ describe("losesCompanyName", () => {
 
   it.each([
     ["L'Atelier", ["L&#39;Atelier", "L&rsquo;Atelier", "L’Atelier", "L&#x2019;ATELIER", "const name = 'L\\'Atelier';", "L\\u2019Atelier"]],
-    ['Chez "Léa"', ["Chez &quot;Léa&quot;", "Chez « Léa »", "Chez “L&eacute;a”", 'name: "Chez \\"Léa\\""', "Chez <em>Léa</em>", "Chez\n  Léa"]],
+    ['Chez "Léa"', ["Chez &quot;Léa&quot;", "Chez « Léa »", "Chez “L&eacute;a”", 'name: "Chez \\"Léa\\""', "Chez <em>Léa</em>", "Chez<br>Léa", "Chez\n  Léa"]],
   ])("keeps %s however it is written", (name, spellings) => {
     for (const locale of [FR, null]) {
       const request = withCompanyName("Crée un site", name, (text, values) => translate(locale, text, values));
@@ -150,10 +188,16 @@ describe("losesCompanyName", () => {
 
 describe("CompanyNameCard", () => {
   it("asks one question that can be skipped, in French too", () => {
-    const card = createElement(CompanyNameCard, { request: "Crée un site", onName: () => {}, onSkip: () => {} });
+    const card = createElement(CompanyNameCard, { request: "Crée un site", onName: () => {}, onSkip: () => {}, onCancel: () => {} });
     const html = renderToStaticMarkup(card);
-    for (const text of ["What is your company’s name?", "[Company name]", "Create the site", "Skip"]) expect(html).toContain(text);
+    for (const text of ["What is your company’s name?", "[Company name]", "Create the site", "Skip", "Cancel"]) expect(html).toContain(text);
     const french = renderToStaticMarkup(createElement(LocaleProvider, { messages: FR, children: card } as never));
-    for (const text of ["Quel est le nom de votre entreprise", "[Nom de l’entreprise]", "Créer le site", "Passer"]) expect(french).toContain(text);
+    for (const text of ["Quel est le nom de votre entreprise", "[Nom de l’entreprise]", "Créer le site", "Passer", "Annuler"]) expect(french).toContain(text);
+  });
+  it("shows the text typed in the message box, to confirm", () => {
+    const html = renderToStaticMarkup(
+      createElement(CompanyNameCard, { request: "Crée un site", initialName: "Chez Paul", onName: () => {}, onSkip: () => {}, onCancel: () => {} }),
+    );
+    expect(html).toContain('value="Chez Paul"');
   });
 });

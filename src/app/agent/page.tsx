@@ -92,7 +92,7 @@ import { GUEST_CHAT_TITLE_PREFIX, GUEST_SESSION_KEY, readStoredGuestSession } fr
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { CompanyNameCard } from "@/components/agent/CompanyNameCard";
-import { joinHeldRequest, shouldAskCompanyName, withCompanyName } from "@/lib/chat/company-name";
+import { holdForName, nameRequestForChat, typedWithNameCard, withCompanyName, type NameRequest } from "@/lib/chat/company-name";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
@@ -357,8 +357,7 @@ export default function AgentPage() {
   const [pendingSearchOffer, setPendingSearchOffer] = useState<PendingSearchOffer | null>(null);
   const activeSearchOffer = searchOfferForChat(pendingSearchOffer, chatId);
   // The first message of a chat, when it asks for the site of a business, waits here for its name.
-  const [nameRequest, setNameRequest] = useState<{ text: string; chatId: string } | null>(null);
-  const activeNameRequest = nameRequest?.chatId === chatId ? nameRequest : null;
+  const [nameRequest, setNameRequest] = useState<NameRequest | null>(null);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [guestImportStatus, setGuestImportStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
@@ -853,13 +852,21 @@ export default function AgentPage() {
     [isAuthenticated, webSearchState, canUsePaidModes, webSearchEnabled, builderTarget, openArtifactType, webSearchQuota, chatId],
   );
 
+  const activeNameRequest = nameRequestForChat(nameRequest, chatId, messages.length);
+
   // True when the message waits for the "What is your company's name?" card instead of being sent now.
   const askCompanyNameFor = useCallback(
-    (text: string): boolean => {
-      const asks =
-        messages.length === 0 && !activeKiller && shouldAskCompanyName({ text, aboutUser: userProfileRef.current.additionalInstructions });
-      if (asks) setNameRequest({ text, chatId });
-      return asks;
+    (text: string, hasFiles = false): boolean => {
+      const held = holdForName({
+        text,
+        chatId,
+        messageCount: messages.length,
+        hasAgent: Boolean(activeKiller),
+        hasFiles,
+        aboutUser: userProfileRef.current.additionalInstructions,
+      });
+      if (held) setNameRequest(held);
+      return held !== null;
     },
     [messages.length, activeKiller, chatId],
   );
@@ -1379,15 +1386,20 @@ export default function AgentPage() {
 
   const handleSend = useCallback(
     (typed: string, files?: FileList) => {
-      const { text, draft } = activeNameRequest ? joinHeldRequest(activeNameRequest.text, typed) : { text: typed, draft: null };
-      if (draft) setRequestedDraft({ text: draft });
-      if (text === typed && !(files && files.length > 0)) {
-        if (offerWebSearchFor(text)) {
-          setNameRequest(null);
+      const hasFiles = Boolean(files && files.length > 0);
+      let text = typed;
+      if (activeNameRequest) {
+        const step = typedWithNameCard(activeNameRequest.text, typed, hasFiles);
+        if (step.type === "fill") {
+          setNameRequest({ ...activeNameRequest, name: step.name });
           return;
         }
-        if (askCompanyNameFor(text)) return;
+        if (step.draft) setRequestedDraft({ text: step.draft });
+        setNameRequest(null);
+        if (step.type === "cancel") return;
+        text = step.text;
       }
+      if (text === typed && ((!hasFiles && offerWebSearchFor(text)) || askCompanyNameFor(text, hasFiles))) return;
       dispatchSend(text, files);
     },
     [dispatchSend, offerWebSearchFor, askCompanyNameFor, activeNameRequest],
@@ -1401,6 +1413,13 @@ export default function AgentPage() {
     },
     [activeNameRequest, dispatchSend, t],
   );
+
+  // The request goes back to the composer, so that the user does not lose it.
+  const cancelNameRequest = useCallback(() => {
+    if (!activeNameRequest) return;
+    setNameRequest(null);
+    setRequestedDraft({ text: activeNameRequest.text });
+  }, [activeNameRequest]);
 
   const handleFixPreviewError = useCallback(
     (error: string) => dispatchSend(previewErrorRequest(t("Fix this preview error:"), error)),
@@ -1556,6 +1575,7 @@ export default function AgentPage() {
       setAnswerArrived(false);
       setIsGeneratingImage(true);
       livePreviews.stop();
+      setNameRequest(null);
       setActiveTaskTitle(prompt.trim().slice(0, 80) || t("Generate image"));
       setStatusStepCount(1);
       setAgentStatus("thinking");
@@ -1603,9 +1623,11 @@ export default function AgentPage() {
         setTimeout(() => setAgentStatus("idle"), 3000);
       } finally {
         setIsGeneratingImage(false);
+        // After the composer has emptied itself, which it does when the image is there.
+        if (activeNameRequest) setTimeout(() => setRequestedDraft({ text: activeNameRequest.text }), 0);
       }
     },
-    [chatId, livePreviews, setMessages, showSavedChat, t],
+    [activeNameRequest, chatId, livePreviews, setMessages, showSavedChat, t],
   );
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
@@ -2021,10 +2043,12 @@ export default function AgentPage() {
                 {activeNameRequest && (
                   <div className="mb-2">
                     <CompanyNameCard
-                      key={activeNameRequest.text}
+                      key={`${activeNameRequest.text}\n${activeNameRequest.name ?? ""}`}
                       request={activeNameRequest.text}
+                      initialName={activeNameRequest.name}
                       onName={answerCompanyName}
                       onSkip={() => answerCompanyName(null)}
+                      onCancel={cancelNameRequest}
                     />
                   </div>
                 )}
