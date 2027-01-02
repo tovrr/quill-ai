@@ -40,7 +40,7 @@ const DOES_NOT_BLOCK: readonly PointText[] = [
 const KEEPS: readonly PointText[] = [
   ["Conversations, images and attached files", "until you delete them, or delete your account."],
   ["Agent activity and approval requests", "90 days."],
-  ["After you delete your account", "usage figures (model, amount, cost) are kept, without a link to you. Stripe keeps payment records as the law requires."],
+  ["After you delete your account", "usage figures (model, amount, cost) are kept, without a link to you. If the account had the free Pro trial, a coded fingerprint of its email address is kept for 12 months. Stripe keeps payment records as the law requires."],
   ["Backups and technical logs", "they expire on the schedule of each provider."],
 ];
 

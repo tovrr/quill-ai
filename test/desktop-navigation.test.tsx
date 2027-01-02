@@ -48,6 +48,10 @@ describe("DesktopSidebar", () => {
     for (const href of ["/agent", "/autopilot", "/approvals"]) expect(html).toContain(`href="${href}"`);
   });
 
+  it("does not say that there is no conversation before the server has answered", () => {
+    expect(renderToStaticMarkup(<DesktopSidebar />)).not.toContain("No conversations yet");
+  });
+
   it("marks Approvals only while one is waiting", () => {
     expect(renderToStaticMarkup(<Sidebar approvalWaiting />)).toContain("Waiting for you");
     expect(renderToStaticMarkup(<Sidebar approvalWaiting={false} />)).not.toContain("Waiting for you");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef, type ComponentType, type SVGProps } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
@@ -30,6 +30,7 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { chatsOfAccount, clearReceivedChatList, handOffChatList, readHandedOffChatList } from "@/lib/chat/chat-list-handoff";
 import { openNewChat, type SessionRead } from "@/lib/chat/guest-session";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
@@ -105,6 +106,9 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
   const sessionRead = useRef<Promise<SessionRead> | null>(null);
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
+  const [chatsRead, setChatsRead] = useState(false);
+  /** The account of `recentChats`. */
+  const chatsOwner = useRef<string | null>(null);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -126,17 +130,41 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   });
   const [openChatMenuId, setOpenChatMenuId] = useState<string | null>(null);
 
+  // Before the first paint, and after hydration: the server does not have this list.
+  useLayoutEffect(() => {
+    const handedOff = readHandedOffChatList();
+    if (!handedOff) return;
+    chatsOwner.current = handedOff.userId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the list the previous page left
+    setRecentChats(handedOff.chats);
+  }, []);
+
   useEffect(() => {
+    const signedOut = () => {
+      chatsOwner.current = null;
+      setRecentChats([]);
+      setSessionStatus("unauthenticated");
+    };
     const read = authClient.getSession();
     sessionRead.current = read;
     read
       .then(({ data }) => {
         if (data?.user) {
+          const { id: userId } = data.user;
+          const ownerId = chatsOwner.current;
+          chatsOwner.current = userId;
+          // Before the list is read again.
+          setRecentChats((chats) => chatsOfAccount(chats, ownerId, userId));
           setSession({ user: data.user });
           setSessionStatus("authenticated");
           fetch("/api/chats")
-            .then((r) => (r.ok ? r.json() : []))
-            .then((chats: Chat[]) => setRecentChats(chats))
+            .then((r) => (r.ok ? r.json() : null))
+            .then((chats: Chat[] | null) => {
+              // A failed read says nothing about the chats: the list on screen stays.
+              if (!chats) return;
+              setRecentChats(chats);
+              setChatsRead(true);
+            })
             .catch(() => {});
           fetch("/api/me/entitlements", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
@@ -154,10 +182,11 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
             })
             .catch(() => {});
         } else {
-          setSessionStatus("unauthenticated");
+          signedOut();
         }
       })
-      .catch(() => setSessionStatus("unauthenticated"));
+      .catch(signedOut)
+      .finally(clearReceivedChatList);
   }, []);
 
   useEffect(() => onSavedChat((saved) => setRecentChats((chats) => withSavedChat(chats, saved))), []);
@@ -175,9 +204,10 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
       const url = new URL("/agent", window.location.origin);
       url.searchParams.set("chat", chatId);
       onClose?.();
+      handOffChatList(chatsOwner.current, recentChats);
       window.location.assign(url.toString());
     },
-    [onClose],
+    [onClose, recentChats],
   );
 
   const shareChat = (chatId: string) => {
@@ -441,7 +471,14 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
 
           <div className="mt-3 flex gap-2">
             <Button
-              onClick={() => void openNewChat(sessionRead.current, () => navigateTo("/agent"))}
+              onClick={() => {
+                // Read with the list, at the click: the wait for the session can change it.
+                const ownerId = chatsOwner.current;
+                void openNewChat(sessionRead.current, () => {
+                  handOffChatList(ownerId, recentChats);
+                  navigateTo("/agent");
+                });
+              }}
               type="button"
               variant="outline"
               className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"
@@ -575,9 +612,9 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 </div>
               ) : normalizedQuery ? (
                 <p className="px-3 py-2 text-xs italic text-quill-muted">{t("No chats match your search")}</p>
-              ) : (
+              ) : chatsRead ? (
                 <p className="px-3 py-2 text-xs italic text-quill-muted">{t("No conversations yet")}</p>
-              ))}
+              ) : null)}
 
             {otherChats.map(renderChat)}
           </div>
