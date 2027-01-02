@@ -49,6 +49,7 @@ export async function GET() {
       trialEndsAt: entitlement.trialEndsAt,
       trialDaysLeft: entitlement.trialDaysLeft,
       trialEnded: entitlement.trialEnded === true,
+      trialUsed: entitlement.trialUsed === true,
       entitlementsSource: entitlement.source,
       canUseWebSearch: webSearchConfigured,
       webSearchState: webSearchConfigured ? "available" : "coming-soon",

@@ -5,6 +5,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroInput } from "@/components/HeroInput";
 import { ActivityPreview } from "@/components/home/ActivityPreview";
 import { ControlPreview } from "@/components/home/ControlPreview";
+import { ThemesPreview } from "@/components/home/ThemesPreview";
 import { Copyright } from "@/components/site/Copyright";
 import { FooterLinks } from "@/components/site/FooterLinks";
 import { MobileFooter } from "@/components/site/MobileFooter";
@@ -137,6 +138,7 @@ export function HomeView({ locale }: { locale: Locale }) {
               </Link>
             </p>
           </div>
+          <ThemesPreview locale={locale} t={t} />
         </section>
 
         {/* On phones the bar has no room for the Install link: this band is the way in. The app needs neither. */}

@@ -9,15 +9,15 @@ import {
   SITE_FREE_SHARE,
   budgetRefusalMessage,
   cliMonthlySpendQuery,
-  getMonthlyBudgetUsd,
-  monthlySpendQuery,
-  resolveBudgetPlan,
+  getCallLimitUsd,
+  resolveAccountBudget,
   siteBudgetRefusalMessage,
   siteDailySpendQuery,
   siteFreeDailySpendQuery,
   siteFreeShareRefusalMessage,
 } from "@/lib/chat/cost-budgets";
 import type { ChatMode } from "@/lib/chat/model-selection";
+import { TRIAL_PRO_USED_TEXT } from "@/lib/chat/trial-notice";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { estimateTextCostUsd } from "@/lib/observability/model-prices";
 
@@ -87,7 +87,15 @@ const ALL_RESERVATIONS = "budget:";
 const FREE_SUFFIX = ":free";
 
 /** What the owner of a call may spend. Null for a guest: only the daily budget of the site applies. */
-type OwnBudget = { spend: { getSQL(): SQL }; limitUsd: number } | null;
+type OwnBudget = { spend: { getSQL(): SQL }; limitUsd: number; refusal?: string } | null;
+
+/** Whether a cost fits in a limit, on top of the spend and of the reservations whose key starts with `prefix` and ends with `suffix`. */
+function fitsSql(spend: { getSQL(): SQL }, prefix: string, costMicros: number, limitUsd: number, suffix = ""): SQL {
+  const held = sql`(SELECT COALESCE(SUM(${counters.count}), 0) FROM ${counters} WHERE starts_with(${counters.key}, ${prefix}) AND right(${counters.key}, ${suffix.length}::integer) = ${suffix} AND ${counters.resetAt} > now())`;
+  return sql`(${spend.getSQL()})::float8 + (${held} + ${costMicros}::integer)::float8 / 1000000 <= ${limitUsd}::float8`;
+}
+
+const toMicros = (usd: number) => Math.ceil(Math.max(0, usd) * 1_000_000);
 
 /**
  * Two statements for one transaction. The lock makes simultaneous reservations wait for each
@@ -106,15 +114,11 @@ export function reserveBudgetQueries(input: {
   estimatedCostUsd: number;
 }): [SQL, SQL] {
   const { own } = input;
-  const micros = Math.ceil(Math.max(0, input.estimatedCostUsd) * 1_000_000);
-  const fits = (spend: { getSQL(): SQL }, prefix: string, limitUsd: number, suffix = "") => {
-    const held = sql`(SELECT COALESCE(SUM(${counters.count}), 0) FROM ${counters} WHERE starts_with(${counters.key}, ${prefix}) AND right(${counters.key}, ${suffix.length}::integer) = ${suffix} AND ${counters.resetAt} > now())`;
-    return sql`(${spend.getSQL()})::float8 + (${held} + ${micros}::integer)::float8 / 1000000 <= ${limitUsd}::float8`;
-  };
-  const ownFits = own ? fits(own.spend, ownerPrefix(input.owner), own.limitUsd) : sql`true`;
-  const siteFits = fits(siteDailySpendQuery(), ALL_RESERVATIONS, SITE_DAILY_BUDGET_USD);
+  const micros = toMicros(input.estimatedCostUsd);
+  const ownFits = own ? fitsSql(own.spend, ownerPrefix(input.owner), micros, own.limitUsd) : sql`true`;
+  const siteFits = fitsSql(siteDailySpendQuery(), ALL_RESERVATIONS, micros, SITE_DAILY_BUDGET_USD);
   const freeFits = input.free
-    ? fits(siteFreeDailySpendQuery(), ALL_RESERVATIONS, SITE_DAILY_BUDGET_USD * SITE_FREE_SHARE, FREE_SUFFIX)
+    ? fitsSql(siteFreeDailySpendQuery(), ALL_RESERVATIONS, micros, SITE_DAILY_BUDGET_USD * SITE_FREE_SHARE, FREE_SUFFIX)
     : sql`true`;
   return [
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${ALL_RESERVATIONS}, 0))`,
@@ -132,7 +136,7 @@ async function reserve(input: { owner: string; own: OwnBudget; free: boolean; es
   const [, { rows }] = await db.batch([db.execute(lock), db.execute(insert)]);
   const fits = rows[0] as { own_fits: boolean; site_fits: boolean; free_fits: boolean };
   // The owner's own limit first: it is the one that lasts longer.
-  if (!fits.own_fits) return { allowed: false, reason: budgetRefusalMessage(), reservation: null };
+  if (!fits.own_fits) return { allowed: false, reason: input.own?.refusal ?? budgetRefusalMessage(), reservation: null };
   if (!fits.site_fits || !fits.free_fits) {
     const share = fits.site_fits ? SITE_FREE_SHARE : 1;
     console.error(JSON.stringify({ event: "cost_budget.site_daily_reached", limitUsd: SITE_DAILY_BUDGET_USD, share }));
@@ -160,21 +164,42 @@ async function reserveUnlessDown(getInput: () => Promise<Parameters<typeof reser
 
 /**
  * Called before each model call, next to checkTokenBudget. `userId` is null for a guest, who has no
- * budget of their own.
+ * budget of their own. `mode` is the one that answers: it matters during a trial only.
  */
 export async function reserveDollarBudget(
   userId: string | null,
   tier: UserTier,
   estimatedCostUsd: number,
+  mode: ChatMode = "fast",
 ): Promise<BudgetReservationResult> {
   return reserveUnlessDown(async () => {
     if (userId === null) return { owner: "guest", own: null, free: true, estimatedCostUsd };
-    const limitUsd = getMonthlyBudgetUsd(await resolveBudgetPlan(userId, tier));
+    const { plan, spend } = await resolveAccountBudget(userId, tier);
+    // Two messages at once can both pass hasTrialBudgetFor: the next one goes on in Fast mode.
+    const refusal = plan === "trial" && mode !== "fast" ? TRIAL_PRO_USED_TEXT : undefined;
     // An account named in the server's settings is paid for siteFreeDailySpendQuery, even when its
     // tier was read without its e-mail (Autopilot).
     const free = tier === "free" && !(await isListedAsPaid(userId));
-    return { owner: `user:${userId}`, own: { spend: monthlySpendQuery(userId), limitUsd }, free, estimatedCostUsd };
+    return { owner: `user:${userId}`, own: { spend, limitUsd: getCallLimitUsd(plan, mode), refusal }, free, estimatedCostUsd };
   });
+}
+
+/**
+ * False when the account is on its trial and the trial's own line has no room for this call in Think
+ * or Pro mode: the message is then answered in Fast mode. Read-only; reserveDollarBudget decides.
+ */
+export async function hasTrialBudgetFor(mode: ChatMode, userId: string, tier: UserTier, estimatedCostUsd: number): Promise<boolean> {
+  if (mode === "fast" || tier !== "pro") return true;
+  try {
+    const { plan, spend } = await resolveAccountBudget(userId, tier);
+    if (plan !== "trial") return true;
+    const fits = fitsSql(spend, ownerPrefix(`user:${userId}`), toMicros(estimatedCostUsd), getCallLimitUsd(plan, mode));
+    const { rows } = await db.execute(sql`SELECT ${fits} AS fits`);
+    return (rows[0] as { fits: boolean }).fits;
+  } catch (error) {
+    logReservationError("cost_budget.read_failed", error);
+    return true;
+  }
 }
 
 /** Like reserveDollarBudget, for the CLI and its own budget. */

@@ -48,6 +48,7 @@ import { DeleteAccount, DeletionProblemNotice } from "@/components/settings/Dele
 import { deleteAccount } from "@/lib/account/delete-account";
 import { beforeAccountDeletion, willRenew } from "@/lib/account/deletion";
 import { deletionProblem } from "@/lib/account/deletion-messages";
+import { trialUsedKey } from "@/lib/auth/trial-used";
 import { auth as appAuth } from "@/lib/auth/server";
 import { signOutToLogin } from "@/lib/auth/sign-out";
 
@@ -121,6 +122,7 @@ describe("POST /api/auth/delete-user", () => {
     expect(store.user).toHaveLength(0);
     expect(store.session).toHaveLength(0);
     expect(store.account).toHaveLength(0);
+    expect(mocks.deleteUserById).toHaveBeenCalledWith(expect.any(String), trialUsedKey("test@example.com"));
   });
 
   it("then deletes the email requests and the limit counters, which have no foreign key", async () => {

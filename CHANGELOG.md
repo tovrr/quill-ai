@@ -41,8 +41,7 @@ of these is in production once merged.
   through `@ai-sdk/mcp` (`src/lib/extensions/mcp-client.ts`), with caps on tools, pages, schema
   size and time. The catalogue lists the vendors' real endpoints; OAuth-only servers (Slack,
   Notion) are left out until OAuth is wired (#141, #144)
-- `ROADMAP.md` rewritten around the goal of 10 paying users before 2027-01-31; the August roadmap
-  and to-do list moved to `docs/archive/` (#145)
+- Planning documents reorganised (#145)
 
 ### Fixed
 - Chat bullets and several pages showed mojibake (`â€¢`, `â€”`); a test now fails if it comes

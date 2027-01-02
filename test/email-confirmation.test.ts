@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   getUserEntitlementByUserId: vi.fn(),
   getConfirmedEmailByUserId: vi.fn(),
   updateUserEntitlement: vi.fn(),
+  isTrialUsed: vi.fn(),
 }));
 const pending = vi.hoisted(() => [] as Array<() => Promise<void>>);
 const checkRateLimit = vi.hoisted(() => vi.fn());
@@ -16,6 +17,7 @@ vi.mock("@/lib/observability/rate-limit", () => ({ checkRateLimit, peekRateLimit
 
 import { beforeConfirmationResend, MAX_EMAILS_PER_DAY, sendEmailConfirmation } from "@/lib/auth/email-confirmation";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { trialUsedKey } from "@/lib/auth/trial-used";
 import { NEW_ACCOUNTS } from "@/lib/auth/sign-in-limits";
 import { EMAILS_PER_DAY } from "@/lib/email/send";
 
@@ -51,6 +53,30 @@ describe("the free trial", () => {
     const after = await resolveUserEntitlements(user);
     expect(after).toMatchObject({ canUsePaidModes: true, trialDaysLeft: 7 });
     expect(after.confirmEmail).toBeUndefined();
+  });
+
+  it("is given once per address", async () => {
+    db.getConfirmedEmailByUserId.mockResolvedValue(" Ana@Example.com");
+    db.isTrialUsed.mockImplementation(async (key) => key === trialUsedKey("ana@example.com"));
+    db.createUserEntitlement.mockImplementation(async (row) => ({ trialStartedAt: null, trialEndsAt: null, ...row }));
+    const result = await resolveUserEntitlements(user);
+    expect(result).toEqual({ canUsePaidModes: false, planLabel: "Free", source: "db", trialUsed: true });
+    expect(db.createUserEntitlement).toHaveBeenCalledExactlyOnceWith({ userId: "u1", plan: "free", status: "expired" });
+  });
+
+  it("is neither given nor refused for good while the database does not say", async () => {
+    db.getConfirmedEmailByUserId.mockResolvedValue(user.email);
+    db.isTrialUsed.mockRejectedValue(new Error("database down"));
+    expect((await resolveUserEntitlements(user)).canUsePaidModes).toBe(false);
+    expect(db.createUserEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("is remembered without the address, and differently with another secret", () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "one");
+    const key = trialUsedKey("ana@example.com");
+    expect(key).toMatch(/^trial-used:[0-9a-f]{64}$/);
+    vi.stubEnv("BETTER_AUTH_SECRET", "two");
+    expect(trialUsedKey("ana@example.com")).not.toBe(key);
   });
 
   it("goes on for an account that already has it", async () => {

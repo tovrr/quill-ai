@@ -23,6 +23,7 @@ import { ACTIVE_WORKFLOW_LIMITS } from "@/lib/autopilot/active-limit";
 import { detectBuildIntent } from "@/lib/chat/build-intent";
 import { detectResearchIntent } from "@/lib/chat/research-intent";
 import { AGENT_ACTIONS_RETENTION_DAYS } from "@/lib/data/agent-actions";
+import { THEMES } from "@/lib/themes/catalog";
 import { FR } from "@/lib/i18n/fr";
 import { CHECKOUT_FR, HERO_FR } from "@/lib/i18n/site-client-fr";
 import { SITE_FR } from "@/lib/i18n/site-fr";
@@ -43,8 +44,8 @@ const PAGES = [
   { en: "/changelog", fr: "/fr/changelog", English: ChangelogPage, French: FrenchChangelogPage, metadata: changelogMetadata, frenchMetadata: frenchChangelogMetadata },
 ];
 const url = (path: string) => `https://nirlo.app${path === "/" ? "" : path}`;
-/** The same word in both languages. */
-const SAME = new Set(Object.entries({ ...FR, ...SITE_FR, ...HERO_FR }).flatMap(([en, fr]) => (en === fr ? [en] : [])));
+/** The same word in both languages, and the names of the themes. */
+const SAME = new Set([...Object.entries({ ...FR, ...SITE_FR, ...HERO_FR }).flatMap(([en, fr]) => (en === fr ? [en] : [])), ...THEMES.map((theme) => theme.name)]);
 
 /** The link of the footer on a phone, where "Documentation" does not fit. */
 const SHORT_DOCS = "Docs";
