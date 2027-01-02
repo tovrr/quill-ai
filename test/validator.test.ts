@@ -138,6 +138,21 @@ describe("validateGeneratedModule: packages of a React app", () => {
     ]);
   });
 
+  it("accepts from uuid only what the preview has", async () => {
+    const check = async (code: string) => (await validateGeneratedModule({ "src/a.jsx": code }, true)).issues?.map(({ message }) => message);
+    for (const code of ['import { v4 as id, validate } from "uuid";\nid(validate);', 'import { v1 } from "uuid";\nexport { v7 } from "uuid";\nexport const a = <b>{v1()}</b>;']) {
+      expect(await check(code), code).toEqual([]);
+    }
+    for (const code of [
+      'import { v5 } from "uuid";\nv5();',
+      'import { v4, NIL as none } from "uuid";\nv4(none);',
+      'import uuid from "uuid";\nuuid();',
+      'import * as uuid from "uuid";\nuuid.v5();',
+      'import { v4 } from "uuid";\nv4(import("uuid"));',
+      'export { parse } from "uuid";',
+    ]) expect(await check(code), code).toEqual(['The preview has only these names of "uuid", imported by name: v1, v4, v7, validate']);
+  });
+
   it("leaves alone what is imported for its types only", async () => {
     const code = [
       'import type { Variants } from "framer-motion";',
@@ -166,6 +181,14 @@ describe("validateGeneratedModule: a Next.js project", () => {
       "src/lib/a.ts": "export const a = 1;",
     });
     expect(issues?.map(({ file, message }) => [file, /metadata|@\/[\w/]+/.exec(message)?.[0]])).toEqual([["app/layout.tsx", "metadata"], ["app/layout.tsx", "@/lib/utils"]]);
+  });
+
+  it("reports a page that exports metadata and needs the browser, with the directive or without", async () => {
+    const page = "export const metadata = { title: 1 };\n";
+    for (const code of [`${page}useState(1);`, `${page}export default () => <p onScroll={f} />;`, `"use client";\n${page}useCart();`]) {
+      expect((await check({ "app/page.tsx": code })).issues?.map(({ message }) => message.includes("metadata")), code).toEqual([true]);
+    }
+    for (const code of [page, `${page}// useState(1)`, `${page}const t = useTranslations("home");`]) expect(await check({ "app/page.tsx": code }), code).toMatchObject({ success: true });
   });
 
   it("does not guess the folder of an alias of its own", async () => {

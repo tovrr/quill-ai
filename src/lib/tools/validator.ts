@@ -1,7 +1,7 @@
 import path from "path";
 import type TypeScript from "typescript";
 
-import { isClientFile } from "@/lib/builder/next-project";
+import { isClientFile, needsClient } from "@/lib/builder/next-project";
 
 type FileMap = Record<string, string>;
 
@@ -107,15 +107,33 @@ function jsonIssue(file: string, content: string): ValidationIssue | null {
 }
 
 /** The packages the React preview has (react-preview-html.ts). */
-const PREVIEW_PACKAGES = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "uuid"]);
+const PREVIEW_PACKAGES = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime"]);
+/** What its own "uuid" exports. */
+const PREVIEW_UUID = new Set(["v1", "v4", "v7", "validate"]);
 const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec))\.[cm]?[jt]sx?$/i;
+
+/** Whether every import of uuid in the file takes, by name, what the preview has. */
+function uuidWorks(ts: typeof TypeScript, code: string, count: number): boolean {
+  if (count === 0) return true;
+  const named = ts.createSourceFile("app.js", code, ts.ScriptTarget.ESNext).statements.filter((statement) => {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
+    if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== "uuid") return false;
+    if (ts.isImportDeclaration(statement) && statement.importClause?.name) return false;
+    const list = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : statement.exportClause;
+    if (!list || (!ts.isNamedImports(list) && !ts.isNamedExports(list))) return false;
+    return [...list.elements].every((element) => PREVIEW_UUID.has((element.propertyName ?? element.name).text));
+  });
+  return named.length === count;
+}
 
 /** The packages and the path aliases a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
 function packageIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
   if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
   // Read from the output: an import of types only is gone there, as it is in the preview.
-  const names = ts.preProcessFile(transpile(ts, file, content).outputText, true, true).importedFiles.map((ref) => ref.fileName);
-  const unknown = [...new Set(names)];
+  const output = transpile(ts, file, content).outputText;
+  const names = ts.preProcessFile(output, true, true).importedFiles.map((ref) => ref.fileName);
+  const hasUuid = uuidWorks(ts, output, names.filter((name) => name === "uuid").length);
+  const unknown = [...new Set(names)].filter((name) => name !== "uuid" || !hasUuid);
   const aliases = unknown
     .filter((name) => /^(?:[@~]?\/|#)/.test(name))
     .map((name) => ({ file, kind: "import" as const, message: `The preview has no alias for "${name}": import the file by its relative path` }));
@@ -124,7 +142,10 @@ function packageIssues(ts: typeof TypeScript, file: string, content: string): Va
     .map((name) => ({
       file,
       kind: "import" as const,
-      message: `The preview has no package "${name}": write what it does in the files of the app`,
+      message:
+        name === "uuid"
+          ? `The preview has only these names of "uuid", imported by name: ${[...PREVIEW_UUID].join(", ")}`
+          : `The preview has no package "${name}": write what it does in the files of the app`,
     }));
   return [...aliases, ...packages];
 }
@@ -169,6 +190,9 @@ function nextIssues(ts: typeof TypeScript, file: string, content: string, files:
   const issues: ValidationIssue[] = [];
   if (isClientFile(content) && /^export const metadata\b/m.test(content)) {
     issues.push({ file, kind: "import", message: 'A file with "use client" cannot export metadata: move the client code to a component of its own' });
+  }
+  if (!isClientFile(content) && /^export const metadata\b/m.test(content) && needsClient(content)) {
+    issues.push({ file, kind: "import", message: 'This file exports metadata and needs "use client": move the client code to a component of its own' });
   }
   // Other folders than these two need a tsconfig.json that says so.
   const config = files.get("tsconfig.json") ?? files.get("jsconfig.json") ?? "";

@@ -60,6 +60,21 @@ describe("completeNextProject", () => {
     expect(missingImports(plain)).toEqual([{ file: "app/layout.tsx", spec: "./globals.css", target: "app/globals.css" }]);
   });
 
+  it("never puts the base styles of Tailwind in a CSS module", () => {
+    const sheet = ".a { color: red }";
+    const tailwind = pkg({ tailwindcss: "^3.4.0" });
+    const alone = completeNextProject({ "package.json": tailwind, "app/Home.module.css": sheet, "app/page.tsx": 'import s from "./Home.module.css";' });
+    expect(alone["app/Home.module.css"]).toBe(sheet);
+
+    const withLayout = completeNextProject({ "package.json": tailwind, "app/Home.module.css": sheet, "app/layout.tsx": 'import "./globals.css";' });
+    expect(withLayout["app/Home.module.css"]).toBe(sheet);
+    expect(withLayout["app/globals.css"]).toContain("@tailwind base;");
+
+    const other = completeNextProject({ "package.json": tailwind, "app/Home.module.css": sheet, "app/main.css": "a {}" });
+    expect(other["app/Home.module.css"]).toBe(sheet);
+    expect(other["app/main.css"]).toContain("@tailwind base;");
+  });
+
   it("finds the relative imports that lead nowhere, and only them", () => {
     const code = 'import a from "./a";\nimport {\n  b,\n} from "../lib/b.js";\nexport { c } from "./c";\nimport d from "./gone";\nimport e from "next/link";\n// import "./f";\nconst g = \'import "./g"\';';
     const files = { "app/page.tsx": code, "app/a/index.tsx": "", "lib/b.ts": "", "app/c.jsx": "" };
@@ -98,6 +113,11 @@ describe("completeNextProject", () => {
       expect(code(text)).toBe(`"use client";\n\n${text}`);
     }
     expect(code('"use client";\nexport const metadata = {};')).toBe("export const metadata = {};");
+    // A hook of the project, or any handler, may need the directive: the model moves the code, not us.
+    for (const text of ["useCart();", "const a = useMemo(() => 1, []);", "const [a, go] = useTransition();", "const b = use(Cart);", "<div onScroll={f} />", "<Player onEnded={f} />"]) {
+      const page = `"use client";\nexport const metadata = {};\n${text}`;
+      expect(code(page)).toBe(page);
+    }
     // Next.js refuses these in a client file, or the file is fine as it is.
     for (const text of ['export const metadata = {};\nuseState(1);', "export default async function Page() { return <a onClick={x} />; }", '// Home\n"use client";\nuseState(1);', "// useState(1)\n/**\n * useEffect(() => {})\n */\nexport default () => null;", PAGE]) {
       expect(code(text)).toBe(text);

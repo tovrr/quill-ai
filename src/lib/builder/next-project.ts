@@ -33,7 +33,9 @@ const LAST_VERSIONS: Versions = { "react-animate-on-scroll": "^2.1.9" };
 
 /** What runs in the browser only: a hook, an event handler, an animation. */
 const CLIENT_CODE =
-  /\buse(?:State|Effect|LayoutEffect|Ref|Reducer|Context|Router|Pathname|SearchParams)\s*(?:<[^()\n]{0,200}>)?\(|\bcreateContext\b|["']framer-motion["']|\son(?:Click|Change|Submit|Input|KeyDown|MouseEnter|MouseLeave|Blur|Focus)=\{/;
+  /\buse(?:State|Effect|LayoutEffect|Ref|Reducer|Context|Transition|DeferredValue|Router|Pathname|SearchParams)\s*(?:<[^()\n]{0,200}>)?\(|\bcreateContext\b|["']framer-motion["']|\son(?:Click|Change|Submit|Input|KeyDown|MouseEnter|MouseLeave|Blur|Focus|Scroll)=\{/;
+/** What may need the browser: any hook, the project's own too, and any event handler. */
+const MAYBE_CLIENT_CODE = /\buse(?:[A-Z]\w*)?\s*[<(]|\bon[A-Z]\w*\s*=/;
 /** What a client file may not hold. */
 const SERVER_CODE =
   /\bexport\s+(?:const\s+(?:metadata|viewport|dynamic|revalidate)\b|(?:async\s+)?function\s+generate\w+|default\s+async\b)|["']use server["']|["'](?:server-only|next\/headers|(?:node:)?fs(?:\/promises)?)["']/;
@@ -58,11 +60,14 @@ const BROKEN_DIRECTIVE = /^\s*use client["']\s*;?/;
 /** Without the lines that are only a comment. */
 const withoutComments = (code: string) => code.replace(/^[ \t]*(?:\/\/|\*[ \t]).*$/gm, "");
 
+/** Whether the code runs in the browser only, whatever the file says. */
+export const needsClient = (code: string) => CLIENT_CODE.test(withoutComments(code));
+
 function withClientDirective(code: string): string {
   const mended = code.replace(BROKEN_DIRECTIVE, '"use client";');
   const active = withoutComments(mended);
   // Next.js refuses metadata in a client file, and this one has no need to be one.
-  if (isClientFile(mended) && /^export const metadata\b/m.test(mended) && !CLIENT_CODE.test(active)) {
+  if (isClientFile(mended) && /^export const metadata\b/m.test(mended) && !CLIENT_CODE.test(active) && !MAYBE_CLIENT_CODE.test(active)) {
     return mended.replace(/["']use client["']\s*;?\s*/, "");
   }
   if (isClientFile(mended) || !CLIENT_CODE.test(active) || SERVER_CODE.test(active)) return mended;
@@ -71,13 +76,16 @@ function withClientDirective(code: string): string {
 
 const importsOf = (code: string) => [...code.matchAll(/\b(?:from|import)\s*(?:\(\s*)?["']([^"'\n]+)["']/g)].map(([, name]) => name);
 
+/** A CSS module takes only its own class names: the base styles of Tailwind in it stop the build. */
+const isGlobalStyles = (path: string) => /(?<!\.module)\.css$/.test(path);
+
 /** The style sheet of a Tailwind project that imports one and has none: the build stops on it. */
 function missingStyles(files: Files, versions: Versions): Files {
   const postcss = Object.entries(files).find(([path]) => path.startsWith("postcss.config."))?.[1];
   const hasConfig = Object.keys(files).some((path) => path.startsWith("tailwind.config."));
   const hasV4Plugin = Boolean(versions["@tailwindcss/postcss"]);
-  if ((!versions.tailwindcss && !hasV4Plugin && !hasConfig) || Object.keys(files).some((path) => path.endsWith(".css"))) return {};
-  const sheet = missingImports(files).find(({ target }) => /(?<!\.module)\.css$/.test(target));
+  if ((!versions.tailwindcss && !hasV4Plugin && !hasConfig) || Object.keys(files).some((path) => isGlobalStyles(path))) return {};
+  const sheet = missingImports(files).find(({ target }) => isGlobalStyles(target));
   if (!sheet) return {};
   // A tailwind.config file is how version 3 is set up.
   const major = /\d+/.exec(versions.tailwindcss ?? "")?.[0] ?? (hasConfig && !hasV4Plugin ? "3" : "4");
@@ -108,7 +116,7 @@ function tailwindSetup(files: Files, versions: Versions): { files: Files; packag
     added["tailwind.config.mjs"] =
       'export default {\n  content: ["./{app,src,components,pages,lib}/**/*.{js,jsx,ts,tsx,mdx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n';
   }
-  const main = styles.find(([path]) => /(?:^|\/)globals?\.css$/.test(path)) ?? styles[0];
+  const main = styles.find(([path]) => /(?:^|\/)globals?\.css$/.test(path)) ?? styles.find(([path]) => isGlobalStyles(path));
   if (!hasDirectives && main) {
     // An @import must stay before every other rule.
     const [imports] = /^(?:\s|\/\*[\s\S]*?\*\/|@(?:import|charset)[^\n]*;[ \t]*(?=\n|$))*/.exec(main[1]) ?? [""];

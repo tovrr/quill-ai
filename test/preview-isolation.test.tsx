@@ -97,6 +97,8 @@ describe("isolated preview of generated pages", () => {
     );
     expect(modules).toHaveLength(4);
     expect(modules.find((code) => code.includes("v4 as v1"))).toContain("crypto.randomUUID()");
+    // The validator refuses any other name (PREVIEW_UUID).
+    expect(modules.join()).toContain("export { v4, v4 as v1, v4 as v7, validate };");
     const app = modules.findIndex((code) => code.includes('import React from "react"'));
     expect(modules[app]).toMatch(/import \{ v4 \} from "blob:[01]"/);
     expect(modules[app]).toMatch(/import "blob:[01]"/);
