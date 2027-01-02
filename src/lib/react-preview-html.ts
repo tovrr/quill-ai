@@ -49,6 +49,13 @@ function getBundleEntry(files: Record<string, string>, preferred?: string): stri
   return fallbackSource ?? null;
 }
 
+/** The model imports uuid whatever the instructions say: the preview has its own, made by the browser. Every version is a random one: a v7 is not in the order of time here. */
+const UUID_MODULE = [
+  "const v4 = () => crypto.randomUUID();",
+  "const validate = (id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);",
+  "export { v4, v4 as v1, v4 as v7, validate };",
+].join("\n");
+
 const MOUNTS = /\b(?:createRoot|hydrateRoot)\b/;
 
 /** The file to run, and whether it only exports the app: the preview then shows its default export. */
@@ -159,6 +166,10 @@ export function generatePreviewHtml(
       };
 
       const moduleUrlCache = new Map();
+      const uuidUrl = () => {
+        if (!moduleUrlCache.has("uuid")) moduleUrlCache.set("uuid", URL.createObjectURL(new Blob([${toEmbeddedJson(UUID_MODULE)}], { type: "text/javascript" })));
+        return moduleUrlCache.get("uuid");
+      };
 
       const dirname = (path) => {
         const idx = path.lastIndexOf("/");
@@ -199,6 +210,7 @@ export function generatePreviewHtml(
 
       const rewriteImports = (code, fromPath) => {
         const rewriteSpecifier = (spec) => {
+          if (spec === "uuid") return uuidUrl();
           if (!spec.startsWith(".")) return spec;
           return toModuleUrl(resolveFile(fromPath, spec));
         };

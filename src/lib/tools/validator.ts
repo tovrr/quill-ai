@@ -1,6 +1,8 @@
 import path from "path";
 import type TypeScript from "typescript";
 
+import { isClientFile, needsClient } from "@/lib/builder/next-project";
+
 type FileMap = Record<string, string>;
 
 export type ValidationIssue = {
@@ -106,14 +108,32 @@ function jsonIssue(file: string, content: string): ValidationIssue | null {
 
 /** The packages the React preview has (react-preview-html.ts). */
 const PREVIEW_PACKAGES = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime"]);
+/** What its own "uuid" exports. */
+const PREVIEW_UUID = new Set(["v1", "v4", "v7", "validate"]);
 const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec))\.[cm]?[jt]sx?$/i;
+
+/** Whether every import of uuid in the file takes, by name, what the preview has. */
+function uuidWorks(ts: typeof TypeScript, code: string, count: number): boolean {
+  if (count === 0) return true;
+  const named = ts.createSourceFile("app.js", code, ts.ScriptTarget.ESNext).statements.filter((statement) => {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
+    if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== "uuid") return false;
+    if (ts.isImportDeclaration(statement) && statement.importClause?.name) return false;
+    const list = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : statement.exportClause;
+    if (!list || (!ts.isNamedImports(list) && !ts.isNamedExports(list))) return false;
+    return [...list.elements].every((element) => PREVIEW_UUID.has((element.propertyName ?? element.name).text));
+  });
+  return named.length === count;
+}
 
 /** The packages and the path aliases a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
 function packageIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
   if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
   // Read from the output: an import of types only is gone there, as it is in the preview.
-  const names = ts.preProcessFile(transpile(ts, file, content).outputText, true, true).importedFiles.map((ref) => ref.fileName);
-  const unknown = [...new Set(names)];
+  const output = transpile(ts, file, content).outputText;
+  const names = ts.preProcessFile(output, true, true).importedFiles.map((ref) => ref.fileName);
+  const hasUuid = uuidWorks(ts, output, names.filter((name) => name === "uuid").length);
+  const unknown = [...new Set(names)].filter((name) => name !== "uuid" || !hasUuid);
   const aliases = unknown
     .filter((name) => /^(?:[@~]?\/|#)/.test(name))
     .map((name) => ({ file, kind: "import" as const, message: `The preview has no alias for "${name}": import the file by its relative path` }));
@@ -122,7 +142,10 @@ function packageIssues(ts: typeof TypeScript, file: string, content: string): Va
     .map((name) => ({
       file,
       kind: "import" as const,
-      message: `The preview has no package "${name}": write what it does in the files of the app`,
+      message:
+        name === "uuid"
+          ? `The preview has only these names of "uuid", imported by name: ${[...PREVIEW_UUID].join(", ")}`
+          : `The preview has no package "${name}": write what it does in the files of the app`,
     }));
   return [...aliases, ...packages];
 }
@@ -161,6 +184,33 @@ function importIssues(ts: typeof TypeScript, file: string, content: string, file
   return issues;
 }
 
+/** What stops a Next.js project and that no syntax check sees. */
+function nextIssues(ts: typeof TypeScript, file: string, content: string, files: Map<string, string>): ValidationIssue[] {
+  if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
+  const issues: ValidationIssue[] = [];
+  if (isClientFile(content) && /^export const metadata\b/m.test(content)) {
+    issues.push({ file, kind: "import", message: 'A file with "use client" cannot export metadata: move the client code to a component of its own' });
+  }
+  if (!isClientFile(content) && /^export const metadata\b/m.test(content) && needsClient(content)) {
+    issues.push({ file, kind: "import", message: 'This file exports metadata and needs "use client": move the client code to a component of its own' });
+  }
+  // Other folders than these two need a tsconfig.json that says so.
+  const config = files.get("tsconfig.json") ?? files.get("jsconfig.json") ?? "";
+  const ownAlias = /"@\/\*"\s*:\s*\[\s*"(?!(?:\.\/)?(?:src\/)?\*")/.test(config);
+  if (ownAlias) return issues;
+  // An import that the file never uses stops Next.js too. One of types only does not.
+  const code = content.replace(/^import\s+type\s[^;"']{0,2000}["'][^"'\n]*["'];?/gm, "");
+  for (const { fileName } of ts.preProcessFile(code, true, true).importedFiles) {
+    if (!fileName.startsWith("@/")) continue;
+    const name = fileName.slice(2);
+    const found = [name, `src/${name}`].some((path) =>
+      [path, ...RESOLVE_EXTENSIONS.flatMap((ext) => [path + ext, `${path}/index${ext}`, path.replace(/\.jsx?$/, ext)])].some((candidate) => files.has(candidate)),
+    );
+    if (!found) issues.push({ file, kind: "import", message: `Import "${fileName}" matches no file of the project` });
+  }
+  return issues;
+}
+
 function result(issues: ValidationIssue[], checkedFiles: number): ValidationResult {
   if (issues.length === 0) return { success: true, exitCode: 0, issues: [], checkedFiles };
   const shown = issues.slice(0, VALIDATION_LIMITS.maxIssues);
@@ -175,7 +225,7 @@ function result(issues: ValidationIssue[], checkedFiles: number): ValidationResu
  * Checks a generated bundle in memory: safe paths, size limits, the syntax of every script
  * (TS, TSX, JS, JSX, ESM), JSON files, relative imports that point at a missing file, and a
  * default export that is defined nowhere. With `isReactApp`, also the packages that the preview
- * lacks. It writes nothing to disk and starts no process. It does not check types.
+ * lacks; for a Next.js project, "@/" imports without a file and metadata in a client file. It writes nothing to disk and starts no process. It does not check types.
  */
 export async function validateGeneratedModule(input: FileMap, isReactApp = false): Promise<ValidationResult> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -211,10 +261,12 @@ export async function validateGeneratedModule(input: FileMap, isReactApp = false
   const ts = await loadTypeScript();
   const names = new Set(files.keys());
   const issues: ValidationIssue[] = [];
+  const isNext = !isReactApp && /"next"\s*:/.test(files.get("package.json") ?? "");
   for (const [file, content] of files) {
     if (SCRIPT.test(file)) {
       issues.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
       if (isReactApp) issues.push(...packageIssues(ts, file, content));
+      if (isNext) issues.push(...nextIssues(ts, file, content, files));
       const undefinedExport = exportIssue(file, content);
       if (undefinedExport) issues.push(undefinedExport);
     } else if (/\.json$/i.test(file)) {
@@ -223,6 +275,55 @@ export async function validateGeneratedModule(input: FileMap, isReactApp = false
     }
   }
   return result(issues, files.size);
+}
+
+const PAGE_FILE = "index.html";
+/** A comment, so that a script inside one is left out, or a script. */
+const COMMENT_OR_SCRIPT = /<!--|<script\b/gi;
+const SCRIPT_END = /<\/script>/gi;
+const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
+
+/**
+ * Checks the syntax of the scripts written in a page. One wrong quote, such as 'Format d'email',
+ * stops the whole script: the page shows, and nothing in it answers.
+ */
+export async function validatePageScripts(html: string): Promise<ValidationResult> {
+  if (Buffer.byteLength(html, "utf8") > VALIDATION_LIMITS.maxFileBytes) return result([], 0);
+  const ts = await loadTypeScript();
+  const issues: ValidationIssue[] = [];
+  let lines = 0;
+  let counted = 0;
+  for (let at = 0; ; ) {
+    COMMENT_OR_SCRIPT.lastIndex = at;
+    const match = COMMENT_OR_SCRIPT.exec(html);
+    if (!match) break;
+    if (match[0] === "<!--") {
+      at = html.indexOf("-->", match.index + 4) + 3;
+      if (at < 3) break;
+      continue;
+    }
+    const start = html.indexOf(">", match.index) + 1;
+    SCRIPT_END.lastIndex = start;
+    const end = start > 0 ? SCRIPT_END.exec(html) : null;
+    if (!end) break;
+    at = SCRIPT_END.lastIndex;
+    const attributes = html.slice(match.index, start);
+    const code = html.slice(start, end.index);
+    if (!code.trim() || /\bsrc\s*=/i.test(attributes)) continue;
+    const type = SCRIPT_TYPE.exec(attributes)?.[1];
+    if (type && !/^(?:module|(?:text|application)\/(?:java|ecma)script)$/i.test(type)) continue;
+    // An issue then gives its line in the page.
+    lines += html.slice(counted, start).split("\n").length - 1;
+    counted = start;
+    const before = lines;
+    try {
+      // The name decides how the code is read: plain JavaScript.
+      issues.push(...syntaxIssues(ts, "page.js", code).map((issue) => ({ ...issue, file: PAGE_FILE, line: (issue.line ?? 1) + before })));
+    } catch {
+      // Code too deep for the compiler to read: nothing is known about it.
+    }
+  }
+  return result(issues, 1);
 }
 
 const validator = { validateGeneratedModule };

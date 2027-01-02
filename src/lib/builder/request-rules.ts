@@ -6,7 +6,18 @@ export const REQUEST_FIDELITY_RULES = [
   "- Include every element the request names, with its real behaviour: a counter counts, a form checks its fields, a tab switches. In a page, put that logic in inline <script> code.",
   "- When the request says what the artifact contains, build exactly that, even for a landing page: no extra menu, features, pricing, testimonials or footer. A short request gets a short page.",
   "- Only when the request leaves the content open, choose the sections yourself.",
+  "- Every button and link does what its label says: it scrolls to a section, opens a form, changes the data or shows a message.",
+  "- Messages and questions appear inside the page: the preview does not open the browser's own alert, confirm and prompt boxes.",
+  "- In the code, a text with an apostrophe goes in double quotes.",
   "- When the request changes an existing artifact, keep the parts it does not mention.",
+].join("\n");
+
+/** For a new creation, in the instructions of every pass. The checks of fact-labels.ts keep its labels. */
+export const NAME_RULE = [
+  "The creation is about the user's own project, not about you: never give it your name. For its name:",
+  "- Use the name the user gives, in the chat or in a file, exactly as given.",
+  "- A site or a page for a business, a shop, a professional or an organisation whose name the user did not give: its name is unknown. Write the label [Company name] in English, [Nom de l'entreprise] in French, [Bedrijfsnaam] in Dutch, or the same words in the language of the page, everywhere the name goes: logo, title, text, footer. Keep it visible, as it is. Never make up a name, initials, or a web or e-mail address from one.",
+  "- Only an app, a tool, a game, a business the user calls fictional or a demo, or a name the user asks you to find may get a short made-up name that fits the subject.",
 ].join("\n");
 
 /**

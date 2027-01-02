@@ -281,6 +281,18 @@ describe("two-pass builder: facts the user did not give", () => {
     expect(savedHtml()).toBe(LABELLED_HTML);
   });
 
+  it.each([
+    ["label", "A site for my shop", "[Company name]"],
+    ["given name", "A site for my shop\n\nCompany name: Chez Paul", "Chez Paul"],
+  ])("keeps the draft when the rewrite makes up a company name (%s)", async (_case, request, name) => {
+    const named = (value: string) => LABELLED_HTML.replace("Bike repairs", value);
+    modelSays(envelope(named(name)), "- fine", envelope(named("Golden Crust")));
+
+    await run(request);
+
+    expect(savedHtml()).toBe(named(name));
+  });
+
   it("does not pass on the advice to fill the labels", async () => {
     modelSays(envelope(LABELLED_HTML), "- Placeholder values need actual data.\n- `[Phone number]` is missing.\n- The title is too small.", envelope(LABELLED_HTML));
 

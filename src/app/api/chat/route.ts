@@ -29,7 +29,7 @@ import { parseBuilderArtifact } from "@/lib/builder/artifacts";
 import { answerFillsLabels, pageInContext } from "@/lib/builder/open-page";
 import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
-import { FACT_RULES, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
+import { FACT_RULES, NAME_RULE, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
 import { DEFAULT_BUILDER_LOCKS } from "@/lib/builder/artifacts";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
@@ -245,10 +245,6 @@ function buildIterationConstraintsPrompt(locks: BuilderLocks, session: BuilderSe
   return ["Builder iteration context:", ...lines].join("\n");
 }
 
-// The system prompt says who the assistant is, and the model gave that name to the user's page.
-const OWN_NAME_RULE =
-  "The creation is about the user's own project, not about you. When they give no brand name, invent a short fictional one that fits the subject.";
-
 const PAGE_REQUEST_WORDS = ["landing page", "website", "hero", "marketing", "tailwind"];
 const namesPage = (lower: string) => PAGE_REQUEST_WORDS.some((word) => lower.includes(word));
 
@@ -307,7 +303,7 @@ function buildCanvasArtifactPrompt(
           "React app requirements, for type=react-app:",
           "- Provide payload.files with a runnable React app and set payload.entry explicitly.",
           "- The entry file must mount to document.getElementById('root') using react-dom/client.",
-          "- Every import is react, react-dom or a file of payload.files: the preview installs no other package.",
+          "- Every import is react, react-dom or a file of payload.files: the preview installs no other package. An id comes from crypto.randomUUID().",
           "- Draw icons and charts as short inline SVG. Write animations as CSS keyframes and transitions in a CSS file.",
           "- With Tailwind, put the utility classes in className: Nirlo adds their CSS. A CSS file may start with @tailwind and use @apply.",
           "- In JSX, style takes an object, also inside an SVG: style={{ stopColor: 'teal' }}.",
@@ -773,7 +769,7 @@ export async function POST(req: Request) {
       );
 
       const isText = requestedBuilderTarget === "auto" && (canvasIntent.textInCanvas || isFailedText);
-      if (typeRequest && !isText) systemPromptParts.push(OWN_NAME_RULE);
+      if (typeRequest && !isText) systemPromptParts.push(NAME_RULE);
 
       if (failedRequest) systemPromptParts.push(failedBuildPrompt(failedRequest));
       const lastText = textMsgs.at(-1)?.content ?? "";

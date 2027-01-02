@@ -17,6 +17,7 @@ import {
 import {
   analyzeArtifactQuality,
   analyzeBundleReadiness,
+  missingImports,
   parseBuilderArtifact,
   type FileBundleArtifact,
 } from "@/lib/builder/artifacts";
@@ -366,6 +367,9 @@ export function CanvasPanel({
   const bundleReadiness = fileBundle
     ? analyzeBundleReadiness(fileBundle.type, fileBundle.payload.files, fileBundle.payload.entry)
     : null;
+  if (fileBundle?.type === "nextjs-bundle") {
+    bundleReadiness?.errors.push(...missingImports(fileBundle.payload.files).map(({ file, spec }) => `${file}: "${spec}" is missing.`));
+  }
   const isReactApp = fileBundle?.type === "react-app";
   const hasPreview = isHTML || fileBundle?.type === "react-app";
   // The same tab while Nirlo works: a change does not take the preview away.
@@ -842,14 +846,14 @@ export function CanvasPanel({
                     {bundleReadiness.errors.length > 0 && (
                       <ul className="text-xs text-quill-accent-2 space-y-1">
                         {bundleReadiness.errors.slice(0, 3).map((err) => (
-                          <li key={err}>• {err}</li>
+                          <li key={err}>• {systemText(err)}</li>
                         ))}
                       </ul>
                     )}
                     {bundleReadiness.warnings.length > 0 && (
                       <ul className="text-xs text-quill-code-preview-lighter space-y-1">
                         {bundleReadiness.warnings.slice(0, 3).map((warn) => (
-                          <li key={warn}>• {warn}</li>
+                          <li key={warn}>• {systemText(warn)}</li>
                         ))}
                       </ul>
                     )}

@@ -29,6 +29,7 @@ import { approvalQuestion } from "@/lib/autopilot/pending-approvals";
 import { RUN_IN_PROGRESS_MESSAGE, RUN_NOT_RECORDED_MESSAGE, RUNNING_TEXT, runNowToast } from "@/lib/autopilot/run-now";
 import { refuseIfPolicyChanged } from "@/lib/autopilot/tool-policy";
 import { FILE_NOT_SHARED_TEXT, imageNotSharedText } from "@/lib/chat/shared-message";
+import { analyzeBundleReadiness } from "@/lib/builder/artifacts";
 import { answerText, runText, sharedMediaText, systemText } from "@/lib/i18n/system-texts";
 import { SharedMessageBody } from "@/components/agent/SharedMessageBody";
 import { getErrorResponse } from "@/lib/observability/logging";
@@ -76,6 +77,7 @@ const TRANSLATED = [
   "components/agent/TaskInput.tsx",
   "components/agent/ToolApprovalCard.tsx",
   "components/agent/WebSearchOfferCard.tsx",
+  "components/agent/CompanyNameCard.tsx",
   "components/approvals/AgentApprovals.tsx",
   "components/approvals/ApprovalDetail.tsx",
   "components/artifacts/ArtifactPreview.tsx",
@@ -391,6 +393,17 @@ describe("texts that arrive as data", () => {
       ...LOOP_STOP_REASONS.map(buildLoopGuardMessage),
     ];
     for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+  });
+
+  it("translates what the Canvas says of a Next.js project", () => {
+    const found = (files: Record<string, string>) => {
+      const { errors, warnings } = analyzeBundleReadiness("nextjs-bundle", files);
+      return [...errors, ...warnings];
+    };
+    const texts = [...found({}), ...found({ "package.json": "{}" }), ...found({ "package.json": "{" })];
+    expect(new Set(texts).size).toBe(10);
+    for (const text of texts) expect(systemText(FR, text), text).not.toBe(text);
+    expect(systemText(FR, 'app/layout.tsx: "./globals.css" is missing.')).toBe("app/layout.tsx\u00a0: le fichier «\u00a0./globals.css\u00a0» manque.");
   });
 
   it.each([
