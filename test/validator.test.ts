@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveInside, validateGeneratedModule, validatePageScripts, VALIDATION_LIMITS } from "@/lib/tools/validator";
 
 const marker = path.join(os.tmpdir(), `quill-validator-pwned-${process.pid}`);
@@ -294,17 +294,29 @@ describe("validateGeneratedModule: relative imports", () => {
 
 describe("a long script", () => {
   const long = (part: string) => `${part.repeat(Math.floor(120_000 / part.length))}a`;
+  // The work itself, not the wait on a busy machine.
+  let start: NodeJS.CpuUsage;
+  beforeEach(async () => {
+    await validateGeneratedModule({ "a.ts": "export {};" });
+    start = process.cpuUsage();
+  });
+  const workMs = () => {
+    const { user, system } = process.cpuUsage(start);
+    return (user + system) / 1000;
+  };
 
   it("is read in a page", async () => {
     for (const code of [`x = (${long("a,")});`, `${long("a + ")};\nlet b = 'it's';`]) {
       const { success } = await validatePageScripts(`<script type="module">${code}</script>`, { leftMs: 5_000 });
       expect(success).toBe(!code.includes("it's"));
     }
+    expect(workMs()).toBeLessThan(1_500);
   }, 6_000);
 
   it("is not said to take a package that it only takes types from", async () => {
     const code = `import type { Properties } from "csstype";\nexport const a: Properties = (${long("a,").slice(0, 60_000)}a);`;
     expect(await validateGeneratedModule({ "src/a.ts": code }, true, { leftMs: 5_000 })).toMatchObject({ success: true });
+    expect(workMs()).toBeLessThan(1_500);
   }, 6_000);
 
   it("reads a module by its name, and a script with its comments", async () => {

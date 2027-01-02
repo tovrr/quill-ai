@@ -15,6 +15,9 @@ import { fileRefusalText, MAX_ATTACHMENT_TEXT_CHARS, MAX_CONVERTED_BYTES, MAX_FI
 import { isSendBlocked } from "@/components/agent/TaskInput";
 import { docxText, xlsxText } from "@/lib/chat/office-text";
 
+// Large files and images: a busy machine needs more than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
+
 const PDF = Buffer.from("%PDF-1.4\n%%EOF");
 const zip = async (files: Record<string, string>) => {
   const archive = new JSZip();

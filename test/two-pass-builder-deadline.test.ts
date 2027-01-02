@@ -285,9 +285,14 @@ describe("a creation nobody can read", () => {
   });
 
   it("is not started again without the time for it, nor after a first restart", async () => {
-    const late = build([{ text: UNREADABLE, ms: 60 }, { text: UNREADABLE, ms: 60 }, { text: page("Fresh"), ms: 1 }], 170, 0);
+    // The clock moves by a minute at each call: a busy machine changes nothing here.
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const minute = { get text() { now += 60_000; return UNREADABLE; }, ms: 1 };
+    const late = build([minute, minute, { text: page("Fresh"), ms: 1 }], 170_000, 0);
     expect(await finish(late)).toBe(BUILD_FAILED_TEXT);
     expect(late.calls()).toBe(2);
+    clock.mockRestore();
 
     mocks.saveMessage.mockClear();
     const endless = `<quill-artifact>${"PHN2ZyB3".repeat(600)}`;
