@@ -471,12 +471,14 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
 
           <div className="mt-3 flex gap-2">
             <Button
-              onClick={() =>
+              onClick={() => {
+                // Read with the list, at the click: the wait for the session can change it.
+                const ownerId = chatsOwner.current;
                 void openNewChat(sessionRead.current, () => {
-                  handOffChatList(chatsOwner.current, recentChats);
+                  handOffChatList(ownerId, recentChats);
                   navigateTo("/agent");
-                })
-              }
+                });
+              }}
               type="button"
               variant="outline"
               className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"
