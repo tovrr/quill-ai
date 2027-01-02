@@ -194,7 +194,11 @@ function runsInBrowser(ts: typeof TypeScript, file: string, content: string): bo
       if (ts.isIdentifier(called) && needsClient(`${called.text}(`)) return true;
     } else if (ts.isJsxAttribute(node)) {
       if (ts.isIdentifier(node.name) && needsClient(` ${node.name.text}={`)) return true;
-    } else if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly && ts.isStringLiteral(node.moduleSpecifier) && needsClient(`"${node.moduleSpecifier.text}"`)) return true;
+    } else if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const isTypeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly;
+      const from = node.moduleSpecifier;
+      if (!isTypeOnly && from && ts.isStringLiteral(from) && needsClient(`"${from.text}"`)) return true;
+    }
     ts.forEachChild(node, (child) => void nodes.push(child));
   }
   return false;

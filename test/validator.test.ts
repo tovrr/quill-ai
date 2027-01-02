@@ -206,6 +206,7 @@ describe("validateGeneratedModule: a Next.js project", () => {
       "export const Cart = createContext(null);",
       "export default () => <p>useState(0)<a onClick={() => go()} /></p>;",
       'import { motion } from "framer-motion";\nexport default () => <motion.p />;',
+      'export { motion } from "framer-motion";',
     ]) expect((await check({ "app/page.tsx": page(code) })).issues, code).toHaveLength(1);
   });
 
