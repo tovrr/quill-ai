@@ -214,6 +214,33 @@ describe("validatePageScripts", () => {
     ].join("\n");
     expect(await validatePageScripts(page)).toMatchObject({ success: true });
   });
+
+  it("accepts what a browser accepts in a classic script", async () => {
+    for (const script of [
+      "<script>\n<!--\nlet a = 1;\n//-->\n</script>",
+      "<script><!-- hide\nlet a = 1;\n--> end\n</script>",
+      '<script type="text/javascript">const code = 010 + 08; const text = "\\01";</script>',
+      '<script data-when="a > b">let a = 1;</script>',
+      "<script data-when = 'a > b' data-name=it's>let a = 1;</script>",
+    ]) expect(await validatePageScripts(script), script).toMatchObject({ success: true, issues: [] });
+  });
+
+  it("still finds the errors around them, and runs nothing", async () => {
+    for (const script of [
+      "<script><!--\nalert('Format d'email');\n--></script>",
+      "<script>const code = 010; alert('Format d'email');</script>",
+      "<script data-when=\"a > b\">alert('Format d'email');</script>",
+      '<script type="module">const code = 010;</script>',
+    ]) expect((await validatePageScripts(script)).success, script).toBe(false);
+    await validatePageScripts("<script><!--\nglobalThis.pageScriptRan = true;\n--></script>");
+    expect(globalThis).not.toHaveProperty("pageScriptRan");
+  });
+
+  it("reads a long page quickly, whatever its tags hold", async () => {
+    for (const part of ['<script a="', "<script a=", "<script ", "<script>010</script>", '= "', "= "]) {
+      await validatePageScripts(part.repeat(Math.floor(VALIDATION_LIMITS.maxFileBytes / part.length)));
+    }
+  }, 10_000);
 });
 
 describe("validateGeneratedModule: relative imports", () => {

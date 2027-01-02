@@ -1,4 +1,5 @@
 import path from "path";
+import vm from "vm";
 import type TypeScript from "typescript";
 
 import { isClientFile, needsClient } from "@/lib/builder/next-project";
@@ -283,6 +284,30 @@ const COMMENT_OR_SCRIPT = /<!--|<script\b/gi;
 const SCRIPT_END = /<\/script>/gi;
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
 
+/** Where the tag that starts at `from` ends, or 0. A ">" in a quoted attribute does not end it. */
+function tagEnd(html: string, from: number): number {
+  const next = /=\s*(["'])|>/g;
+  next.lastIndex = from;
+  for (let match = next.exec(html); match; match = next.exec(html)) {
+    if (!match[1]) return next.lastIndex;
+    next.lastIndex = html.indexOf(match[1], next.lastIndex) + 1;
+    if (next.lastIndex === 0) break;
+  }
+  return 0;
+}
+
+/**
+ * Whether the engine reads the code as a classic script, which it compiles here and never runs. Such
+ * a script may start with an HTML comment or hold a number like 010, and TypeScript refuses both.
+ */
+function isClassicScript(code: string): boolean {
+  try {
+    return Boolean(new vm.Script(code));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Checks the syntax of the scripts written in a page. One wrong quote, such as 'Format d'email',
  * stops the whole script: the page shows, and nothing in it answers.
@@ -302,7 +327,7 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
       if (at < 3) break;
       continue;
     }
-    const start = html.indexOf(">", match.index) + 1;
+    const start = tagEnd(html, match.index);
     SCRIPT_END.lastIndex = start;
     const end = start > 0 ? SCRIPT_END.exec(html) : null;
     if (!end) break;
@@ -312,6 +337,7 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
     if (!code.trim() || /\bsrc\s*=/i.test(attributes)) continue;
     const type = SCRIPT_TYPE.exec(attributes)?.[1];
     if (type && !/^(?:module|(?:text|application)\/(?:java|ecma)script)$/i.test(type)) continue;
+    if (!/^module$/i.test(type ?? "") && isClassicScript(code)) continue;
     // An issue then gives its line in the page.
     lines += html.slice(counted, start).split("\n").length - 1;
     counted = start;
