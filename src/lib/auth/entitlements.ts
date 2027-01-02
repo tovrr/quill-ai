@@ -37,6 +37,11 @@ function strictEntitlementsEnabled(): boolean {
   return process.env.ENTITLEMENTS_STRICT_MODE === "true";
 }
 
+/** The accounts that the server's settings name, in lower case. */
+export function listedPaidAccounts(): { ids: string[]; emails: string[] } {
+  return { ids: [...parseCsvEnv(process.env.PAID_USER_IDS)], emails: [...parseCsvEnv(process.env.PAID_USER_EMAILS)] };
+}
+
 /**
  * Whether the server's settings name this account (PAID_USER_IDS, PAID_USER_EMAILS). An address
  * counts only once the account has confirmed it. With `email`, the account is read only when that
