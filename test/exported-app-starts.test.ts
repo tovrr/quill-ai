@@ -118,15 +118,16 @@ describe("a project whose paths start with a slash", () => {
 });
 
 describe("withTypeErrorsAllowed", () => {
-  const ALLOWED = "typescript: { ignoreBuildErrors: true },";
+  const ALLOWED = `// Lets "next build" finish despite type errors. Remove the line below to check types again.
+  typescript: { ignoreBuildErrors: true },`;
   const project = (files: Record<string, string>) => ({ "package.json": '{"dependencies":{"next":"^16.0.0"}}', "app/page.tsx": "", ...files });
   const configOf = (name: string, source: string) => withTypeErrorsAllowed<string>(project({ [name]: source }))[name];
 
   it("lets a typed Next.js project build, whatever the form of its config", () => {
     expect(withTypeErrorsAllowed(project({}))["next.config.mjs"]).toContain(ALLOWED);
-    expect(configOf("next.config.mjs", "export default {};")).toBe(`export default {\n  ${ALLOWED}};`);
+    expect(configOf("next.config.mjs", "export default {};")).toBe(`export default {\n  ${ALLOWED}\n};`);
     expect(configOf("next.config.js", "const a = {\n  b: 1,\n};\nmodule.exports = a;")).toBe(`const a = {\n  ${ALLOWED}\n  b: 1,\n};\nmodule.exports = a;`);
-    expect(configOf("next.config.ts", "const a: NextConfig = { b: 1 }\n\nexport default a")).toBe(`const a: NextConfig = {\n  ${ALLOWED} b: 1 }\n\nexport default a`);
+    expect(configOf("next.config.ts", "const a: NextConfig = { b: 1 }\n\nexport default a")).toBe(`const a: NextConfig = {\n  ${ALLOWED}\n b: 1 }\n\nexport default a`);
   });
 
   it("leaves a choice already made, another form and another project as they are", () => {

@@ -19,7 +19,7 @@ const send = (files: Record<string, unknown> = { "a.ts": "1" }, address = "1.2.3
       body: JSON.stringify({ artifactType: "react-app", artifactTitle: "x", files, asScript }),
     }),
   );
-const allowed = { allowed: true, limit: 30, remaining: 29, retryAfterSeconds: 60 };
+const allowed = { allowed: true, limit: 10, remaining: 9, retryAfterSeconds: 60 };
 
 describe("POST /api/export/zip", () => {
   beforeEach(() => {
@@ -32,7 +32,7 @@ describe("POST /api/export/zip", () => {
     const res = await send();
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/zip");
-    expect(mocks.check).toHaveBeenCalledExactlyOnceWith({ key: "export-zip:ip:1.2.3.4", max: 30, windowMs: 60_000 });
+    expect(mocks.check).toHaveBeenCalledExactlyOnceWith({ key: "export-zip:ip:1.2.3.4", max: 10, windowMs: 60_000 });
   });
 
   it("asks to wait past the limit", async () => {
@@ -40,7 +40,7 @@ describe("POST /api/export/zip", () => {
     const res = await send();
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("12");
-    expect(await res.json()).toEqual({ error: "Too many requests. Please retry shortly." });
+    expect(await res.json()).toEqual({ error: "Too many exports in a row. Please try again in a minute." });
   });
 
   it("does not speak of a limit when no counter could answer", async () => {

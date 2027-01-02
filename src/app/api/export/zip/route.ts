@@ -18,8 +18,8 @@ import { createApiRequestContext, logApiCompletion, logApiStart } from "@/lib/ob
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-/** Far above what one person clicks, and wide enough for an office behind one address. */
-const EXPORTS_PER_MINUTE = 30;
+/** More than one person clicks in a minute. */
+const EXPORTS_PER_MINUTE = 10;
 /** Contents and names together: a project imported at its limit can leave, whatever its names. */
 const MAX_TOTAL_BYTES = PROJECT_MAX_BYTES + PROJECT_MAX_FILES * 1024;
 
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
   try {
     const limit = await checkRateLimit({ key: `export-zip:ip:${requestContext.ip}`, max: EXPORTS_PER_MINUTE, windowMs: 60_000 });
     if (limit.unavailable) return refuse(503, "rate_limit_unavailable", LIMIT_UNAVAILABLE_MESSAGE, limit.retryAfterSeconds);
-    if (!limit.allowed) return refuse(429, "rate_limit", "Too many requests. Please retry shortly.", limit.retryAfterSeconds);
+    if (!limit.allowed) return refuse(429, "rate_limit", "Too many exports in a row. Please try again in a minute.", limit.retryAfterSeconds);
 
     const parsed = await readJsonBody<ExportRequest>(req);
     if (!parsed.ok) {

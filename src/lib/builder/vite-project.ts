@@ -1,9 +1,12 @@
 import type tsModule from "typescript";
 import { readPackageJson } from "@/lib/builder/next-config";
 import { defaultPageColours, getPreviewEntry } from "@/lib/react-preview-html";
+import { withinTime } from "@/lib/tools/time-limit";
 
 type Files = Record<string, string>;
 type Options = { title: string; entry?: string; styles?: { head: string; body: string } };
+
+const CONVERT_MS = 1_000;
 
 /** The preview runs React 19, whatever the project says (react-preview-html.ts). */
 const REACT = { react: "^19.0.0", "react-dom": "^19.0.0" };
@@ -132,7 +135,7 @@ function relative(from: string, to: string): string {
  * import of a renamed file, a stylesheet that is in another folder or missing.
  */
 function convertSource(ts: typeof tsModule, path: string, code: string, files: Files, renamed: Map<string, string>) {
-  const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, /\.ts$/.test(path) ? ts.ScriptKind.TS : ts.ScriptKind.TSX);
+  const source = ts.createSourceFile(path, code, { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }, true, /\.ts$/.test(path) ? ts.ScriptKind.TS : ts.ScriptKind.TSX);
   const edits: { start: number; end: number; text: string }[] = [];
   const packages = new Set<string>();
   const paths = Object.keys(files);
@@ -197,15 +200,17 @@ export async function toViteProject(files: Files, options: Options): Promise<Fil
   const { default: ts } = await import("typescript");
   const packages = new Set<string>();
   const project: Files = {};
-  for (const [path, code] of kept) {
-    if (!SCRIPT.test(path) || path.startsWith("public/")) {
-      project[path] = code;
-      continue;
+  withinTime(CONVERT_MS, () => {
+    for (const [path, code] of kept) {
+      if (!SCRIPT.test(path) || path.startsWith("public/")) {
+        project[path] = code;
+        continue;
+      }
+      const converted = convertSource(ts, path, code, files, renamed);
+      converted.packages.forEach((name) => packages.add(name));
+      project[renamed.get(path) ?? path] = converted.text;
     }
-    const converted = convertSource(ts, path, code, files, renamed);
-    converted.packages.forEach((name) => packages.add(name));
-    project[renamed.get(path) ?? path] = converted.text;
-  }
+  });
 
   let entry = renamed.get(start.entry) ?? start.entry;
   if (start.mount) {

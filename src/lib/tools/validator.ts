@@ -3,6 +3,7 @@ import vm from "vm";
 import type TypeScript from "typescript";
 
 import { isClientFile, needsClient } from "@/lib/builder/next-project";
+import { isOverTime, withinTime } from "@/lib/tools/time-limit";
 
 type FileMap = Record<string, string>;
 
@@ -24,6 +25,8 @@ export type ValidationResult = {
   issues?: ValidationIssue[];
   totalIssues?: number;
   checkedFiles?: number;
+  /** The check reached its time limit: the issues of the files read before it, and there may be others. */
+  isPartial?: true;
 };
 
 // Generated bundles are small; these bound the work done inside a chat request.
@@ -32,7 +35,24 @@ export const VALIDATION_LIMITS = {
   maxFileBytes: 512 * 1024,
   maxTotalBytes: 5 * 1024 * 1024,
   maxIssues: 50,
+  /** For a check, unless its caller gives a budget. */
+  maxMs: 1_000,
+  /** For the output of one file. */
+  maxOutputMs: 400,
 } as const;
+
+/** The time that checks may still take. Each one takes its own from it. */
+export type CheckBudget = { leftMs: number };
+const defaultBudget = (): CheckBudget => ({ leftMs: VALIDATION_LIMITS.maxMs });
+
+function withinBudget(budget: CheckBudget, check: () => void): void {
+  const start = performance.now();
+  try {
+    withinTime(Math.max(1, Math.floor(budget.leftMs)), check);
+  } finally {
+    budget.leftMs -= performance.now() - start;
+  }
+}
 
 const SCRIPT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
 const RESOLVE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".json"];
@@ -69,25 +89,49 @@ function normalize(rel: string): string | null {
 
 const DECLARATION_FILE = /\.d\.[cm]?ts$/i;
 
-const transpile = (ts: typeof TypeScript, file: string, content: string) =>
-  ts.transpileModule(content, {
-    fileName: file,
-    reportDiagnostics: true,
-    compilerOptions: {
-      allowJs: true,
-      jsx: ts.JsxEmit.Preserve,
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-    },
+/**
+ * How a script is read: without its JSDoc, which no check uses. The files of these names are modules
+ * whatever they hold.
+ */
+const readingOptions = (ts: typeof TypeScript, file: string): TypeScript.CreateSourceFileOptions => ({
+  languageVersion: ts.ScriptTarget.ESNext,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  ...(/\.[cm][jt]s$/i.test(file) && {
+    setExternalModuleIndicator: (source: TypeScript.SourceFile & { externalModuleIndicator?: unknown }) => void (source.externalModuleIndicator = true),
+  }),
+});
+
+const compilerOptions = (ts: typeof TypeScript) => ({
+  allowJs: true,
+  jsx: ts.JsxEmit.Preserve,
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+});
+
+/** The parser's diagnostics, JSX included, and types written in a JavaScript file. Writes no output. */
+function readSyntax(ts: typeof TypeScript, file: string, content: string): readonly TypeScript.Diagnostic[] {
+  const source = ts.createSourceFile(file, content, readingOptions(ts, file));
+  const program = ts.createProgram([file], { ...compilerOptions(ts), noLib: true, noResolve: true }, {
+    getSourceFile: (name) => (name === file ? source : undefined),
+    writeFile: () => {},
+    getDefaultLibFileName: () => "lib.d.ts",
+    useCaseSensitiveFileNames: () => true,
+    getCanonicalFileName: (name) => name,
+    getCurrentDirectory: () => "",
+    getNewLine: () => "\n",
+    fileExists: (name) => name === file,
+    readFile: () => undefined,
+    directoryExists: () => true,
+    getDirectories: () => [],
   });
+  return program.getSyntacticDiagnostics(source);
+}
 
 function syntaxIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
   // Syntax only: the bundle's dependencies (react, next, @types) are not here, so a type check
-  // would report every import. transpileModule reports the parser's diagnostics, JSX included.
-  // A declaration file has no output, and the compiler throws on it.
+  // would report every import.
   if (DECLARATION_FILE.test(file)) return [];
-  const out = transpile(ts, file, content);
-  return (out.diagnostics ?? []).map((d) => {
+  return readSyntax(ts, file, content).map((d) => {
     const pos = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start) : null;
     return {
       file,
@@ -116,7 +160,7 @@ const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec)
 /** Whether every import of uuid in the file takes, by name, what the preview has. */
 function uuidWorks(ts: typeof TypeScript, code: string, count: number): boolean {
   if (count === 0) return true;
-  const named = ts.createSourceFile("app.js", code, ts.ScriptTarget.ESNext).statements.filter((statement) => {
+  const named = ts.createSourceFile("app.js", code, readingOptions(ts, "app.js")).statements.filter((statement) => {
     if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
     if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== "uuid") return false;
     if (ts.isImportDeclaration(statement) && statement.importClause?.name) return false;
@@ -127,12 +171,26 @@ function uuidWorks(ts: typeof TypeScript, code: string, count: number): boolean 
   return named.length === count;
 }
 
+const importedNames = (ts: typeof TypeScript, code: string) => ts.preProcessFile(code, true, true).importedFiles.map((ref) => ref.fileName);
+
+/** The file without its types, or null when that takes too long. */
+function withoutTypes(ts: typeof TypeScript, file: string, content: string): string | null {
+  try {
+    return withinTime(VALIDATION_LIMITS.maxOutputMs, () => ts.transpileModule(content, { fileName: file, compilerOptions: compilerOptions(ts), jsDocParsingMode: ts.JSDocParsingMode.ParseNone }).outputText);
+  } catch (error) {
+    if (isOverTime(error)) return null;
+    throw error;
+  }
+}
+
 /** The packages and the path aliases a React app imports and its preview lacks: it would stay blank. Its build and test files never run there. */
 function packageIssues(ts: typeof TypeScript, file: string, content: string): ValidationIssue[] {
   if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
+  if (importedNames(ts, content).every((name) => PREVIEW_PACKAGES.has(name) || /^\.\.?\//.test(name))) return [];
   // Read from the output: an import of types only is gone there, as it is in the preview.
-  const output = transpile(ts, file, content).outputText;
-  const names = ts.preProcessFile(output, true, true).importedFiles.map((ref) => ref.fileName);
+  const output = withoutTypes(ts, file, content);
+  if (output === null) return [];
+  const names = importedNames(ts, output);
   const hasUuid = uuidWorks(ts, output, names.filter((name) => name === "uuid").length);
   const unknown = [...new Set(names)].filter((name) => name !== "uuid" || !hasUuid);
   const aliases = unknown
@@ -187,7 +245,7 @@ function importIssues(ts: typeof TypeScript, file: string, content: string, file
 
 /** Whether the code itself calls what `needsClient` looks for: a comment or a shown text may only name it. */
 function runsInBrowser(ts: typeof TypeScript, file: string, content: string): boolean {
-  const nodes: TypeScript.Node[] = [ts.createSourceFile(file, content, ts.ScriptTarget.ESNext)];
+  const nodes: TypeScript.Node[] = [ts.createSourceFile(file, content, readingOptions(ts, file))];
   for (let node = nodes.pop(); node; node = nodes.pop()) {
     if (ts.isCallExpression(node)) {
       const called = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
@@ -246,8 +304,9 @@ function result(issues: ValidationIssue[], checkedFiles: number): ValidationResu
  * (TS, TSX, JS, JSX, ESM), JSON files, relative imports that point at a missing file, and a
  * default export that is defined nowhere. With `isReactApp`, also the packages that the preview
  * lacks; for a Next.js project, "@/" imports without a file and metadata in a client file. It writes nothing to disk and starts no process. It does not check types.
+ * Over its time, it returns the issues of the files it has read, or throws when they have none.
  */
-export async function validateGeneratedModule(input: FileMap, isReactApp = false): Promise<ValidationResult> {
+export async function validateGeneratedModule(input: FileMap, isReactApp = false, budget = defaultBudget()): Promise<ValidationResult> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return result([{ file: "", kind: "path", message: "Expected a map of file paths to contents" }], 0);
   }
@@ -282,19 +341,30 @@ export async function validateGeneratedModule(input: FileMap, isReactApp = false
   const names = new Set(files.keys());
   const issues: ValidationIssue[] = [];
   const isNext = !isReactApp && /"next"\s*:/.test(files.get("package.json") ?? "");
-  for (const [file, content] of files) {
-    if (SCRIPT.test(file)) {
-      issues.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
-      if (isReactApp) issues.push(...packageIssues(ts, file, content));
-      if (isNext) issues.push(...nextIssues(ts, file, content, files));
-      const undefinedExport = exportIssue(file, content);
-      if (undefinedExport) issues.push(undefinedExport);
-    } else if (/\.json$/i.test(file)) {
-      const issue = jsonIssue(file, content);
-      if (issue) issues.push(issue);
-    }
+  let checkedFiles = 0;
+  try {
+    withinBudget(budget, () => {
+      for (const [file, content] of files) {
+        const found: ValidationIssue[] = [];
+        if (SCRIPT.test(file)) {
+          found.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
+          if (isReactApp) found.push(...packageIssues(ts, file, content));
+          if (isNext) found.push(...nextIssues(ts, file, content, files));
+          const undefinedExport = exportIssue(file, content);
+          if (undefinedExport) found.push(undefinedExport);
+        } else if (/\.json$/i.test(file)) {
+          const issue = jsonIssue(file, content);
+          if (issue) found.push(issue);
+        }
+        issues.push(...found);
+        checkedFiles++;
+      }
+    });
+  } catch (error) {
+    if (!isOverTime(error) || issues.length === 0) throw error;
+    return { ...result(issues, checkedFiles), isPartial: true };
   }
-  return result(issues, files.size);
+  return result(issues, checkedFiles);
 }
 
 const PAGE_FILE = "index.html";
@@ -331,9 +401,15 @@ function isClassicScript(code: string): boolean {
  * Checks the syntax of the scripts written in a page. One wrong quote, such as 'Format d'email',
  * stops the whole script: the page shows, and nothing in it answers.
  */
-export async function validatePageScripts(html: string): Promise<ValidationResult> {
+export async function validatePageScripts(html: string, budget = defaultBudget()): Promise<ValidationResult> {
   if (Buffer.byteLength(html, "utf8") > VALIDATION_LIMITS.maxFileBytes) return result([], 0);
   const ts = await loadTypeScript();
+  let issues: ValidationIssue[] = [];
+  withinBudget(budget, () => void (issues = pageScriptIssues(ts, html)));
+  return result(issues, 1);
+}
+
+function pageScriptIssues(ts: typeof TypeScript, html: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   let lines = 0;
   let counted = 0;
@@ -368,7 +444,7 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
       // Code too deep for the compiler to read: nothing is known about it.
     }
   }
-  return result(issues, 1);
+  return issues;
 }
 
 const validator = { validateGeneratedModule };
