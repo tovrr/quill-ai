@@ -22,7 +22,7 @@ function wasClosed(notice: TrialNoticeFacts): boolean {
   }
 }
 
-/** The end of the free trial, or of its Pro budget, said in the chat. Closed for good in this browser. */
+/** The end of the free trial or of its Pro budget, or why there is no trial, said in the chat. Closed for good in this browser. */
 export function TrialNotice({ className, ...notice }: TrialNoticeFacts & { className?: string }) {
   const t = useT();
   const localDate = useLocalDateTime();
@@ -55,7 +55,9 @@ export function TrialNotice({ className, ...notice }: TrialNoticeFacts & { class
           })
         ) : (
           <>
-            {t("Your Pro trial has ended. You are on the Free plan. If you used Claude Code with Nirlo, it now follows its own permissions.")}
+            {notice.kind === "used"
+              ? t("This address has already had its free Pro trial. You are on the Free plan.")
+              : t("Your Pro trial has ended. You are on the Free plan. If you used Claude Code with Nirlo, it now follows its own permissions.")}
             {!PRO_SALES_OPEN && (
               <WebsiteOnly>
                 {" "}

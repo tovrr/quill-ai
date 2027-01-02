@@ -3,6 +3,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { APIError } from "better-auth/api";
 import { ACCOUNT_DELETION_CODES } from "@/lib/account/deletion-messages";
+import { trialUsedKey } from "@/lib/auth/trial-used";
 import { deleteUserById, deleteVerificationsOfUser, getUserEntitlementByUserId } from "@/lib/data/db-helpers";
 import { reportServerError } from "@/lib/observability/error-reporting";
 import { deleteCountersOfUserQuery } from "@/lib/observability/rate-limit-postgres";
@@ -124,6 +125,6 @@ async function deleteWhatForeignKeysMiss(userId: string): Promise<void> {
  */
 export async function beforeAccountDeletion(user: { id: string; email: string }): Promise<void> {
   await assertNoRenewingSubscription(user);
-  await deleteUserById(user.id);
+  await deleteUserById(user.id, trialUsedKey(user.email));
   await deleteWhatForeignKeysMiss(user.id);
 }
