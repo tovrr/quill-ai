@@ -93,6 +93,12 @@ function missingStyles(files: Files, versions: Versions): Files {
   return { [sheet.target]: isV4 ? '@import "tailwindcss";\n' : "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" };
 }
 
+/** Puts a text in a style sheet, after its own imports: an @import must stay before every other rule. */
+function afterImports(css: string, text: string): string {
+  const [imports] = /^(?:\s|\/\*[\s\S]*?\*\/|@(?:import|charset)[^\n]*;[ \t]*(?=\n|$))*/.exec(css) ?? [""];
+  return `${imports}${imports && !imports.endsWith("\n") ? "\n" : ""}${text}\n${css.slice(imports.length)}`;
+}
+
 /** The settings of Tailwind. Without them, its classes do nothing and the site has no style. */
 function tailwindSetup(files: Files, versions: Versions): { files: Files; packages: Versions } {
   const styles = Object.entries(files).filter(([path]) => /\.css$/.test(path));
@@ -101,6 +107,13 @@ function tailwindSetup(files: Files, versions: Versions): { files: Files; packag
   if (!isV4 && !hasDirectives && !versions.tailwindcss) return { files: {}, packages: {} };
 
   const has = (name: string) => Object.keys(files).some((path) => path.startsWith(`${name}.`) || path === `.${name.replace(".config", "rc")}`);
+  const main = styles.find(([path]) => /(?:^|\/)globals?\.css$/.test(path)) ?? styles.find(([path]) => isGlobalStyles(path));
+  // Set up for version 4, with the directives of version 3 or none.
+  const postcss = Object.entries(files).find(([path]) => path.startsWith("postcss.config."))?.[1];
+  if (!isV4 && main && !has("tailwind.config") && postcss?.includes("@tailwindcss/postcss")) {
+    const css = main[1].replace(/^[ \t]*@tailwind[ \t]+\w+[ \t]*;?[ \t]*\n?/gm, "");
+    return { files: { [main[0]]: afterImports(css, '@import "tailwindcss";\n') }, packages: { tailwindcss: "^4.0.0", "@tailwindcss/postcss": "^4.0.0" } };
+  }
   // A project that has its own settings knows its version.
   if (has("postcss.config") && (isV4 || has("tailwind.config"))) return { files: {}, packages: {} };
   if (isV4) {
@@ -116,12 +129,7 @@ function tailwindSetup(files: Files, versions: Versions): { files: Files; packag
     added["tailwind.config.mjs"] =
       'export default {\n  content: ["./{app,src,components,pages,lib}/**/*.{js,jsx,ts,tsx,mdx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n';
   }
-  const main = styles.find(([path]) => /(?:^|\/)globals?\.css$/.test(path)) ?? styles.find(([path]) => isGlobalStyles(path));
-  if (!hasDirectives && main) {
-    // An @import must stay before every other rule.
-    const [imports] = /^(?:\s|\/\*[\s\S]*?\*\/|@(?:import|charset)[^\n]*;[ \t]*(?=\n|$))*/.exec(main[1]) ?? [""];
-    added[main[0]] = `${imports}${imports && !imports.endsWith("\n") ? "\n" : ""}@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n${main[1].slice(imports.length)}`;
-  }
+  if (!hasDirectives && main) added[main[0]] = afterImports(main[1], "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n");
   return { files: added, packages: { tailwindcss: "^3.4.17", postcss: "^8.4.49", autoprefixer: "^10.4.20" } };
 }
 
@@ -136,7 +144,9 @@ function withAlias(files: Files): Files {
     return {};
   }
   const options = config?.compilerOptions ?? {};
-  if (options.baseUrl) return {};
+  // A path starts from the baseUrl, when there is one.
+  const base = typeof options.baseUrl === "string" ? options.baseUrl.replace(/^\.\/?|\/$/g, "") : "";
+  if (options.baseUrl && (options.paths || (base !== "" && base !== "src"))) return {};
   if (options.paths) {
     const folders = Object.entries(options.paths as Record<string, unknown>);
     const isBare = (folder: unknown) => typeof folder === "string" && /^[\w*@]/.test(folder);
@@ -145,7 +155,7 @@ function withAlias(files: Files): Files {
     return { [name]: `${JSON.stringify({ ...config, compilerOptions: { ...options, paths } }, null, 2)}\n` };
   }
   if (!isUsed) return {};
-  const root = Object.keys(files).some((path) => path.startsWith("src/app/")) ? "./src/*" : "./*";
+  const root = Object.keys(files).some((path) => path.startsWith("src/app/")) ? (base ? "./*" : "./src/*") : base ? "../*" : "./*";
   return { [name]: `${JSON.stringify({ ...config, compilerOptions: { ...options, paths: { "@/*": [root] } } }, null, 2)}\n` };
 }
 

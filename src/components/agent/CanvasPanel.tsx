@@ -368,7 +368,7 @@ export function CanvasPanel({
     ? analyzeBundleReadiness(fileBundle.type, fileBundle.payload.files, fileBundle.payload.entry)
     : null;
   if (fileBundle?.type === "nextjs-bundle") {
-    bundleReadiness?.errors.push(...missingImports(fileBundle.payload.files).map(({ file, spec }) => `${file}: "${spec}" is missing.`));
+    bundleReadiness?.errors.push(...new Set(missingImports(fileBundle.payload.files).map(({ file, spec }) => `${file}: "${spec}" is missing.`)));
   }
   const isReactApp = fileBundle?.type === "react-app";
   const hasPreview = isHTML || fileBundle?.type === "react-app";
