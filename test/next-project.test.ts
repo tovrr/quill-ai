@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BuilderArtifact } from "@/lib/builder/artifacts";
+import { missingImports, type BuilderArtifact } from "@/lib/builder/artifacts";
 import { completeCreation, completeNextProject, isClientFile } from "@/lib/builder/next-project";
 
 const pkg = (dependencies: object, devDependencies?: object) => JSON.stringify({ dependencies: { next: "^14.2.0", react: "^18", ...dependencies }, devDependencies });
@@ -19,7 +19,7 @@ describe("isClientFile", () => {
 describe("completeNextProject", () => {
   it("reads a project of the largest size", () => {
     const fill = (start: string, filler: string) => start + filler.repeat(Math.ceil(2_000_000 / filler.length));
-    const texts = [fill("from", " "), fill("import(", " "), fill("", "from "), fill("", "import a "), fill("useState", " "), fill("export", " "), fill("", "/* a */\n"), fill("@import", " "), fill("", "// "), fill("", "\t")];
+    const texts = [fill("from", " "), fill("import(", " "), fill("", "from "), fill("", "import a "), fill("useState", " "), fill("export", " "), fill("", "/* a */\n"), fill("@import", " "), fill("", "// "), fill("", "\t"), fill("", "import "), fill("", "} from \"./"), fill("", "export a from\n")];
     for (const text of texts) {
       const files = { "package.json": pkg({}), "app/page.jsx": text, "app/globals.css": text };
       expect(completeNextProject(files)["app/globals.css"]).toBe(text);
@@ -36,6 +36,30 @@ describe("completeNextProject", () => {
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["postcss.config.mjs", "tailwind.config.mjs", ".npmrc"]));
     expect(packagesOf(files)).toMatchObject({ tailwindcss: "^3.4.17", postcss: "^8.4.49", autoprefixer: "^10.4.20", typescript: "^5", "@types/react": "^18" });
     expect(completeNextProject(files)).toBe(files);
+  });
+
+  it("adds the style sheet that a Tailwind project imports and does not have", () => {
+    const layout = 'import type { Metadata } from "next";\nimport "./globals.css";\n\nexport const metadata: Metadata = {};\nexport default function Layout({ children }) { return children; }\n';
+    const three = completeNextProject({ "package.json": pkg({ tailwindcss: "^3.0.0" }), "app/layout.tsx": layout, "app/page.tsx": PAGE });
+    expect(three["app/globals.css"]).toBe("@tailwind base;\n@tailwind components;\n@tailwind utilities;\n");
+    expect(Object.keys(three)).toEqual(expect.arrayContaining(["postcss.config.mjs", "tailwind.config.mjs"]));
+    expect(missingImports(three)).toEqual([]);
+    expect(completeNextProject(three)).toBe(three);
+
+    const four = completeNextProject({ "package.json": pkg({ tailwindcss: "^4.0.0", "@tailwindcss/postcss": "^4.0.0" }), "src/app/layout.tsx": layout.replace("./globals", "../styles/globals") });
+    expect(four["src/styles/globals.css"]).toBe('@import "tailwindcss";\n');
+    expect(four["tailwind.config.mjs"]).toBeUndefined();
+
+    // Without Tailwind, the missing styles are for the model to write.
+    const plain = { "package.json": pkg({}), "app/layout.tsx": layout };
+    expect(completeNextProject(plain)["app/globals.css"]).toBeUndefined();
+    expect(missingImports(plain)).toEqual([{ file: "app/layout.tsx", spec: "./globals.css", target: "app/globals.css" }]);
+  });
+
+  it("finds the relative imports that lead nowhere, and only them", () => {
+    const code = 'import a from "./a";\nimport {\n  b,\n} from "../lib/b.js";\nexport { c } from "./c";\nimport d from "./gone";\nimport e from "next/link";\n// import "./f";\nconst g = \'import "./g"\';';
+    const files = { "app/page.tsx": code, "app/a/index.tsx": "", "lib/b.ts": "", "app/c.jsx": "" };
+    expect(missingImports(files)).toEqual([{ file: "app/page.tsx", spec: "./gone", target: "app/gone" }]);
   });
 
   it("knows Tailwind 4 by its import, and corrects a version that does not match", () => {

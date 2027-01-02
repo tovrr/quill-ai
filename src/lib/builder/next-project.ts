@@ -1,4 +1,4 @@
-import { type BuilderArtifact } from "@/lib/builder/artifacts";
+import { missingImports, type BuilderArtifact } from "@/lib/builder/artifacts";
 import { readPackageJson, withInstallableNext } from "@/lib/builder/next-config";
 
 type Files = Record<string, string>;
@@ -70,6 +70,17 @@ function withClientDirective(code: string): string {
 }
 
 const importsOf = (code: string) => [...code.matchAll(/\b(?:from|import)\s*(?:\(\s*)?["']([^"'\n]+)["']/g)].map(([, name]) => name);
+
+/** The style sheet of a Tailwind project that imports one and has none: the build stops on it. */
+function missingStyles(files: Files, versions: Versions): Files {
+  const postcss = Object.entries(files).find(([path]) => path.startsWith("postcss.config."))?.[1];
+  const usesTailwind = versions.tailwindcss || versions["@tailwindcss/postcss"] || Object.keys(files).some((path) => path.startsWith("tailwind.config."));
+  if (!usesTailwind || Object.keys(files).some((path) => path.endsWith(".css"))) return {};
+  const sheet = missingImports(files).find(({ target }) => /(?<!\.module)\.css$/.test(target));
+  if (!sheet) return {};
+  const isV4 = postcss === undefined ? /\d+/.exec(versions.tailwindcss ?? "4")?.[0] === "4" : postcss.includes("@tailwindcss/postcss");
+  return { [sheet.target]: isV4 ? '@import "tailwindcss";\n' : "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" };
+}
 
 /** The settings of Tailwind. Without them, its classes do nothing and the site has no style. */
 function tailwindSetup(files: Files, versions: Versions): { files: Files; packages: Versions } {
@@ -168,16 +179,18 @@ function withPackages(files: Files, setup: Versions): Files {
 
 /**
  * A Next.js project with what the model most often forgets, and that needs no model to add: the
- * settings of Tailwind, "use client", the packages it imports, the "@/" alias. What the project
+ * settings of Tailwind, its style sheet, "use client", the packages it imports, the "@/" alias. What the project
  * already has stays as it is, and a complete project comes back as the same object.
  */
 export function completeNextProject(files: Files): Files {
   const pkg = readPackageJson(files["package.json"]);
   if (!pkg.dependencies?.next && !pkg.devDependencies?.next) return files;
-  const sources = Object.fromEntries(
+  const versions = { ...pkg.dependencies, ...pkg.devDependencies } as Versions;
+  const sources: Files = Object.fromEntries(
     Object.entries(files).map(([path, code]) => [path, SOURCE.test(path) && !SETTINGS.test(path) && typeof code === "string" ? withClientDirective(code) : code]),
   );
-  const tailwind = tailwindSetup(sources, { ...pkg.dependencies, ...pkg.devDependencies } as Versions);
+  Object.assign(sources, missingStyles(sources, versions));
+  const tailwind = tailwindSetup(sources, versions);
   const completed = withInstallableNext<string>({
     ...sources,
     ...tailwind.files,

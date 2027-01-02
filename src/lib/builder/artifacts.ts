@@ -197,6 +197,28 @@ export function inferBundleTypeFromFiles(files: Record<string, string>): "react-
   return "react-app";
 }
 
+const MODULE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json", ".css", ".d.ts"];
+
+/** Relative imports of a project that point at no file of it. */
+export function missingImports(files: Record<string, string>): { file: string; spec: string; target: string }[] {
+  const missing: { file: string; spec: string; target: string }[] = [];
+  for (const [file, code] of Object.entries(files)) {
+    if (!/\.[jt]sx?$/.test(file) || typeof code !== "string") continue;
+    for (const [, spec] of code.matchAll(/^(?:import (?:[^"'\n]{0,500} from )?|export [^"'\n]{0,500} from |\} from )["'](\.\.?\/[^"'\n?#]{1,300})["']/gm)) {
+      const parts = file.split("/").slice(0, -1);
+      for (const part of spec.split("/")) {
+        if (part === "..") parts.pop();
+        else if (part && part !== ".") parts.push(part);
+      }
+      const target = parts.join("/");
+      const stem = target.replace(/\.[cm]?jsx?$/, "");
+      const isThere = Object.hasOwn(files, target) || [target, stem, `${target}/index`].some((path) => MODULE_EXTENSIONS.some((ext) => Object.hasOwn(files, path + ext)));
+      if (!isThere) missing.push({ file, spec, target });
+    }
+  }
+  return missing;
+}
+
 export function analyzeBundleReadiness(
   type: "react-app" | "nextjs-bundle",
   files: Record<string, string>,
