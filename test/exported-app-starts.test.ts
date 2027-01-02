@@ -29,6 +29,7 @@ const config: NextConfig = { env: { KEPT: "yes" }, images: { domains: ["a.com"] 
 export default config;
 `;
 const FILES = { "app/page.tsx": "1", "next.config.ts": CONFIG, "package.json": packageJson("^14.2.3") };
+const TYPE_ERRORS_ALLOWED = "typescript: { ignoreBuildErrors: true }";
 const request = (body: object) => new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) });
 
 describe("withReadableNextConfig", () => {
@@ -66,13 +67,18 @@ describe("a Next.js 14 project that leaves Nirlo", () => {
     const response = await exportZip(request({ artifactType: "nextjs-bundle", artifactTitle: "x", files: FILES }));
     const { files } = await JSZip.loadAsync(await response.arrayBuffer());
     expect(files["next.config.ts"]).toBeUndefined();
-    expect(await files["next.config.mjs"].async("string")).toContain('KEPT: "yes"');
+    const config = await files["next.config.mjs"].async("string");
+    expect(config).toContain('KEPT: "yes"');
+    expect(config).toContain(TYPE_ERRORS_ALLOWED);
   });
 
   it("starts from GitHub", async () => {
     mocks.publish.mockResolvedValue({ ok: true, branch: "b", prUrl: "u", prNumber: 1 });
     await publish(request({ repoId: "r", files: FILES }));
     expect(Object.keys(mocks.publish.mock.calls[0][4])).toEqual(["app/page.tsx", "next.config.mjs", "package.json"]);
+    const config = mocks.publish.mock.calls[0][4]["next.config.mjs"];
+    expect(config).toContain('KEPT: "yes"');
+    expect(config).not.toContain("ignoreBuildErrors");
   });
 
   it("starts from the setup script", async () => {
@@ -82,6 +88,7 @@ describe("a Next.js 14 project that leaves Nirlo", () => {
     expect(script.text).toMatch(/^\$ErrorActionPreference/);
     expect(script.text).toContain('"next.config.mjs"');
     expect(script.text).not.toContain('"next.config.ts"');
+    expect(script.text).toContain(TYPE_ERRORS_ALLOWED);
   });
 
   it("says why when the script cannot be made", async () => {
