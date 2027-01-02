@@ -1,5 +1,6 @@
 import { google } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
+import { defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 import { getBestFreeModel } from "@/lib/models/openrouter";
 
 export type ChatMode = "fast" | "thinking" | "advanced";
@@ -53,11 +54,33 @@ const hermes = createOpenAI({
   baseURL: HERMES_BASE_URL ? `${HERMES_BASE_URL}/v1` : "https://invalid.local/v1",
 });
 
-// Tier IDs can be overridden per tier via env vars without redeploying.
+// Tier IDs can be overridden per tier via env vars without a code change (read at start: redeploy to apply).
 const FAST_MODEL_ID = process.env.FAST_MODEL_OVERRIDE ?? "gemini-2.5-flash-lite";
 const THINKING_MODEL_ID = process.env.THINKING_MODEL_OVERRIDE ?? "gemini-3.5-flash-lite";
-const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-3.8-flash";
+const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-4-hydrogen";
 const OPENROUTER_FAST_ENABLED = process.env.OPENROUTER_FAST_ENABLED === "true";
+
+/**
+ * Gemini 4 Hydrogen and Gemini Helium think at "high" unless told otherwise; 3.8 Flash, the previous
+ * model of the Pro mode, at "medium". Thinking is billed as output and takes its share of the time
+ * limits (DRAFT_MS in two-pass-builder.ts), so the Pro mode sets the level here. A model not listed keeps
+ * Google's own default: ADVANCED_MODEL_OVERRIDE=gemini-3.8-flash is exactly the previous behaviour.
+ */
+const THINKING_LEVELS: Readonly<Record<string, "low" | "medium" | "high">> = {
+  "gemini-4-hydrogen": "medium",
+  "gemini-helium": "medium",
+};
+
+function googleModel(modelId: string): ReturnType<typeof google> {
+  const thinkingLevel = THINKING_LEVELS[modelId];
+  if (!thinkingLevel) return google(modelId);
+  return wrapLanguageModel({
+    model: google(modelId),
+    middleware: defaultSettingsMiddleware({
+      settings: { providerOptions: { google: { thinkingConfig: { thinkingLevel } } } },
+    }),
+  });
+}
 
 /** Fixed, unlike the tiers: the price and the "no thinking" setting of canvas-intent.ts are for this model. */
 const INTENT_MODEL_ID: string = "gemini-2.5-flash-lite";
@@ -180,7 +203,7 @@ export async function resolveModelForMode(mode: ChatMode, preferVision: boolean)
       };
     default:
       return {
-        model: google(ADVANCED_MODEL_ID),
+        model: googleModel(ADVANCED_MODEL_ID),
         provider: "google",
         modelId: ADVANCED_MODEL_ID,
       };

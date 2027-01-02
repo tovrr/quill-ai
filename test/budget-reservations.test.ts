@@ -285,7 +285,7 @@ describe("the daily budget of the site", () => {
 
 describe("expected cost of a call", () => {
   it("counts the prompt and an answer at the model's own price, for each call", () => {
-    const call = { provider: "google", model: "gemini-3.8-flash", mode: "advanced" as const, inputTokens: 10_000 };
+    const call = { provider: "google", model: "gemini-4-hydrogen", mode: "advanced" as const, inputTokens: 10_000 };
     const one = (10_000 * 1.5 + EXPECTED_OUTPUT_TOKENS.advanced * 7.5) / 1_000_000;
     expect(estimateCallCostUsd(call)).toBeCloseTo(one);
     expect(estimateCallCostUsd({ ...call, calls: 3 })).toBeCloseTo(one * 3);

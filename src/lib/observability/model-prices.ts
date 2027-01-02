@@ -2,7 +2,7 @@
  * Model prices, in US dollars, used to estimate what each call costs.
  *
  * Source for Google: https://ai.google.dev/gemini-api/docs/pricing (paid tier, Standard),
- * read on 2026-12-22. Update the table when the provider changes its prices.
+ * read on 2026-12-22 (Gemini 4 Hydrogen and Gemini Helium: 2027-01-02). Update the table when the provider changes its prices.
  *
  * A model missing from the table is never counted as free: it is charged at the highest
  * price in the table (UNPRICED_*), so an unknown model can only make the budget stricter.
@@ -16,6 +16,10 @@ export type PriceSource = "env" | "table" | "free-model" | "self-hosted" | "unpr
 export const TEXT_MODEL_PRICES: Readonly<Record<string, TextPrice>> = {
   "google:gemini-2.5-flash-lite": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
   "google:gemini-3.5-flash-lite": { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5 },
+  "google:gemini-4-hydrogen": { inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5 },
+  // Not a default. Kept for ADVANCED_MODEL_OVERRIDE.
+  "google:gemini-helium": { inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5 },
+  // No longer the default of the Pro mode. Kept for the rows already saved and to go back to it.
   // Price from 2027-01-01. Until 2026-12-31 Google charges half of it, so the estimate is on the
   // strict side for the last days of December.
   "google:gemini-3.8-flash": { inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5 },
