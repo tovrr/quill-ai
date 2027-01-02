@@ -208,7 +208,7 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
   it("makes no repair call when too little time is left to check it, and still shows the note", async () => {
     let now = 0;
     const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 1_600));
-    modelSays(envelope(BROKEN_FILES), "critique", envelope(BROKEN_FILES));
+    modelSays("draft", "critique", envelope(BROKEN_FILES));
     const chunks = await run().finally(() => clock.mockRestore());
     expect(mocks.streamText).toHaveBeenCalledTimes(3);
     expect(textOf(chunks, "validation-note")).toContain("src/App.jsx");
