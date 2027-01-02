@@ -1,7 +1,6 @@
 # Nirlo for Android
 
-Capacitor app that loads the hosted Nirlo web app (`capacitor.config.ts`). Step 1 of the mobile
-plan in `../ROADMAP.md`.
+Capacitor app that loads the hosted Nirlo web app (`capacitor.config.ts`).
 
 ## Get a test APK
 

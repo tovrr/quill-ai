@@ -51,6 +51,10 @@ export const SITE_FR = {
   "Alerts on your phone or computer": "Des alertes sur votre téléphone ou votre ordinateur",
   "Get an alert when a scheduled Autopilot workflow ends, fails or needs you, and, with Pro, when Claude Code waits for your approval. Turn them on in Settings, under General. On iPhone and iPad, first add Nirlo to your Home Screen.":
     "Recevez une alerte quand un workflow Autopilot programmé se termine, échoue ou a besoin de vous, et, avec Pro, quand Claude Code attend votre accord. Activez-les dans Réglages, sous Général. Sur iPhone et iPad, ajoutez d’abord Nirlo à l’écran d’accueil.",
+  "Or start from a ready-made site.": "Ou partez d’un site déjà fait.",
+  "Repair shop": "Réparateur",
+  "Restaurant": "Restaurant",
+  "See the themes": "Voir les thèmes",
   "Nirlo in its own window": "Nirlo dans sa propre fenêtre",
   "Install Nirlo on your phone or your computer from the menu of Chrome or Edge.":
     "Installez Nirlo sur votre téléphone ou votre ordinateur depuis le menu de Chrome ou d’Edge.",

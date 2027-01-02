@@ -117,6 +117,20 @@ describe("the builder answers before the platform stops the request", () => {
     expect(JSON.stringify(mocks.saveMessage.mock.calls)).not.toContain("build-step");
   });
 
+  it("says what the draft really wrote, and saves nothing of it", async () => {
+    const { stream } = build([{ text: page("Draft"), ms: 50 }], 3_000);
+    const chunks = [];
+    for (const reader = stream.getReader(); ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+    expect(chunks.filter((chunk) => chunk.type === "data-build-text")).toEqual([
+      { type: "data-build-text", data: { title: "Draft", characters: page("Draft").length }, transient: true },
+    ]);
+    expect(JSON.stringify(mocks.saveMessage.mock.calls)).not.toContain("build-text");
+  });
+
   it("gives the draft when another pass would not fit", async () => {
     const run = build([{ text: page("Draft"), ms: 50 }], 3_000);
     expect(await finish(run)).toContain("Draft");
@@ -220,6 +234,19 @@ describe("a step that gave nothing to use is not said to be done", () => {
     brokenCode();
     const run = build([app("draft"), list, app("better"), unreadable, app("repaired")], 60_000, undefined, undefined, 101);
     expect(await stepsOf(run)).toEqual(["draft", "critic", "rewrite", "quality-retry", "!validation-repair"]);
+  });
+
+  it("a rewrite, then a quality retry, that fills a label with a made-up fact", async () => {
+    const phone = (text: string) => app(`export default () => <p>Call ${text}</p>`);
+    const rewrite = build([phone("[Phone number]"), list, phone("555 0100"), phone("[Phone number]")], 60_000, undefined, undefined, 101);
+    expect(await stepsOf(rewrite)).toEqual(["draft", "critic", "rewrite", "!quality-retry"]);
+    brokenCode();
+    const retry = build([phone("[Phone number]"), list, phone("us: [Phone number]"), phone("555 0100"), phone("[Phone number]")], 60_000, undefined, undefined, 101);
+    expect(await stepsOf(retry)).toEqual(["draft", "critic", "rewrite", "quality-retry", "!validation-repair"]);
+  });
+
+  it("a critic that says nothing", async () => {
+    expect(await stepsOf(build([good, { text: " ", ms: 1 }, good], 60_000))).toEqual(["draft", "critic", "!rewrite"]);
   });
 
   it("but the critic is, when its list was cut and is used", async () => {

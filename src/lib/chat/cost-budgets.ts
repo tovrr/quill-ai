@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { modelUsageEvents, userEntitlements, users } from "@/db/schema";
-import { and, eq, gt, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import {
   UNPRICED_IMAGE_PRICE_USD,
   UNPRICED_TEXT_PRICE,
@@ -9,6 +9,7 @@ import {
   type TextPrice,
 } from "@/lib/observability/model-prices";
 import { isListedAsPaid, listedPaidAccounts } from "@/lib/auth/entitlements";
+import type { ChatMode } from "@/lib/chat/model-selection";
 import type { UserTier } from "@/lib/chat/token-budgets";
 import { describeErrorForLog } from "@/lib/autopilot/errors";
 import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
@@ -19,7 +20,9 @@ import { getUserEntitlementByUserId } from "@/lib/data/db-helpers";
  * The spend is the sum of model_usage_event.estimatedCostUsd for the month. Older rows saved
  * without a cost are priced from their model (savedRowCostSql); unknown models at the highest price.
  * The caps are internal: the user sees a percentage, never an amount. The trial opens
- * Pro's features on its own 'trial' line (Omer, 28/12). An active Team plan has its own 'team' line,
+ * Pro's features on its own 'trial' line (Omer, 28/12); past it the account goes on in Fast mode on
+ * the 'free' line, and that line alone is counted once the trial ends (Omer, 1/1/2027): an account
+ * costs trial + free in a month at most. An active Team plan has its own 'team' line,
  * not Pro's (Omer, 18/12); it becomes per-member budgets with PR 2.2.
  *
  * The check before a call is a reservation: see budget-reservations.ts.
@@ -56,6 +59,8 @@ export type DollarBudgetStatus = {
   percent: number;
   alert: boolean;
   exhausted: boolean;
+  /** The trial has no budget left for Think and Pro modes: it goes on in Fast mode. */
+  trialProUsed?: true;
 };
 
 // The error class and code only: a query error message carries the SQL parameters.
@@ -90,8 +95,17 @@ export function siteFreeShareRefusalMessage(): string {
   return "Nirlo has reached its daily limit for guests and free accounts. It starts again at midnight (UTC).";
 }
 
+/**
+ * What one call may bring the month's spend to. During the trial, Think and Pro modes stop at the
+ * trial's own line; what the Free plan has too (Fast mode, images, Autopilot) goes on to the next one.
+ */
+export function getCallLimitUsd(plan: BudgetPlan, mode: ChatMode = "fast"): number {
+  const limitUsd = getMonthlyBudgetUsd(plan);
+  return plan === "trial" && mode === "fast" ? limitUsd + MONTHLY_BUDGET_USD.free : limitUsd;
+}
+
 export function describeDollarBudget(tier: BudgetPlan, spentUsd: number): DollarBudgetStatus {
-  const limitUsd = getMonthlyBudgetUsd(tier);
+  const limitUsd = getCallLimitUsd(tier);
   const spent = Math.max(0, spentUsd);
   const ratio = limitUsd > 0 ? spent / limitUsd : 1;
   return {
@@ -100,6 +114,7 @@ export function describeDollarBudget(tier: BudgetPlan, spentUsd: number): Dollar
     percent: Math.min(100, Math.floor(ratio * 100)),
     alert: ratio >= BUDGET_ALERT_RATIO,
     exhausted: ratio >= 1,
+    ...(tier === "trial" && spent >= MONTHLY_BUDGET_USD.trial ? { trialProUsed: true as const } : {}),
   };
 }
 
@@ -142,18 +157,21 @@ export function savedRowCostSql(): SQL {
 }
 
 /** Saved costs, and rows without one priced by savedRowCostSql. */
-function spendQuery(where: SQL | undefined) {
+function spendQuery(where: SQL | undefined, trialEndsAt?: Date | null) {
+  const cost = sql`COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})`;
+  // What the trial could spend on its own line is not taken from the Free plan's.
+  const ofTrial = trialEndsAt
+    ? sql` - LEAST(${MONTHLY_BUDGET_USD.trial}::float8, COALESCE(SUM(${cost}) FILTER (WHERE ${lt(usage.createdAt, trialEndsAt)}), 0))`
+    : sql``;
   return db
-    .select({
-      total: sql<number>`COALESCE(SUM(COALESCE(${usage.estimatedCostUsd}, ${savedRowCostSql()})), 0)`,
-    })
+    .select({ total: sql<number>`COALESCE(SUM(${cost}), 0)${ofTrial}` })
     .from(usage)
     .where(where);
 }
 
-/** The month's spend of an account. */
-export function monthlySpendQuery(userId: string, now: Date = new Date()) {
-  return spendQuery(and(eq(usage.userId, userId), gte(usage.createdAt, startOfUtcMonth(now))));
+/** The month's spend of an account. With `trialEndsAt`, for a Free plan, without the trial's own line. */
+export function monthlySpendQuery(userId: string, now: Date = new Date(), trialEndsAt?: Date | null) {
+  return spendQuery(and(eq(usage.userId, userId), gte(usage.createdAt, startOfUtcMonth(now))), trialEndsAt);
 }
 
 /** The day's spend of everyone: guests and deleted accounts have rows too, without a user id. */
@@ -196,9 +214,17 @@ export function siteFreeDailySpendQuery(now: Date = new Date()) {
   return spendQuery(and(gte(usage.createdAt, startOfUtcDay(now)), sql`NOT (${isCli})`, sql`NOT ${paidAccountSql(now)}`));
 }
 
-export async function getMonthlySpendUsd(userId: string, now: Date = new Date()): Promise<number> {
-  const [row] = await monthlySpendQuery(userId, now);
-  return Number(row?.total ?? 0);
+/** The plan an account's calls count under, and its month's spend as that plan counts it. */
+export async function resolveAccountBudget(userId: string, tier: UserTier) {
+  const plan = await resolveBudgetPlan(userId, tier);
+  const trialEndsAt = plan === "free" ? (await getUserEntitlementByUserId(userId))?.trialEndsAt : null;
+  return { plan, spend: monthlySpendQuery(userId, new Date(), trialEndsAt) };
+}
+
+async function readAccountBudget(userId: string, tier: UserTier): Promise<{ plan: BudgetPlan; spentUsd: number }> {
+  const { plan, spend } = await resolveAccountBudget(userId, tier);
+  const [row] = await spend;
+  return { plan, spentUsd: Number(row?.total ?? 0) };
 }
 
 /**
@@ -227,8 +253,8 @@ export async function resolveBudgetPlan(userId: string, tier: UserTier): Promise
 
 export async function getDollarBudgetStatus(userId: string, tier: UserTier): Promise<DollarBudgetStatus | null> {
   try {
-    const plan = await resolveBudgetPlan(userId, tier);
-    return describeDollarBudget(plan, await getMonthlySpendUsd(userId));
+    const { plan, spentUsd } = await readAccountBudget(userId, tier);
+    return describeDollarBudget(plan, spentUsd);
   } catch (error) {
     logBudgetError("cost_budget.read_failed", error);
     return null;
@@ -241,9 +267,8 @@ export async function getDollarBudgetStatus(userId: string, tier: UserTier): Pro
  */
 export async function reportBudgetAlertIfCrossed(userId: string, tier: UserTier, addedCostUsd: number): Promise<boolean> {
   try {
-    const plan = await resolveBudgetPlan(userId, tier);
-    const spentAfterUsd = await getMonthlySpendUsd(userId);
-    const limitUsd = getMonthlyBudgetUsd(plan);
+    const { plan, spentUsd: spentAfterUsd } = await readAccountBudget(userId, tier);
+    const limitUsd = getCallLimitUsd(plan);
     if (!crossesAlertThreshold(spentAfterUsd - Math.max(0, addedCostUsd), spentAfterUsd, limitUsd)) return false;
     console.info(
       JSON.stringify({

@@ -59,11 +59,13 @@ import { checkTokenBudget, getContextTokenBudget } from "@/lib/chat/token-budget
 import {
   BUILDER_CALLS,
   estimateCallCostUsd,
+  hasTrialBudgetFor,
   releaseBudget,
   reserveDollarBudget,
   type BudgetReservation,
 } from "@/lib/chat/budget-reservations";
 import { budgetRefusalMessage } from "@/lib/chat/cost-budgets";
+import { withTrialProUsed } from "@/lib/chat/trial-notice";
 import { finishAfterDisconnect } from "@/lib/chat/finish-after-disconnect";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { compactConversation } from "@/lib/chat/context-compaction";
@@ -592,6 +594,26 @@ export async function POST(req: Request) {
     const webSearchActive = effectiveWebSearchRequested && (!policyRuntime.webSearchAuto || access.hasPaidAccess);
     const webSearchAuto = webSearchActive && policyRuntime.webSearchAuto;
 
+    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
+    const modelFiles = [...attachments.newFiles, ...attachments.olderFiles];
+    const expectedCostUsd = (model: { provider: string; modelId: string }, messages: unknown) =>
+      estimateCallCostUsd({
+        provider: model.provider,
+        model: model.modelId,
+        mode: selectedMode,
+        inputTokens: Math.min(Math.ceil(JSON.stringify(messages).length / 4), getContextTokenBudget(userTier, selectedMode)),
+        calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
+      });
+    let resolvedModel = await resolveModelForMode(selectedMode, modelFiles.length > 0);
+
+    // A trial whose Pro budget is spent goes on in Fast mode, and the page says so.
+    const isTrialProUsed =
+      shouldPersist && !(await hasTrialBudgetFor(selectedMode, userId, userTier, expectedCostUsd(resolvedModel, modelMessages)));
+    if (isTrialProUsed) {
+      selectedMode = "fast";
+      resolvedModel = await resolveModelForMode(selectedMode, modelFiles.length > 0);
+    }
+
     // Over the context budget, the oldest turns are replaced by a deterministic summary.
     const compaction = compactConversation(modelMessages, {
       maxInputTokens: getContextTokenBudget(userTier, selectedMode),
@@ -627,9 +649,6 @@ export async function POST(req: Request) {
 
     // The two-pass builder runs without tools: it keeps the search made up front. Every
     // other path gets the web_search tool (registry.ts) and cites what it returns.
-    const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
-    const modelFiles = [...attachments.newFiles, ...attachments.olderFiles];
-    const resolvedModel = await resolveModelForMode(selectedMode, modelFiles.length > 0);
     const readsFiles = resolvedModel.provider === "google";
     if (attachments.newFiles.length > 0 && !readsFiles) {
       logApiCompletion(requestContext, { status: 400, error: "attachment_needs_file_model" });
@@ -643,16 +662,8 @@ export async function POST(req: Request) {
     const costCheck = await reserveDollarBudget(
       shouldPersist ? userId : null,
       userTier,
-      estimateCallCostUsd({
-        provider: resolvedModel.provider,
-        model: resolvedModel.modelId,
-        mode: selectedMode,
-        inputTokens: Math.min(
-          Math.ceil(JSON.stringify(contextMessages).length / 4),
-          getContextTokenBudget(userTier, selectedMode),
-        ),
-        calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
-      }),
+      expectedCostUsd(resolvedModel, contextMessages),
+      selectedMode,
     );
     if (!costCheck.allowed) {
       if (!shouldPersist) await giveBackGuestMessage(requestContext.ip);
@@ -882,8 +893,10 @@ export async function POST(req: Request) {
     const reservation = pendingReservation;
     pendingReservation = null;
     // Files that the model refused were not read: its answer says to attach them again.
-    const withNote = (stream: ReadableStream<UIMessageChunk>) =>
-      filesNote ? withFilesNote(stream, () => (fileRefusal ? null : filesNote)) : stream;
+    const withNote = (answer: ReadableStream<UIMessageChunk>) => {
+      const stream = isTrialProUsed ? withTrialProUsed(answer) : answer;
+      return filesNote ? withFilesNote(stream, () => (fileRefusal ? null : filesNote)) : stream;
+    };
     // Signed in: an answer stopped by its reader still ends here, and its cost counts in the budget.
     const respond = (stream: ReadableStream<UIMessageChunk>) =>
       withRequestHeaders(

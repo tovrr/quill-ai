@@ -147,8 +147,6 @@ E2B_API_KEY=your_api_key
 
 Then restart: `npm run dev`
 
-See [TESTING_EXECUTION_SERVICE.md](./TESTING_EXECUTION_SERVICE.md) for full details and troubleshooting.
-
 ---
 
 ## Testing Terminal CLI

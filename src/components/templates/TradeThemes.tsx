@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, ComputerDesktopIcon, DevicePhoneMobileIcon } from "@heroicons/react/24/outline";
 import { PreviewFrame } from "@/components/agent/PreviewFrame";
 import { useLocale, useT } from "@/components/LocaleProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { onPageRestored } from "@/lib/auth/social-sign-in";
 import type { Message } from "@/lib/i18n/translate";
 import {
   DAY_NAMES,
@@ -82,6 +83,7 @@ function ThemeGallery({ name, onName }: { name: string; onName: (name: string) =
   const t = useT();
   const locale = useLocale();
   const router = useRouter();
+  const pathname = usePathname();
   const [trade, setTrade] = useState<ThemeTrade | "all">("all");
   const shownName = useSettled(name.trim());
   const pages = useMemo(
@@ -118,7 +120,7 @@ function ThemeGallery({ name, onName }: { name: string; onName: (name: string) =
                 <p className="text-sm text-quill-muted">{t(TRADE_LABELS[theme.trade])}, {t(theme.style).toLowerCase()}</p>
               </div>
               {/* The button covers the whole card. */}
-              <Button className="after:absolute after:inset-0 pointer-coarse:h-11" onClick={() => router.push(`/templates?theme=${theme.id}`)}>
+              <Button className="after:absolute after:inset-0 pointer-coarse:h-11" onClick={() => router.push(`${pathname}?theme=${theme.id}`)}>
                 {t("Try {name}", { name: theme.name })}
               </Button>
             </div>
@@ -134,6 +136,7 @@ function ThemeTrial({ theme, values: typed, onChange }: { theme: Theme; values: 
   const t = useT();
   const locale = useLocale();
   const router = useRouter();
+  const pathname = usePathname();
   const [color, setColor] = useState(theme.colors[0]);
   const [isPhone, setIsPhone] = useState(false);
   const [state, setState] = useState<"ready" | "opening" | "replace">("ready");
@@ -149,6 +152,8 @@ function ThemeTrial({ theme, values: typed, onChange }: { theme: Theme; values: 
   }), [typed, color]);
   const shown = useSettled(values);
   const html = useMemo(() => renderTheme(theme, { ...shown, name: shown.name || theme.exampleName }, locale), [theme, shown, locale]);
+
+  useEffect(() => onPageRestored(window, () => setState("ready")), []);
 
   const show = (opening: ThemeOpening) => {
     // A whole new page: /agent reads the conversation of its address once, before a router.push has changed it.
@@ -191,7 +196,7 @@ function ThemeTrial({ theme, values: typed, onChange }: { theme: Theme; values: 
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" className="pointer-coarse:h-11" onClick={() => router.push("/templates")}>
+        <Button variant="outline" className="pointer-coarse:h-11" onClick={() => router.push(pathname)}>
           <ArrowLeftIcon className="h-4 w-4" />
           {t("All themes")}
         </Button>
