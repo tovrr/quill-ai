@@ -198,6 +198,7 @@ describe("validateGeneratedModule: a Next.js project", () => {
       "/*\nuseEffect(() => {})\n<a onClick={f} />\n*/\nexport const a = 1;",
       "export default () => <p>{/* onClick={f} */}Call useState(0) in a component.</p>;",
       "export default () => <pre>{`const [a] = useState(0);\n<a onClick={go}>`}</pre>;",
+      'import type { Variants } from "framer-motion";\nexport const a: Variants = {};',
       'export const steps = ["useEffect(", "createContext", "import \\"framer-motion\\""];',
     ]) expect(await check({ "app/page.tsx": page(code) }), code).toMatchObject({ success: true });
     for (const code of [
