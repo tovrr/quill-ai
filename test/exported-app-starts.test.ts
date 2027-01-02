@@ -16,7 +16,7 @@ vi.mock("@/lib/integrations/github-app", () => ({ publishFilesAsPullRequest: moc
 import { POST as exportZip } from "@/app/api/export/zip/route";
 import { POST as publish } from "@/app/api/github/publish/route";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
-import { withReadableNextConfig } from "@/lib/builder/next-config";
+import { withReadableNextConfig, withTypeErrorsAllowed } from "@/lib/builder/next-config";
 import { fetchSetupScript } from "@/lib/export/client";
 import { generatePreviewHtml } from "@/lib/react-preview-html";
 
@@ -108,4 +108,30 @@ describe("a project whose paths start with a slash", () => {
     const files = { "/src/App.js": "a", "src/App.js": "b" };
     expect(read(files, "src/App.js").files).toEqual(files);
   });
+});
+
+describe("withTypeErrorsAllowed", () => {
+  const ALLOWED = "typescript: { ignoreBuildErrors: true },";
+  const project = (files: Record<string, string>) => ({ "package.json": '{"dependencies":{"next":"^16.0.0"}}', "app/page.tsx": "", ...files });
+  const configOf = (name: string, source: string) => withTypeErrorsAllowed<string>(project({ [name]: source }))[name];
+
+  it("lets a typed Next.js project build, whatever the form of its config", () => {
+    expect(withTypeErrorsAllowed(project({}))["next.config.mjs"]).toContain(ALLOWED);
+    expect(configOf("next.config.mjs", "export default {};")).toBe(`export default {\n  ${ALLOWED}};`);
+    expect(configOf("next.config.js", "const a = {\n  b: 1,\n};\nmodule.exports = a;")).toBe(`const a = {\n  ${ALLOWED}\n  b: 1,\n};\nmodule.exports = a;`);
+    expect(configOf("next.config.ts", "const a: NextConfig = { b: 1 }\n\nexport default a")).toBe(`const a: NextConfig = {\n  ${ALLOWED} b: 1 }\n\nexport default a`);
+  });
+
+  it("leaves a choice already made, another form and another project as they are", () => {
+    for (const source of ["export default { typescript: { tsconfigPath: 'a.json' } };", "const a = {};\nexport default withMDX(a);", "export default () => ({});"]) {
+      expect(configOf("next.config.mjs", source)).toBe(source);
+    }
+    for (const files of [{ "package.json": "{}", "app/page.tsx": "" }, { "package.json": '{"dependencies":{"next":"16"}}', "app/page.jsx": "" }]) expect(withTypeErrorsAllowed<string>(files)).toBe(files);
+  });
+
+  it("reads a config of the largest size", () => {
+    for (const text of ["export default a ", "module.exports = ", "const a: ", "typescript ", " ", "\n", "export default a\n", "typescript" + " ".repeat(1000)]) configOf("next.config.mjs", text.repeat(2_000_000 / text.length));
+    configOf("next.config.mjs", `export default a${" ".repeat(2_000_000)}x`);
+    configOf("next.config.mjs", `typescript${" ".repeat(2_000_000)}x`);
+  }, 5_000);
 });
