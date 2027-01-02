@@ -1,4 +1,5 @@
 import path from "path";
+import vm from "vm";
 import type TypeScript from "typescript";
 
 import { isClientFile, needsClient } from "@/lib/builder/next-project";
@@ -184,6 +185,25 @@ function importIssues(ts: typeof TypeScript, file: string, content: string, file
   return issues;
 }
 
+/** Whether the code itself calls what `needsClient` looks for: a comment or a shown text may only name it. */
+function runsInBrowser(ts: typeof TypeScript, file: string, content: string): boolean {
+  const nodes: TypeScript.Node[] = [ts.createSourceFile(file, content, ts.ScriptTarget.ESNext)];
+  for (let node = nodes.pop(); node; node = nodes.pop()) {
+    if (ts.isCallExpression(node)) {
+      const called = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+      if (ts.isIdentifier(called) && needsClient(`${called.text}(`)) return true;
+    } else if (ts.isJsxAttribute(node)) {
+      if (ts.isIdentifier(node.name) && needsClient(` ${node.name.text}={`)) return true;
+    } else if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const isTypeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly;
+      const from = node.moduleSpecifier;
+      if (!isTypeOnly && from && ts.isStringLiteral(from) && needsClient(`"${from.text}"`)) return true;
+    }
+    ts.forEachChild(node, (child) => void nodes.push(child));
+  }
+  return false;
+}
+
 /** What stops a Next.js project and that no syntax check sees. */
 function nextIssues(ts: typeof TypeScript, file: string, content: string, files: Map<string, string>): ValidationIssue[] {
   if (BUILD_FILE.test(file) || DECLARATION_FILE.test(file)) return [];
@@ -191,7 +211,7 @@ function nextIssues(ts: typeof TypeScript, file: string, content: string, files:
   if (isClientFile(content) && /^export const metadata\b/m.test(content)) {
     issues.push({ file, kind: "import", message: 'A file with "use client" cannot export metadata: move the client code to a component of its own' });
   }
-  if (!isClientFile(content) && /^export const metadata\b/m.test(content) && needsClient(content)) {
+  if (!isClientFile(content) && /^export const metadata\b/m.test(content) && needsClient(content) && runsInBrowser(ts, file, content)) {
     issues.push({ file, kind: "import", message: 'This file exports metadata and needs "use client": move the client code to a component of its own' });
   }
   // Other folders than these two need a tsconfig.json that says so.
@@ -283,6 +303,30 @@ const COMMENT_OR_SCRIPT = /<!--|<script\b/gi;
 const SCRIPT_END = /<\/script>/gi;
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
 
+/** Where the tag that starts at `from` ends, or 0. A ">" in a quoted attribute does not end it. */
+function tagEnd(html: string, from: number): number {
+  const next = /=\s*(["'])|>/g;
+  next.lastIndex = from;
+  for (let match = next.exec(html); match; match = next.exec(html)) {
+    if (!match[1]) return next.lastIndex;
+    next.lastIndex = html.indexOf(match[1], next.lastIndex) + 1;
+    if (next.lastIndex === 0) break;
+  }
+  return 0;
+}
+
+/**
+ * Whether the engine reads the code as a classic script, which it compiles here and never runs. Such
+ * a script may start with an HTML comment or hold a number like 010, and TypeScript refuses both.
+ */
+function isClassicScript(code: string): boolean {
+  try {
+    return Boolean(new vm.Script(code));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Checks the syntax of the scripts written in a page. One wrong quote, such as 'Format d'email',
  * stops the whole script: the page shows, and nothing in it answers.
@@ -302,7 +346,7 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
       if (at < 3) break;
       continue;
     }
-    const start = html.indexOf(">", match.index) + 1;
+    const start = tagEnd(html, match.index);
     SCRIPT_END.lastIndex = start;
     const end = start > 0 ? SCRIPT_END.exec(html) : null;
     if (!end) break;
@@ -312,6 +356,7 @@ export async function validatePageScripts(html: string): Promise<ValidationResul
     if (!code.trim() || /\bsrc\s*=/i.test(attributes)) continue;
     const type = SCRIPT_TYPE.exec(attributes)?.[1];
     if (type && !/^(?:module|(?:text|application)\/(?:java|ecma)script)$/i.test(type)) continue;
+    if (!/^module$/i.test(type ?? "") && isClassicScript(code)) continue;
     // An issue then gives its line in the page.
     lines += html.slice(counted, start).split("\n").length - 1;
     counted = start;

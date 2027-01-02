@@ -64,3 +64,31 @@ export function withInstallableNext<T>(files: Record<string, T | string>): Recor
   }
   return { ...files, ...added };
 }
+
+const CONFIG_FILES = ["next.config.js", "next.config.mjs", "next.config.ts"];
+const TOLERANT = "typescript: { ignoreBuildErrors: true },";
+
+/**
+ * `next build` stops at the first type error, even in a project that runs well, and generated code
+ * has some. The config of a ZIP or setup script says to build anyway: code that does not compile, or
+ * a page that fails while it is built, still stops the build. A config with its own choice, or
+ * written in another form, stays as it is.
+ */
+export function withTypeErrorsAllowed<T>(files: Record<string, T | string>): Record<string, T | string> {
+  const { dependencies, devDependencies } = readPackageJson(files["package.json"]);
+  if (!dependencies?.next && !devDependencies?.next) return files;
+  if (!Object.keys(files).some((path) => /\.tsx?$/.test(path))) return files;
+
+  const path = CONFIG_FILES.find((name) => files[name] !== undefined);
+  if (!path) return { ...files, "next.config.mjs": `export default {\n  ${TOLERANT}\n};\n` };
+  const source = files[path];
+  if (typeof source !== "string" || /\btypescript\b["']?\s*:/.test(source)) return files;
+
+  const exported = /^(?:export default|module\.exports =) (?:\{|(\w{1,60})(?![\w(.]))/m.exec(source);
+  const start = exported?.[1]
+    ? new RegExp(`^(?:const|let|var) ${exported[1]}(?:: ?[\\w.]+)? = \\{`, "m").exec(source)
+    : exported;
+  if (!start) return files;
+  const end = start.index + start[0].length;
+  return { ...files, [path]: `${source.slice(0, end)}\n  ${TOLERANT}${source.slice(end)}` };
+}

@@ -75,6 +75,16 @@ describe("completeNextProject", () => {
     expect(other["app/main.css"]).toContain("@tailwind base;");
   });
 
+  it("keeps Tailwind 4 for a project set up for it, with its one import", () => {
+    const setup = { "package.json": pkg({ tailwindcss: "^4.0.0", "@tailwindcss/postcss": "^4.0.0" }), "postcss.config.mjs": 'export default { plugins: { "@tailwindcss/postcss": {} } };' };
+    const old = completeNextProject({ ...setup, "app/globals.css": '@import url("a.css");\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\na { color: red }\n' });
+    expect(old["app/globals.css"]).toBe('@import url("a.css");\n\n@import "tailwindcss";\n\na { color: red }\n');
+    expect(packagesOf(old)).toMatchObject({ tailwindcss: "^4.0.0", "@tailwindcss/postcss": "^4.0.0" });
+    expect(old["tailwind.config.mjs"]).toBeUndefined();
+    expect(completeNextProject(old)).toBe(old);
+    expect(completeNextProject({ ...setup, "app/globals.css": "a {}" })["app/globals.css"]).toBe('@import "tailwindcss";\n\na {}');
+  });
+
   it("finds the relative imports that lead nowhere, and only them", () => {
     const code = 'import a from "./a";\nimport {\n  b,\n} from "../lib/b.js";\nexport { c } from "./c";\nimport d from "./gone";\nimport e from "next/link";\n// import "./f";\nconst g = \'import "./g"\';';
     const files = { "app/page.tsx": code, "app/a/index.tsx": "", "lib/b.ts": "", "app/c.jsx": "" };
@@ -139,6 +149,13 @@ describe("completeNextProject", () => {
     expect(JSON.parse(files["tsconfig.json"])).toEqual({ compilerOptions: { strict: true, paths: { "@/*": ["./src/*"] } } });
     const own = '{"compilerOptions":{"paths":{"@/*":["./x/*"]}}}';
     expect(completeNextProject({ "package.json": pkg({}), "src/app/page.tsx": 'import "@/a";', "tsconfig.json": own })["tsconfig.json"]).toBe(own);
+    const withBase = (baseUrl: string, page: string) =>
+      JSON.parse(completeNextProject({ "package.json": pkg({}), [page]: 'import "@/a";', "tsconfig.json": JSON.stringify({ compilerOptions: { baseUrl } }) })["tsconfig.json"]).compilerOptions.paths;
+    expect(withBase(".", "src/app/page.tsx")).toEqual({ "@/*": ["./src/*"] });
+    expect(withBase("./", "app/page.tsx")).toEqual({ "@/*": ["./*"] });
+    expect(withBase("./src", "src/app/page.tsx")).toEqual({ "@/*": ["./*"] });
+    expect(withBase("src/", "app/page.tsx")).toEqual({ "@/*": ["../*"] });
+    expect(withBase("lib", "app/page.tsx")).toBeUndefined();
     const bare = completeNextProject({ "package.json": pkg({}), "app/page.tsx": PAGE, "tsconfig.json": '{"compilerOptions":{"paths":{"@/*":["src/*"]}}}' });
     expect(JSON.parse(bare["tsconfig.json"]).compilerOptions.paths).toEqual({ "@/*": ["./src/*"] });
   });

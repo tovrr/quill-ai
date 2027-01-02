@@ -191,6 +191,25 @@ describe("validateGeneratedModule: a Next.js project", () => {
     for (const code of [page, `${page}// useState(1)`, `${page}const t = useTranslations("home");`]) expect(await check({ "app/page.tsx": code }), code).toMatchObject({ success: true });
   });
 
+  it("does not report a page that only names a hook, in a comment or in a text", async () => {
+    const page = (code: string) => `export const metadata = { title: 1 };\n${code}`;
+    for (const code of [
+      "export const a = 1; // not useState(0)",
+      "/*\nuseEffect(() => {})\n<a onClick={f} />\n*/\nexport const a = 1;",
+      "export default () => <p>{/* onClick={f} */}Call useState(0) in a component.</p>;",
+      "export default () => <pre>{`const [a] = useState(0);\n<a onClick={go}>`}</pre>;",
+      'import type { Variants } from "framer-motion";\nexport const a: Variants = {};',
+      'export const steps = ["useEffect(", "createContext", "import \\"framer-motion\\""];',
+    ]) expect(await check({ "app/page.tsx": page(code) }), code).toMatchObject({ success: true });
+    for (const code of [
+      "// useState(0)\nexport default () => { const [a] = React.useState<number | null>(0); return a; };",
+      "export const Cart = createContext(null);",
+      "export default () => <p>useState(0)<a onClick={() => go()} /></p>;",
+      'import { motion } from "framer-motion";\nexport default () => <motion.p />;',
+      'export { motion } from "framer-motion";',
+    ]) expect((await check({ "app/page.tsx": page(code) })).issues, code).toHaveLength(1);
+  });
+
   it("does not guess the folder of an alias of its own", async () => {
     expect(await check({ "tsconfig.json": '{"compilerOptions":{"paths":{"@/*":["./code/*"]}}}', "app/page.tsx": 'import "@/x";' })).toMatchObject({ success: true });
   });
@@ -214,6 +233,33 @@ describe("validatePageScripts", () => {
     ].join("\n");
     expect(await validatePageScripts(page)).toMatchObject({ success: true });
   });
+
+  it("accepts what a browser accepts in a classic script", async () => {
+    for (const script of [
+      "<script>\n<!--\nlet a = 1;\n//-->\n</script>",
+      "<script><!-- hide\nlet a = 1;\n--> end\n</script>",
+      '<script type="text/javascript">const code = 010 + 08; const text = "\\01";</script>',
+      '<script data-when="a > b">let a = 1;</script>',
+      "<script data-when = 'a > b' data-name=it's>let a = 1;</script>",
+    ]) expect(await validatePageScripts(script), script).toMatchObject({ success: true, issues: [] });
+  });
+
+  it("still finds the errors around them, and runs nothing", async () => {
+    for (const script of [
+      "<script><!--\nalert('Format d'email');\n--></script>",
+      "<script>const code = 010; alert('Format d'email');</script>",
+      "<script data-when=\"a > b\">alert('Format d'email');</script>",
+      '<script type="module">const code = 010;</script>',
+    ]) expect((await validatePageScripts(script)).success, script).toBe(false);
+    await validatePageScripts("<script><!--\nglobalThis.pageScriptRan = true;\n--></script>");
+    expect(globalThis).not.toHaveProperty("pageScriptRan");
+  });
+
+  it("reads a long page quickly, whatever its tags hold", async () => {
+    for (const part of ['<script a="', "<script a=", "<script ", "<script>010</script>", '= "', "= "]) {
+      await validatePageScripts(part.repeat(Math.floor(VALIDATION_LIMITS.maxFileBytes / part.length)));
+    }
+  }, 10_000);
 });
 
 describe("validateGeneratedModule: relative imports", () => {
