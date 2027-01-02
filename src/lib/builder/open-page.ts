@@ -5,15 +5,20 @@ import { fillsLabels } from "@/lib/builder/fact-labels";
 const textOf = (message: ModelMessage) =>
   typeof message.content === "string" ? message.content : message.content.map((part) => (part.type === "text" ? part.text : "")).join("\n");
 
-const creationIn = (text: string) => (text.includes("<quill-artifact") ? parseBuilderArtifact(text) : null);
+/** A longer answer is not read: no page of the builder comes near it, and the text may come from the browser. */
+const MAX_READ_LENGTH = 200_000;
 
-/** The page open beside the chat, as the model sees it. Null when it was left out of a long chat. */
+const holdsCreation = (text: string) => text.includes("<quill-artifact");
+const creationIn = (text: string) => (holdsCreation(text) && text.length <= MAX_READ_LENGTH ? parseBuilderArtifact(text) : null);
+
+/**
+ * The page open beside the chat, as the model sees it. Null when it was left out of a long chat, or
+ * when the last creation is not a page that can be read: older ones are not tried.
+ */
 export function pageInContext(messages: readonly ModelMessage[]): PageArtifact | null {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const artifact = messages[index].role === "assistant" ? creationIn(textOf(messages[index])) : null;
-    if (artifact) return artifact.type === "page" ? artifact : null;
-  }
-  return null;
+  const last = messages.findLast((message) => message.role === "assistant" && holdsCreation(textOf(message)));
+  const artifact = last ? creationIn(textOf(last)) : null;
+  return artifact?.type === "page" ? artifact : null;
 }
 
 /**

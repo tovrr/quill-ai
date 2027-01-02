@@ -39,11 +39,43 @@ describe("fillsLabels", () => {
   });
 });
 
+// The words of the first request are in every later check.
+describe("fillsLabels in a chat that began with a real request", () => {
+  const FIRST = "Fais un site pour mon atelier avec les avis des clients, je répare des téléphones et des consoles";
+  const FIRST_EN = "Build a site for my phone repair shop with the reviews of the customers and the prices";
+  it.each<[string, string, string]>([
+    [FIRST, "Passe le vert en orange", changed(["[Avis client]", "Une équipe rapide et sérieuse pour mon téléphone"])],
+    [FIRST, "Passe le vert en orange", changed(["[Avis client]", "Très content, je recommande cet atelier à tous"])],
+    [FIRST, "Passe le vert en orange", changed(["[Horaires d&#39;ouverture]", "Ouvert tous les jours pour vous"])],
+    [FIRST_EN, "Make the green orange", changed(["[Avis client]", "Great service and the staff fixed my phone in an hour"])],
+    [FIRST, "Mon numéro est le 02 123 45 67", changed(["[Votre numéro]", "02 123 45 67"], ["[Prix]", "45 €"])],
+  ])("finds what was made up (%#)", (first, message, after) => {
+    expect(fillsLabels(page(SHOP), page(after), `${first}\n${message}`)).toBe(true);
+  });
+
+  it.each<[string, string]>([
+    ["My number is 02 123 45 67", changed(["[Votre numéro]", "Call us: 02 123 45 67"])],
+    ["We are open every day and the screen costs 89 euros", changed(["[Horaires d&#39;ouverture]", "Open every day"], ["[Prix]", "89 €"])],
+    ['Here is a review from Tom: "Great service and the staff fixed my phone in an hour"', changed(["[Avis client]", "Great service and the staff fixed my phone in an hour"])],
+    ["Mon numéro est le 02 123 45 67", changed(["[Votre numéro]", "+32 2 123 45 67"])],
+    ["Mon numéro est le 0475123456", changed(["[Votre numéro]", "0475 12 34 56"])],
+    ["Ma TVA est BE0123456789", changed(["[Avis client]", "TVA BE 0123.456.789"])],
+    ["Je suis à Namur", changed(["[votre ville]", "Namur"])],
+    ["L'écran est à 89 euros et change le titre", changed(["[Prix]", "89 €"], ["Réparés à", "Votre expert mobile à"])],
+    ["Ouvert du lundi au vendredi de 9h à 18h", changed(["[Horaires d&#39;ouverture]", "Du lundi au vendredi, 09:00 - 18:00"])],
+    ["Avis de Léa : réparation rapide, je recommande", changed(["[Avis client]", "« Réparation rapide, je recommande » Léa"])],
+  ])("says nothing of a fact that was given: %s", (message, after) => {
+    expect(fillsLabels(page(SHOP), page(after), `${FIRST}\n${message}`)).toBe(false);
+  });
+});
+
 it("finds the last creation of the conversation, when it is a page", () => {
   const assistant = (content: string): ModelMessage => ({ role: "assistant", content });
   const document = '<quill-artifact>{"artifactVersion":1,"type":"document","title":"T","payload":{"markdown":"# Hi"}}</quill-artifact>';
   expect(pageInContext([assistant(answerOf("<p>1</p>")), assistant(answerOf("<p>2</p>")), assistant("Voilà")])?.payload.html).toBe("<p>2</p>");
   expect(pageInContext([assistant(answerOf("<p>1</p>")), assistant(document)])).toBeNull();
+  expect(pageInContext([assistant(answerOf("<p>1</p>")), assistant("<quill-artifact>{broken</quill-artifact>")])).toBeNull();
+  expect(pageInContext([assistant(answerOf("x".repeat(250_000)))])).toBeNull();
   expect(pageInContext([{ role: "user", content: answerOf("<p>1</p>") }])).toBeNull();
 });
 
@@ -60,4 +92,30 @@ it("keeps the remark out of what the model reads next", () => {
   expect(withoutNotices([{ role: "assistant", content: `${answer}\n\n${PAGE_TO_CHECK_TEXT}`, parts }])).toEqual([
     { role: "assistant", content: answer, parts: [{ type: "text", text: answer }] },
   ]);
+});
+
+it("reads the texts of a page, not its code nor its comments", () => {
+  const html = (price: string) => `<!-- [Note] --><script>const a = "[Prix]"; if (1 < 2) b();</script><STYLE>.a{}</STYLE ><p title="x">${price}</p><!-- open <p>[Prix]</p>`;
+  expect(fillsLabels(page(html("[Prix]")), page(html("49 €")), "Passe le vert en orange")).toBe(true);
+  expect(fillsLabels(page(html("[Prix]")), page(html("49 €")), "L'écran coûte 49 €")).toBe(false);
+});
+
+it.each(["<", "< ", "<script ", "<script>", "<style>", "<!--", "<!-- --", "&#x1", "[", "[Aa", "[Prix] ", "0 ", "+1", "<p>a</p>", "<p>[Prix]</p>", "```json\n", "{"])(
+  "reads a long page made of %j in a short time",
+  (piece) => {
+    const long = piece.repeat(Math.ceil(150_000 / piece.length));
+    const start = performance.now();
+    fillsLabels(page(`${long}<p>[Prix]</p>`), page(`${long}<p>49 €</p>`), long);
+    pageInContext([{ role: "assistant", content: answerOf(long) }]);
+    pageInContext([{ role: "assistant", content: `<quill-artifact>${long}</quill-artifact>` }]);
+    // About 0.1 s here; a reading that goes back over the text takes several seconds.
+    expect(performance.now() - start).toBeLessThan(1_500);
+  },
+);
+
+it("compares two long pages in a short time", () => {
+  const texts = (word: string) => Array.from({ length: 1_990 }, (_, index) => `<p>${word} ${index}</p>`).join("");
+  const start = performance.now();
+  expect(fillsLabels(page(`${texts("un")}<p>[Prix]</p>`), page(`${texts("deux")}<p>49 €</p>`), "Passe le vert en orange")).toBe(true);
+  expect(performance.now() - start).toBeLessThan(1_500);
 });

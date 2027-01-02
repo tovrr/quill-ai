@@ -65,14 +65,35 @@ export function losesLabels(before: BuilderArtifact, after: BuilderArtifact): bo
   return labelsOf(after) < labelsOf(before);
 }
 
-/** The texts that a visitor reads, in order. */
+/** Where `pattern` (global) is found from `from` on, or -1. */
+function indexFrom(text: string, pattern: RegExp, from: number): number {
+  pattern.lastIndex = from;
+  return pattern.exec(text)?.index ?? -1;
+}
+
+/** The texts that a visitor reads, in order. One pass: each character is read once, whatever the page holds. */
 function textsOf(artifact: BuilderArtifact): string[] {
   const html = (artifact.payload as { html?: string }).html ?? "";
-  return html
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, "<>")
-    .split(/<[^>]*>/)
-    .map((text) => decodeEntities(text).replace(/\s+/g, " ").trim())
-    .filter(Boolean);
+  const texts: string[] = [];
+  const add = (from: number, to: number) => {
+    const text = decodeEntities(html.slice(from, to)).replace(/\s+/g, " ").trim();
+    if (text) texts.push(text);
+  };
+  let from = 0;
+  while (from < html.length) {
+    const open = html.indexOf("<", from);
+    if (open < 0) break;
+    add(from, open);
+    const code = /^<(script|style)\b/i.exec(html.slice(open, open + 8))?.[1].toLowerCase();
+    const isComment = html.startsWith("<!--", open);
+    // Code and comments hold no text. What never ends runs to the end of the page, as in a browser.
+    const last = code ? indexFrom(html, code === "script" ? /<\/script/gi : /<\/style/gi, open) : isComment ? html.indexOf("-->", open) : open;
+    const close = last < 0 ? -1 : html.indexOf(">", last);
+    if (close < 0) return texts;
+    from = close + 1;
+  }
+  add(from, html.length);
+  return texts;
 }
 
 /** Runs of texts that differ between two pages, each with what stands in its place. */
@@ -104,16 +125,32 @@ function changedRuns(before: string[], after: string[]): { old: string[]; now: s
   return [...runs, run];
 }
 
-const MAX_TEXTS = 3_000;
-const wordsOf = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").match(/\p{L}{3,}|\d+/gu) ?? [];
-/** "09:00" and "9 h" give the same hour. */
-const numbersOf = (text: string) => (text.match(/\d+/g) ?? []).map(Number).filter((number) => number > 0);
+const MAX_TEXTS = 2_000;
+/** Words that say nothing about where a text comes from, in French, English and Dutch. */
+const COMMON_WORDS = new Set(
+  (
+    "les des une pour par avec dans sur mon mes ton tes son ses notre nos votre vos leur leurs nous vous ils elle elles que qui quoi est sont ete etre avoir " +
+    "ont pas plus tres tout tous toute toutes mais donc car aux ces cet cette comme bien fait faire fais " +
+    "the and for with our your their you are was were has have had not very all but from this that they them its " +
+    "een het van voor met onze ons uw mijn zijn zij wij heeft hebben niet zeer alle maar deze dit dat bij ook"
+  ).split(" "),
+);
+const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const wordsOf = (text: string) => (plain(text).match(/\p{L}{3,}/gu) ?? []).filter((word) => !COMMON_WORDS.has(word));
+/** "02 123 45 67", "021234567", "+32 2 123 45 67": one number, known by its last digits. */
+const PHONE = /(?:\+|(?<!\d)0)\d(?:[ ./-]{0,2}\d){7,}/g;
+/** Each number of a text, whole: "09:00" and "9 h" give the same hour, and "45" is not in a phone number. */
+function numbersOf(text: string): string[] {
+  const phones = (text.match(PHONE) ?? []).map((phone) => `phone ${phone.replace(/\D/g, "").slice(-8)}`);
+  const others = (text.replace(PHONE, " ").match(/\d+/g) ?? []).filter((digits) => Number(digits) > 0);
+  return [...phones, ...others.map((digits) => String(Number(digits)))];
+}
 
 /**
  * Whether a changed page fills a label with something the user does not seem to have given. Unlike a
  * later pass of the builder, a change may fill one ("my number is 02 123 45 67") or remove its section.
- * Found: a number that is neither in the page nor in the user's messages, or a text that takes no
- * word from them. Only good for a remark: a fact written another way is found too.
+ * Found: a number that is neither in the page nor in the user's messages, or a text that takes less
+ * than half of its words and numbers from them, common words left out. Only good for a remark: a fact written another way is found too.
  */
 export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, userText: string): boolean {
   if (!losesLabels(before, after)) return false;
@@ -121,16 +158,21 @@ export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, use
   const now = textsOf(after);
   if (old.length > MAX_TEXTS || now.length > MAX_TEXTS) return false;
   const known = new Set(old);
-  const given = new Set(wordsOf(userText));
-  const digits = userText.replace(/\D/g, "");
-  const numbers = new Set(numbersOf(`${old.join(" ")} ${userText}`));
-  return changedRuns(old, now).some((run) => {
+  const given = new Set([...wordsOf(userText), ...numbersOf(userText)]);
+  const numbers = new Set([...old.flatMap(numbersOf), ...given]);
+  const isMadeUp = (run: { old: string[]; now: string[] }) => {
     if (countLabels(run.now.join("\n"), "text") >= countLabels(run.old.join("\n"), "text")) return false;
-    const added = run.now.filter((text) => !known.has(text)).join(" ");
-    if (!added) return false;
-    if (numbersOf(added).some((number) => !numbers.has(number) && !digits.includes(String(number)))) return true;
-    return !wordsOf(added).some((word) => given.has(word) || (/^\d+$/.test(word) && digits.includes(word)));
-  });
+    const added = run.now.filter((text) => !known.has(text)).join("\n");
+    const newNumbers = numbersOf(added);
+    if (newNumbers.some((number) => !numbers.has(number))) return true;
+    const kept = new Set(run.old.flatMap(wordsOf));
+    const facts = [...wordsOf(added).filter((word) => !kept.has(word)), ...newNumbers];
+    return facts.filter((fact) => given.has(fact)).length * 2 < facts.length;
+  };
+  // Texts side by side that all changed are compared one by one: a new title says nothing of the number next to it.
+  return changedRuns(old, now).some((run) =>
+    run.old.length === run.now.length ? run.old.some((text, index) => isMadeUp({ old: [text], now: [run.now[index]] })) : isMadeUp(run),
+  );
 }
 
 /** A remark about the placeholder of a form field, which is no label, unless it asks for data in its place. */

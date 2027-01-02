@@ -165,6 +165,24 @@ describe("chat route: chat or Canvas", () => {
       expect(kept.saved).toHaveLength(1);
     });
 
+    it("asks to check it on a provider that only gives text too", async () => {
+      mocks.resolveModelForMode.mockResolvedValue({ model: {}, modelId: "apex:fast", provider: "apex" });
+      const withPrice = (price: string) => PAGE.replace("Prix à indiquer", price);
+      const shown = async (answer: string) => {
+        mocks.streamText.mockImplementationOnce(() => ({
+          textStream: (async function* () { yield answer; })(),
+          finishReason: Promise.resolve("stop"),
+          steps: Promise.resolve([{}]),
+          usage: Promise.resolve({}),
+          providerMetadata: Promise.resolve({}),
+        }));
+        const messages = [message("user", "Un site"), message("assistant", withPrice("[Prix]")), message("user", "Passe le vert en orange")];
+        return (await POST(chatRequest("", { builderSession: { lastArtifactType: "page" }, messages }))).text();
+      };
+      expect(await shown(withPrice("49 €"))).toContain(PAGE_TO_CHECK_TEXT);
+      expect(await shown(withPrice("[Prix]"))).not.toContain(PAGE_TO_CHECK_TEXT);
+    });
+
     it("reserves the cost of a whole page", async () => {
       const estimate = vi.spyOn(budgets, "estimateCallCostUsd");
       await ask("Mon numéro est le 02 123 45 67", "page", PAGE.replace("Prix", "x".repeat(9_000)));
