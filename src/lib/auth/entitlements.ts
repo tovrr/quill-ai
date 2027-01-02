@@ -1,5 +1,6 @@
 import { canSendAccountLinks } from "@/lib/auth/base-url";
-import { createUserEntitlement, getConfirmedEmailByUserId, getUserEntitlementByUserId, updateUserEntitlement } from "@/lib/data/db-helpers";
+import { trialUsedKey } from "@/lib/auth/trial-used";
+import { createUserEntitlement, getConfirmedEmailByUserId, getUserEntitlementByUserId, isTrialUsed, updateUserEntitlement } from "@/lib/data/db-helpers";
 import { errorForLog } from "@/lib/observability/error-reporting";
 
 type ResolvedEntitlement = {
@@ -12,12 +13,9 @@ type ResolvedEntitlement = {
   confirmEmail?: true;
   /** The free trial is over, and nothing was bought since. */
   trialEnded?: true;
+  /** This address has already had its free trial. */
+  trialUsed?: true;
 };
-
-/** When no link can be sent, nobody could confirm: every address then counts as confirmed. */
-async function isAddressConfirmed(userId: string): Promise<boolean> {
-  return !canSendAccountLinks() || (await getConfirmedEmailByUserId(userId)) !== null;
-}
 
 function parseCsvEnv(value: string | undefined): Set<string> {
   return new Set(
@@ -35,6 +33,11 @@ function getTrialDays(): number {
 
 function strictEntitlementsEnabled(): boolean {
   return process.env.ENTITLEMENTS_STRICT_MODE === "true";
+}
+
+/** The accounts that the server's settings name, in lower case. */
+export function listedPaidAccounts(): { ids: string[]; emails: string[] } {
+  return { ids: [...parseCsvEnv(process.env.PAID_USER_IDS)], emails: [...parseCsvEnv(process.env.PAID_USER_EMAILS)] };
 }
 
 /**
@@ -62,20 +65,21 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
 
     let record = await getUserEntitlementByUserId(input.userId);
 
-    if (!record && !(await isAddressConfirmed(input.userId))) {
-      return { canUsePaidModes: false, planLabel: "Free", source: "db", confirmEmail: true };
-    }
-
     if (!record) {
+      // When no link can be sent, nobody could confirm: every address then counts as confirmed.
+      const address = canSendAccountLinks() ? await getConfirmedEmailByUserId(input.userId) : (input.email ?? "");
+      if (address === null) {
+        return { canUsePaidModes: false, planLabel: "Free", source: "db", confirmEmail: true };
+      }
+
+      const trialUsed = address !== "" && (await isTrialUsed(trialUsedKey(address)));
       const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
       try {
-        record = await createUserEntitlement({
-          userId: input.userId,
-          plan: "trial",
-          status: "active",
-          trialStartedAt: now,
-          trialEndsAt,
-        });
+        record = await createUserEntitlement(
+          trialUsed
+            ? { userId: input.userId, plan: "free", status: "expired" }
+            : { userId: input.userId, plan: "trial", status: "active", trialStartedAt: now, trialEndsAt },
+        );
       } catch {
         // Concurrent first-request race: another request may have created it.
         record = await getUserEntitlementByUserId(input.userId);
@@ -123,6 +127,10 @@ export async function resolveUserEntitlements(input: { userId: string; email?: s
         source: "db",
         trialEnded: true,
       };
+    }
+
+    if (record.plan === "free" && record.status === "expired" && record.trialStartedAt === null) {
+      return { canUsePaidModes: false, planLabel: "Free", source: "db", trialUsed: true };
     }
 
     return {

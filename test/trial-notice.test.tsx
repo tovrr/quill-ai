@@ -35,6 +35,7 @@ describe("which message the account gets", () => {
     ["the first one in the last two days", trial(1.9), "ending"],
     ["the second one on the visit that ends the trial", trial(-0.1), "ended"],
     ["the second one on later visits", { plan: "free", status: "expired", trialEndsAt: null }, "ended"],
+    ["its own one for an address that had its trial before", { plan: "free", status: "expired", trialStartedAt: null, trialEndsAt: null }, "used"],
     ["none with Pro", { plan: "pro", status: "active" }, null],
     ["none after a subscription that ended", { plan: "free", status: "canceled" }, null],
     ["none for a paid plan that expired", { plan: "pro", status: "expired" }, null],
@@ -49,7 +50,7 @@ describe("which message the account gets", () => {
 });
 
 describe("the message", () => {
-  const html = (kind: "ending" | "ended", { french = false, inApp = false } = {}) =>
+  const html = (kind: "ending" | "ended" | "used" | "pro-used", { french = false, inApp = false } = {}) =>
     renderToStaticMarkup(
       <AndroidAppProvider value={inApp}>
         <LocaleProvider messages={french ? FR : null}>
@@ -63,10 +64,20 @@ describe("the message", () => {
     expect(html("ending", { french: true })).toContain("Votre essai de Pro se termine le 11 janvier 2027. Votre compte passera ensuite à l’offre Free.");
   });
 
+  it("says that the Pro budget of the trial is spent and what goes on", () => {
+    expect(html("pro-used")).toContain("The Pro usage of your trial is used up for this month. Nirlo continues in Fast mode.");
+    expect(html("pro-used", { french: true })).toContain("La part Pro de votre essai est utilisée pour ce mois-ci. Nirlo continue en mode Rapide.");
+  });
+
   it("says that the trial is over and that Pro is not on sale, after the end", () => {
     expect(html("ended")).toContain("it now follows its own permissions. Pro is not on sale yet.");
     expect(html("ended", { french: true })).toContain("il suit maintenant ses propres autorisations. Pro n’est pas encore en vente.");
     expect(html("ended", { french: true })).toContain('aria-label="Fermer"');
+  });
+
+  it("says that the address has had its trial", () => {
+    expect(html("used")).toContain("This address has already had its free Pro trial. You are on the Free plan. Pro is not on sale yet.");
+    expect(html("used", { french: true })).toContain("Cette adresse a déjà eu son essai gratuit de Pro. Vous êtes sur l’offre Free.");
   });
 
   it("does not speak of the sale in the Android app", () => {

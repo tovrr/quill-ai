@@ -73,6 +73,14 @@ describe("releaseRateLimit with Upstash", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual([["DEL", "quill:ratelimit:slot"]]);
   });
 
+  it("gives one use back with a decrement", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json([{ result: 1 }]));
+    vi.stubGlobal("fetch", fetchMock);
+    const { giveBackRateLimit } = await loadRateLimit(UPSTASH);
+    await giveBackRateLimit("slot");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual([["DECR", "quill:ratelimit:slot"]]);
+  });
+
   it("never throws when Upstash fails", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));

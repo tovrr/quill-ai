@@ -7,6 +7,7 @@ const counter = vi.hoisted(() => ({
   increment: vi.fn(),
   read: vi.fn(),
   remove: vi.fn(),
+  decrement: vi.fn(),
 }));
 
 vi.mock("@/lib/observability/rate-limit-postgres", () => ({
@@ -14,6 +15,7 @@ vi.mock("@/lib/observability/rate-limit-postgres", () => ({
   incrementPostgresCounter: counter.increment,
   readPostgresCounter: counter.read,
   deletePostgresCounter: counter.remove,
+  decrementPostgresCounter: counter.decrement,
 }));
 
 async function loadRateLimit(env: Record<string, string>) {
@@ -51,6 +53,20 @@ describe("rate limit with the Postgres counter", () => {
     const { checkRateLimit } = await loadRateLimit(PROD_NO_UPSTASH);
     expect(await checkRateLimit(input)).toMatchObject({ allowed: true, limit: 20, remaining: 17 });
     expect(counter.increment).toHaveBeenCalledWith(input.key, input.windowMs);
+  });
+
+  it("gives one use back where it was counted: in Postgres, or in memory while Postgres was unavailable", async () => {
+    const { checkRateLimit, giveBackRateLimit } = await loadRateLimit(PROD_NO_UPSTASH);
+    counter.increment.mockResolvedValue({ count: 3, resetAt: new Date(Date.now() + 60_000) });
+    await checkRateLimit(input);
+    await giveBackRateLimit(input.key);
+    expect(counter.decrement).toHaveBeenCalledExactlyOnceWith(input.key);
+
+    counter.increment.mockResolvedValue(null);
+    expect((await checkRateLimit(input)).remaining).toBe(19);
+    await giveBackRateLimit(input.key);
+    expect((await checkRateLimit(input)).remaining).toBe(19);
+    expect(counter.decrement).toHaveBeenCalledTimes(1);
   });
 
   it("refuses once the shared count is over the limit", async () => {

@@ -178,10 +178,10 @@ export async function POST(req: Request) {
     estimateImageCostUsd({ provider: "google", model: modelId, imageCount: 1 }),
   );
   if (!costCheck.allowed) {
-    logApiCompletion(requestContext, { status: 429, error: "cost_budget_exceeded" });
+    logApiCompletion(requestContext, { status: 429, error: costCheck.siteLimit ? "site_daily_budget_reached" : "cost_budget_exceeded" });
     return jsonResponse(
       // No amounts: the caps are internal.
-      { error: "Monthly usage limit reached", message: costCheck.reason },
+      { error: costCheck.siteLimit ? "Daily limit reached" : "Monthly usage limit reached", message: costCheck.reason },
       429,
       { "x-request-id": requestContext.requestId },
     );

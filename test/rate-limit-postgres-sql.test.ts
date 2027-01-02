@@ -45,6 +45,7 @@ import {
   incrementCounterQuery,
   incrementPostgresCounter,
   purgeCountersQuery,
+  decrementCounterQuery,
   purgeExpiredRateLimitCounters,
   rateLimitPurgeCutoff,
   readCounterQuery,
@@ -84,6 +85,14 @@ describe("counter SQL", () => {
       'select "count", "resetAt" from "rate_limit_counter" where "rate_limit_counter"."key" = $1 AND "rate_limit_counter"."resetAt" > now() limit $2',
     );
     expect(params).toEqual(["k", 1]);
+  });
+
+  it("takes one back from a counter whose window has not ended, never under 0", () => {
+    const { sql, params } = decrementCounterQuery("k").toSQL();
+    expect(sql).toBe(
+      'update "rate_limit_counter" set "count" = GREATEST("rate_limit_counter"."count" - 1, 0) where "rate_limit_counter"."key" = $1 AND "rate_limit_counter"."resetAt" > now() returning "key"',
+    );
+    expect(params).toEqual(["k"]);
   });
 
   it("deletes one counter by its key", () => {
