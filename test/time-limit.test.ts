@@ -32,4 +32,21 @@ describe("withinTime", () => {
     const files = { "package.json": '{"dependencies":{"next":"14"}}', "next.config.ts": "export default {};" };
     expect(await withReadableNextConfig<string>(files)).toBe(files);
   });
+
+  it("gives an exported React app one second, and a config half of one", async () => {
+    vi.resetModules();
+    const limits: number[] = [];
+    const stop = (ms: number) => {
+      limits.push(ms);
+      return withinTime(1, () => { for (;;); });
+    };
+    vi.doMock("@/lib/tools/time-limit", () => ({ isOverTime, withinTime: stop }));
+    const { toViteProject } = await import("@/lib/builder/vite-project");
+    const { withReadableNextConfig } = await import("@/lib/builder/next-config");
+    const app = { "src/App.jsx": "export default function App() { return <p>Hi</p>; }" };
+    const error = await toViteProject(app, { title: "Hi", entry: "src/App.jsx", styles: { head: "", body: "" } } as never).catch((e: unknown) => e);
+    expect(isOverTime(error)).toBe(true);
+    await withReadableNextConfig<string>({ "package.json": '{"dependencies":{"next":"14"}}', "next.config.ts": "export default {};" });
+    expect(limits).toEqual([1_000, 500]);
+  });
 });

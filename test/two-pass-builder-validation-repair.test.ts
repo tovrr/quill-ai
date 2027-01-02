@@ -205,6 +205,15 @@ describe("buildTwoPassBuilderStream: validation repair", () => {
     expect(usageMetadata().artifactValidationRepair).toMatchObject({ attempted: true, accepted: true, issuesAfter: 0 });
   });
 
+  it("makes no repair call when too little time is left to check it, and still shows the note", async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 1_600));
+    modelSays(envelope(BROKEN_FILES), "critique", envelope(BROKEN_FILES));
+    const chunks = await run().finally(() => clock.mockRestore());
+    expect(mocks.streamText).toHaveBeenCalledTimes(3);
+    expect(textOf(chunks, "validation-note")).toContain("src/App.jsx");
+  });
+
   it("keeps the original and shows the note when the repair is no better", async () => {
     modelSays("draft", "critic", envelope(BROKEN_FILES), envelope(HALF_FIXED_FILES));
     const chunks = await run();

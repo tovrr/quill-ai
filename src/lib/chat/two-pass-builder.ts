@@ -16,7 +16,7 @@ import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
 import { paleTitles } from "@/lib/builder/pale-title";
 import { NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT, sanitizeAssistantOutputText } from "@/lib/ai/assistant-message-utils";
-import { validateGeneratedModule, validatePageScripts, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
+import { validateGeneratedModule, validatePageScripts, type CheckBudget, type ValidationIssue, type ValidationResult } from "@/lib/tools/validator";
 import { classifyRewrite, type RewriteStop } from "@/lib/agent/loop-guards";
 import {
   BUILDER_INCOMPLETE_TEXT,
@@ -238,6 +238,9 @@ export function buildValidationRepairPrompt(
     .join("\n");
 }
 
+/** For all the checks of one creation together, the one of its repair included. */
+export const CREATION_CHECK_MS = 3_000;
+
 /** The full number of issues: the validator lists at most VALIDATION_LIMITS.maxIssues of them. */
 export function issueCount(result: ValidationResult): number {
   return result.totalIssues ?? result.issues?.length ?? 0;
@@ -246,12 +249,13 @@ export function issueCount(result: ValidationResult): number {
 /**
  * Whether a repaired bundle replaces the original: it must validate, or have fewer issues that
  * are all syntax, JSON or import errors. A refused path or a size limit stops the validator at
- * one issue and leaves the rest of the bundle unchecked, so such a repair is never kept.
+ * one issue and leaves the rest of the bundle unchecked, so such a repair is never kept. Nor is one
+ * whose check was stopped before its end: its issues cannot be counted.
  */
 export function shouldAcceptValidationRepair(before: ValidationResult, after: ValidationResult | undefined): boolean {
   if (!after) return false;
   if (after.success) return true;
-  return isRepairableValidation(after) && issueCount(after) < issueCount(before);
+  return !after.isPartial && isRepairableValidation(after) && issueCount(after) < issueCount(before);
 }
 
 /**
@@ -297,13 +301,13 @@ function isBundle(artifact: BuilderArtifact | null): artifact is Extract<Builder
   return Boolean(artifact && (artifact.type === "react-app" || artifact.type === "nextjs-bundle"));
 }
 
-async function validateArtifactCode(artifact: BuilderArtifact | null): Promise<ValidationResult | undefined> {
+async function validateArtifactCode(artifact: BuilderArtifact | null, budget: CheckBudget): Promise<ValidationResult | undefined> {
   try {
-    if (artifact?.type === "page") return await validatePageScripts(artifact.payload.html);
+    if (artifact?.type === "page") return await validatePageScripts(artifact.payload.html, budget);
     if (!isBundle(artifact)) return undefined;
     const files = (artifact.payload as { files?: Record<string, string> }).files;
     if (!files || Object.keys(files).length === 0) return undefined;
-    return await validateGeneratedModule(files, artifact.type === "react-app");
+    return await validateGeneratedModule(files, artifact.type === "react-app", budget);
   } catch (err) {
     console.warn("[two-pass-builder] artifact validation failed:", errorForLog(err));
     return undefined;
@@ -790,12 +794,15 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         finalText = toArtifactEnvelopeText(artifact);
       }
 
-      let artifactValidationResult = await validateArtifactCode(artifact);
+      const checkBudget: CheckBudget = { leftMs: CREATION_CHECK_MS };
+      let artifactValidationResult = await validateArtifactCode(artifact, checkBudget);
+      // A repair is kept only once it is checked: without the time for that, it would be paid for nothing.
+      const canCheckAgain = checkBudget.leftMs >= CREATION_CHECK_MS / 2;
       let validationRepair: { attempted: boolean; accepted: boolean; issuesBefore: number; issuesAfter?: number } | undefined;
       // One repair call when the code has syntax, JSON or import errors; a rewrite the loop guard
       // stopped gets none, like the quality retry. A draft that left too little time for a rewrite gets one,
       // and more time than an improvement: without it, the user would get a creation that does not run.
-      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && hasRoomFor(fullPassMs, deadlineAt)) {
+      if (artifact && (!rewriteStop || !rewrite || rewrite.timedOut) && artifactValidationResult && isRepairableValidation(artifactValidationResult) && canCheckAgain && hasRoomFor(fullPassMs, deadlineAt)) {
         const before = artifactValidationResult;
         validationRepair = { attempted: true, accepted: false, issuesBefore: issueCount(before) };
         try {
@@ -804,7 +811,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toModelText(artifact), before.issues ?? [], issueCount(before), artifact.type === "page"),
           });
           const repaired = repair.incomplete ? null : completeCreation(readRepair(repair.text, artifact));
-          const after = await validateArtifactCode(repaired);
+          const after = await validateArtifactCode(repaired, checkBudget);
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
           // Code that builds comes first: only a repair that still has errors is refused for a lost label.
           if (repaired && shouldAcceptValidationRepair(before, after) && (keepsLabels("validation-repair", artifact, repaired) || after?.success)) {
@@ -820,7 +827,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
       }
       // The rewrite broke what the draft had right, and the repair did not mend it: the draft runs.
       if (draftArtifact && artifact !== draftArtifact && artifactValidationResult && !artifactValidationResult.success) {
-        const draftValidation = await validateArtifactCode(draftArtifact);
+        const draftValidation = await validateArtifactCode(draftArtifact, checkBudget);
         if (draftValidation?.success) {
           artifact = draftArtifact;
           finalText = toArtifactEnvelopeText(draftArtifact);

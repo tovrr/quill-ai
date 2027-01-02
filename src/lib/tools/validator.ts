@@ -25,6 +25,8 @@ export type ValidationResult = {
   issues?: ValidationIssue[];
   totalIssues?: number;
   checkedFiles?: number;
+  /** The check reached its time limit: the issues of the files read before it, and there may be others. */
+  isPartial?: true;
 };
 
 // Generated bundles are small; these bound the work done inside a chat request.
@@ -33,11 +35,24 @@ export const VALIDATION_LIMITS = {
   maxFileBytes: 512 * 1024,
   maxTotalBytes: 5 * 1024 * 1024,
   maxIssues: 50,
-  /** For a whole creation. One that takes longer is not checked. */
+  /** For a check, unless its caller gives a budget. */
   maxMs: 1_000,
   /** For the output of one file. */
   maxOutputMs: 400,
 } as const;
+
+/** The time that checks may still take. Each one takes its own from it. */
+export type CheckBudget = { leftMs: number };
+const defaultBudget = (): CheckBudget => ({ leftMs: VALIDATION_LIMITS.maxMs });
+
+function withinBudget(budget: CheckBudget, check: () => void): void {
+  const start = performance.now();
+  try {
+    withinTime(Math.max(1, Math.floor(budget.leftMs)), check);
+  } finally {
+    budget.leftMs -= performance.now() - start;
+  }
+}
 
 const SCRIPT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
 const RESOLVE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".json"];
@@ -289,8 +304,9 @@ function result(issues: ValidationIssue[], checkedFiles: number): ValidationResu
  * (TS, TSX, JS, JSX, ESM), JSON files, relative imports that point at a missing file, and a
  * default export that is defined nowhere. With `isReactApp`, also the packages that the preview
  * lacks; for a Next.js project, "@/" imports without a file and metadata in a client file. It writes nothing to disk and starts no process. It does not check types.
+ * Over its time, it returns the issues of the files it has read, or throws when they have none.
  */
-export async function validateGeneratedModule(input: FileMap, isReactApp = false): Promise<ValidationResult> {
+export async function validateGeneratedModule(input: FileMap, isReactApp = false, budget = defaultBudget()): Promise<ValidationResult> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return result([{ file: "", kind: "path", message: "Expected a map of file paths to contents" }], 0);
   }
@@ -325,21 +341,30 @@ export async function validateGeneratedModule(input: FileMap, isReactApp = false
   const names = new Set(files.keys());
   const issues: ValidationIssue[] = [];
   const isNext = !isReactApp && /"next"\s*:/.test(files.get("package.json") ?? "");
-  withinTime(VALIDATION_LIMITS.maxMs, () => {
-    for (const [file, content] of files) {
-      if (SCRIPT.test(file)) {
-        issues.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
-        if (isReactApp) issues.push(...packageIssues(ts, file, content));
-        if (isNext) issues.push(...nextIssues(ts, file, content, files));
-        const undefinedExport = exportIssue(file, content);
-        if (undefinedExport) issues.push(undefinedExport);
-      } else if (/\.json$/i.test(file)) {
-        const issue = jsonIssue(file, content);
-        if (issue) issues.push(issue);
+  let checkedFiles = 0;
+  try {
+    withinBudget(budget, () => {
+      for (const [file, content] of files) {
+        const found: ValidationIssue[] = [];
+        if (SCRIPT.test(file)) {
+          found.push(...syntaxIssues(ts, file, content), ...importIssues(ts, file, content, names));
+          if (isReactApp) found.push(...packageIssues(ts, file, content));
+          if (isNext) found.push(...nextIssues(ts, file, content, files));
+          const undefinedExport = exportIssue(file, content);
+          if (undefinedExport) found.push(undefinedExport);
+        } else if (/\.json$/i.test(file)) {
+          const issue = jsonIssue(file, content);
+          if (issue) found.push(issue);
+        }
+        issues.push(...found);
+        checkedFiles++;
       }
-    }
-  });
-  return result(issues, files.size);
+    });
+  } catch (error) {
+    if (!isOverTime(error) || issues.length === 0) throw error;
+    return { ...result(issues, checkedFiles), isPartial: true };
+  }
+  return result(issues, checkedFiles);
 }
 
 const PAGE_FILE = "index.html";
@@ -376,10 +401,12 @@ function isClassicScript(code: string): boolean {
  * Checks the syntax of the scripts written in a page. One wrong quote, such as 'Format d'email',
  * stops the whole script: the page shows, and nothing in it answers.
  */
-export async function validatePageScripts(html: string): Promise<ValidationResult> {
+export async function validatePageScripts(html: string, budget = defaultBudget()): Promise<ValidationResult> {
   if (Buffer.byteLength(html, "utf8") > VALIDATION_LIMITS.maxFileBytes) return result([], 0);
   const ts = await loadTypeScript();
-  return result(withinTime(VALIDATION_LIMITS.maxMs, () => pageScriptIssues(ts, html)), 1);
+  let issues: ValidationIssue[] = [];
+  withinBudget(budget, () => void (issues = pageScriptIssues(ts, html)));
+  return result(issues, 1);
 }
 
 function pageScriptIssues(ts: typeof TypeScript, html: string): ValidationIssue[] {
