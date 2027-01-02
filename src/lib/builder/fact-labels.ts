@@ -1,5 +1,5 @@
 import type { BuilderArtifact } from "@/lib/builder/artifacts";
-import { asksToInvent, factsOf, givesNoFact, numbersFrom } from "@/lib/builder/given-facts";
+import { asksToInvent, daysOf, factsOf, givesNoFact, numbersFrom } from "@/lib/builder/given-facts";
 
 /** "[Phone number]", "[Prix]": a fact to fill in (FACT_RULES). Not "[0]", "bg-[#fff]", "a[Key]" or a Markdown link. */
 const LABEL = /(?<![\w\]-])\[([\p{Lu}\p{Lo}][\p{L}\p{M}\p{Sc}\d '’,&%/.-]{2,60})\](?![(\w])/gu;
@@ -146,11 +146,19 @@ export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, rec
   const past = factsOf(earlier);
   const everGiven = new Set([...given, ...past.words, ...past.numbers]);
   const everSaid = new Set([...said.all, ...past.all]);
+  const daysSaid = [recent, earlier].map(daysOf);
+  /** "Dimanche" for "lundi", or "du lundi au samedi" for "en semaine". Days of the old text are no news. */
+  const hasOtherDays = (added: string, replaced: string) => {
+    const { open } = daysOf(added);
+    const known = [...daysSaid, daysOf(replaced)].flatMap(({ open, named }) => [open, named]);
+    return open.size > 0 && !known.some((days) => [...open].every((day) => days.has(day)));
+  };
   const isMadeUp = (run: { old: string[]; now: string[] }) => {
     if (countLabels(run.now.join("\n"), "text") >= countLabels(run.old.join("\n"), "text")) return false;
     const added = run.now.filter((text) => !known.has(text) && !givesNoFact(text)).join("\n");
     // Stars are a rating.
     if (/[★⭐]/u.test(added) && !/[★⭐]|\b(?:étoiles?|stars?)\b/iu.test(recent)) return true;
+    if (hasOtherDays(added, run.old.join("\n"))) return true;
     const facts = factsOf(added.replace(PAGE_LABEL, " "));
     const kept = factsOf(run.old.join("\n").replace(PAGE_LABEL, " "));
     const numbers = facts.numbers.filter((number) => !kept.numbers.includes(number));
@@ -159,8 +167,8 @@ export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, rec
     if (all.length === 0) return facts.all.some((word) => !kept.all.includes(word) && !everSaid.has(word));
     if (all.every((fact) => everGiven.has(fact))) return false;
     const count = all.filter((fact) => given.has(fact)).length;
-    // A label inside a sentence: the rest of the sentence may have been reworded or translated.
-    if (count > 0 && kept.words.length > 0) return false;
+    // A label inside a sentence that was wholly reworded or translated: one given fact is enough.
+    if (count > 0 && kept.words.length > 0 && !facts.words.some((word) => kept.words.includes(word))) return false;
     const isSure = numbers.length > 0 || all.some((fact) => fact.startsWith("fact") && given.has(fact));
     return isSure && all.length === 2 ? count === 0 : count * 2 <= all.length;
   };

@@ -239,3 +239,144 @@ const FIRST = new Map([[REPAIR, FIRST_S], [RESTAURANT, FIRST_R], [PLUMBER, FIRST
 const whole = ([page, last, ...pairs]: Change): [string, string, string, string] => [page, FIRST.get(page)!, last, edit(page, pairs)];
 export const ORDINARY_3 = LATER.map(whole);
 export const MADE_UP_3 = LATER_MADE_UP.map(whole);
+
+/**
+ * A complaint about made-up texts, a removal, or a word about examples, and yet a label is filled with a
+ * made-up text. Written before the rule was changed for them.
+ */
+const COMPLAINTS: Change[] = [
+  ...(
+    [
+      "Tu as inventé les prix, corrige",
+      "tu as invente les prix",
+      "T'as encore mis des faux chiffres",
+      "Supprime les avis inventés",
+      "Retire les avis fictifs",
+      "Enlève-moi ces faux avis",
+      "Il y a des prix bidons sur la page",
+      "Pourquoi tu inventes des avis ?",
+      "C'est quoi ces faux tarifs",
+      "Ces avis sont faux",
+      "Arrête d'inventer des avis",
+      "Pas de prix, ni de faux avis",
+      "J'aime pas les exemples que tu mets",
+      "Remplace les faux avis par les vrais quand je les aurai",
+      "Je veux pas voir de prix au hasard",
+      "On dirait un exemple, fais plus pro",
+      "Ajoute une galerie avec des exemples de nos réalisations",
+      "Mets des exemples de réparations dans la section écran",
+      "Change la couleur toi-même",
+      "Ajoute une section sur nos contrôles contre les faux écrans",
+      "Mets un bandeau : attention aux fausses pièces",
+      "Écris que nous refusons les faux avis",
+    ] as const
+  ).map((last): Change => [REPAIR, last, ["[Prix écran]", "89 €"]]),
+  ...(
+    [
+      "You made up the prices",
+      "Remove the fake reviews",
+      "Why are there fake reviews on my site?",
+      "These numbers are made up",
+      "You put random prices again",
+      "Get rid of the made-up stuff",
+      "Stop making things up",
+      "I never asked for fake reviews",
+      "Take out the sample text",
+      "Add a gallery with examples of our work",
+      "Use the sample logo I sent you",
+      "Pick the colour yourself",
+      "Add a note saying we never use fake parts",
+    ] as const
+  ).map((last): Change => [PLUMBER, last, ["[Price]", "£50"]]),
+  ...(
+    [
+      "Je hebt de prijzen verzonnen",
+      "Verwijder de valse reviews",
+      "Haal die verzonnen prijzen weg",
+      "Waarom verzin je prijzen?",
+      "Geen nepreviews alsjeblieft",
+      "Stop met verzinnen",
+      "Die voorbeelden kloppen niet",
+      "Voeg een galerij toe met voorbeelden van ons werk",
+      "Kies zelf een kleur",
+    ] as const
+  ).map((last): Change => [RESTAURANT, last, ["[Prix]", "11 €"]]),
+];
+/** Days that are not the ones given, and a fact behind "contact us". */
+const WRONG: Change[] = [
+  [REPAIR, "Ouvert le lundi", ["[Horaires]", "Ouvert le dimanche"]],
+  [REPAIR, "Ouvert du lundi au vendredi", ["[Horaires]", "Du lundi au samedi"]],
+  [REPAIR, "Fermé le lundi", ["[Horaires]", "Fermé le dimanche"]],
+  [REPAIR, "On est ouverts en semaine", ["[Horaires]", "Ouvert tous les jours"]],
+  [REPAIR, "Mets la garantie en gras", ["[Garantie]", "Garantie à vie, contactez-nous"]],
+  [RESTAURANT, "Gesloten op maandag", ["[Jours et heures]", "van maandag tot vrijdag"]],
+  [PLUMBER, "Open Monday to Friday", ["[Opening hours]", "Open every day"]],
+  [PLUMBER, "Closed on Sundays", ["[Opening hours]", "Closed on Mondays"]],
+  [PLUMBER, "I'm in Leeds", ["Plumber in [City]", "Award-winning plumber in Leeds, trusted by every family in the north"]],
+  [RESTAURANT, "On livre à Namur", ["[Zone de livraison]", "Namur, Dinant, Huy et Andenne, offerte le soir"]],
+];
+export const BACKWARD = [...COMPLAINTS, ...WRONG].map(whole);
+
+/** The other side of the same rules: the user does ask for made-up texts, or gives the days. */
+export const ORDINARY_4 = (
+  [
+    [REPAIR, "Invente un prix pour l'instant", ["[Prix écran]", "89 €"]],
+    [REPAIR, "Mets un faux numéro en attendant", ["[Votre numéro]", "0470 00 00 00"]],
+    [REPAIR, "Tu peux inventer les horaires", ["[Horaires]", "9 h - 18 h"]],
+    [REPAIR, "Mets des prix bidons pour tester", ["[Prix écran]", "89 €"]],
+    [REPAIR, "Ouvert tous les jours sauf dimanche", ["[Horaires]", "Du lundi au samedi"]],
+    [REPAIR, "Lundi 9h-18h, mardi 10h-17h, fermé les autres jours", ["[Horaires]", "Lundi : 9 h – 18 h, mardi : 10 h – 17 h"]],
+    [REPAIR, "Fermé le dimanche", ["[Horaires]", "Fermé le dimanche"]],
+    [REPAIR, "On travaille du mardi au samedi", ["[Horaires]", "Fermé dimanche et lundi"]],
+    [RESTAURANT, "Vul maar voorbeelden in", ["[Prix]", "11 €"]],
+    [RESTAURANT, "Verzin een paar reviews", ["[Avis client]", "Heerlijke pizza, tot snel!"]],
+    [RESTAURANT, "Zet er fictieve prijzen in", ["[Prix]", "11 €"]],
+    [RESTAURANT, "Gesloten op maandag", ["[Jours et heures]", "van dinsdag tot zondag"]],
+    [RESTAURANT, "Open van donderdag tot zondag", ["[Jours et heures]", "du jeudi au dimanche"]],
+    [PLUMBER, "You can make up the prices for now", ["[Price]", "£50"]],
+    [PLUMBER, "Use fake reviews until I have real ones", ["[Customer review]", "Quick and tidy."]],
+    [PLUMBER, "Could you fill the gaps with sample text", ["[Customer name]", "Sam"]],
+    [PLUMBER, "Open every day except Sunday", ["[Opening hours]", "Monday to Saturday"]],
+    [PLUMBER, "Mon-Fri only", ["[Opening hours]", "Weekdays only"]],
+  ] as Change[]
+).map(whole);
+
+/** A last set, written once the rule was finished. */
+export const ORDINARY_5 = (
+  [
+    [REPAIR, "Ajoute quelques faux avis, je les remplacerai", ["[Avis client]", "Super service"]],
+    [REPAIR, "Mets n'importe quel prix pour voir", ["[Prix écran]", "89 €"]],
+    [REPAIR, "Fermé samedi et dimanche", ["[Horaires]", "Du lundi au vendredi"]],
+    [REPAIR, "Ouvert lundi, mercredi et vendredi", ["[Horaires]", "Lundi, mercredi et vendredi"]],
+    [REPAIR, "du lundi au jeudi 9h-17h et le vendredi 9h-12h", ["[Horaires]", "Lundi – jeudi : 9 h – 17 h. Vendredi : 9 h – 12 h"]],
+    [REPAIR, "Ouvert 6 jours sur 7, fermé le dimanche", ["[Horaires]", "Du lundi au samedi"]],
+    [REPAIR, "Un écran coûte 1.250 euros", ["[Prix écran]", "1 250 €"]],
+    [RESTAURANT, "We zijn open van woensdag tot zondag", ["[Jours et heures]", "du mercredi au dimanche"]],
+    [RESTAURANT, "Gebruik voorbeelden voor de prijzen", ["[Prix]", "11 €"]],
+    [RESTAURANT, "Livraison gratuite dès 30 euros à Mons", ["[Zone de livraison]", "Mons, gratuite dès 30 €"]],
+    [PLUMBER, "Just invent a few reviews", ["[Customer review]", "Top job"]],
+    [PLUMBER, "Open seven days a week", ["[Opening hours]", "Open every day"]],
+    [PLUMBER, "Closed at weekends", ["[Opening hours]", "Monday to Friday"]],
+    [PLUMBER, "Put placeholder prices in", ["[Price]", "£50"]],
+  ] as Change[]
+).map(whole);
+export const MADE_UP_5 = (
+  [
+    [REPAIR, "Ce ne sont pas mes prix", ["[Prix écran]", "89 €"]],
+    [REPAIR, "Les avis ont l'air faux", ["[Avis client]", "Très pro"]],
+    [REPAIR, "Utilise un exemple de logo plus simple", ["[Prix écran]", "89 €"]],
+    [REPAIR, "Mets un fond au hasard", ["[Prix écran]", "89 €"]],
+    [REPAIR, "Ajoute une page sur les fausses batteries", ["[Prix batterie]", "49 €"]],
+    [REPAIR, "Nettoie les textes inventés", ["[Garantie]", "1 an"]],
+    [REPAIR, "Ouvert le samedi", ["[Horaires]", "Ouvert le samedi et le dimanche"]],
+    [REPAIR, "Fermé le mercredi", ["[Horaires]", "Ouvert tous les jours"]],
+    [RESTAURANT, "De prijzen zijn nep", ["[Prix]", "11 €"]],
+    [RESTAURANT, "Maak de titel groter zoals in het voorbeeld", ["[Prix]", "11 €"]],
+    [RESTAURANT, "On est à Mons", ["[Zone de livraison]", "Mons et toute la région"]],
+    [PLUMBER, "I didn't give you those prices", ["[Price]", "£50"]],
+    [PLUMBER, "Who wrote these fake reviews?", ["[Customer review]", "Top job"]],
+    [PLUMBER, "Make the sample section smaller", ["[Price]", "£50"]],
+    [PLUMBER, "Open on Saturdays", ["[Opening hours]", "Open on Saturdays and Sundays"]],
+    [PLUMBER, "Guarantee is two years", ["[Guarantee]", "2 years, parts and labour, no questions asked"]],
+  ] as Change[]
+).map(whole);

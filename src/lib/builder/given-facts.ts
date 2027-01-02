@@ -75,6 +75,39 @@ const SAME: [RegExp, string][] = [
   [/\b(?:aucune?s?|pas de|pas d'|none|geen)\b/g, " factnone "],
 ];
 
+const DAYS = ["lundis?|mondays?|maandag", "mardis?|tuesdays?|dinsdag", "mercredis?|wednesdays?|woensdag", "jeudis?|thursdays?|donderdag", "vendredis?|fridays?|vrijdag", "samedis?|saturdays?|zaterdag", "dimanches?|sundays?|zondag"];
+const SHORT_DAYS = ["mon|lun|ma", "tue|mar|di", "wed|mer|wo", "thu|jeu|do", "fri|ven|vr", "sat|sam|za", "sun|dim|zo"];
+const TO = "(?: ?[-–] ?| (?:au|a|to|till|until|through|tot|t/m|tot en met) )";
+const DAY_SPAN = new RegExp(`\\b(?:(${DAYS.join("|")})(?:${TO}(${DAYS.join("|")}))?|(${SHORT_DAYS.join("|")}) ?[-–] ?(${SHORT_DAYS.join("|")})|(week-?ends?)|(weekdays?|en semaine|doordeweeks)|(${DAY}|24 ?/ ?7|round the clock))\\b`, "g");
+const CLOSED = /\b(?:fermee?s?|ferme[rz]?|sauf|closed?|except|gesloten|behalve|dicht)\b/;
+const dayOf = (name: string, names: string[]) => names.findIndex((day) => new RegExp(`^(?:${day})$`).test(name));
+
+/** The days a text says to be open, from 0 for Monday, and the days it names. "Fermé le lundi" is open from Tuesday to Sunday. */
+export function daysOf(raw: string): { open: Set<number>; named: Set<number> } {
+  const open = new Set<number>();
+  const closed = new Set<number>();
+  const named = new Set<number>();
+  for (const clause of withDigits(plain(raw)).split(/[,.;\n]| sinon | but | mais /)) {
+    const closing = clause.search(CLOSED);
+    const spans = [...clause.matchAll(DAY_SPAN)].map((match) => {
+      const names = match[1] ? DAYS : SHORT_DAYS;
+      const first = match[5] ? 5 : match[1] || match[3] ? dayOf(match[1] ?? match[3], names) : 0;
+      const last = match[5] ? 6 : match[6] ? 4 : match[7] ? 6 : match[2] || match[4] ? dayOf(match[2] ?? match[4], names) : first;
+      const count = ((last - first + 7) % 7) + 1;
+      return { at: match.index, days: Array.from({ length: count }, (_, index) => (first + index) % 7) };
+    });
+    // "Fermé le lundi", "sauf le lundi", and "lundi fermé".
+    const after = spans.some((span) => span.at > closing);
+    for (const { at, days } of spans) {
+      const isClosed = closing >= 0 && (after ? at > closing : true);
+      for (const day of days) (isClosed ? closed : open).add(day), named.add(day);
+    }
+  }
+  if (open.size === 0 && closed.size > 0) for (let day = 0; day < 7; day += 1) open.add(day);
+  for (const day of closed) open.delete(day);
+  return { open, named };
+}
+
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'");
 
 /** "02 123 45 67", "021234567", "+32 2 123 45 67": one number, known by its last digits. */
@@ -93,6 +126,8 @@ export function factsOf(raw: string): Facts {
     });
   };
   take(PHONE, (phone) => `phone ${phone.replace(/\D/g, "").slice(-8)}`);
+  // "1 200 €" and "£1,200" are one number.
+  text = text.replace(/(?<![\d.,])(\d{1,3})[ .,\u00a0\u202f](\d{3})(?![\d.,]?\d)/g, "$1$2");
   for (const [pattern, token] of SAME) text = text.replace(pattern, token);
   take(/\b(\d{1,2})(?:[:h.]\d{2})? ?(?:h(?:eures)? )?(pm|am|du soir|de l'apres-midi|du matin)\b/g, (_, hour, half) => {
     const isAfternoon = half === "pm" || half.startsWith("du soir") || half.startsWith("de l");
@@ -126,15 +161,55 @@ export function numbersFrom(raw: string): string[] {
   return found.filter((amount) => amount > 0).map((amount) => String(Math.floor(amount + 1e-6)));
 }
 
-const INVENT =
-  /\b(?:inventes?|inventer|inventez|made[ -]up|make (?:it|them|some|something|one|(?:\w+ )?(?:prices|reviews|texts?|facts)) up|make up (?:some|the (?:prices|reviews)|prices|reviews|texts?)|fictifs?|fictives?|d[e'](?:s)? ?(?:faux|fausses?)|fake|dummy|(?<!(?:the|this|that|my|our|a) )samples?|au hasard|random|(?:des|d'|en|with) ?exemples?|examples|toi-meme|vous-meme|yourself)\b/;
-const NEGATION = /\b(?:ne|pas|sans|jamais|rien|aucune?|don't|dont|not|no|never|without|stop)\b|\bn'/;
+const either = (...lists: string[]) => new RegExp(`\\b(?:${lists.join("|")})\\b`);
+/** "Mets", "use": a request to write something. */
+const FILL = either(
+  "mets|mettez|mettre|remplis|remplissez|remplir|complete[rz]?|ajoute[rz]?|ecri(?:s|vez|re)|utilise[rz]?|genere[rz]?|fais|faites",
+  "put|use|fill|add|write|generate|create",
+  "vul|zet|gebruik|schrijf|maak|voeg",
+);
+const TEXT = "(?:prix|tarifs?|avis|temoignages?|textes?|contenus?|horaires|heures|noms?|numeros?|chiffres?|adresses?|donnees|prices?|reviews?|testimonials?|texts?|contents?|hours|names?|numbers?|data|prijzen|prijs|teksten|tekst|namen|uren)";
+/** Texts that are made up, or examples of such texts. Not "faux écrans", nor "examples of our work". */
+const MADE_UP = either(
+  `(?:faux|fausses?|bidons?|fictifs?|fictives?|fake|dummy|made[ -]up|random|valse|nep|verzonnen|fictieve|willekeurige|placeholder|n'importe quel(?:le)?s?) ?${TEXT}`,
+  `${TEXT} (?:bidons?|fictifs?|fictives?|inventee?s?|faux|au hasard)`,
+  `(?<!(?:the|this|that|my|our|a) )samples?(?: ${TEXT})?(?! \\w*(?:logo|page|site))`,
+  "voorbeelden voor",
+  `(?:des|d'|quelques|some|with|een paar|maar) ?(?:exemples?|examples|voorbeelden)(?! (?:de|du|d|of|van|que|that|die)\\b)`,
+  `(?:exemples?|examples|voorbeelden) (?:de |d'|of |van )${TEXT}`,
+);
+/** "Invente des prix", "make up some reviews": the verb alone is the request. Not "tu inventes". */
+const INVENT = new RegExp(
+  `(?<!\\b(?:vous|l'ia|ai) )\\b(?:invente|inventez|inventer|invent|verzin|make (?:it|them|some|something|one|(?:\\w+ )?${TEXT}) up|make up (?:some|(?:the )?${TEXT}))\\b`,
+);
+const ALL = either("remplis|remplissez|complete|completez|fill|vul");
+const ALONE = either("toi-meme|vous-meme|yourself|zelf");
+const NEGATION = new RegExp(`${either("ne|ni|nor|pas|sans|jamais|rien|aucune?|don't|dont|not|no|never|without|stop|arrete[rz]?|niet|geen|zonder|nooit").source}|\\bn'(?!importe)`);
+/** A complaint, a removal, or a text about made-up things. */
+const BLAME = either(
+  "tu as|t'as|vous avez|l'ia a|il y a|pourquoi|waarom|why|you (?:put|made|used|added|have|keep|invented|filled)|you've|there (?:is|are)|(?:je|jij|u) (?:hebt|heeft)",
+  "enleve[rz]?|retire[rz]?|supprime[rz]?|efface[rz]?|vire[rz]?|corrige[rz]?|remove|delete|drop|fix|correct|verwijder|haal",
+  "(?:que|qu') ?(?:nous|on)|that we|saying|dat we|contre|against",
+);
+/** The real text in place of the made-up one. Not "until I have real ones". */
+const REAL = either("vrais?|vraies?|real|actual|echte?");
+const FOR_NOW = either("until|for now|en attendant|tant que|jusqu'a|avant|tot|voorlopig");
 
-/** "Remplis avec des exemples", "use made-up reviews": the user wants made-up texts. Not "no fake reviews". */
+/**
+ * "Remplis avec des exemples", "use made-up reviews": the user wants made-up texts. It hides the line
+ * for the whole page, so it takes a request to fill: not "no fake reviews" nor "you made up the prices".
+ */
 export function asksToInvent(message: string): boolean {
-  return plain(message)
-    .split(/[.!?,;:\n]/)
-    .some((part) => INVENT.test(part) && !NEGATION.test(part));
+  // "Inventé" is no request, "invente" is one: the accent has to be read before it is dropped.
+  const text = plain(message.normalize("NFC").replace(/inventé/gi, "inventee"));
+  return text.split(/[.!?\n]/).some((sentence) => {
+    if (BLAME.test(sentence) || (REAL.test(sentence) && !FOR_NOW.test(sentence))) return false;
+    const asksToFill = FILL.test(sentence);
+    return sentence.split(/[,;:]/).some((part) => {
+      if (NEGATION.test(part)) return false;
+      return INVENT.test(part) || (ALL.test(part) && ALONE.test(part)) || (asksToFill && MADE_UP.test(part));
+    });
+  });
 }
 
 const NO_FACT =
@@ -143,5 +218,7 @@ const NO_FACT =
 /** "Prix à indiquer", "Contact us": a short text that gives no fact in place of a label. */
 export function givesNoFact(text: string): boolean {
   const { all, numbers } = factsOf(text);
-  return NO_FACT.test(plain(text)) && all.length <= 6 && numbers.length === 0 && !all.includes("factfree");
+  // Each part says it: "Garantie à vie, contactez-nous" gives a fact.
+  const parts = plain(text).split(/[.!?,;:\n]/).filter((part) => /\p{L}/u.test(part));
+  return parts.length > 0 && parts.every((part) => NO_FACT.test(part)) && all.length <= 6 && numbers.length === 0 && !all.includes("factfree");
 }
