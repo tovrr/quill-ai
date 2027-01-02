@@ -50,6 +50,10 @@ describe("completeNextProject", () => {
     expect(four["src/styles/globals.css"]).toBe('@import "tailwindcss";\n');
     expect(four["tailwind.config.mjs"]).toBeUndefined();
 
+    const noVersion = completeNextProject({ "package.json": pkg({}), "app/layout.tsx": layout, "tailwind.config.ts": "export default {};" });
+    expect(noVersion["app/globals.css"]).toContain("@tailwind base;");
+    expect(packagesOf(noVersion).tailwindcss).toBe("^3.4.17");
+
     // Without Tailwind, the missing styles are for the model to write.
     const plain = { "package.json": pkg({}), "app/layout.tsx": layout };
     expect(completeNextProject(plain)["app/globals.css"]).toBeUndefined();

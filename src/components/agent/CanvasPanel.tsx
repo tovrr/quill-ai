@@ -846,14 +846,14 @@ export function CanvasPanel({
                     {bundleReadiness.errors.length > 0 && (
                       <ul className="text-xs text-quill-accent-2 space-y-1">
                         {bundleReadiness.errors.slice(0, 3).map((err) => (
-                          <li key={err}>• {err}</li>
+                          <li key={err}>• {systemText(err)}</li>
                         ))}
                       </ul>
                     )}
                     {bundleReadiness.warnings.length > 0 && (
                       <ul className="text-xs text-quill-code-preview-lighter space-y-1">
                         {bundleReadiness.warnings.slice(0, 3).map((warn) => (
-                          <li key={warn}>• {warn}</li>
+                          <li key={warn}>• {systemText(warn)}</li>
                         ))}
                       </ul>
                     )}

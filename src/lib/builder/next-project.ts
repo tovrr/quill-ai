@@ -74,11 +74,14 @@ const importsOf = (code: string) => [...code.matchAll(/\b(?:from|import)\s*(?:\(
 /** The style sheet of a Tailwind project that imports one and has none: the build stops on it. */
 function missingStyles(files: Files, versions: Versions): Files {
   const postcss = Object.entries(files).find(([path]) => path.startsWith("postcss.config."))?.[1];
-  const usesTailwind = versions.tailwindcss || versions["@tailwindcss/postcss"] || Object.keys(files).some((path) => path.startsWith("tailwind.config."));
-  if (!usesTailwind || Object.keys(files).some((path) => path.endsWith(".css"))) return {};
+  const hasConfig = Object.keys(files).some((path) => path.startsWith("tailwind.config."));
+  const hasV4Plugin = Boolean(versions["@tailwindcss/postcss"]);
+  if ((!versions.tailwindcss && !hasV4Plugin && !hasConfig) || Object.keys(files).some((path) => path.endsWith(".css"))) return {};
   const sheet = missingImports(files).find(({ target }) => /(?<!\.module)\.css$/.test(target));
   if (!sheet) return {};
-  const isV4 = postcss === undefined ? /\d+/.exec(versions.tailwindcss ?? "4")?.[0] === "4" : postcss.includes("@tailwindcss/postcss");
+  // A tailwind.config file is how version 3 is set up.
+  const major = /\d+/.exec(versions.tailwindcss ?? "")?.[0] ?? (hasConfig && !hasV4Plugin ? "3" : "4");
+  const isV4 = postcss === undefined ? major === "4" : postcss.includes("@tailwindcss/postcss");
   return { [sheet.target]: isV4 ? '@import "tailwindcss";\n' : "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" };
 }
 
