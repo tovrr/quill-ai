@@ -123,7 +123,7 @@ describe("no purchase in the Android app (Google Play)", () => {
       "app/pricing/page.tsx": 1,
       "app/settings/page.tsx": 3,
       "app/sitemap.ts": 2,
-      "app/templates/page.tsx": 1,
+      "components/templates/TemplatesView.tsx": 1,
       "components/agent/TaskInput.tsx": 2,
       "components/approvals/AgentApprovals.tsx": 1,
       "components/layout/AccountMenu.tsx": 1,

@@ -56,7 +56,7 @@ const TRANSLATED = [
   "app/share/[token]/page.tsx",
   "app/skills/page.tsx",
   "app/success/page.tsx",
-  "app/templates/page.tsx",
+  "components/templates/TemplatesView.tsx",
   "app/verify-email/page.tsx",
   "app/workspace/page.tsx",
   "components/agent/AgentStatusBar.tsx",

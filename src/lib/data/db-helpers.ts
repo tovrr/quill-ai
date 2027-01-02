@@ -14,6 +14,7 @@ import {
   messages,
   toolApprovalUses,
   modelUsageEvents,
+  rateLimitCounters,
   userApiKeys,
   userEntitlements,
   userSkills,
@@ -22,10 +23,11 @@ import {
 } from "@/db/schema";
 import { createHash } from "node:crypto";
 import { sanitizeStoredMessage } from "@/lib/ai/assistant-message-utils";
-import { eq, desc, and, gte, count, inArray, like, lt, lte, ne, notLike, or, sql } from "drizzle-orm";
+import { eq, desc, and, gte, count, inArray, isNotNull, like, lt, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { computeNextRunAt } from "@/lib/extensions/autopilot";
 import { decryptSecret, encryptSecret, readStoredSecret } from "@/lib/auth/secret-box";
 import { isApprovalTurnMarker } from "@/lib/chat/approval-turn";
+import { readCounterQuery } from "@/lib/observability/rate-limit-postgres";
 import {
   GENERATED_IMAGE_ID_PREFIX,
   MAX_GENERATED_IMAGE_BYTES,
@@ -449,9 +451,37 @@ export async function getRecentModelUsage(limit = 200) {
   });
 }
 
-/** Deletes the account. Its rows go with it, or lose their link to it (foreign keys in the schema). */
-export async function deleteUserById(userId: string) {
-  await db.delete(users).where(eq(users.id, userId));
+/** The hourly purge waits one more day, which makes the 12 months of the Privacy page. */
+const TRIAL_USED_DAYS = 364;
+
+/** Keeps trialUsedKey (src/lib/auth/trial-used.ts) when this account has had the free trial. */
+export function keepTrialUsedQuery(userId: string, key: string) {
+  return db
+    .insert(rateLimitCounters)
+    .select(
+      db
+        .select({
+          key: sql<string>`${key}::text`.as("key"),
+          count: sql<number>`1`.as("count"),
+          resetAt: sql<Date>`now() + ${TRIAL_USED_DAYS}::int * interval '1 day'`.as("resetAt"),
+        })
+        .from(userEntitlements)
+        .where(and(eq(userEntitlements.userId, userId), isNotNull(userEntitlements.trialStartedAt))),
+    )
+    .onConflictDoUpdate({ target: rateLimitCounters.key, set: { resetAt: sql`excluded."resetAt"` } });
+}
+
+/**
+ * Deletes the account. Its rows go with it, or lose their link to it (foreign keys in the schema).
+ * keepTrialUsedQuery runs in the same transaction.
+ */
+export async function deleteUserById(userId: string, usedTrialKey: string) {
+  await db.batch([keepTrialUsedQuery(userId, usedTrialKey), db.delete(users).where(eq(users.id, userId))]);
+}
+
+/** Throws when the database does not answer: no trial starts on a guess. */
+export async function isTrialUsed(usedTrialKey: string): Promise<boolean> {
+  return (await readCounterQuery(usedTrialKey)).length > 0;
 }
 
 export async function markEmailVerified(userId: string): Promise<void> {

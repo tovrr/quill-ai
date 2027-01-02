@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="January 1, 2027"
+      lastUpdated="January 2, 2027"
       sections={[
         {
           title: "Information We Collect",
@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             "If you ask to be told when Pro goes on sale, we keep that request with your account until the email is sent, you change your mind or you delete your account.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account at any time from Settings → Account.",
-            "When you delete your account, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
+            "When you delete your account, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. Usage statistics, such as the model, tokens and cost, are kept without a link to you. If the account had the free Pro trial, we keep a coded fingerprint of its email address for 12 months, only to give the trial once per address. The address cannot be read from it. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
             "If your subscription still renews, you need to cancel it before you can delete your account.",
           ],
         },

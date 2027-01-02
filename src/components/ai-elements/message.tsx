@@ -25,8 +25,7 @@ import {
 // for quill's theme token system -- generic shadcn tokens (bg-secondary,
 // text-foreground, bg-muted, text-muted-foreground) replaced with the
 // quill-* equivalents defined in src/app/globals.css so this doesn't
-// become a 15th file needing a theme-completeness fix later (see
-// ROADMAP.md Track A / Track B.4).
+// become a 15th file needing a theme-completeness fix later.
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
