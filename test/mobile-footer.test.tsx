@@ -19,11 +19,11 @@ describe("the footer on a phone", () => {
   it("ends on a call to action on the home page only", () => {
     expect(html({ locale: "en", page: "/" })).toContain("Keep an eye on your agents.");
     expect(html({ locale: "fr", page: "/" })).toContain("Gardez un œil sur vos agents.");
-    for (const page of ["/about", "/pricing", "/security", "/download"] as const) expect(html({ locale: "en", page })).not.toContain("/login");
+    for (const page of ["/about", "/pricing", "/security", "/download", "/changelog"] as const) expect(html({ locale: "en", page })).not.toContain("/login");
   });
 
   it("does not link a page to itself, and keeps every other link", () => {
-    const pages = ["/about", "/pricing", "/security", "/download"] as const;
+    const pages = ["/about", "/pricing", "/security", "/download", "/changelog"] as const;
     for (const page of pages) {
       const links = [...html({ locale: "en", page }).matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
       expect(links).not.toContain(page);

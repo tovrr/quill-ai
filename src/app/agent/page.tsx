@@ -28,7 +28,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatHomeSuggestions, ChatHomeTitle } from "@/components/agent/ChatHome";
 import { ConfirmEmailNotice } from "@/components/auth/ConfirmEmailNotice";
 import { TrialNotice } from "@/components/agent/TrialNotice";
-import { trialNoticeOf, type TrialNoticeFacts } from "@/lib/chat/trial-notice";
+import { TRIAL_PRO_USED_CHUNK, trialNoticeOf, type TrialNoticeFacts } from "@/lib/chat/trial-notice";
 import { ChatHeaderActions } from "@/components/agent/ChatHeaderActions";
 import {
   AgentStatusBar,
@@ -88,17 +88,15 @@ import { clearOpeningRequest } from "@/lib/chat/opening-request";
 import { clearShareRequest } from "@/lib/chat/share-window";
 import { NO_TURN, answerEnded, answerStillComing, answerStopped, endOfAnswer, isErrorShown, isWholeAnswer, questionSent, waitLeft } from "@/lib/chat/answer-turn";
 import { withBuildStep, type BuildProgress } from "@/lib/chat/build-steps";
+import { GUEST_CHAT_TITLE_PREFIX, GUEST_SESSION_KEY, readStoredGuestSession } from "@/lib/chat/guest-session";
 import { KEEP_ALIVE_CHUNK } from "@/lib/chat/keep-alive";
 import { WebSearchOfferCard } from "@/components/agent/WebSearchOfferCard";
 import { getUiVariant, trackUiEvent } from "@/lib/ui-experiments";
 import { usePlanText, useSystemText, useT } from "@/components/LocaleProvider";
 
-const GUEST_SESSION_KEY = "quill_guest_active_session_v1";
-const GUEST_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24;
 const ASSISTANT_STREAM_WATCHDOG_MS = 90000;
 const HOMEPAGE_FILE_HANDOFF_PREFIX = "quill_home_file_handoff_v1:";
 const GITHUB_PULL_HANDOFF_PREFIX = "quill_github_pull_handoff_v1:";
-const GUEST_CHAT_TITLE_PREFIX = "quill_guest_chat_title_v1:";
 const MESSAGE_WINDOW_SIZE = 40;
 const MESSAGE_WINDOW_INCREMENT = 40;
 
@@ -190,16 +188,8 @@ function toUiMessages(messages: PersistedMessage[]): UIMessage[] {
 function readGuestSession(): StoredGuestSession | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(GUEST_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredGuestSession;
-    if (!parsed?.chatId || !Array.isArray(parsed.messages) || !parsed.updatedAt) {
-      return null;
-    }
-    if (Date.now() - parsed.updatedAt > GUEST_SESSION_MAX_AGE_MS) {
-      localStorage.removeItem(GUEST_SESSION_KEY);
-      return null;
-    }
+    const parsed = readStoredGuestSession() as StoredGuestSession | null;
+    if (!parsed) return null;
     const normalizedMessages = parsed.messages
       .map((message) => {
         if (!message || typeof message !== "object") return null;
@@ -342,6 +332,7 @@ export default function AgentPage() {
   const [planLabel, setPlanLabel] = useState("Free");
   const [emailToConfirm, setEmailToConfirm] = useState<string | null>(null);
   const [trialNotice, setTrialNotice] = useState<TrialNoticeFacts | null>(null);
+  const accountRef = useRef<{ userId: string; email: string } | null>(null);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [webSearchState, setWebSearchState] = useState<"available" | "auth-required" | "coming-soon">("coming-soon");
   const [canvasMode, setCanvasMode] = useState(false);
@@ -615,6 +606,7 @@ export default function AgentPage() {
     onData: (part: { type: string; data?: unknown }) => {
       const now = Date.now();
       setBuildProgress((progress) => withBuildStep(progress, part, now));
+      if (part.type === TRIAL_PRO_USED_CHUNK.type && accountRef.current) setTrialNotice({ kind: "pro-used", ...accountRef.current });
       if (part.type === KEEP_ALIVE_CHUNK.type) answerTurnRef.current = answerStillComing(answerTurnRef.current, now);
     },
     onError: (error: unknown) => {
@@ -919,6 +911,7 @@ export default function AgentPage() {
           trialDaysLeft?: number;
           trialEndsAt?: string;
           trialEnded?: boolean;
+          trialUsed?: boolean;
           userId?: string;
           email?: string;
           confirmEmail?: boolean;
@@ -930,6 +923,7 @@ export default function AgentPage() {
         setPlanLabel(data.planLabel ?? (data.canUsePaidModes ? "Paid access" : "Free"));
         setTrialDaysLeft(typeof data.trialDaysLeft === "number" ? data.trialDaysLeft : null);
         setEmailToConfirm(data.confirmEmail && data.email ? data.email : null);
+        accountRef.current = data.userId ? { userId: data.userId, email: data.email ?? "" } : null;
         setTrialNotice(trialNoticeOf(data));
         setWebSearchState(data.webSearchState ?? "coming-soon");
         setWebSearchQuota(data.webSearchQuota ?? null);
@@ -1582,24 +1576,6 @@ export default function AgentPage() {
 
   // handleStarterPrompt is not used anymore since builderTarget is always 'auto'.
 
-  const handleNewChat = useCallback(() => {
-    if (!isAuthenticated) {
-      clearGuestSession();
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(`${GUEST_CHAT_TITLE_PREFIX}${chatId}`);
-      }
-    }
-    setActiveTaskTitle(undefined);
-    setChatTitle("New chat");
-    setChatTitleDraft("New chat");
-    setStatusStepCount(undefined);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("chat");
-    url.searchParams.delete("q");
-    url.searchParams.delete("draft");
-    window.location.href = url.toString();
-  }, [chatId, isAuthenticated]);
-
   const saveChatTitle = useCallback(async () => {
     const nextTitle = chatTitleToSave({ draft: chatTitleDraft, current: chatTitle, shownUnnamed: t(UNNAMED_CHAT_TITLE) });
 
@@ -1796,7 +1772,7 @@ export default function AgentPage() {
         </header>
 
         {emailToConfirm && <ConfirmEmailNotice email={emailToConfirm} className="mx-3 mt-3 md:mx-6" />}
-        {isAuthenticated && trialNotice && <TrialNotice {...trialNotice} className="mx-3 mt-3 md:mx-6" />}
+        {isAuthenticated && trialNotice && <TrialNotice key={trialNotice.kind} {...trialNotice} className="mx-3 mt-3 md:mx-6" />}
 
         {/* Mobile tab bar removed: only hamburger menu remains for navigation. */}
 

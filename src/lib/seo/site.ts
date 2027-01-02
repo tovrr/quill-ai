@@ -17,10 +17,10 @@ export function getSiteUrl(): string {
 }
 
 /** Marketing pages that search engines may index. */
-export const PUBLIC_PAGES = ["/", "/pricing", "/about", "/download", "/docs", "/privacy", "/terms", "/security", "/delete-account"] as const;
+export const PUBLIC_PAGES = ["/", "/pricing", "/about", "/download", "/changelog", "/docs", "/privacy", "/terms", "/security", "/delete-account"] as const;
 
 /** The pages that also exist in French, at /fr. */
-export const TRANSLATED_PAGES: readonly SitePage[] = ["/", "/pricing", "/about", "/download", "/security", "/delete-account"];
+export const TRANSLATED_PAGES: readonly SitePage[] = ["/", "/pricing", "/about", "/download", "/changelog", "/security", "/delete-account"];
 
 const siteUrl = (base: string, path: string) => (path === "/" ? base : `${base}${path}`);
 
@@ -77,7 +77,7 @@ export function englishMetadata(input: { path: (typeof PUBLIC_PAGES)[number]; ti
  * App screens that anyone can open but that hold nothing to find in a search. They stay crawlable,
  * because a crawler has to read the page to see that it must not be indexed.
  */
-const UNLISTED_PAGES = ["/login", "/forgot-password", "/reset-password", "/verify-email", "/templates", "/skills", "/mcp", "/runtimes"];
+const UNLISTED_PAGES = ["/login", "/forgot-password", "/reset-password", "/verify-email", "/templates", "/fr/templates", "/skills", "/mcp", "/runtimes"];
 
 export function isUnlistedPage(pathname: string): boolean {
   return UNLISTED_PAGES.includes(pathname);

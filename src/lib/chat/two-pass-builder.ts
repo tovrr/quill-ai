@@ -7,7 +7,8 @@ import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
-import { PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
+import { losesLabels, withoutLabelRemarks } from "@/lib/builder/fact-labels";
+import { KEEP_FACTS_RULE, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES } from "@/lib/builder/request-rules";
 import { CHANGES_FORMAT, currentProject, hasChanges, isProject, PROJECT_CHANGES_RULE, readCreation, readImprovement, withoutNewProjectTag } from "@/lib/builder/project-changes";
 import { NEXT_FILES_RULE, toTaggedFiles } from "@/lib/builder/tagged-files";
 import { pageHasOwnStyles } from "@/lib/builder/page-styles";
@@ -24,7 +25,7 @@ import {
 import { sanitizeMessagesKeepingSummary } from "@/lib/chat/context-compaction";
 import { callSignal, estimateCutUsage } from "@/lib/chat/cut-call";
 import { endlessOutputCheck, textOf } from "@/lib/chat/endless-output";
-import { buildStepChunk, type BuildPass } from "@/lib/chat/build-steps";
+import { buildStepChunk, writtenSoFar, type BuildPass } from "@/lib/chat/build-steps";
 import { withKeepAlive } from "@/lib/chat/keep-alive";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
 import { readSharedCreation } from "@/lib/chat/shared-creation";
@@ -106,6 +107,7 @@ function buildBuilderCriticPrompt(input: string | null, requestedTarget: Builder
     "First compare the draft with the user request: list what it names and the draft lacks or does not make work, then what the draft adds without being asked.",
     "Then check: artifact validity, mobile responsiveness, accessibility basics, visual hierarchy, and implementation completeness.",
     "Never suggest a section or feature the request does not call for. Parts kept from earlier turns of an edited artifact are fine. Never suggest removing a file.",
+    KEEP_FACTS_RULE,
     "Return max 10 bullets, ordered by impact.",
     "",
     "User request:",
@@ -124,6 +126,7 @@ function buildBuilderRewritePrompt(input: string | null, critic: string, draft: 
     "Ensure the artifact is internally consistent and renderable.",
     "The user request wins over the critic feedback.",
     REQUEST_FIDELITY_RULES,
+    KEEP_FACTS_RULE,
     "",
     "User request:",
     input ?? "(not provided)",
@@ -151,6 +154,7 @@ function buildArtifactRepairPrompt(
     "Do not include analysis, preface text, markdown fences, or commentary.",
     "If the candidate already contains useful content, convert it into the best valid artifact envelope.",
     REQUEST_FIDELITY_RULES,
+    KEEP_FACTS_RULE,
     "",
     "User request:",
     input ?? "(not provided)",
@@ -212,6 +216,7 @@ export function buildValidationRepairPrompt(
     CHANGES_ONLY,
     "Do not include commentary.",
     REQUEST_FIDELITY_RULES,
+    KEEP_FACTS_RULE,
     `Requested target: ${requestedTarget}`,
     "",
     "Errors (file:line:column message):",
@@ -535,6 +540,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         until = deadlineAt,
       ) => {
         writer.write(buildStepChunk(name, previousFailed || name === "restart"));
+        const written = writtenSoFar();
         const endless = new AbortController();
         const signal = callSignal(until, stopSignal, endless.signal);
         const instructions = [call.system, call.prompt].filter((part) => typeof part === "string").join("\n");
@@ -552,6 +558,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               mode: selectedMode,
             }),
           (piece) => {
+            const progress = written(piece, Date.now());
+            if (progress) writer.write(progress);
             if (!isEndless(piece)) return false;
             console.warn(JSON.stringify({ event: "builder.endless_output", provider, model: modelId, step: name }));
             endless.abort();
@@ -637,15 +645,22 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         }, improveUntil);
         if (!hasRoomFor(fullPassMs)) return null;
         // A list that was cut is used all the same.
-        if (critic.text.trim()) previousFailed = false;
+        previousFailed = !critic.text.trim();
         return runPass("rewrite", {
           system: systemPrompt,
-          prompt: buildBuilderRewritePrompt(safeUserInput, critic.text, draftText, draftProject !== null),
+          prompt: buildBuilderRewritePrompt(safeUserInput, withoutLabelRemarks(critic.text), draftText, draftProject !== null),
         }, improveUntil);
       };
       const rewrite = await improve();
 
-      const rewritten = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null, request)) : null;
+      const improved = rewrite && !rewrite.incomplete ? (draftProject ? readImprovement(rewrite.text, draftProject) : readCreation(rewrite.text, null, request)) : null;
+      const keepsLabels = (step: string, before: BuilderArtifact, after: BuilderArtifact) => {
+        if (!losesLabels(before, after)) return true;
+        console.warn(JSON.stringify({ event: "builder.lost_labels", provider, model: modelId, step }));
+        return false;
+      };
+      // A rewrite that fills a label of the draft makes the fact up: like an unreadable one, it leaves the draft.
+      const rewritten = improved && draftArtifact && !keepsLabels("rewrite", draftArtifact, improved) ? null : improved;
       let finalText = isProject(rewritten) ? toModelText(rewritten) : (rewrite?.text ?? draftText);
       let finalMetadata = rewrite ? rewrite.providerMetadata : draft.providerMetadata;
 
@@ -710,6 +725,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             isProject(artifact) ? CHANGES_ONLY : `Return only one corrected artifact block${BLOCK_FORMAT}`,
             "Do not include commentary.",
             REQUEST_FIDELITY_RULES,
+            KEEP_FACTS_RULE,
             "",
             "User request:",
             safeUserInput ?? "(not provided)",
@@ -722,7 +738,6 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
 
           const retry = await runPass("quality-retry", { system: systemPrompt, prompt: qualityRetryPrompt }, improveUntil);
           const retriedArtifact = retry.incomplete ? null : isProject(artifact) ? readImprovement(retry.text, artifact) : readCreation(retry.text, null, request);
-          if (!retriedArtifact) previousFailed = true;
           if (retriedArtifact) {
             const retriedQuality = builderQuality(retriedArtifact, qualityRetryThreshold);
             const acceptRetry = shouldAcceptQualityRetry({
@@ -734,12 +749,13 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
               retriedIssues: retriedQuality.issues,
               threshold: qualityRetryThreshold,
             });
-            if (acceptRetry) {
+            if (acceptRetry && keepsLabels("quality-retry", artifact, retriedArtifact)) {
               finalText = isProject(retriedArtifact) ? toModelText(retriedArtifact) : retry.text;
               artifact = retriedArtifact;
               finalMetadata = retry.providerMetadata;
             }
           }
+          if (artifact !== retriedArtifact) previousFailed = true;
         }
       }
 
@@ -769,7 +785,8 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
           const repaired = repair.incomplete || !isProject(artifact) ? null : readImprovement(repair.text, artifact);
           const after = repaired && repaired.type === artifact.type ? await validateBundle(repaired) : undefined;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
-          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after)) {
+          // Code that builds comes first: only a repair that still has errors is refused for a lost label.
+          if (repaired && keepsAllFiles(artifact, repaired) && shouldAcceptValidationRepair(before, after) && (keepsLabels("validation-repair", artifact, repaired) || after?.success)) {
             artifact = repaired;
             finalText = toArtifactEnvelopeText(repaired);
             artifactValidationResult = after;

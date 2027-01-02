@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, type ComponentType, type SVGProps } from "react";
+import { useState, useCallback, useEffect, useRef, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
@@ -11,6 +11,7 @@ import {
   AdjustmentsHorizontalIcon,
   ArchiveBoxIcon,
   BookOpenIcon,
+  ChatBubbleLeftEllipsisIcon,
   CpuChipIcon,
   EllipsisHorizontalIcon,
   InboxStackIcon,
@@ -19,6 +20,7 @@ import {
   RectangleGroupIcon,
   ShareIcon,
   StarIcon as StarIconOutline,
+  SwatchIcon,
   TrashIcon,
   ViewColumnsIcon,
   WrenchScrewdriverIcon,
@@ -28,8 +30,10 @@ import { StarIcon as StarIconSolid } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NirloWordmark } from "@/components/ui/QuillLogo";
+import { openNewChat, type SessionRead } from "@/lib/chat/guest-session";
 import { onSavedChat, withSavedChat } from "@/lib/chat/saved-chat-event";
 import { openShareWindow } from "@/lib/chat/share-window";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isConversationOpen, loadAnewIfNeeded } from "@/lib/chat/open-conversation";
@@ -79,6 +83,7 @@ const NAV_LINKS = MOBILE_TABS.filter((tab) => tab.href !== "/settings");
 const MORE_LINKS: CommandLink[] = [
   { id: "missions", label: "Mission Inbox", href: "/missions", icon: InboxStackIcon },
   { id: "artifacts", label: "Artifact History", href: "/artifacts", icon: ArchiveBoxIcon },
+  { id: "templates", label: "Templates", href: "/templates", icon: SwatchIcon },
   { id: "mcp", label: "MCP Catalog", href: "/mcp", icon: WrenchScrewdriverIcon, comingSoon: true },
   { id: "skills", label: "Skills", href: "/skills", icon: CpuChipIcon, comingSoon: true },
   { id: "docs", label: "Docs", href: "/docs", icon: BookOpenIcon },
@@ -98,10 +103,13 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const pathname = usePathname();
   const [session, setSession] = useState<SessionData>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
+  const sessionRead = useRef<Promise<SessionRead> | null>(null);
   const [recentChats, setRecentChats] = useState<Chat[]>([]);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] = useState<Chat | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [planLabel, setPlanLabel] = useState<string | null>(null);
@@ -119,8 +127,9 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
   const [openChatMenuId, setOpenChatMenuId] = useState<string | null>(null);
 
   useEffect(() => {
-    authClient
-      .getSession()
+    const read = authClient.getSession();
+    sessionRead.current = read;
+    read
       .then(({ data }) => {
         if (data?.user) {
           setSession({ user: data.user });
@@ -432,7 +441,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
 
           <div className="mt-3 flex gap-2">
             <Button
-              onClick={() => navigateTo("/agent")}
+              onClick={() => void openNewChat(sessionRead.current, () => navigateTo("/agent"))}
               type="button"
               variant="outline"
               className="h-10 flex-1 gap-2 rounded-xl border-quill-border-2 bg-quill-surface text-sm font-semibold text-quill-text hover:bg-quill-bg"
@@ -506,6 +515,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      ref={moreButtonRef}
                       type="button"
                       variant="ghost"
                       className={`${NAV_ROW_CLASS} h-auto justify-start font-medium hover:bg-quill-border/40`}
@@ -529,6 +539,15 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
                         </DropdownMenuItem>
                       );
                     })}
+                    {sessionStatus === "authenticated" && (
+                      <DropdownMenuItem
+                        onClick={() => setFeedbackOpen(true)}
+                        className="cursor-pointer gap-2.5 px-2.5 py-2 text-sm"
+                      >
+                        <ChatBubbleLeftEllipsisIcon className="h-4 w-4 shrink-0 text-quill-muted" aria-hidden="true" />
+                        {t("Bug, feedback or idea")}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </li>
@@ -604,6 +623,7 @@ export function Sidebar({ onClose, onHide, approvalWaiting: knownWaiting }: Side
         </div>
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        {feedbackOpen && <FeedbackDialog menuButtonRef={moreButtonRef} onClose={() => setFeedbackOpen(false)} />}
 
         {pendingDeleteChat && (
           <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4">

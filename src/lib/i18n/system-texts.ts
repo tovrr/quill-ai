@@ -1,5 +1,6 @@
 import { AUTO_RUN_REFUSED_TEXT } from "@/lib/builder/auto-run";
 import { ATTACHMENT_TEXT } from "@/lib/chat/attachment-types";
+import { TRIAL_PRO_USED_TEXT } from "@/lib/chat/trial-notice";
 import { LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/observability/limit-texts";
 import { translate, type Message, type Messages } from "@/lib/i18n/translate";
 
@@ -63,7 +64,10 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Daily guest limit reached ({n} messages/day). Sign in to keep chatting.",
   "Daily web search limit reached ({n}/day).",
   "Monthly usage limit reached. Upgrade to Pro for a higher limit, or wait until the 1st of next month (UTC).",
+  TRIAL_PRO_USED_TEXT,
   "Monthly usage limit reached. It resets on the 1st of next month (UTC).",
+  "Nirlo has reached its daily limit for all accounts. It starts again at midnight (UTC).",
+  "Nirlo has reached its daily limit for guests and free accounts. It starts again at midnight (UTC).",
   "Daily token limit reached ({used} / {limit}). Upgrade to Pro for higher limits.",
   "Daily token limit reached ({used} / {limit}). Try again tomorrow.",
   "Monthly token limit reached ({used} / {limit}).",
@@ -85,6 +89,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Your files were read for this answer but could not be saved. Attach them again if you need them later.",
   "Daily image limit reached",
   "Monthly usage limit reached",
+  "Daily limit reached",
   "Too many image requests. Please retry shortly.",
   "Sign in to preview React apps.",
   "You used your free previews. Sign in to continue previewing apps.",

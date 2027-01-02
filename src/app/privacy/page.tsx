@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalLayout
       title="Privacy Policy"
       subtitle="How we collect, use, and protect your data."
-      lastUpdated="December 31, 2026"
+      lastUpdated="January 2, 2027"
       sections={[
         {
           title: "Information We Collect",
@@ -44,10 +44,11 @@ export default function PrivacyPage() {
             "Signed-in users can manage and delete conversation history directly in the app.",
             "Images you generate are stored with the conversation they belong to and are deleted when you delete that conversation.",
             "When you report an AI answer, we keep that answer, your choice and, if you are signed in, your account ID, so that we can review it. Reports are deleted with your account, and after 90 days at most.",
+            "When you send us a bug, feedback or an idea from the app, we receive it by email, with your email address, your account ID, the page you were on and your browser version. We keep that email only as long as we need it to handle your message. To have it deleted sooner, write to support@nirlo.app.",
             "If you ask to be told when Pro goes on sale, we keep that request with your account until the email is sent, you change your mind or you delete your account.",
             "Your conversations are private unless you create a share link. Anyone with that link can read the messages sent up to the moment you created or updated it, without an account. You can turn the link off at any time, and deleting the conversation also turns it off.",
             "You may delete your account at any time from Settings → Account.",
-            "When you delete your account, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. Usage statistics, such as the model, tokens and cost, are kept without a link to you. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
+            "When you delete your account, your profile, chats, files, images, knowledge base, workflows, connections, agent keys and the activity of your agents are deleted from our database. Usage statistics, such as the model, tokens and cost, are kept without a link to you. If the account had the free Pro trial, we keep a coded fingerprint of its email address for 12 months, only to give the trial once per address. The address cannot be read from it. Backups and technical logs expire on their own schedule. Stripe keeps payment records as the law requires.",
             "If your subscription still renews, you need to cancel it before you can delete your account.",
           ],
         },
@@ -68,7 +69,7 @@ export default function PrivacyPage() {
             "Alerts: if you turn them on, the service of your browser (Google, Apple, Mozilla or Microsoft) delivers them to your device. Nirlo encrypts their text, so this service cannot read it. They stop when you turn them off or sign out.",
             "Neon (PostgreSQL): hosts our database. Data is encrypted at rest and in transit.",
             "Stripe: processes all payments. We share only what Stripe requires (email, subscription tier).",
-            "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email.",
+            "Resend: sends the emails about your account, such as the link to choose a new password. It receives your email address and the content of that email. It also carries the messages you send us from the app form.",
             "Cloudflare and Google (Gmail): Cloudflare receives the emails you send to our nirlo.app addresses and forwards them to our mailbox at Google (Gmail).",
             "Vercel: hosts the application. Standard infrastructure logging applies.",
           ],

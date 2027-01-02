@@ -8,8 +8,8 @@
  *
  * Two barriers sit in front of the model. An active workflow runs only under the tool
  * policy its owner approved (otherwise the run is `refused`, with 0 model and 0 tool
- * calls). A scheduled run whose budget cannot be checked calls no model and is `deferred`: nobody
- * watches it, unlike the chat, which lets the request through. A workflow in observe mode runs as a dry run: it records what it would do and
+ * calls). A scheduled run whose budget cannot be checked, or that comes after the daily budget of the
+ * site is spent, calls no model and is `deferred`: nobody watches it, unlike the chat. A workflow in observe mode runs as a dry run: it records what it would do and
  * executes no tool. Loop guards bound the steps of a run that has tools.
  */
 
@@ -101,8 +101,8 @@ export type WorkflowRunResult = {
   summary: string;
   chatId?: string;
   reasonCode?: RunReasonCode;
-  /** Nothing was called, because the budget could not be checked: the cron leaves the run due. */
-  deferred?: true;
+  /** Nothing was called, because of the budget check or the site's daily budget: the cron leaves the run due. */
+  deferred?: "site_budget_reached" | "budget_unavailable";
   /** The tool calls the model made; in observe mode, the ones it would make. */
   toolCalls?: RecordedToolCall[];
 };
@@ -127,7 +127,7 @@ async function reserveBudgets(
   tier: "free" | "pro",
   prompt: string,
   model: { provider: string; modelId: string },
-): Promise<{ refusal: string } | { refusal: null; reservation: BudgetReservation | null; unverified: boolean }> {
+): Promise<{ refusal: string; siteLimit?: true } | { refusal: null; reservation: BudgetReservation | null; unverified: boolean }> {
   const budget = await checkTokenBudget(userId, tier, estimateTokens(prompt));
   if (!budget.allowed) return { refusal: `Token budget exhausted: ${budget.reason ?? "limit reached"}` };
   const costBudget = await reserveDollarBudget(
@@ -146,7 +146,7 @@ async function reserveBudgets(
         reservation: costBudget.reservation,
         unverified: Boolean(budget.unverified || costBudget.unverified),
       }
-    : { refusal: `Usage limit reached: ${costBudget.reason ?? "limit reached"}` };
+    : { refusal: `Usage limit reached: ${costBudget.reason ?? "limit reached"}`, siteLimit: costBudget.siteLimit };
 }
 
 function errorText(err: unknown): string {
@@ -214,11 +214,14 @@ export async function runWorkflow(
     const tier = await resolveTier(userId);
     const resolved = await resolveModelForMode("fast", false);
     const budget = await reserveBudgets(userId, tier, workflow.prompt, resolved);
-    if (budget.refusal !== null) return failed(budget.refusal, mode);
+    if (budget.refusal !== null) {
+      // The limit of the whole site is not the owner's doing: a scheduled run waits for the next day.
+      return { ...failed(budget.refusal, mode), ...(unattended && budget.siteLimit ? { deferred: "site_budget_reached" as const } : {}) };
+    }
     reservation = budget.reservation;
     if (unattended && budget.unverified) {
       await releaseBudget(reservation);
-      return { ...failed("The budget could not be checked.", mode), deferred: true };
+      return { ...failed("The budget could not be checked.", mode), deferred: "budget_unavailable" };
     }
 
     const tools = buildAutopilotTools({ userId, tier, workflowId: workflow.id }, { observe, calls: toolCalls }, policy);

@@ -27,6 +27,7 @@ import {
   MONTHLY_BUDGET_USD,
   savedRowCostSql,
   crossesAlertThreshold,
+  getCallLimitUsd,
   getDollarBudgetStatus,
   budgetRefusalMessage,
   describeDollarBudget,
@@ -40,6 +41,7 @@ import {
   estimateTextCostUsd,
   resolveTextPrice,
 } from "@/lib/observability/model-prices";
+import type { ChatMode } from "@/lib/chat/model-selection";
 import { recordModelUsage } from "@/lib/observability/metrics";
 
 afterEach(() => {
@@ -142,8 +144,21 @@ describe("dollar budget", () => {
 
   it("shows a trial its usage against its own line", async () => {
     mocks.entitlement.mockResolvedValue({ plan: "trial", status: "active", trialEndsAt: new Date(Date.now() + 60_000) });
-    mocks.total = MONTHLY_BUDGET_USD.trial / 2;
-    expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 50, alert: false, exhausted: false });
+    // The trial's own line, then the Free plan's: three dollars in all.
+    mocks.total = 1.5;
+    expect(await getDollarBudgetStatus("u1", "pro")).toEqual({ spentUsd: 1.5, limitUsd: 3, percent: 50, alert: false, exhausted: false });
+    mocks.total = 2;
+    expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 66, exhausted: false, trialProUsed: true });
+    mocks.total = 3;
+    expect(await getDollarBudgetStatus("u1", "pro")).toMatchObject({ percent: 100, exhausted: true });
+  });
+
+  it("stops Think and Pro at the trial's own line, and the rest one Free line later", () => {
+    expect(["fast", "thinking", "advanced"].map((mode) => getCallLimitUsd("trial", mode as ChatMode))).toEqual([3, 2, 2]);
+    for (const plan of ["free", "pro", "team"] as const) {
+      expect(getCallLimitUsd(plan)).toBe(MONTHLY_BUDGET_USD[plan]);
+      expect(getCallLimitUsd(plan, "advanced")).toBe(MONTHLY_BUDGET_USD[plan]);
+    }
   });
 
   it("reports the 80 % alert for a Team member against the Team line", async () => {

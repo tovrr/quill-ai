@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowPathIcon, CheckIcon, MinusIcon } from "@heroicons/react/24/outline";
-import { useT } from "@/components/LocaleProvider";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import type { BuildPass, BuildProgress } from "@/lib/chat/build-steps";
 import type { Message } from "@/lib/i18n/translate";
 
@@ -20,6 +20,7 @@ export const BUILD_STEP_LABELS: Record<BuildPass, Message> = {
 /** What the builder has done so far and what it is doing now, for as long as it has nothing to show. */
 export function BuildSteps({ progress }: { progress: BuildProgress }) {
   const t = useT();
+  const locale = useLocale();
   const [now, setNow] = useState(progress.startedAt);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -31,6 +32,7 @@ export function BuildSteps({ progress }: { progress: BuildProgress }) {
 
   return (
     <div className="flex flex-col gap-2 text-sm">
+      {progress.title && <p className="truncate font-semibold text-quill-text">{progress.title}</p>}
       <div role="status">
         <ol className="flex flex-col gap-2">
           {progress.steps.map(({ pass, failed }, i) => {
@@ -46,7 +48,10 @@ export function BuildSteps({ progress }: { progress: BuildProgress }) {
         </ol>
       </div>
       {/* Outside the status: a screen reader would read it every second. */}
-      <p className="text-xs tabular-nums text-quill-muted">{t("Working for {time}", { time: elapsed })}</p>
+      <p className="text-xs tabular-nums text-quill-muted">
+        {t("Working for {time}", { time: elapsed })}
+        {progress.characters ? ` · ${t("{n} characters written", { n: new Intl.NumberFormat(locale).format(progress.characters) })}` : ""}
+      </p>
     </div>
   );
 }
