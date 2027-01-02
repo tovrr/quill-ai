@@ -1,4 +1,5 @@
 import type { BuilderArtifact } from "@/lib/builder/artifacts";
+import { asksToInvent, factsOf, givesNoFact, numbersFrom } from "@/lib/builder/given-facts";
 
 /** "[Phone number]", "[Prix]": a fact to fill in (FACT_RULES). Not "[0]", "bg-[#fff]", "a[Key]" or a Markdown link. */
 const LABEL = /(?<![\w\]-])\[([\p{Lu}\p{Lo}][\p{L}\p{M}\p{Sc}\d '’,&%/.-]{2,60})\](?![(\w])/gu;
@@ -126,48 +127,42 @@ function changedRuns(before: string[], after: string[]): { old: string[]; now: s
 }
 
 const MAX_TEXTS = 2_000;
-/** Words that say nothing about where a text comes from, in French, English and Dutch. */
-const COMMON_WORDS = new Set(
-  (
-    "les des une pour par avec dans sur mon mes ton tes son ses notre nos votre vos leur leurs nous vous ils elle elles que qui quoi est sont ete etre avoir " +
-    "ont pas plus tres tout tous toute toutes mais donc car aux ces cet cette comme bien fait faire fais " +
-    "the and for with our your their you are was were has have had not very all but from this that they them its " +
-    "een het van voor met onze ons uw mijn zijn zij wij heeft hebben niet zeer alle maar deze dit dat bij ook"
-  ).split(" "),
-);
-const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-const wordsOf = (text: string) => (plain(text).match(/\p{L}{3,}/gu) ?? []).filter((word) => !COMMON_WORDS.has(word));
-/** "02 123 45 67", "021234567", "+32 2 123 45 67": one number, known by its last digits. */
-const PHONE = /(?:\+|(?<!\d)0)\d(?:[ ./-]{0,2}\d){7,}/g;
-/** Each number of a text, whole: "09:00" and "9 h" give the same hour, and "45" is not in a phone number. */
-function numbersOf(text: string): string[] {
-  const phones = (text.match(PHONE) ?? []).map((phone) => `phone ${phone.replace(/\D/g, "").slice(-8)}`);
-  const others = (text.replace(PHONE, " ").match(/\d+/g) ?? []).filter((digits) => Number(digits) > 0);
-  return [...phones, ...others.map((digits) => String(Number(digits)))];
-}
 
 /**
  * Whether a changed page fills a label with something the user does not seem to have given. Unlike a
  * later pass of the builder, a change may fill one ("my number is 02 123 45 67") or remove its section.
- * Found: a number that is neither in the page nor in the user's messages, or a text that takes less
- * than half of its words and numbers from them, common words left out. Only good for a remark: a fact written another way is found too.
+ * `recent` is what the user wrote since the page was made, `earlier` what came before: a label stands
+ * for a fact that was not in `earlier`, so a text taken from there has to be there entirely.
+ * Only good for a remark: a fact written in a way given-facts.ts does not know is found too.
  */
-export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, userText: string): boolean {
-  if (!losesLabels(before, after)) return false;
+export function fillsLabels(before: BuilderArtifact, after: BuilderArtifact, recent: string, earlier = ""): boolean {
+  if (!losesLabels(before, after) || asksToInvent(recent)) return false;
   const old = textsOf(before);
   const now = textsOf(after);
   if (old.length > MAX_TEXTS || now.length > MAX_TEXTS) return false;
   const known = new Set(old);
-  const given = new Set([...wordsOf(userText), ...numbersOf(userText)]);
-  const numbers = new Set([...old.flatMap(numbersOf), ...given]);
+  const said = factsOf(recent);
+  const given = new Set([...said.words, ...said.numbers, ...numbersFrom(recent)]);
+  const past = factsOf(earlier);
+  const everGiven = new Set([...given, ...past.words, ...past.numbers]);
+  const everSaid = new Set([...said.all, ...past.all]);
   const isMadeUp = (run: { old: string[]; now: string[] }) => {
     if (countLabels(run.now.join("\n"), "text") >= countLabels(run.old.join("\n"), "text")) return false;
-    const added = run.now.filter((text) => !known.has(text)).join("\n");
-    const newNumbers = numbersOf(added);
-    if (newNumbers.some((number) => !numbers.has(number))) return true;
-    const kept = new Set(run.old.flatMap(wordsOf));
-    const facts = [...wordsOf(added).filter((word) => !kept.has(word)), ...newNumbers];
-    return facts.filter((fact) => given.has(fact)).length * 2 < facts.length;
+    const added = run.now.filter((text) => !known.has(text) && !givesNoFact(text)).join("\n");
+    // Stars are a rating.
+    if (/[★⭐]/u.test(added) && !/[★⭐]|\b(?:étoiles?|stars?)\b/iu.test(recent)) return true;
+    const facts = factsOf(added.replace(PAGE_LABEL, " "));
+    const kept = factsOf(run.old.join("\n").replace(PAGE_LABEL, " "));
+    const numbers = facts.numbers.filter((number) => !kept.numbers.includes(number));
+    if (numbers.some((number) => !everGiven.has(number))) return true;
+    const all = [...new Set([...facts.words.filter((word) => !kept.words.includes(word)), ...numbers])];
+    if (all.length === 0) return facts.all.some((word) => !kept.all.includes(word) && !everSaid.has(word));
+    if (all.every((fact) => everGiven.has(fact))) return false;
+    const count = all.filter((fact) => given.has(fact)).length;
+    // A label inside a sentence: the rest of the sentence may have been reworded or translated.
+    if (count > 0 && kept.words.length > 0) return false;
+    const isSure = numbers.length > 0 || all.some((fact) => fact.startsWith("fact") && given.has(fact));
+    return isSure && all.length === 2 ? count === 0 : count * 2 <= all.length;
   };
   // Texts side by side that all changed are compared one by one: a new title says nothing of the number next to it.
   return changedRuns(old, now).some((run) =>

@@ -979,9 +979,8 @@ export async function POST(req: Request) {
         model: resolvedModel.modelId,
       });
     contextMessages = withClosedBuild(contextMessages, textMsgs);
-    const userText = textMsgs.filter((message) => message.role === "user").map((message) => message.content).join("\n");
     const pageNote = (answer: string) =>
-      pageToChange && !loopGuard.stopReason() && answerFillsLabels(pageToChange, answer, userText) ? PAGE_TO_CHECK_TEXT : null;
+      pageToChange && !loopGuard.stopReason() && answerFillsLabels(pageToChange, answer, textMsgs) ? PAGE_TO_CHECK_TEXT : null;
     // One text per step, the last one still being written, and the usage of the steps that ended.
     const stepTexts = [""];
     const stepUsages: LanguageModelUsage[] = [];

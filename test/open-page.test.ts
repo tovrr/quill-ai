@@ -50,7 +50,7 @@ describe("fillsLabels in a chat that began with a real request", () => {
     [FIRST_EN, "Make the green orange", changed(["[Avis client]", "Great service and the staff fixed my phone in an hour"])],
     [FIRST, "Mon numéro est le 02 123 45 67", changed(["[Votre numéro]", "02 123 45 67"], ["[Prix]", "45 €"])],
   ])("finds what was made up (%#)", (first, message, after) => {
-    expect(fillsLabels(page(SHOP), page(after), `${first}\n${message}`)).toBe(true);
+    expect(fillsLabels(page(SHOP), page(after), message, first)).toBe(true);
   });
 
   it.each<[string, string]>([
@@ -65,7 +65,7 @@ describe("fillsLabels in a chat that began with a real request", () => {
     ["Ouvert du lundi au vendredi de 9h à 18h", changed(["[Horaires d&#39;ouverture]", "Du lundi au vendredi, 09:00 - 18:00"])],
     ["Avis de Léa : réparation rapide, je recommande", changed(["[Avis client]", "« Réparation rapide, je recommande » Léa"])],
   ])("says nothing of a fact that was given: %s", (message, after) => {
-    expect(fillsLabels(page(SHOP), page(after), `${FIRST}\n${message}`)).toBe(false);
+    expect(fillsLabels(page(SHOP), page(after), message, FIRST)).toBe(false);
   });
 });
 
@@ -81,9 +81,18 @@ it("finds the last creation of the conversation, when it is a page", () => {
 
 it("reads the page of an answer, with or without a sentence", () => {
   const withPrice = answerOf(changed(["[Prix]", "49 €"]));
-  expect(answerFillsLabels(page(SHOP), `Voici.\n${withPrice}\nFait.`, "Passe le vert en orange")).toBe(true);
-  expect(answerFillsLabels(page(SHOP), answerOf(SHOP), "Passe le vert en orange")).toBe(false);
-  expect(answerFillsLabels(page(SHOP), "Le prix est de 49 €.", "Passe le vert en orange")).toBe(false);
+  const chat = [
+    { role: "user", content: "Fais un site pour mon atelier" },
+    { role: "assistant", content: answerOf(SHOP) },
+    { role: "user", content: "Passe le vert en orange" },
+  ];
+  expect(answerFillsLabels(page(SHOP), `Voici.\n${withPrice}\nFait.`, chat)).toBe(true);
+  expect(answerFillsLabels(page(SHOP), answerOf(SHOP), chat)).toBe(false);
+  expect(answerFillsLabels(page(SHOP), "Le prix est de 49 €.", chat)).toBe(false);
+  // What was said before the page was made, such as "atelier", does not make a new text a given one.
+  const review = answerOf(changed(["[Avis client]", "Super atelier"]));
+  expect(answerFillsLabels(page(SHOP), review, chat)).toBe(true);
+  expect(answerFillsLabels(page(SHOP), review, [...chat.slice(0, 2), { role: "user", content: "Mets l'avis : super atelier" }])).toBe(false);
 });
 
 it("keeps the remark out of what the model reads next", () => {
