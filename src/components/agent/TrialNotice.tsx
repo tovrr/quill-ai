@@ -7,7 +7,7 @@ import { LONG_DATE, useLocalDateTime } from "@/components/LocalDateTime";
 import { useT } from "@/components/LocaleProvider";
 import { ProSaleNotice } from "@/components/pricing/ProSaleNotice";
 import { Button } from "@/components/ui/button";
-import type { TrialNoticeFacts } from "@/lib/chat/trial-notice";
+import { TRIAL_PRO_USED_TEXT, type TrialNoticeFacts } from "@/lib/chat/trial-notice";
 import { PRO_SALES_OPEN } from "@/lib/stripe/types";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ function wasClosed(notice: TrialNoticeFacts): boolean {
   }
 }
 
-/** The end of the free trial, said in the chat before and after it. Closed for good in this browser. */
+/** The end of the free trial, or of its Pro budget, said in the chat. Closed for good in this browser. */
 export function TrialNotice({ className, ...notice }: TrialNoticeFacts & { className?: string }) {
   const t = useT();
   const localDate = useLocalDateTime();
@@ -47,7 +47,9 @@ export function TrialNotice({ className, ...notice }: TrialNoticeFacts & { class
       )}
     >
       <div className="min-w-0 flex-1 break-words">
-        {notice.kind === "ending" && notice.endsAt ? (
+        {notice.kind === "pro-used" ? (
+          t(TRIAL_PRO_USED_TEXT)
+        ) : notice.kind === "ending" && notice.endsAt ? (
           t("Your Pro trial ends on {date}. Your account then moves to the Free plan. Your chats and creations stay.", {
             date: localDate(notice.endsAt, LONG_DATE),
           })

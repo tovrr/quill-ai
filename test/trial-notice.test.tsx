@@ -49,7 +49,7 @@ describe("which message the account gets", () => {
 });
 
 describe("the message", () => {
-  const html = (kind: "ending" | "ended", { french = false, inApp = false } = {}) =>
+  const html = (kind: "ending" | "ended" | "pro-used", { french = false, inApp = false } = {}) =>
     renderToStaticMarkup(
       <AndroidAppProvider value={inApp}>
         <LocaleProvider messages={french ? FR : null}>
@@ -61,6 +61,11 @@ describe("the message", () => {
   it("gives the date and what changes, before the end", () => {
     expect(html("ending")).toContain("Your Pro trial ends on January 11, 2027. Your account then moves to the Free plan. Your chats and creations stay.");
     expect(html("ending", { french: true })).toContain("Votre essai de Pro se termine le 11 janvier 2027. Votre compte passera ensuite à l’offre Free.");
+  });
+
+  it("says that the Pro budget of the trial is spent and what goes on", () => {
+    expect(html("pro-used")).toContain("The Pro usage of your trial is used up for this month. Nirlo continues in Fast mode.");
+    expect(html("pro-used", { french: true })).toContain("La part Pro de votre essai est utilisée pour ce mois-ci. Nirlo continue en mode Rapide.");
   });
 
   it("says that the trial is over and that Pro is not on sale, after the end", () => {

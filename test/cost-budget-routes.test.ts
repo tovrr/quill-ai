@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   generateImage: vi.fn(),
   reserveDollarBudget: vi.fn(),
   giveBackGuestMessage: vi.fn(),
+  hasTrialBudgetFor: vi.fn(),
+  userTier: "free",
   releaseBudget: vi.fn(),
   recordModelUsage: vi.fn(),
   getSession: vi.fn(),
@@ -64,8 +66,8 @@ vi.mock("@/lib/integrations/web-search", () => ({
   isWebSearchConfigured: () => false,
 }));
 vi.mock("@/lib/auth/entitlements", () => ({ resolveUserEntitlements: async () => ({ canUsePaidModes: false }) }));
-vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ userTier: "free" }) }));
 vi.mock("@/lib/chat/guest-quota", () => ({ giveBackGuestMessage: mocks.giveBackGuestMessage }));
+vi.mock("@/lib/chat/access-gates", () => ({ evaluateChatAccess: async () => ({ userTier: mocks.userTier }) }));
 vi.mock("@/lib/chat/policy-runtime", () => ({
   evaluatePolicyRuntime: async () => ({
     killer: null,
@@ -83,10 +85,11 @@ vi.mock("@/lib/chat/token-budgets", () => ({
 vi.mock("@/lib/chat/budget-reservations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/chat/budget-reservations")>()),
   reserveDollarBudget: mocks.reserveDollarBudget,
+  hasTrialBudgetFor: mocks.hasTrialBudgetFor,
   releaseBudget: mocks.releaseBudget,
 }));
 vi.mock("@/lib/chat/model-selection", () => ({
-  resolveModelForMode: async () => ({ model: {}, modelId: "fake-model", provider: mocks.provider }),
+  resolveModelForMode: async (mode: string) => ({ model: {}, modelId: `fake-${mode}`, provider: mocks.provider }),
 }));
 vi.mock("@/lib/chat/two-pass-builder", () => ({ buildTwoPassBuilderStream: mocks.buildTwoPassBuilderStream }));
 vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selectToolSpecs: () => [], GUEST_USER_ID: "guest" }));
@@ -97,11 +100,11 @@ import { getChatById, saveMessage } from "@/lib/data/db-helpers";
 import { POST as chatPOST } from "@/app/api/chat/route";
 import { POST as imagePOST } from "@/app/api/generate-image/route";
 
-function chatRequest() {
+function chatRequest(mode = "fast") {
   return new Request("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: "chat-1", messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hello" }] }], mode: "fast" }),
+    body: JSON.stringify({ id: "chat-1", messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hello" }] }], mode }),
   });
 }
 
@@ -129,6 +132,8 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   mocks.getSession.mockResolvedValue({ user: { id: "user-1", email: "" } });
   mocks.reserveDollarBudget.mockResolvedValue({ allowed: true, reservation: HELD });
+  mocks.hasTrialBudgetFor.mockResolvedValue(true);
+  mocks.userTier = "free";
   mocks.streamText.mockImplementation(() => ({ toUIMessageStream: () => emptyStream() }));
   mocks.generateImage.mockResolvedValue({ image: { mediaType: "image/png", base64: "AAAA" }, usage: {}, providerMetadata: {} });
 });
@@ -139,7 +144,7 @@ describe("/api/chat: monthly spending limit", () => {
     const res = await chatPOST(chatRequest());
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: REASON });
-    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "free", expect.any(Number));
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "free", expect.any(Number), "fast");
     expect(mocks.streamText).not.toHaveBeenCalled();
     expect(mocks.recordModelUsage).not.toHaveBeenCalled();
   });
@@ -199,7 +204,7 @@ describe("/api/chat: monthly spending limit", () => {
   it("holds a guest to the daily budget of the site, and releases the reservation with the cost", async () => {
     mocks.getSession.mockResolvedValue(null);
     await chatPOST(chatRequest());
-    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith(null, "free", expect.any(Number));
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith(null, "free", expect.any(Number), "fast");
     await mocks.streamText.mock.calls[0][0].onFinish({ text: "hi", finishReason: "stop", steps: [{}], content: [] });
     expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ userId: undefined, reservation: HELD }));
 
@@ -210,6 +215,40 @@ describe("/api/chat: monthly spending limit", () => {
     expect(await res.json()).toEqual({ error: SITE_REASON });
     expect(mocks.streamText).not.toHaveBeenCalled();
     expect(mocks.giveBackGuestMessage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("/api/chat: a trial whose Pro budget is spent", () => {
+  const oneChunk = () => new ReadableStream({ start: (c) => (c.enqueue({ type: "start" }), c.enqueue({ type: "finish" }), c.close()) });
+
+  beforeEach(() => {
+    mocks.userTier = "pro";
+    mocks.streamText.mockImplementation(() => ({ toUIMessageStream: oneChunk }));
+  });
+
+  it("answers in Fast mode, counts it there, and tells the page", async () => {
+    mocks.hasTrialBudgetFor.mockResolvedValue(false);
+    const res = await chatPOST(chatRequest("advanced"));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("data-trial-pro-used");
+    expect(mocks.hasTrialBudgetFor).toHaveBeenCalledWith("advanced", "user-1", "pro", expect.any(Number));
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "pro", expect.any(Number), "fast");
+    await mocks.streamText.mock.calls[0][0].onFinish({ text: "hi", finishReason: "stop", steps: [{}], content: [] });
+    expect(mocks.recordModelUsage).toHaveBeenCalledWith(expect.objectContaining({ mode: "fast", model: "fake-fast" }));
+  });
+
+  it("builds in Fast mode too", async () => {
+    mocks.hasTrialBudgetFor.mockResolvedValue(false);
+    mocks.canvasBuildIntent = true;
+    mocks.buildTwoPassBuilderStream.mockImplementation(oneChunk);
+    expect(await (await chatPOST(chatRequest("advanced"))).text()).toContain("data-trial-pro-used");
+    expect(mocks.buildTwoPassBuilderStream).toHaveBeenCalledWith(expect.objectContaining({ selectedMode: "fast", modelId: "fake-fast" }));
+  });
+
+  it("changes nothing while there is room", async () => {
+    const res = await chatPOST(chatRequest("advanced"));
+    expect(await res.text()).not.toContain("data-trial-pro-used");
+    expect(mocks.reserveDollarBudget).toHaveBeenCalledWith("user-1", "pro", expect.any(Number), "advanced");
   });
 });
 

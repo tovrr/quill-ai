@@ -53,6 +53,7 @@ import {
   showsBillingDetails,
 } from "@/lib/settings/display-state";
 import { resolveUserEntitlements } from "@/lib/auth/entitlements";
+import { TRIAL_PRO_USED_TEXT } from "@/lib/chat/trial-notice";
 import { getDollarBudgetStatus } from "@/lib/chat/cost-budgets";
 import { getDailyLimitForMode } from "@/lib/chat/model-selection";
 import { getWebSearchQuotaUsage } from "@/lib/chat/web-search-quota";
@@ -440,7 +441,9 @@ export default async function SettingsPage({
                       hint={
                         budgetStatus.exhausted
                           ? t("You have reached this month's usage limit. Chat and images resume on the 1st of next month (UTC).")
-                          : t("Resets on the 1st of each month (UTC).")
+                          : budgetStatus.trialProUsed
+                            ? t(TRIAL_PRO_USED_TEXT)
+                            : t("Resets on the 1st of each month (UTC).")
                       }
                     />
                   </div>
