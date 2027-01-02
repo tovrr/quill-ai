@@ -59,7 +59,7 @@ vi.mock("@/lib/tools/registry", () => ({ buildToolsForRequest: () => ({}), selec
 
 import { maxDuration, POST } from "@/app/api/chat/route";
 import { FIX_PREVIEW_ERROR_TEXT, fixPreviewErrorPrompt, previewErrorRequest } from "@/lib/builder/preview-error";
-import { FACT_RULES, PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
+import { FACT_RULES, NAME_RULE, PROJECT_FILES_RULE } from "@/lib/builder/request-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
@@ -220,8 +220,8 @@ describe("chat route: chat or Canvas", () => {
       }
     });
 
-    it("asks for a name of its own for a new creation, not when one is open", async () => {
-      const rule = "invent a short fictional one that fits the subject";
+    it("gives the rule on the name for a new creation, not when one is open", async () => {
+      const rule = NAME_RULE;
       const asks = async (turns: Turn[], body = {}) => {
         await rulesOf(turns, body);
         return mocks.buildTwoPassBuilderStream.mock.calls.at(-1)![0].systemPrompt.split(rule).length - 1;
@@ -358,7 +358,7 @@ describe("chat route: chat or Canvas", () => {
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("Next.js bundle requirements");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("The previous build failed");
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain('"Build a Next.js app"');
-      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain("invent a short fictional one");
+      expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].systemPrompt).toContain(NAME_RULE);
       expect(mocks.buildTwoPassBuilderStream.mock.calls[0][0].userInput).toBe("Build a Next.js app\n\nAfter that build failed: Build it again");
       expect(mocks.streamText).not.toHaveBeenCalled();
     });
