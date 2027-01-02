@@ -32,7 +32,7 @@ interface GithubPublishDialogProps {
 }
 
 /**
- * Publish-to-GitHub dialog (Track C.3 PR 4/4, ROADMAP.md -- final piece).
+ * Publish-to-GitHub dialog.
  *
  * Lets the user pick one of their already-selected repos (Settings ->
  * GitHub App, PR 2/#39) and open the Canvas artifact's files as a PR
