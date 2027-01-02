@@ -96,6 +96,9 @@ export function withNoticePart(text: string, notice: string | null): { content: 
   return { content: texts.join("\n\n"), parts: texts.map((part) => ({ type: "text", text: part })) };
 }
 
+/** Shown under a page changed in the chat when labels were filled with something the user may not have given. */
+export const PAGE_TO_CHECK_TEXT = "Check your page: texts to fill in were replaced. Make sure that the new texts are right.";
+
 const REASON_BY_NOTICE: ReadonlyMap<string, IncompleteReason> = new Map(
   [CHAT_INCOMPLETE_TEXT, BUILDER_INCOMPLETE_TEXT].flatMap((texts) =>
     (Object.entries(texts) as Array<[IncompleteReason, string]>).map(([reason, text]) => [text, reason] as const),
@@ -116,6 +119,7 @@ export function canContinueAfter(text: string): boolean {
 /** Every notice a saved message can hold, Autopilot's included (those get no buttons). */
 const ALL_NOTICES: ReadonlySet<string> = new Set([
   ...REASON_BY_NOTICE.keys(),
+  PAGE_TO_CHECK_TEXT,
   ...(Object.keys(AUTOPILOT_INCOMPLETE_TEXT) as IncompleteReason[]).flatMap((reason) => [
     autopilotIncompleteText(reason, true),
     autopilotIncompleteText(reason, false),

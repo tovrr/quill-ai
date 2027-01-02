@@ -63,6 +63,10 @@ import { FACT_RULES, NAME_RULE, PROJECT_FILES_RULE } from "@/lib/builder/request
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { asksForTextInCanvas } from "@/lib/chat/build-intent";
 import { BUILD_FAILED_TEXT } from "@/lib/chat/failed-creation";
+import { saveMessage } from "@/lib/data/db-helpers";
+import * as budgets from "@/lib/chat/budget-reservations";
+import { PAGE_TO_CHECK_TEXT } from "@/lib/agent/incomplete-answer";
+import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 
 const chatRequest = (text: string, body: Record<string, unknown> = {}) =>
   new Request("http://localhost/api/chat", {
@@ -113,6 +117,89 @@ describe("chat route: chat or Canvas", () => {
     expect(modelMessages.at(-1).content.at(-1).text).toBe(`\n\n${FACT_RULES}`);
     // The next passes get the instructions and the request alone: there a fact given earlier would look unknown.
     expect(systemPrompt + userInput).not.toContain(FACT_RULES);
+  });
+
+  describe("a message that no word rule reads as a change", () => {
+    const PAGE = '<quill-artifact>{"artifactVersion":1,"artifact":{"type":"page","title":"Shop","payload":{"html":"<p>Prix à indiquer</p>"}}}</quill-artifact>';
+    const message = (role: string, text: string) => ({ id: `${role}-${text.length}`, role, parts: [{ type: "text", text }] });
+    const ask = async (text: string, lastArtifactType?: string, answer = PAGE) => {
+      await POST(chatRequest(text, { builderSession: { lastArtifactType }, messages: [message("user", "Un site"), message("assistant", answer), message("user", text)] }));
+      return mocks.streamText.mock.calls.at(-1)![0];
+    };
+    beforeEach(() => mocks.decideCanvasIntent.mockResolvedValue({ build: false, textInCanvas: false }));
+
+    it("lets the model decide, with the page and the fact rules, and time for a whole page", async () => {
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+      const { messages, system } = await ask("Mon numéro est le 02 123 45 67", "page");
+      expect(mocks.buildTwoPassBuilderStream).not.toHaveBeenCalled();
+      expect(JSON.stringify(messages)).toContain("Prix à indiquer</p>");
+      expect(messages.at(-1).content.map((part: { text: string }) => part.text)).toEqual(["Mon numéro est le 02 123 45 67", `\n\n${OPEN_PAGE_RULES}`]);
+      expect(system).not.toContain(OPEN_PAGE_RULES);
+      const longest = Math.max(...timeout.mock.calls.map(([ms]) => ms));
+      expect(longest).toBeGreaterThan(100_000);
+      expect(longest).toBeLessThanOrEqual(120_000);
+    });
+
+    it("keeps a page in which a price was filled, and asks to check it", async () => {
+      vi.mocked(saveMessage).mockClear();
+      mocks.session = { user: { id: "u1", email: "a@example.com" } };
+      const withPrice = (price: string) => PAGE.replace("Prix à indiquer", price);
+      const sent = async (answer: string) => {
+        mocks.streamText.mockImplementationOnce((params) => {
+          params.onChunk({ chunk: { type: "text-delta", text: answer } });
+          const chunks = [{ type: "start-step" }, { type: "text-delta", id: "0", delta: answer }, { type: "finish-step" }, { type: "finish", finishReason: "stop" }];
+          return { toUIMessageStream: () => new ReadableStream({ start: (c) => (chunks.forEach((chunk) => c.enqueue(chunk)), c.close()) }) };
+        });
+        const messages = [message("user", "Un site"), message("assistant", withPrice("[Prix]")), message("user", "Passe le vert en orange")];
+        const response = await POST(chatRequest("", { builderSession: { lastArtifactType: "page" }, messages }));
+        const { onFinish } = mocks.streamText.mock.calls.at(-1)![0];
+        await onFinish({ text: answer, finishReason: "stop", steps: [{}], content: [], totalUsage: {} });
+        return { shown: await response.text(), saved: vi.mocked(saveMessage).mock.calls.at(-1)![0].parts };
+      };
+      const filled = await sent(withPrice("49 €"));
+      expect(filled.shown).toContain("49 €");
+      expect(filled.shown).toContain(PAGE_TO_CHECK_TEXT);
+      expect(filled.saved).toEqual([withPrice("49 €"), PAGE_TO_CHECK_TEXT].map((text) => ({ type: "text", text })));
+      const kept = await sent(withPrice("[Prix]"));
+      expect(kept.shown).not.toContain(PAGE_TO_CHECK_TEXT);
+      expect(kept.saved).toHaveLength(1);
+    });
+
+    it("asks to check it on a provider that only gives text too", async () => {
+      mocks.resolveModelForMode.mockResolvedValue({ model: {}, modelId: "apex:fast", provider: "apex" });
+      const withPrice = (price: string) => PAGE.replace("Prix à indiquer", price);
+      const shown = async (answer: string) => {
+        mocks.streamText.mockImplementationOnce(() => ({
+          textStream: (async function* () { yield answer; })(),
+          finishReason: Promise.resolve("stop"),
+          steps: Promise.resolve([{}]),
+          usage: Promise.resolve({}),
+          providerMetadata: Promise.resolve({}),
+        }));
+        const messages = [message("user", "Un site"), message("assistant", withPrice("[Prix]")), message("user", "Passe le vert en orange")];
+        return (await POST(chatRequest("", { builderSession: { lastArtifactType: "page" }, messages }))).text();
+      };
+      expect(await shown(withPrice("49 €"))).toContain(PAGE_TO_CHECK_TEXT);
+      expect(await shown(withPrice("[Prix]"))).not.toContain(PAGE_TO_CHECK_TEXT);
+    });
+
+    it("reserves the cost of a whole page", async () => {
+      const estimate = vi.spyOn(budgets, "estimateCallCostUsd");
+      await ask("Mon numéro est le 02 123 45 67", "page", PAGE.replace("Prix", "x".repeat(9_000)));
+      expect(estimate.mock.calls.at(-1)![0].extraOutputTokens).toBeGreaterThan(3_000);
+      await ask("Mon numéro est le 02 123 45 67", "react-app");
+      expect(estimate.mock.calls.at(-1)![0].extraOutputTokens).toBe(0);
+    });
+
+    it.each([
+      ["no creation open", undefined, PAGE],
+      ["an app open", "react-app", PAGE],
+      ["a page that left the context", "page", "Voilà"],
+    ])("changes nothing with %s", async (_name, type, answer) => {
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+      expect(JSON.stringify((await ask("Mon numéro est le 02 123 45 67", type, answer)).messages)).not.toContain("has a page open");
+      expect(Math.max(0, ...timeout.mock.calls.map(([ms]) => ms))).toBeLessThanOrEqual(60_000);
+    });
   });
 
   it.each([

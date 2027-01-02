@@ -26,6 +26,8 @@ import {
 } from "@/lib/observability/logging";
 import { readJsonBody } from "@/lib/observability/read-json-body";
 import { parseBuilderArtifact } from "@/lib/builder/artifacts";
+import { answerFillsLabels, pageInContext } from "@/lib/builder/open-page";
+import { OPEN_PAGE_RULES } from "@/lib/builder/open-page-rules";
 import { NEXT_FILES_RULE } from "@/lib/builder/tagged-files";
 import { FACT_RULES, NAME_RULE, namesNextJs, PAGE_QUALITY_RULES, PROJECT_FILES_RULE, REQUEST_FIDELITY_RULES, TAILWIND_PAGE_RULES, withRules } from "@/lib/builder/request-rules";
 import type { BuilderLocks, BuilderSessionContext, BuilderTarget } from "@/lib/builder/artifacts";
@@ -96,6 +98,7 @@ import {
   CHAT_INCOMPLETE_TEXT,
   incompleteReason,
   logIncompleteAnswer,
+  PAGE_TO_CHECK_TEXT,
   withNoticePart,
   type FinishInfo,
 } from "@/lib/agent/incomplete-answer";
@@ -106,8 +109,10 @@ export const maxDuration = 300;
 const BUILDER_CLOSING_MS = 30_000;
 /** A creation that can be shown is no longer improved after this time: nobody waits minutes for it. */
 const BUILDER_IMPROVE_MS = 75_000;
-/** An answer in the chat still ends after this time, tool steps included. */
+/** An answer in the chat still ends after this time, tool steps included, unless it may hold a whole page. */
 const CHAT_LIMIT_MS = 60_000;
+/** The same, when the answer may be a whole page: one pass writes it, and the limit bounds its cost. */
+const CHAT_PAGE_LIMIT_MS = 120_000;
 /** The only error text a browser gets: the raw one can hold SQL, ids or chat text. */
 const STREAM_ERROR_TEXT = "An error occurred.";
 const DEBUG_CHAT_LOGS = process.env.DEBUG_CHAT_LOGS === "true";
@@ -596,12 +601,20 @@ export async function POST(req: Request) {
 
     const usesTwoPassBuilder = canvasBuildIntent && TWO_PASS_BUILDER_ENABLED;
     const modelFiles = [...attachments.newFiles, ...attachments.olderFiles];
-    const expectedCostUsd = (model: { provider: string; modelId: string }, messages: unknown) =>
+    // The word rule misses many changes, as "my number is 02 123 45 67": the model that answers decides.
+    // Not when the page was left out of a long chat: the model would write another one.
+    const openPageIn = (messages: typeof modelMessages) =>
+      !canvasIntent.build && !requestedCanvasBuildIntent && !policyRuntime.killer && builderSession.lastArtifactType === "page"
+        ? pageInContext(messages)
+        : null;
+    const expectedCostUsd = (model: { provider: string; modelId: string }, messages: typeof modelMessages) =>
       estimateCallCostUsd({
         provider: model.provider,
         model: model.modelId,
         mode: selectedMode,
         inputTokens: Math.min(Math.ceil(JSON.stringify(messages).length / 4), getContextTokenBudget(userTier, selectedMode)),
+        // The answer may be the whole page again. Code has about three characters per token.
+        extraOutputTokens: Math.ceil((openPageIn(messages)?.payload.html.length ?? 0) / 3),
         calls: usesTwoPassBuilder ? BUILDER_CALLS : 1,
       });
     let resolvedModel = await resolveModelForMode(selectedMode, modelFiles.length > 0);
@@ -655,6 +668,8 @@ export async function POST(req: Request) {
       return jsonResponse({ error: ATTACHMENT_TEXT.textOnlyModel }, 400, { "x-request-id": requestContext.requestId });
     }
     if (modelFiles.length > 0 && (!readsFiles || isAutoRepair)) contextMessages = withoutModelFiles(contextMessages);
+
+    const pageToChange = openPageIn(contextMessages);
 
     // Dollar budgets: the expected cost is reserved (budget-reservations.ts). A guest has only the
     // daily budget of the site. An attached file is inlined in the messages, so the prompt is not
@@ -775,6 +790,7 @@ export async function POST(req: Request) {
       // Last, so that it is the closest to the question. Not for build requests: the builder could
       // write the sentence about the format into the page.
       systemPromptParts.push(REQUESTED_FORMAT_PROMPT);
+      if (pageToChange) contextMessages = withRules(contextMessages, OPEN_PAGE_RULES);
     }
 
     const systemPrompt = systemPromptParts.join("\n\n");
@@ -963,6 +979,9 @@ export async function POST(req: Request) {
         model: resolvedModel.modelId,
       });
     contextMessages = withClosedBuild(contextMessages, textMsgs);
+    const userText = textMsgs.filter((message) => message.role === "user").map((message) => message.content).join("\n");
+    const pageNote = (answer: string) =>
+      pageToChange && !loopGuard.stopReason() && answerFillsLabels(pageToChange, answer, userText) ? PAGE_TO_CHECK_TEXT : null;
     // One text per step, the last one still being written, and the usage of the steps that ended.
     const stepTexts = [""];
     const stepUsages: LanguageModelUsage[] = [];
@@ -974,7 +993,7 @@ export async function POST(req: Request) {
         mode: selectedMode,
         done: stepUsages,
       });
-    const abortSignal = callSignal(requestContext.startedAt + CHAT_LIMIT_MS, stopSignal);
+    const abortSignal = callSignal(requestContext.startedAt + (pageToChange ? CHAT_PAGE_LIMIT_MS : CHAT_LIMIT_MS), stopSignal);
     const streamParams = {
       model: resolvedModel.model,
       abortSignal,
@@ -1036,7 +1055,7 @@ export async function POST(req: Request) {
             steps: await Promise.resolve(result.steps).then((steps) => steps.length, () => 0),
           });
           if (reason) logCut(reason);
-          const incompleteNotice = reason ? CHAT_INCOMPLETE_TEXT[reason] : null;
+          const incompleteNotice = reason ? CHAT_INCOMPLETE_TEXT[reason] : pageNote(rawText);
           const answerText = sanitizeAssistantOutputText(rawText);
           const sanitizedText = withLoopGuardNotice(
             answerText || (incompleteNotice ? "" : NON_RENDERABLE_ASSISTANT_FALLBACK_TEXT),
@@ -1125,7 +1144,7 @@ export async function POST(req: Request) {
 
           const answer = withNoticePart(
             withLoopGuardNotice(text ?? "", loopGuard.stopReason()),
-            reason ? CHAT_INCOMPLETE_TEXT[reason] : null,
+            reason ? CHAT_INCOMPLETE_TEXT[reason] : pageNote(text ?? ""),
           );
 
           // Before the answer is saved: its cost counts even if that fails.
@@ -1171,7 +1190,9 @@ export async function POST(req: Request) {
           if (errorText !== undefined && errorText !== STREAM_ERROR_TEXT) return null;
           if (errorText !== undefined && fileRefusal) return fileRefusal;
           const reason = cutReason(info);
-          return loopGuard.notice() ?? (reason ? CHAT_INCOMPLETE_TEXT[reason] : null);
+          if (reason) return loopGuard.notice() ?? CHAT_INCOMPLETE_TEXT[reason];
+          // Nothing after a request for approval: the browser goes on only when it is the last step.
+          return loopGuard.notice() ?? (info.awaitingApproval ? null : pageNote(stepTexts.findLast((text) => text.trim()) ?? ""));
         },
       ),
     );

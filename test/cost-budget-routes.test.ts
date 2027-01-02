@@ -226,6 +226,23 @@ describe("/api/chat: a trial whose Pro budget is spent", () => {
     mocks.streamText.mockImplementation(() => ({ toUIMessageStream: oneChunk }));
   });
 
+  it("counts the open page that the answer may write again, in the trial check and in the reservation", async () => {
+    const costs = async (html: string, lastArtifactType = "page") => {
+      const page = `<quill-artifact>${JSON.stringify({ artifactVersion: 1, type: "page", title: "Shop", payload: { html } })}</quill-artifact>`;
+      const message = (id: string, role: string, text: string) => ({ id, role, parts: [{ type: "text", text }] });
+      const messages = [message("m1", "user", "Un site"), message("m2", "assistant", page), message("m3", "user", "Mon numéro est le 02 123 45 67")];
+      const body = JSON.stringify({ id: "chat-1", messages, mode: "advanced", builderSession: { lastArtifactType } });
+      const res = await chatPOST(new Request("http://localhost/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body }));
+      expect(res.status).toBe(200);
+      return [mocks.hasTrialBudgetFor.mock.calls.at(-1)![3], mocks.reserveDollarBudget.mock.calls.at(-1)![2]] as [number, number];
+    };
+    const page = `<p>${"x".repeat(9_000)}</p>`;
+    const [trial, reserved] = await costs(page);
+    const [trialWithout, reservedWithout] = await costs(page, "react-app");
+    expect(trial).toBeGreaterThan(trialWithout);
+    expect(reserved).toBeGreaterThan(reservedWithout);
+  });
+
   it("answers in Fast mode, counts it there, and tells the page", async () => {
     mocks.hasTrialBudgetFor.mockResolvedValue(false);
     const res = await chatPOST(chatRequest("advanced"));

@@ -32,6 +32,7 @@ import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
   EXPECTED_OUTPUT_TOKENS,
+  MAX_ANSWER_TOKENS,
   estimateCallCostUsd,
   hasTrialBudgetFor,
   releaseBudget,
@@ -290,6 +291,13 @@ describe("expected cost of a call", () => {
     expect(estimateCallCostUsd(call)).toBeCloseTo(one);
     expect(estimateCallCostUsd({ ...call, calls: 3 })).toBeCloseTo(one * 3);
     expect(estimateCallCostUsd({ ...call, provider: "apex" })).toBe(0);
+  });
+
+  it("adds a whole page to the answer, up to the longest answer a model writes", () => {
+    const call = { provider: "google", model: "gemini-4-hydrogen", mode: "advanced" as const, inputTokens: 0 };
+    const cost = (outputTokens: number) => (outputTokens * 7.5) / 1_000_000;
+    expect(estimateCallCostUsd({ ...call, extraOutputTokens: 3_000 })).toBeCloseTo(cost(EXPECTED_OUTPUT_TOKENS.advanced + 3_000));
+    expect(estimateCallCostUsd({ ...call, extraOutputTokens: 1_000_000 })).toBeCloseTo(cost(MAX_ANSWER_TOKENS));
   });
 });
 

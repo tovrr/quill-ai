@@ -57,6 +57,9 @@ export const EXPECTED_OUTPUT_TOKENS: Readonly<Record<ChatMode, number>> = {
   advanced: 6_000,
 };
 
+/** The longest answer a Gemini model writes unless a call asks for more, which none does here. */
+export const MAX_ANSWER_TOKENS = 65_536;
+
 /** Draft, critic and rewrite: the passes every two-pass build runs. */
 export const BUILDER_CALLS = 3;
 
@@ -66,13 +69,15 @@ export function estimateCallCostUsd(input: {
   model: string;
   mode: ChatMode;
   inputTokens: number;
+  /** Expected on top of the usual answer: a whole page, for instance. Up to MAX_ANSWER_TOKENS in all. */
+  extraOutputTokens?: number;
   calls?: number;
 }): number {
   const perCall = estimateTextCostUsd({
     provider: input.provider,
     model: input.model,
     inputTokens: input.inputTokens,
-    outputTokens: EXPECTED_OUTPUT_TOKENS[input.mode],
+    outputTokens: Math.min(EXPECTED_OUTPUT_TOKENS[input.mode] + (input.extraOutputTokens ?? 0), MAX_ANSWER_TOKENS),
   });
   return perCall * (input.calls ?? 1);
 }
