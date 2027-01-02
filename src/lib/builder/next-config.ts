@@ -1,3 +1,7 @@
+import { isOverTime, withinTime } from "@/lib/tools/time-limit";
+
+const CONVERT_MS = 2_000;
+
 type PackageJson = {
   type?: unknown;
   dependencies?: Record<string, unknown>;
@@ -28,9 +32,15 @@ export async function withReadableNextConfig<T>(files: Record<string, T | string
   if (!major || Number(major) >= 15) return files;
 
   const { default: ts } = await import("typescript");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  });
+  let outputText: string;
+  try {
+    const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext };
+    outputText = withinTime(CONVERT_MS, () => ts.transpileModule(source, { compilerOptions }).outputText);
+  } catch (error) {
+    // No config is that long: the file leaves as it is.
+    if (isOverTime(error)) return files;
+    throw error;
+  }
   // `module.exports` works in a .js file only.
   const isCommonJs = type !== "module" && /^\s*module\.exports\b/m.test(outputText);
   const name = isCommonJs ? "next.config.js" : "next.config.mjs";
@@ -66,7 +76,8 @@ export function withInstallableNext<T>(files: Record<string, T | string>): Recor
 }
 
 const CONFIG_FILES = ["next.config.js", "next.config.mjs", "next.config.ts"];
-const TOLERANT = "typescript: { ignoreBuildErrors: true },";
+const TOLERANT = `  // Lets "next build" finish despite type errors. Remove the line below to check types again.
+  typescript: { ignoreBuildErrors: true },`;
 
 /**
  * `next build` stops at the first type error, even in a project that runs well, and generated code
@@ -80,7 +91,7 @@ export function withTypeErrorsAllowed<T>(files: Record<string, T | string>): Rec
   if (!Object.keys(files).some((path) => /\.tsx?$/.test(path))) return files;
 
   const path = CONFIG_FILES.find((name) => files[name] !== undefined);
-  if (!path) return { ...files, "next.config.mjs": `export default {\n  ${TOLERANT}\n};\n` };
+  if (!path) return { ...files, "next.config.mjs": `export default {\n${TOLERANT}\n};\n` };
   const source = files[path];
   if (typeof source !== "string" || /\btypescript\b["']?\s*:/.test(source)) return files;
 
@@ -90,5 +101,6 @@ export function withTypeErrorsAllowed<T>(files: Record<string, T | string>): Rec
     : exported;
   if (!start) return files;
   const end = start.index + start[0].length;
-  return { ...files, [path]: `${source.slice(0, end)}\n  ${TOLERANT}${source.slice(end)}` };
+  const rest = source.slice(end);
+  return { ...files, [path]: `${source.slice(0, end)}\n${TOLERANT}${/^[ \t]*\r?\n/.test(rest) ? "" : "\n"}${rest}` };
 }

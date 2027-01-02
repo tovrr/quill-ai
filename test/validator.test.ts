@@ -291,3 +291,19 @@ describe("validateGeneratedModule: relative imports", () => {
     expect(res.issues?.[0].message).toMatch(/leaves the bundle/);
   });
 });
+
+describe("a long script", () => {
+  const long = (part: string) => `${part.repeat(Math.floor(500_000 / part.length))}a`;
+
+  it("is read in a page", async () => {
+    for (const code of [`x = (${long("a,")});`, `${long("a + ")};\nlet b = 'it's';`]) {
+      const { success } = await validatePageScripts(`<script type="module">${code}</script>`);
+      expect(success).toBe(!code.includes("it's"));
+    }
+  }, 6_000);
+
+  it("is read in an app, with the packages it takes", async () => {
+    const files = { "src/App.jsx": `import a from "left-pad";\nexport default () => (${long("a,").slice(0, 120_000)}a);` };
+    expect((await validateGeneratedModule(files, true)).issues).toMatchObject([{ kind: "import" }]);
+  }, 6_000);
+});
