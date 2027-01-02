@@ -89,6 +89,7 @@ const SYSTEM_TEXTS: readonly Message[] = [
   "Think and Pro are paid modes.",
   "Think and Pro are part of the Pro plan, which is not on sale yet.",
   "Too many requests. Please retry shortly.",
+  "Too many exports in a row. Please try again in a minute.",
   LIMIT_UNAVAILABLE_MESSAGE,
   "You do not have access to this chat.",
   "Image generation failed. Please try again.",

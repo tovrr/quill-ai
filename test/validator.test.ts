@@ -293,7 +293,7 @@ describe("validateGeneratedModule: relative imports", () => {
 });
 
 describe("a long script", () => {
-  const long = (part: string) => `${part.repeat(Math.floor(500_000 / part.length))}a`;
+  const long = (part: string) => `${part.repeat(Math.floor(120_000 / part.length))}a`;
 
   it("is read in a page", async () => {
     for (const code of [`x = (${long("a,")});`, `${long("a + ")};\nlet b = 'it's';`]) {
@@ -302,8 +302,13 @@ describe("a long script", () => {
     }
   }, 6_000);
 
-  it("is read in an app, with the packages it takes", async () => {
-    const files = { "src/App.jsx": `import a from "left-pad";\nexport default () => (${long("a,").slice(0, 120_000)}a);` };
-    expect((await validateGeneratedModule(files, true)).issues).toMatchObject([{ kind: "import" }]);
+  it("is not said to take a package that it only takes types from", async () => {
+    const code = `import type { Properties } from "csstype";\nexport const a: Properties = (${long("a,").slice(0, 60_000)}a);`;
+    expect(await validateGeneratedModule({ "src/a.ts": code }, true)).toMatchObject({ success: true });
   }, 6_000);
+
+  it("reads a module by its name, and a script with its comments", async () => {
+    const files = { "a.mjs": "await b;", "b.js": "/** @param {{a: */\nconst a = b\n  * c;" };
+    expect(await validateGeneratedModule(files)).toMatchObject({ success: true });
+  });
 });

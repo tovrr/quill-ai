@@ -1,6 +1,6 @@
 import { isOverTime, withinTime } from "@/lib/tools/time-limit";
 
-const CONVERT_MS = 2_000;
+const CONVERT_MS = 500;
 
 type PackageJson = {
   type?: unknown;
@@ -35,7 +35,7 @@ export async function withReadableNextConfig<T>(files: Record<string, T | string
   let outputText: string;
   try {
     const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext };
-    outputText = withinTime(CONVERT_MS, () => ts.transpileModule(source, { compilerOptions }).outputText);
+    outputText = withinTime(CONVERT_MS, () => ts.transpileModule(source, { compilerOptions, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }).outputText);
   } catch (error) {
     // No config is that long: the file leaves as it is.
     if (isOverTime(error)) return files;

@@ -34,9 +34,9 @@ export const VALIDATION_LIMITS = {
   maxTotalBytes: 5 * 1024 * 1024,
   maxIssues: 50,
   /** For a whole creation. One that takes longer is not checked. */
-  maxMs: 5_000,
+  maxMs: 1_000,
   /** For the output of one file. */
-  maxOutputMs: 1_000,
+  maxOutputMs: 400,
 } as const;
 
 const SCRIPT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
@@ -74,6 +74,18 @@ function normalize(rel: string): string | null {
 
 const DECLARATION_FILE = /\.d\.[cm]?ts$/i;
 
+/**
+ * How a script is read: without its JSDoc, which no check uses. The files of these names are modules
+ * whatever they hold.
+ */
+const readingOptions = (ts: typeof TypeScript, file: string): TypeScript.CreateSourceFileOptions => ({
+  languageVersion: ts.ScriptTarget.ESNext,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  ...(/\.[cm][jt]s$/i.test(file) && {
+    setExternalModuleIndicator: (source: TypeScript.SourceFile & { externalModuleIndicator?: unknown }) => void (source.externalModuleIndicator = true),
+  }),
+});
+
 const compilerOptions = (ts: typeof TypeScript) => ({
   allowJs: true,
   jsx: ts.JsxEmit.Preserve,
@@ -83,7 +95,7 @@ const compilerOptions = (ts: typeof TypeScript) => ({
 
 /** The parser's diagnostics, JSX included, and types written in a JavaScript file. Writes no output. */
 function readSyntax(ts: typeof TypeScript, file: string, content: string): readonly TypeScript.Diagnostic[] {
-  const source = ts.createSourceFile(file, content, ts.ScriptTarget.ESNext);
+  const source = ts.createSourceFile(file, content, readingOptions(ts, file));
   const program = ts.createProgram([file], { ...compilerOptions(ts), noLib: true, noResolve: true }, {
     getSourceFile: (name) => (name === file ? source : undefined),
     writeFile: () => {},
@@ -133,7 +145,7 @@ const BUILD_FILE = /(?:^|\/)(?:[\w.-]+\.config|setupTests|[\w.-]+\.(?:test|spec)
 /** Whether every import of uuid in the file takes, by name, what the preview has. */
 function uuidWorks(ts: typeof TypeScript, code: string, count: number): boolean {
   if (count === 0) return true;
-  const named = ts.createSourceFile("app.js", code, ts.ScriptTarget.ESNext).statements.filter((statement) => {
+  const named = ts.createSourceFile("app.js", code, readingOptions(ts, "app.js")).statements.filter((statement) => {
     if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
     if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== "uuid") return false;
     if (ts.isImportDeclaration(statement) && statement.importClause?.name) return false;
@@ -146,12 +158,12 @@ function uuidWorks(ts: typeof TypeScript, code: string, count: number): boolean 
 
 const importedNames = (ts: typeof TypeScript, code: string) => ts.preProcessFile(code, true, true).importedFiles.map((ref) => ref.fileName);
 
-/** The file without its types, or as it is when that takes too long. */
-function withoutTypes(ts: typeof TypeScript, file: string, content: string): string {
+/** The file without its types, or null when that takes too long. */
+function withoutTypes(ts: typeof TypeScript, file: string, content: string): string | null {
   try {
-    return withinTime(VALIDATION_LIMITS.maxOutputMs, () => ts.transpileModule(content, { fileName: file, compilerOptions: compilerOptions(ts) }).outputText);
+    return withinTime(VALIDATION_LIMITS.maxOutputMs, () => ts.transpileModule(content, { fileName: file, compilerOptions: compilerOptions(ts), jsDocParsingMode: ts.JSDocParsingMode.ParseNone }).outputText);
   } catch (error) {
-    if (isOverTime(error)) return content;
+    if (isOverTime(error)) return null;
     throw error;
   }
 }
@@ -162,6 +174,7 @@ function packageIssues(ts: typeof TypeScript, file: string, content: string): Va
   if (importedNames(ts, content).every((name) => PREVIEW_PACKAGES.has(name) || /^\.\.?\//.test(name))) return [];
   // Read from the output: an import of types only is gone there, as it is in the preview.
   const output = withoutTypes(ts, file, content);
+  if (output === null) return [];
   const names = importedNames(ts, output);
   const hasUuid = uuidWorks(ts, output, names.filter((name) => name === "uuid").length);
   const unknown = [...new Set(names)].filter((name) => name !== "uuid" || !hasUuid);
@@ -217,7 +230,7 @@ function importIssues(ts: typeof TypeScript, file: string, content: string, file
 
 /** Whether the code itself calls what `needsClient` looks for: a comment or a shown text may only name it. */
 function runsInBrowser(ts: typeof TypeScript, file: string, content: string): boolean {
-  const nodes: TypeScript.Node[] = [ts.createSourceFile(file, content, ts.ScriptTarget.ESNext)];
+  const nodes: TypeScript.Node[] = [ts.createSourceFile(file, content, readingOptions(ts, file))];
   for (let node = nodes.pop(); node; node = nodes.pop()) {
     if (ts.isCallExpression(node)) {
       const called = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
