@@ -54,19 +54,20 @@ const hermes = createOpenAI({
   baseURL: HERMES_BASE_URL ? `${HERMES_BASE_URL}/v1` : "https://invalid.local/v1",
 });
 
-// Tier IDs can be overridden per tier via env vars without redeploying.
+// Tier IDs can be overridden per tier via env vars without a code change (read at start: redeploy to apply).
 const FAST_MODEL_ID = process.env.FAST_MODEL_OVERRIDE ?? "gemini-2.5-flash-lite";
 const THINKING_MODEL_ID = process.env.THINKING_MODEL_OVERRIDE ?? "gemini-3.5-flash-lite";
-const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-4-hydrogen";
+const ADVANCED_MODEL_ID = process.env.ADVANCED_MODEL_OVERRIDE ?? "gemini-helium";
 const OPENROUTER_FAST_ENABLED = process.env.OPENROUTER_FAST_ENABLED === "true";
 
 /**
- * Gemini 4 Hydrogen thinks at "high" unless told otherwise; 3.8 Flash, which it replaces, at "medium".
- * Thinking is billed as output and takes its share of the time limits (DRAFT_MS in
- * two-pass-builder.ts), so the level is set here, for every caller. A model not listed keeps
+ * Gemini Helium and Gemini 4 Hydrogen think at "high" unless told otherwise; 3.8 Flash, the previous
+ * model of the Pro mode, at "medium". Thinking is billed as output and takes its share of the time
+ * limits (DRAFT_MS in two-pass-builder.ts), so the Pro mode sets the level here. A model not listed keeps
  * Google's own default: ADVANCED_MODEL_OVERRIDE=gemini-3.8-flash is exactly the previous behaviour.
  */
 const THINKING_LEVELS: Readonly<Record<string, "low" | "medium" | "high">> = {
+  "gemini-helium": "medium",
   "gemini-4-hydrogen": "medium",
 };
 
