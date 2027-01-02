@@ -426,6 +426,7 @@ export const FR = {
   "Fixing errors in the code": "Correction des erreurs du code",
   "Not finished": "Non abouti",
   "Working for {time}": "En cours depuis {time}",
+  "{n} characters written": "{n} caractères écrits",
   "+{n} more": "+{n} autres",
   "Dismiss": "Fermer",
 

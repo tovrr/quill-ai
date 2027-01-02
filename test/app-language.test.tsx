@@ -102,8 +102,8 @@ describe("the language of the app", () => {
       menu.forEach((open) => open());
       return assign.mock.calls.map(([href]) => href);
     };
-    expect(opened(null)).toEqual(["/missions", "/artifacts", "/mcp", "/skills", "/docs", "/pricing"]);
-    expect(opened(FR)).toEqual(["/missions", "/artifacts", "/mcp", "/skills", "/docs", "/fr/pricing"]);
+    expect(opened(null)).toEqual(["/missions", "/artifacts", "/templates", "/mcp", "/skills", "/docs", "/pricing"]);
+    expect(opened(FR)).toEqual(["/missions", "/artifacts", "/templates", "/mcp", "/skills", "/docs", "/fr/pricing"]);
   });
 });
 
