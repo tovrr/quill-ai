@@ -23,9 +23,12 @@ export function pageInContext(messages: readonly ModelMessage[]): PageArtifact |
 
 /**
  * Whether an answer changes the page and fills a label with something the user does not seem to have
- * given. The page is kept, and the user is asked to check it: "a year" written "12 months" looks the same.
+ * given. The page is kept, and the user is asked to check it: a fact written another way can look the same.
  */
-export function answerFillsLabels(before: PageArtifact, answer: string, userText: string): boolean {
+export function answerFillsLabels(before: PageArtifact, answer: string, messages: readonly { role: string; content: string }[]): boolean {
   const after = creationIn(answer);
-  return after?.type === "page" && fillsLabels(before, after, userText);
+  if (after?.type !== "page") return false;
+  const made = messages.findLastIndex((message) => message.role === "assistant" && holdsCreation(message.content));
+  const said = (part: typeof messages) => part.filter((message) => message.role === "user").map((message) => message.content).join("\n");
+  return fillsLabels(before, after, said(messages.slice(made + 1)), said(messages.slice(0, made + 1)));
 }
