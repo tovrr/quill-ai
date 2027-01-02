@@ -41,6 +41,11 @@ import {
 import { CLI_MONTHLY_BUDGET_USD, CLI_ROUTE, MONTHLY_BUDGET_USD, SITE_DAILY_BUDGET_USD, SITE_FREE_SHARE } from "@/lib/chat/cost-budgets";
 import { recordModelUsage } from "@/lib/observability/metrics";
 
+/** A statement with its parameters written in place. */
+const written = (query: SQL) => {
+  const { sql, params } = new PgDialect().sqlToQuery(query);
+  return sql.replace(/\$(\d+)/g, (_, n) => JSON.stringify(params[Number(n) - 1]));
+};
 const compiled = () => (mocks.batch.mock.calls[0][0] as SQL[]).map((query) => new PgDialect().sqlToQuery(query));
 
 /** What the database says of the budgets: the owner's, the day of the site, and its part for guests and Free accounts. */
@@ -111,9 +116,14 @@ describe("reserving the monthly budget", () => {
     await reserveDollarBudget("u1", "free", 0.01);
     expect(compiled()[1].sql).not.toContain("LEAST");
     mocks.batch.mockClear();
-    mocks.entitlement.mockResolvedValue({ plan: "free", status: "expired", trialEndsAt: new Date(Date.now() - 60_000) });
+    const trialEndsAt = new Date(Date.now() - 60_000);
+    mocks.entitlement.mockResolvedValue({ plan: "free", status: "expired", trialEndsAt });
     await reserveDollarBudget("u1", "free", 0.01);
-    expect(compiled()[1].sql).toContain("LEAST");
+    const insert = written((mocks.batch.mock.calls[0][0] as SQL[])[1]);
+    // What is left out: the cost of the calls made before the trial ended, up to the trial's own line.
+    expect(insert).toContain(` - LEAST(${MONTHLY_BUDGET_USD.trial}::float8, COALESCE(SUM(COALESCE("model_usage_event"."estimatedCostUsd", `);
+    expect(insert).toContain(`) FILTER (WHERE "model_usage_event"."createdAt" < "${trialEndsAt.toISOString()}"), 0))`);
+    expect(insert).toContain(`::float8 / 1000000 <= ${MONTHLY_BUDGET_USD.free}::float8 AS own_fits`);
   });
 
   it("keeps the CLI on its own budget and spend", async () => {
@@ -136,6 +146,21 @@ describe("room for Think and Pro during a trial", () => {
     expect(mocks.execute).not.toHaveBeenCalled();
     mocks.entitlement.mockResolvedValue(trial);
     expect(await hasTrialBudgetFor("advanced", "u1", "pro", 1)).toBe(false);
+  });
+
+  it("compares the month's spend, the account's reservations and this call with the trial's own line", async () => {
+    mocks.entitlement.mockResolvedValue(trial);
+    mocks.execute.mockResolvedValue({ rows: [{ fits: true }] });
+    for (const mode of ["thinking", "advanced"] as const) {
+      mocks.execute.mockClear();
+      expect(await hasTrialBudgetFor(mode, "u1", "pro", 0.0123456)).toBe(true);
+      const query = written(mocks.execute.mock.calls[0][0]);
+      expect(query).toContain('"model_usage_event"."userId" = "u1"');
+      expect(query).toContain('starts_with("rate_limit_counter"."key", "budget:user:u1:") AND right("rate_limit_counter"."key", 0::integer) = ""');
+      expect(query).toContain('"rate_limit_counter"."resetAt" > now()');
+      expect(query).toContain(`+ 12346::integer)::float8 / 1000000 <= ${MONTHLY_BUDGET_USD.trial}::float8 AS fits`);
+      expect(query).not.toContain("LEAST");
+    }
   });
 
   it("keeps the mode when it cannot be read", async () => {
@@ -161,8 +186,7 @@ describe("the daily budget of the site", () => {
   async function conditions(...call: Parameters<typeof reserveDollarBudget>) {
     vi.useFakeTimers({ now: new Date("2027-01-15T18:00:00Z"), toFake: ["Date"] });
     await reserveDollarBudget(...call);
-    const { sql, params } = compiled()[1];
-    const text = sql.replace(/\$(\d+)/g, (_, n) => JSON.stringify(params[Number(n) - 1]));
+    const text = written((mocks.batch.mock.calls[0][0] as SQL[])[1]);
     const [, own, site, free, where] = /SELECT (.*) AS own_fits, (.*) AS site_fits, (.*) AS free_fits\).* FROM budget WHERE (.*?)\)/.exec(text)!;
     return { own, site, free, where };
   }
