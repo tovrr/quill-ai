@@ -1,12 +1,14 @@
 "use client";
 
 import { authClient } from "@/lib/auth/client";
+import { clearHandedOffChatList } from "@/lib/chat/chat-list-handoff";
 import { forgetDeviceAlerts } from "@/lib/push/device";
 
-/** Ends the session, and the alerts of this browser with it. Returns false when the server did not end the session. */
+/** Ends the session, and with it the alerts of this browser and the chat titles the tab may hold. Returns false when the server did not end the session. */
 export async function signOut(): Promise<boolean> {
   const result = await authClient.signOut().catch(() => null);
   if (!result || result.error) return false;
+  clearHandedOffChatList();
   await forgetDeviceAlerts();
   return true;
 }

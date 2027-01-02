@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearHandedOffChatList, handOffChatList, readHandedOffChatList } from "@/lib/chat/chat-list-handoff";
+import { signOut } from "@/lib/auth/sign-out";
+
+const endSession = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/client", () => ({ authClient: { signOut: endSession } }));
+vi.mock("@/lib/push/device", () => ({ forgetDeviceAlerts: async () => {} }));
 
 const store = new Map<string, string>();
 
@@ -39,5 +44,12 @@ describe("the chat list handed to the next page", () => {
     expect(() => handOffChatList([{ id: "a", title: "First" }])).not.toThrow();
     expect(readHandedOffChatList()).toEqual([]);
     expect(clearHandedOffChatList).not.toThrow();
+  });
+
+  it("leaves no title of the account behind after a sign-out", async () => {
+    endSession.mockResolvedValue({ error: null });
+    handOffChatList([{ id: "a", title: "First" }]);
+    expect(await signOut()).toBe(true);
+    expect(store.size).toBe(0);
   });
 });
