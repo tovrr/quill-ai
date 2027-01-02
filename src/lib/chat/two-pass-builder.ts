@@ -5,6 +5,7 @@ import { saveMessage, createArtifactVersion } from "@/lib/data/db-helpers";
 import { releaseBudget, type BudgetReservation } from "@/lib/chat/budget-reservations";
 import { recordModelUsage } from "@/lib/observability/metrics";
 import { estimateTextCostUsd, resolveTextPrice } from "@/lib/observability/model-prices";
+import { singleUsePromptOptions } from "@/lib/chat/prompt-cache";
 import { recordBuilderMetric } from "@/lib/builder/metrics";
 import { analyzeArtifactQuality, parseBuilderArtifact, unreadableReason, type ArtifactQuality, type BuilderArtifact, type BuilderSessionContext, type BuilderTarget } from "@/lib/builder/artifacts";
 import { losesLabels, withoutLabelRemarks } from "@/lib/builder/fact-labels";
@@ -547,8 +548,10 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
         const isEndless = endlessOutputCheck(() => `${instructions}\n${textOf(call.messages ?? [])}`);
         const promptLength = instructions.length + textOf(call.messages ?? []).length;
         const maxOutputTokens = affordableOutputTokens({ provider, model: modelId, promptLength, budgetUsd: maxCostUsd - spentUsd() });
+        // A call with a prompt of its own (critic, rewrite, repairs) is never sent twice; a draft sends the chat, which can be.
+        const cacheOptions = call.prompt === undefined ? {} : singleUsePromptOptions(provider, modelId);
         const pass = await readPass(
-          streamText({ onError: reportModelError, model, abortSignal: signal, maxOutputTokens, ...call } as Parameters<typeof streamText>[0]),
+          streamText({ onError: reportModelError, model, abortSignal: signal, maxOutputTokens, ...cacheOptions, ...call } as Parameters<typeof streamText>[0]),
           signal,
           (text) =>
             estimateCutUsage({

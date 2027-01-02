@@ -26,7 +26,7 @@ const usage = {
 };
 
 /** The real SDK with a scripted model: each call writes its text, then ends after `ms`. */
-function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number, qualityRetryThreshold = 0) {
+function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, improveMs?: number, maxCostUsd?: number, qualityRetryThreshold = 0, modelId = "fake") {
   let n = 0;
   const model = new MockLanguageModelV4({
     doStream: async ({ abortSignal }) => {
@@ -56,7 +56,7 @@ function build(calls: Array<{ text: string; ms: number }>, deadlineMs?: number, 
     userInput: "Build a page",
     requestedBuilderTarget: "auto",
     model,
-    modelId: "fake",
+    modelId,
     provider: "google",
     modelMessages: [{ role: "user", content: "Build a page" }],
     systemPrompt: "system",
@@ -101,6 +101,18 @@ describe("the builder answers before the platform stops the request", () => {
     const run = build([{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 1 }], 60_000);
     expect(await finish(run)).toContain("Better");
     expect(run.calls()).toBe(3);
+  });
+
+  it("does not pay Gemini 4 to cache a prompt that is sent once, and leaves the chat of the draft to the cache", async () => {
+    const texts = [{ text: page("Draft"), ms: 1 }, { text: "- better", ms: 1 }, { text: page("Better"), ms: 1 }];
+    const hydrogen = build(texts, 60_000, undefined, undefined, 0, "gemini-4-hydrogen");
+    await finish(hydrogen);
+    const off = { google: { cacheControl: { mode: "OFF" } } };
+    expect(hydrogen.model.doStreamCalls.map((call) => call.providerOptions)).toEqual([undefined, off, off]);
+
+    const flash = build(texts, 60_000, undefined, undefined, 0, "gemini-3.8-flash");
+    await finish(flash);
+    expect(flash.model.doStreamCalls.map((call) => call.providerOptions)).toEqual([undefined, undefined, undefined]);
   });
 
   it("says each step when its call starts, and nothing of it in the answer", async () => {

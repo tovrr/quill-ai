@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { ChatMode } from "@/lib/chat/model-selection";
 
-type SentBody = { generationConfig?: Record<string, unknown>; tools?: unknown; contents: Array<{ parts: unknown[] }> };
+type SentBody = { cacheControl?: unknown; generationConfig?: Record<string, unknown>; tools?: unknown; contents: Array<{ parts: unknown[] }> };
 
 /** Runs one call of a mode through the installed SDK and returns what would be sent to Google. */
-async function sentFor(mode: ChatMode, override?: string) {
+async function sentFor(mode: ChatMode, override?: string, isSingleUse = false) {
   vi.resetModules();
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
   vi.stubEnv("ADVANCED_MODEL_OVERRIDE", override);
@@ -16,7 +16,9 @@ async function sentFor(mode: ChatMode, override?: string) {
   vi.stubGlobal("fetch", fetchMock);
   const { resolveModelForMode } = await import("@/lib/chat/model-selection");
   const resolved = await resolveModelForMode(mode, false);
+  const { singleUsePromptOptions } = await import("@/lib/chat/prompt-cache");
   await generateText({
+    ...(isSingleUse ? singleUsePromptOptions(resolved.provider, resolved.modelId) : {}),
     model: resolved.model,
     messages: [
       {
@@ -47,6 +49,14 @@ describe("Pro mode model", () => {
     expect(body.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "medium" });
     expect(JSON.stringify(body.tools)).toContain("web_search");
     expect(JSON.stringify(body.contents)).toContain("application/pdf");
+  });
+
+  it("refuses the paid cache write only when asked, and keeps medium thinking", async () => {
+    const { body } = await sentFor("advanced", undefined, true);
+    expect(body.cacheControl).toEqual({ mode: "OFF" });
+    expect(body.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "medium" });
+    expect((await sentFor("advanced")).body.cacheControl).toBeUndefined();
+    expect((await sentFor("advanced", "gemini-3.8-flash", true)).body.cacheControl).toBeUndefined();
   });
 
   it("can switch to Gemini Helium with one variable, at the same thinking level", async () => {
