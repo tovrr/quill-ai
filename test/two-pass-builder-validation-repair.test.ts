@@ -2,7 +2,6 @@ import type { ModelMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  limits: [] as number[],
   streamText: vi.fn(),
   saveMessage: vi.fn(),
   createArtifactVersion: vi.fn(),
@@ -20,10 +19,6 @@ vi.mock("@/lib/data/db-helpers", () => ({
 }));
 vi.mock("@/lib/observability/metrics", () => ({ recordModelUsage: mocks.recordModelUsage }));
 vi.mock("@/lib/builder/metrics", () => ({ recordBuilderMetric: mocks.recordBuilderMetric }));
-vi.mock("@/lib/tools/time-limit", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/tools/time-limit")>();
-  return { ...real, withinTime: <T>(ms: number, work: () => T) => (mocks.limits.push(ms), real.withinTime(ms, work)) };
-});
 // The real validator runs: these tests cover the whole path from model output to the note.
 
 import { parseBuilderArtifact, type BuilderArtifact } from "@/lib/builder/artifacts";
@@ -413,15 +408,5 @@ describe("a page", () => {
     const chunks = await run();
     expect(shown(chunks)).toContain("x".repeat(400));
     expect(textOf(chunks, "validation-note")).toBe("");
-  });
-
-  it("keeps time to check the draft after the check of a repair", async () => {
-    mocks.limits.length = 0;
-    modelSays(page(GOOD), "critic", page(BROKEN, "y".repeat(400)), page(BROKEN, "z".repeat(400)));
-    expect(shown(await run())).toContain("x".repeat(400));
-    const [first, repair, draft] = mocks.limits;
-    expect(mocks.limits).toHaveLength(3);
-    expect(repair).toBeLessThanOrEqual(first / 2);
-    expect(draft).toBeGreaterThanOrEqual(repair);
   });
 });

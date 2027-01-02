@@ -144,6 +144,7 @@ describe("a React app that leaves Nirlo", () => {
   it("converts a long file quickly", async () => {
     const code = `import "./x.css";\n`.repeat(20_000) + `export default () => <>${'<p style="a: b" />'.repeat(20_000)}</>;`;
     // Its own work is measured, without the time limit: a busy machine makes it wait, not work.
+    // The limit of an export, CONVERT_MS, is shorter and is not checked here.
     vi.resetModules();
     vi.doMock("@/lib/tools/time-limit", () => ({ withinTime: (_ms: number, work: () => unknown) => work() }));
     const { toViteProject: convert } = await import("@/lib/builder/vite-project");

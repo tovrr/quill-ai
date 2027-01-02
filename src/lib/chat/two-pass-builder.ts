@@ -811,11 +811,7 @@ export function buildTwoPassBuilderStream(params: TwoPassBuilderParams) {
             prompt: buildValidationRepairPrompt(safeUserInput, requestedBuilderTarget, toModelText(artifact), before.issues ?? [], issueCount(before), artifact.type === "page"),
           });
           const repaired = repair.incomplete ? null : completeCreation(readRepair(repair.text, artifact));
-          // Half of the time left is kept for the draft, which may have to take its place below.
-          const keptMs = draftArtifact && artifact !== draftArtifact ? checkBudget.leftMs / 2 : 0;
-          checkBudget.leftMs -= keptMs;
           const after = await validateArtifactCode(repaired, checkBudget);
-          checkBudget.leftMs += keptMs;
           validationRepair.issuesAfter = after ? issueCount(after) : undefined;
           // Code that builds comes first: only a repair that still has errors is refused for a lost label.
           if (repaired && shouldAcceptValidationRepair(before, after) && (keepsLabels("validation-repair", artifact, repaired) || after?.success)) {
